@@ -1077,37 +1077,200 @@ input[type='text'] {
   line-height: 1.4;
 }
 
-.tut {
-  max-width: 600px;
-  min-height: 210px;
+/* Tutorial: la figura prende tutta l'altezza, i pulsanti stanno ai lati. */
+#tutorial {
+  /* Colonna laterale: ci stanno la freccia e, in basso, Salta. */
+  --side: 92px;
+  gap: 14px;
 }
 
-#tut-step h2 {
-  color: var(--orange);
+#tut-stage {
+  position: relative;
+  flex: none;
+  /* Larghezza dall'altezza libera, senza mai togliere spazio ai pulsanti laterali. */
+  width: min(
+    (100vh - 26px - var(--st) - var(--sb)) * 16 / 9,
+    100vw - 2 * var(--side) - 20px - var(--sl) - var(--sr),
+    1000px
+  );
+  width: min(
+    (100dvh - 26px - var(--st) - var(--sb)) * 16 / 9,
+    100vw - 2 * var(--side) - 20px - var(--sl) - var(--sr),
+    1000px
+  );
+  aspect-ratio: 16 / 9;
+  border: 4px solid var(--wood);
+  border-radius: 22px;
+  box-shadow: 0 6px 0 var(--wood);
+  background: #8cbf4a;
+  overflow: hidden;
+  touch-action: none;
 }
 
-#tut-step p {
-  margin: 6px 0;
-  font-weight: 700;
-  line-height: 1.35;
+#tut-track {
+  display: flex;
+  height: 100%;
+  transition: transform 0.35s ease-out;
 }
 
-.tut-bar {
-  height: 8px;
-  border-radius: 4px;
-  background: rgba(58, 42, 30, 0.15);
+#tut-track figure {
+  position: relative;
+  flex: none;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+
+#tut-track img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+#tut-track figcaption {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 21%;
+  min-height: 48px;
+  padding: 0 12px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: var(--cream);
+  border-top: 4px solid var(--wood);
+  color: var(--wood);
+  font-size: clamp(19px, 5.4vh, 34px);
+  line-height: 1.1;
+  white-space: nowrap;
   overflow: hidden;
 }
 
-.tut-bar i {
-  display: block;
-  height: 100%;
+#tut-track figcaption b {
+  font-weight: 900;
+}
+
+.tut-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border: 3px solid var(--wood);
+  border-radius: 999px;
+  background: #fff;
+  font-size: 0.72em;
+  font-weight: 900;
+}
+
+.tut-key.fire {
+  background: var(--red);
+  color: #fff;
+}
+
+.tut-key svg {
+  width: 1.3em;
+  height: 1.3em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+#tut-dots {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 5px;
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  pointer-events: none;
+}
+
+#tut-dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(58, 42, 30, 0.25);
+}
+
+#tut-dots i.on {
   background: var(--orange);
-  width: 0;
+  transform: scale(1.35);
+}
+
+.tut-arrow,
+#tut-close,
+#tut-skip {
+  border: 4px solid var(--wood);
+  background: var(--cream);
+  color: var(--wood);
+  font-weight: 900;
+  box-shadow: 0 4px 0 var(--wood);
+}
+
+.tut-arrow:active,
+#tut-close:active,
+#tut-skip:active {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 var(--wood);
+}
+
+.tut-arrow,
+#tut-close {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 50%;
+}
+
+.tut-arrow svg,
+#tut-close svg {
+  width: 60%;
+  height: 60%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tut-arrow {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  background: var(--orange);
+  color: #fff;
+}
+
+#tut-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 46px;
+  height: 46px;
 }
 
 #tut-skip {
-  align-self: flex-end;
+  position: absolute;
+  right: calc(10px + var(--sr));
+  bottom: calc(14px + var(--sb));
+  min-width: 84px;
+  min-height: 44px;
+  padding: 4px 12px;
+  border-radius: 14px;
+  font-size: 18px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #tut-track {
+    transition: none;
+  }
 }
 
 .end-card #end-title.win {
