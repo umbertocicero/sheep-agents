@@ -1,3 +1,4 @@
+import { bleatVoices } from '../audio/bleats';
 import type { Sfx } from '../audio/sfx';
 import { BotBrain } from '../bots/botBrain';
 import { cloneConfig, type Config, type Difficulty } from '../config';
@@ -53,6 +54,8 @@ export class Match {
   private fpsTime = 0;
   fps = 0;
   showFps = false;
+  /** Il belato di ogni pecora, fisso per la partita. */
+  private readonly voices: number[];
   private perfCheckDone = false;
   private perfSamples: number[] = [];
   onEnd: ((s: MatchSummary) => void) | null = null;
@@ -79,6 +82,7 @@ export class Match {
       .filter((id) => id !== this.sim.playerId)
       .map((id, i) => new BotBrain(id, diff, new Rng(deriveSeed(seed, 1000 + i)), this.cfg, this.sim.world));
     this.coach = new Coach(this.sim);
+    this.voices = bleatVoices(this.sim.sheep.length, deriveSeed(seed, 500));
     renderer.resetSheep(this.sim.sheep.length);
     const p = this.sim.player!;
     renderer.rig.yaw = p.yaw;
@@ -192,7 +196,7 @@ export class Match {
           playPanic(this.sfx, this.renderer, e.kind, e.x, e.z, e.fromAgent);
           break;
         case 'bleat':
-          this.sfx.bleat(e.x, e.z, e.id * 7 + 3);
+          this.sfx.bleat(e.x, e.z, e.id, this.voices[e.id]);
           break;
         case 'jump':
           this.sfx.jump(e.x, e.z);

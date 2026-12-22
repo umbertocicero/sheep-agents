@@ -63,7 +63,7 @@ class Bed {
   alive = new Set<Phone>();
 
   constructor(seed = 77) {
-    this.room = new Room('ABCDE', { random32: () => seed, token: () => `segreto-${++this.n}` }, this.now);
+    this.room = new Room('ABCDE', { random32: () => seed++, token: () => `segreto-${++this.n}` }, this.now);
   }
 
   join(name: string, token?: string): Phone {
@@ -210,6 +210,19 @@ describe('partita online', () => {
       for (const s of p.snaps) for (const q of s.sheep) if (q.alive) expect(q.deadAgent).toBe(false);
     }
     expect(a.raw.some((r) => r.includes(b.token))).toBe(false);
+  });
+
+  it('tutti ricevono lo stesso numero per i belati, anche chi si ricollega', () => {
+    const { bed, a, b } = playing();
+    const voices = a.last('match')!.voices;
+    expect(typeof voices).toBe('number');
+    expect(b.last('match')!.voices).toBe(voices);
+    // Non deve essere il seed (77), da cui si ricaverebbero i ruoli.
+    expect(voices).not.toBe(77);
+    b.drop();
+    bed.alive.delete(b);
+    const b2 = bed.join('Bruno', b.token);
+    expect(b2.last('match')!.voices).toBe(voices);
   });
 
   it('chi arriva tardi guarda e gioca la successiva', () => {

@@ -21,6 +21,7 @@ Prima di un commit: `npm test && npm run build`.
 - `src/net/`: protocollo, collegamento, interpolazione, previsione del proprio movimento, schermate online.
 - `server/room.ts`: logica delle stanze, senza Cloudflare e quindi testabile. `server/worker.ts` è solo l'involucro.
 - `src/sim/world.ts`: mappa (oggetti, alberi), collisioni, `rayBlock` per vista e colpi, `avoid` per aggirare gli ostacoli. I modelli sono in `src/render/props.ts`.
+- `src/audio/bleats.ts`: assegna a ogni pecora un belato registrato, fisso per la partita e indipendente dal ruolo. Online il server manda lo stesso numero casuale a tutti.
 - `src/config.ts`: tutti i parametri di bilanciamento.
 
 ## Regole da non rompere

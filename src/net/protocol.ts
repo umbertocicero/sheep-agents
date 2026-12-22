@@ -94,7 +94,8 @@ export type ErrorCode = 'full' | 'missing' | 'replaced' | 'bad';
 export type ServerMessage =
   | { t: 'joined'; token: string }
   | RoomInfo
-  | { t: 'match'; sheep: number | null; count: number; duration: number }
+  /** `voices`: numero casuale, estraneo al seed, da cui ogni client ricava lo stesso belato per ogni pecora. */
+  | { t: 'match'; sheep: number | null; count: number; duration: number; voices?: number }
   | { t: 'ev'; time: number; e: SimEvent[] }
   | { t: 'end'; reason: EndReason; draw: boolean; agents: EndAgent[] }
   | { t: 'error'; code: ErrorCode }

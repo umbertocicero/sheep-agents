@@ -5,7 +5,7 @@ description: Usare per creare o cercare suoni, musica, voci, immagini, texture o
 
 # Risorse per Sheep Agents
 
-Oggi il gioco non usa file esterni: i suoni nascono in `src/audio/sfx.ts` e i modelli in `src/render/`. Parti sempre da lì. Aggiungi un file solo se Umberto lo chiede o se il codice non può dare un risultato accettabile.
+Oggi l'unico materiale esterno sono i belati, cinque registrazioni CC0 in `src/assets/belati/`: gli altri suoni nascono in `src/audio/sfx.ts` e i modelli in `src/render/`. Parti sempre da lì. Aggiungi un file solo se Umberto lo chiede o se il codice non può dare un risultato accettabile.
 
 ## Quale strumento
 
@@ -31,7 +31,7 @@ Usa solo gli strumenti presenti nella sessione. Se ne manca uno, dillo: non chie
 
 ## Licenze
 
-Prima di aggiungere un file controlla che la licenza permetta di distribuirlo in un gioco pubblico. Poi aggiungi origine, autore e licenza alla tabella "Licenze" di `README.md` e correggi la frase "Nessun asset di terze parti".
+Prima di aggiungere un file controlla che la licenza permetta di distribuirlo in un gioco pubblico. Poi aggiungi origine, autore e licenza alla tabella "Licenze" di `README.md` e correggi la frase "Nessun altro asset di terze parti".
 
 ## Alla fine
 
