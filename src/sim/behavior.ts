@@ -164,8 +164,9 @@ export class CalmBrain {
         }
       } else if (d > 1e-4) {
         const sp = f.walkSpeed * this.speedF * clamp(arrive / 0.8, 0.35, 1);
-        vx = (dx / d) * sp + sepX * f.separationWeight * 0.6 + (this.straight ? 0 : ax * f.alignmentWeight * 0.3);
-        vz = (dz / d) * sp + sepZ * f.separationWeight * 0.6 + (this.straight ? 0 : az * f.alignmentWeight * 0.3);
+        const [ox, oz] = world.avoid(self.x, self.z, (dx / d) * sp, (dz / d) * sp, wp.x, wp.z);
+        vx = ox + sepX * f.separationWeight * 0.6 + (this.straight ? 0 : ax * f.alignmentWeight * 0.3);
+        vz = oz + sepZ * f.separationWeight * 0.6 + (this.straight ? 0 : az * f.alignmentWeight * 0.3);
         const l = Math.hypot(vx, vz);
         const max = f.walkSpeed;
         if (l > max) {
@@ -304,7 +305,13 @@ export function panicDesire(
     const dz = wp.z - self.z;
     const d = Math.hypot(dx, dz);
     if (d < 1e-4) return [0, 0];
-    return [(dx / d) * speed, (dz / d) * speed];
+    return world.avoid(self.x, self.z, (dx / d) * speed, (dz / d) * speed, wp.x, wp.z);
+  };
+
+  /** Fuga senza una meta precisa: scivola lungo i recinti e aggira gli ostacoli. */
+  const flee = (vx: number, vz: number): [number, number] => {
+    const [ox, oz] = world.slide(self.x, self.z, vx, vz);
+    return world.avoid(self.x, self.z, ox, oz, self.x + ox * 2, self.z + oz * 2);
   };
 
   switch (kind) {
@@ -315,7 +322,7 @@ export function panicDesire(
       const d = Math.hypot(dx, dz);
       if (d < 1.6) return { vx: 0, vz: 0, run: false, look: ev };
       const sp = Math.min(f.trotSpeed, d * 1.2);
-      const [vx, vz] = world.slide(self.x, self.z, (dx / d) * sp, (dz / d) * sp);
+      const [vx, vz] = flee((dx / d) * sp, (dz / d) * sp);
       return { vx, vz, run: true, look: null };
     }
     case 'thunder': {
@@ -338,7 +345,7 @@ export function panicDesire(
       dx /= d;
       dz /= d;
       const sp = d > 22 ? f.trotSpeed : f.runSpeed;
-      const [vx, vz] = world.slide(self.x, self.z, dx * sp, dz * sp);
+      const [vx, vz] = flee(dx * sp, dz * sp);
       return { vx, vz, run: true, look: null };
     }
     case 'gate': {
@@ -363,7 +370,7 @@ export function panicDesire(
       const rx = dx * c - dz * s;
       const rz = dx * s + dz * c;
       const sp = d > 25 ? f.trotSpeed : f.runSpeed;
-      const [vx, vz] = world.slide(self.x, self.z, rx * sp, rz * sp);
+      const [vx, vz] = flee(rx * sp, rz * sp);
       return { vx, vz, run: true, look: null };
     }
   }

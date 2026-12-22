@@ -138,8 +138,10 @@ export class BotBrain {
         const dz = c.z - self.z;
         const d = Math.hypot(dx, dz);
         if (d > 2) {
-          this.applyVelocity(cmd, (dx / d) * this.cfg.flock.walkSpeed, (dz / d) * this.cfg.flock.walkSpeed);
-          cmd.lookYaw = yawOf(dx, dz);
+          const w = this.cfg.flock.walkSpeed;
+          const [vx, vz] = this.world.avoid(self.x, self.z, (dx / d) * w, (dz / d) * w, c.x, c.z);
+          this.applyVelocity(cmd, vx, vz);
+          cmd.lookYaw = yawOf(vx, vz);
           return cmd;
         }
       }

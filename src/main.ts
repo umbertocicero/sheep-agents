@@ -88,7 +88,7 @@ function renderDemo(dt: number, wall: number): void {
   }
   cx /= demo.sheep.length;
   cz /= demo.sheep.length;
-  renderer.renderFree(demo, demoAcc / demo.dt, dt, wall, cx + Math.sin(demoAngle) * 22, 11, cz + Math.cos(demoAngle) * 22, cx, 0.5, cz);
+  renderer.renderFree(demo, demoAcc / demo.dt, dt, wall, cx + Math.sin(demoAngle) * 22, 14, cz + Math.cos(demoAngle) * 22, cx, 0.5, cz);
 }
 
 // ------------------------------------------------------------ menu
@@ -176,7 +176,7 @@ $('close-fs-help').addEventListener('click', () => show('fs-help', false));
 const TUTORIAL = [
   {
     t: 'Sei un agente sotto la lana',
-    p: ['Nel gregge di 50 pecore si nascondono 6 agenti. Tu sei uno di loro.', 'Confonditi: bruca, cammina piano, fermati, guardati intorno, bela.'],
+    p: ['Nel gregge di 50 pecore si nascondono 6 agenti. Tu sei uno di loro.', 'Confonditi: bruca, cammina piano, fermati, guardati intorno, bela.', 'Balle, siepi, trattori e granturco ti coprono: usali, ma non restarci da solo.'],
   },
   {
     t: 'Quando il gregge si spaventa, imitalo!',

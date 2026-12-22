@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { World } from '../sim/world';
 import { at, flatMat, merge, paint } from './geometry';
+import { SeeThrough, buildCorn, coverGeometries, treeGeometries } from './props';
 
 export interface Environment {
   root: THREE.Group;
@@ -8,7 +9,8 @@ export interface Environment {
   cameraColliders: THREE.Box3[];
   outerGates: THREE.Group[];
   innerGate: THREE.Group;
-  update(t: number): void;
+  /** `camera` nulla: nessuna propria pecora da tenere in vista. */
+  update(t: number, camera: THREE.Vector3 | null, x: number, z: number): void;
   slamGate(x: number): void;
 }
 
@@ -124,7 +126,7 @@ export function buildEnvironment(world: World): Environment {
   }
 
   // ---------------- fienile
-  const barn = world.boxes.find((b) => b.name === 'barn')!;
+  const barn = world.boxes.find((b) => b.kind === 'barn')!;
   const bw = barn.maxX - barn.minX;
   const bd = barn.maxZ - barn.minZ;
   const bcx = (barn.minX + barn.maxX) / 2;
@@ -171,18 +173,8 @@ export function buildEnvironment(world: World): Environment {
   statics.push(paint(at(new THREE.BoxGeometry(0.12, 1.1, 1.3), barn.minX - 0.05, 5.4, bcz), 0x2a1a12, 0, 26));
   colliders.push(new THREE.Box3(new THREE.Vector3(barn.minX - ov, 0, barn.minZ - ov), new THREE.Vector3(barn.maxX + ov, ridge, barn.maxZ + ov)));
 
-  // balle di fieno
-  const hay = world.boxes.find((b) => b.name === 'hay')!;
-  for (let i = 0; i < 3; i++) {
-    const hx = hay.minX + 0.45 + (i % 2) * 0.9;
-    const hz = hay.minZ + 0.9;
-    const hy = i < 2 ? 0.45 : 1.2;
-    statics.push(paint(at(new THREE.CylinderGeometry(0.45, 0.45, 1.6, 8), i < 2 ? hx : hay.minX + 0.9, hy, hz, Math.PI / 2), 0xe2c25a, 0.08, 30 + i));
-  }
-  colliders.push(boxOf(hay));
-
   // ---------------- abbeveratoio
-  const tr = world.boxes.find((b) => b.name === 'trough')!;
+  const tr = world.boxes.find((b) => b.kind === 'trough')!;
   const tw = tr.maxX - tr.minX;
   const td = tr.maxZ - tr.minZ;
   const tcx = (tr.minX + tr.maxX) / 2;
@@ -195,45 +187,26 @@ export function buildEnvironment(world: World): Environment {
   root.add(water);
   colliders.push(boxOf(tr));
 
-  // ---------------- trattore
-  const tc = world.boxes.find((b) => b.name === 'tractor')!;
-  const cx = (tc.minX + tc.maxX) / 2;
-  const cz = (tc.minZ + tc.maxZ) / 2;
-  const red = 0xd9542b;
-  statics.push(paint(at(new THREE.BoxGeometry(2.2, 0.9, 1.1), cx + 0.6, 1.05, cz), red, 0.05, 50));
-  statics.push(paint(at(new THREE.BoxGeometry(1.4, 0.7, 1.5), cx - 0.9, 1.0, cz), red, 0.05, 51));
-  statics.push(paint(at(new THREE.BoxGeometry(1.2, 0.08, 1.5), cx - 0.9, 2.45, cz), red, 0.05, 52));
-  for (const [ox, oz] of [[-0.35, -0.65], [-1.45, -0.65], [-0.35, 0.65], [-1.45, 0.65]]) {
-    statics.push(paint(at(new THREE.BoxGeometry(0.07, 1.1, 0.07), cx + ox, 1.9, cz + oz), 0x333333, 0, 53));
-  }
-  statics.push(paint(at(new THREE.BoxGeometry(0.7, 0.5, 0.6), cx - 0.9, 1.55, cz), 0x3a2e2a, 0, 54));
-  statics.push(paint(at(new THREE.CylinderGeometry(0.07, 0.07, 0.8, 6), cx + 1.0, 1.85, cz + 0.35), 0x333333, 0, 55));
-  for (const sz of [-1, 1]) {
-    statics.push(paint(at(new THREE.CylinderGeometry(0.85, 0.85, 0.45, 10), cx - 1.0, 0.85, cz + sz * 0.98, Math.PI / 2), 0x2a2a2a, 0.04, 56));
-    statics.push(paint(at(new THREE.CylinderGeometry(0.42, 0.42, 0.47, 8), cx - 1.0, 0.85, cz + sz * 0.98, Math.PI / 2), 0xe9c046, 0, 57));
-    statics.push(paint(at(new THREE.CylinderGeometry(0.45, 0.45, 0.3, 10), cx + 1.35, 0.45, cz + sz * 0.72, Math.PI / 2), 0x2a2a2a, 0.04, 58));
-  }
-  statics.push(paint(at(new THREE.BoxGeometry(0.1, 0.25, 0.3), cx + 1.72, 1.2, cz), 0xfff2b0, 0, 59));
-  colliders.push(new THREE.Box3(new THREE.Vector3(tc.minX, 0, tc.minZ), new THREE.Vector3(tc.maxX, 2.6, tc.maxZ)));
+  // ---------------- trattori, balle, siepi, cataste
+  statics.push(...coverGeometries(world.boxes, R));
+  for (const b of world.boxes) if (b.kind !== 'barn' && b.kind !== 'trough') colliders.push(boxOf(b));
+
+  // ---------------- granturco
+  const see = new SeeThrough();
+  root.add(buildCorn(world.corn, R, see.material(true, true)));
 
   // ---------------- alberi
-  const addTree = (x: number, z: number, kind: 'pine' | 'round', s: number, collide: boolean) => {
-    statics.push(paint(at(new THREE.CylinderGeometry(0.22 * s, 0.32 * s, 1.6 * s, 6), x, 0.8 * s, z), 0x6b4428, 0.05, Math.floor(x * 10)));
-    if (kind === 'pine') {
-      for (let i = 0; i < 3; i++) {
-        const r = (1.7 - i * 0.45) * s;
-        statics.push(paint(at(new THREE.ConeGeometry(r, 1.9 * s, 7), x, (1.9 + i * 1.15) * s, z, 0, R() * 3), 0x2f6b3a, 0.08, i + 60));
-      }
-    } else {
-      statics.push(paint(at(new THREE.IcosahedronGeometry(1.6 * s, 0), x, 2.9 * s, z, R(), R()), 0x5c9a3a, 0.1, 70));
-      statics.push(paint(at(new THREE.IcosahedronGeometry(1.0 * s, 0), x + 0.8 * s, 2.4 * s, z + 0.3 * s, R(), R()), 0x6aa843, 0.1, 71));
-    }
+  const trunks: THREE.BufferGeometry[] = [];
+  const addTree = (x: number, z: number, kind: 'pine' | 'round', s: number, collide: boolean, r = 0.45 * s) => {
+    const { trunk, crown } = treeGeometries({ x, z, r, kind, scale: s }, R, collide ? 1 : 0);
+    statics.push(...crown);
+    // I tronchi vicini non fermano la telecamera: si aprono per lasciar vedere la propria pecora.
+    (collide ? trunks : statics).push(...trunk);
     if (collide) {
-      colliders.push(new THREE.Box3(new THREE.Vector3(x - 0.35 * s, 0, z - 0.35 * s), new THREE.Vector3(x + 0.35 * s, 1.6 * s, z + 0.35 * s)));
-      colliders.push(new THREE.Box3(new THREE.Vector3(x - 1.3 * s, 1.5 * s, z - 1.3 * s), new THREE.Vector3(x + 1.3 * s, 4.5 * s, z + 1.3 * s)));
+      colliders.push(new THREE.Box3(new THREE.Vector3(x - 1.4 * s, 2 * s, z - 1.4 * s), new THREE.Vector3(x + 1.4 * s, 5.2 * s, z + 1.4 * s)));
     }
   };
-  for (const t of world.trees) addTree(t.x, t.z, t.kind, t.scale, true);
+  for (const t of world.trees) addTree(t.x, t.z, t.kind, t.scale, true, t.r);
   for (let i = 0; i < 70; i++) {
     const a = R() * Math.PI * 2;
     const rr = 55 + R() * 60;
@@ -244,18 +217,20 @@ export function buildEnvironment(world: World): Environment {
     const out = Math.hypot(ox, oz);
     const y = out > 0 ? Math.min(30, out * 0.12 + Math.sin(x * 0.07) * Math.cos(z * 0.05) * out * 0.06) : 0;
     const before = statics.length;
-    addTree(x, z, R() < 0.7 ? 'pine' : 'round', 1 + R() * 0.8, false);
+    addTree(x, z, R() < 0.7 ? 'pine' : 'round', 1.3 + R(), false);
     for (let k = before; k < statics.length; k++) statics[k].translate(0, y - 0.2, 0);
   }
   // alberi appena fuori dal recinto (cornice)
   for (let i = 0; i < 26; i++) {
     const side = i % 4;
     const t = R() * 2 - 1;
-    const off = 4 + R() * 6;
+    const off = 5 + R() * 7;
     const x = side < 2 ? t * W : (side === 2 ? -1 : 1) * (W + off);
     const z = side < 2 ? (side === 0 ? -1 : 1) * (D + off) : t * D;
-    addTree(x, z, R() < 0.6 ? 'pine' : 'round', 0.9 + R() * 0.6, true);
+    addTree(x, z, R() < 0.6 ? 'pine' : 'round', 1.4 + R() * 0.7, true);
   }
+
+  root.add(new THREE.Mesh(merge(trunks), see.material(false, false)));
 
   // ---------------- montagne
   for (let i = 0; i < 22; i++) {
@@ -271,9 +246,11 @@ export function buildEnvironment(world: World): Environment {
 
   // ---------------- fiori, ciuffi e sassi
   const flowerColors = [0xffffff, 0xf7d046, 0xe86fa8, 0x9b7be0, 0xf08a3c];
+  const covered = (x: number, z: number) => [...world.boxes, ...world.corn].some((b) => x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ);
   for (let i = 0; i < 420; i++) {
     const x = (R() * 2 - 1) * (W - 1);
     const z = (R() * 2 - 1) * (D - 1);
+    if (covered(x, z)) continue;
     if (R() < 0.55) {
       statics.push(paint(at(new THREE.ConeGeometry(0.12, 0.35, 3), x, 0.15, z, 0, R() * 3), 0x6f9f3c, 0.1, i));
     } else {
@@ -283,7 +260,7 @@ export function buildEnvironment(world: World): Environment {
   for (let i = 0; i < 14; i++) {
     const x = (R() * 2 - 1) * (W - 3);
     const z = (R() * 2 - 1) * (D - 3);
-    if (Math.abs(x) < 3) continue;
+    if (Math.abs(x) < 3 || covered(x, z)) continue;
     statics.push(paint(at(new THREE.DodecahedronGeometry(0.25 + R() * 0.25, 0), x, 0.08, z, R(), R()), 0x9d978b, 0.08, i));
   }
 
@@ -312,8 +289,9 @@ export function buildEnvironment(world: World): Environment {
     cameraColliders: colliders,
     outerGates,
     innerGate,
-    update(t: number) {
+    update(t, camera, x, z) {
       lastT = t;
+      see.update(t, camera, x, z);
       clouds.rotation.y = t * 0.004;
       water.position.y = 0.64 + Math.sin(t * 2) * 0.01;
       for (const s of slams) {

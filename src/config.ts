@@ -40,6 +40,10 @@ export const CONFIG = {
     halfDepth: 25,
     gateHalfWidth: 1.35,
     fenceThickness: 0.14,
+    /** Metri di granturco tra due pecore oltre i quali non si vedono più. */
+    cornHideDepth: 1.5,
+    /** Quanto avanti pecore e bot guardano per aggirare un ostacolo (m). */
+    avoidLook: 3,
   },
   flock: {
     total: 50,
