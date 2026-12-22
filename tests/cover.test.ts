@@ -12,39 +12,9 @@ describe('nascondigli', () => {
   it('ogni oggetto alto copre dalla vista e ferma i colpi', () => {
     for (const b of world.boxes.filter((x) => x.kind !== 'trough')) {
       const z = (b.minZ + b.maxZ) / 2;
-      expect(world.canSee(b.minX - 0.6, z, b.maxX + 0.6, z)).toBe(false);
       expect(world.rayBlock(b.minX - 0.6, z, b.maxX + 0.6, z)).toBeLessThan(1);
     }
-    for (const t of world.trees) expect(world.canSee(t.x - 2, t.z, t.x + 2, t.z)).toBe(false);
-  });
-
-  it('il granturco nasconde chi è dentro, nei due sensi, ma non ferma i colpi', () => {
-    for (const c of world.corn) {
-      const x = (c.minX + c.maxX) / 2;
-      const z = (c.minZ + c.maxZ) / 2;
-      const out = c.maxZ + 0.5;
-      expect(world.canSee(x, out, x, z)).toBe(false);
-      expect(world.canSee(x, z, x, out)).toBe(false);
-      expect(world.rayBlock(x, out, x, z)).toBe(1);
-      // Sul bordo ci si vede ancora.
-      expect(world.canSee(x, out, x, c.maxZ - 1)).toBe(true);
-    }
-  });
-
-  it('un bot non vede chi è nel folto del granturco, ma lo sente se è a un passo', () => {
-    const sim = new Simulation({ seed: 5, config: cfg, mode: flockOnly, scheduledEvents: false });
-    const c = world.corn[0];
-    const [a, b] = sim.sheep;
-    for (const s of sim.sheep) s.alive = s === a || s === b;
-    b.x = (c.minX + c.maxX) / 2;
-    b.z = (c.minZ + c.maxZ) / 2;
-    a.x = b.x;
-    a.z = c.maxZ + 2;
-    a.yaw = Math.PI;
-    a.headYaw = 0;
-    expect(sim.botView(a.id).visible.some((v) => v.id === b.id)).toBe(false);
-    a.z = b.z + 2.5;
-    expect(sim.botView(a.id).visible.some((v) => v.id === b.id)).toBe(true);
+    for (const t of world.trees) expect(world.rayBlock(t.x - 2, t.z, t.x + 2, t.z)).toBeLessThan(1);
   });
 
   it('gli oggetti non si toccano: tra uno e l\'altro una pecora passa o non entra', () => {

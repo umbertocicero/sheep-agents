@@ -176,7 +176,7 @@ $('close-fs-help').addEventListener('click', () => show('fs-help', false));
 const TUTORIAL = [
   {
     t: 'Sei un agente sotto la lana',
-    p: ['Nel gregge di 50 pecore si nascondono 6 agenti. Tu sei uno di loro.', 'Confonditi: bruca, cammina piano, fermati, guardati intorno, bela.', 'Balle, siepi, trattori e granturco ti coprono: usali, ma non restarci da solo.'],
+    p: ['Nel gregge di 50 pecore si nascondono 6 agenti. Tu sei uno di loro.', 'Confonditi: bruca, cammina piano, fermati, guardati intorno, bela.', 'Balle, trattori e tronchi ti coprono: usali, ma non restarci da solo.'],
   },
   {
     t: 'Quando il gregge si spaventa, imitalo!',
