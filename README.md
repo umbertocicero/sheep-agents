@@ -34,6 +34,7 @@
 | **CORRI** · **BRUCA** · **BELA** | Shift · G · E |
 | **MIRA** · **SPARA** | R o tasto destro · F o click sinistro |
 | ❚❚ pausa | Esc / P |
+| ⛶ schermo intero (su iPhone: istruzioni per la schermata Home) | ⛶ nel menu o in pausa |
 
 Pannello debug nascosto: **tocca 3 volte il timer** (oppure tasto `` ` `` / F2, oppure aggiungi `?debug` all'URL). Permette di forzare gli eventi, mostrare gli agenti e gli fps.
 

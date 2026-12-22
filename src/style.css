@@ -131,6 +131,38 @@ button {
   z-index: 3;
 }
 
+/* Schermo intero: accanto alla pausa in partita (e nel menu di pausa, sopra lo stesso), in alto a destra nei menu. */
+.fs-btn {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  left: calc(66px + var(--sl));
+}
+
+.fs-btn svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+#menu .fs-btn {
+  left: auto;
+  right: calc(12px + var(--sr));
+}
+
+.can-fullscreen #hud .top {
+  left: calc(124px + var(--sl));
+}
+
+/* Lascia libero l'angolo del pulsante sugli schermi stretti. */
+.card.menu-card {
+  max-width: min(560px, 100% - 108px);
+}
+
 #revealed {
   position: absolute;
   top: calc(62px + var(--st));

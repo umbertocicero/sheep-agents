@@ -1,6 +1,7 @@
 import './style.css';
 import { Sfx } from './audio/sfx';
 import { cloneConfig, type Difficulty } from './config';
+import { setupFullscreen } from './game/fullscreen';
 import { fmtTime, type Hud } from './game/hud';
 import { Match, type MatchSummary } from './game/match';
 import { CUE_LABEL } from './game/coach';
@@ -168,6 +169,8 @@ $('close-settings').addEventListener('click', () => {
 });
 $('open-credits').addEventListener('click', () => show('credits', true));
 $('close-credits').addEventListener('click', () => show('credits', false));
+setupFullscreen(Array.from(document.querySelectorAll<HTMLElement>('.fs-btn')), () => show('fs-help', true));
+$('close-fs-help').addEventListener('click', () => show('fs-help', false));
 
 // ------------------------------------------------------------ tutorial (max 20 s)
 const TUTORIAL = [
