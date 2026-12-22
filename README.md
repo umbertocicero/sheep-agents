@@ -93,6 +93,7 @@ Istruzioni per avviare, testare e pubblicare: vedi **[AVVIO.md](./AVVIO.md)**.
 | Modelli 3D (pecore, fienile, trattore, alberi, montagne…) | generati via codice (procedurali) | MIT (originali) |
 | Belati (`src/assets/belati/`) | registrazioni di pecore vere: [Sheyvan](https://freesound.org/people/Sheyvan/sounds/471162/) (1), [Garuda1982](https://freesound.org/people/Garuda1982/sounds/428103/) (2 e 5), [Yuval](https://freesound.org/people/Yuval/sounds/210511/) (3 e 4), ritagliate e convertite | CC0 |
 | Altri suoni (abbaio, tuono, secchio, cancello, sparo, ambiente) | sintetizzati in tempo reale con Web Audio | MIT (originali) |
+| Icona (`public/*.png`) | generata con IA (GPT Image tramite ElevenLabs) su descrizione originale | secondo i termini del servizio, non CC0 |
 | [Three.js](https://github.com/mrdoob/three.js) | dipendenza runtime | MIT |
 | Vite, TypeScript, Vitest | solo sviluppo | MIT / Apache-2.0 |
 
