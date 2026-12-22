@@ -220,12 +220,12 @@ export function sheepHeadGeometry(): THREE.BufferGeometry {
 
 /** Cuffia di riccioli sulla testa. */
 export function sheepCapGeometry(): THREE.BufferGeometry {
-  return share(at(woolBlob(0.25, 0.175, 0.225, 22, 0.33, 6), 0, 0.245, 0.03, 0.15));
+  return share(at(woolBlob(0.25, 0.175, 0.225, 22, 0.33, 5), 0, 0.245, 0.03, 0.15));
 }
 
 /** Bulbo dell'occhio, centrato nell'origine. */
 export function eyeballGeometry(): THREE.BufferGeometry {
-  return share(ball(0xffffff, 0, 0, 0, EYE.r, EYE.r, EYE.r, 2));
+  return share(ball(0xffffff, 0, 0, 0, EYE.r, EYE.r, EYE.r, 1));
 }
 
 /** Pupilla: sporge verso +Z dal centro dell'occhio, si orienta ruotandola. */
@@ -240,13 +240,13 @@ export function pupilGeometry(): THREE.BufferGeometry {
 export function eyelidGeometry(): THREE.BufferGeometry {
   const r = EYE.r * 1.07;
   const g = new THREE.SphereGeometry(r, 12, 5, 0, Math.PI * 2, 0, Math.PI / 2);
-  return share(merge([shade(g, solid(LID)), shade(new THREE.TorusGeometry(r * 0.985, 0.007, 4, 16).rotateX(Math.PI / 2), solid(LID))]));
+  return share(merge([shade(g, solid(LID)), shade(new THREE.TorusGeometry(r * 0.985, 0.007, 3, 12).rotateX(Math.PI / 2), solid(LID))]));
 }
 
 /** Bocca: alta 1 di scala quando è spalancata, una linea quando è chiusa. */
 export function mouthGeometry(): THREE.BufferGeometry {
   return share(merge([
-    ball(0x3a1b1e, 0, 0, 0, 0.088, 0.07, 0.03, 2),
+    ball(0x3a1b1e, 0, 0, 0, 0.088, 0.07, 0.03, 1),
     ball(0xd0696c, 0, -0.033, 0.014, 0.05, 0.024, 0.022),
     paint(at(new THREE.BoxGeometry(0.108, 0.022, 0.014), 0, 0.037, 0.022), 0xfffaf0),
   ]));

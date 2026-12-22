@@ -3,6 +3,7 @@ import { BotBrain } from '../bots/botBrain';
 import { cloneConfig, type Config, type Difficulty } from '../config';
 import type { Input } from '../input/input';
 import type { GameRenderer } from '../render/renderer';
+import { isJumping } from '../sim/jump';
 import { clamp, yawOf } from '../sim/math';
 import { ClassicMode } from '../sim/modes/classic';
 import { Rng, deriveSeed } from '../sim/rng';
@@ -10,7 +11,7 @@ import { Simulation } from '../sim/simulation';
 import type { Command, MatchResult, PanicKind, SimEvent } from '../sim/types';
 import { Coach } from './coach';
 import { HeadLook } from './headLook';
-import { fmtTime, paintHud, playPanic, type Hud } from './hud';
+import { fmtTime, paintHud, playLanding, playPanic, type Hud } from './hud';
 
 export interface MatchSummary {
   result: MatchResult;
@@ -86,10 +87,10 @@ export class Match {
     const fz = Math.cos(rig.yaw);
     const rx = -fz;
     const rz = fx;
-    const edges = firstSub ? this.input.consumeEdges() : { bleat: false, fire: false };
+    const edges = firstSub ? this.input.consumeEdges() : { bleat: false, fire: false, jump: false };
     const shots = p.agent?.shots ?? 0;
     if (shots <= 0) this.input.aimToggle = false;
-    const aiming = this.input.aiming && shots > 0;
+    const aiming = this.input.aiming && shots > 0 && !isJumping(p, this.cfg);
     const aimYaw = yawOf(this.aimProbe.x - p.x, this.aimProbe.z - p.z);
     const gaze = this.head.tick({
       bodyYaw: p.yaw, cameraYaw: rig.yaw, cameraPitch: rig.pitch, moving: Math.hypot(mv.x, mv.y) > 0.05, running: mv.run,
@@ -102,6 +103,7 @@ export class Match {
       run: mv.run,
       graze: this.input.grazeToggle,
       bleat: edges.bleat,
+      jump: edges.jump,
       aim: aiming,
       fire: edges.fire && aiming,
       lookYaw: aiming ? aimYaw : gaze.yaw,
@@ -181,6 +183,12 @@ export class Match {
           break;
         case 'bleat':
           this.sfx.bleat(e.x, e.z, e.id * 7 + 3);
+          break;
+        case 'jump':
+          this.sfx.jump(e.x, e.z);
+          break;
+        case 'land':
+          playLanding(this.sfx, this.renderer, e.x, e.z, e.roll);
           break;
         case 'draw': {
           const s = this.sim.sheep[e.id];

@@ -15,6 +15,8 @@ export interface Command {
   graze: boolean;
   /** Fronte: true solo nel tick in cui si preme. */
   bleat: boolean;
+  /** Fronte: true solo nel tick in cui si preme. */
+  jump: boolean;
   aim: boolean;
   /** Fronte: true solo nel tick in cui si preme. */
   fire: boolean;
@@ -29,7 +31,7 @@ export interface Command {
 
 export function emptyCommand(id: number, lookYaw = 0): Command {
   return {
-    id, moveX: 0, moveZ: 0, run: false, graze: false, bleat: false,
+    id, moveX: 0, moveZ: 0, run: false, graze: false, bleat: false, jump: false,
     aim: false, fire: false, lookYaw, lookPitch: 0, aimYaw: lookYaw,
   };
 }
@@ -55,6 +57,8 @@ export interface PublicSheep {
   revealed: boolean;
   /** 0..1 avanzamento estrazione occhiali/pistola. */
   aimProgress: number;
+  /** 0 = a terra, 0..1 = in aria, 1..2 = rotolata. */
+  jump: number;
 }
 
 export interface PanicEvent {
@@ -71,6 +75,8 @@ export interface PanicEvent {
 export type SimEvent =
   | { type: 'panic'; kind: PanicKind; x: number; z: number; fromAgent: number | null }
   | { type: 'bleat'; id: number; x: number; z: number }
+  | { type: 'jump'; id: number; x: number; z: number }
+  | { type: 'land'; id: number; x: number; z: number; roll: boolean }
   | { type: 'draw'; id: number }
   | { type: 'shot'; id: number; x: number; z: number; tx: number; tz: number; hitId: number | null }
   | { type: 'eliminated'; id: number; by: number; wasAgent: boolean; x: number; z: number }

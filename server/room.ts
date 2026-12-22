@@ -31,6 +31,7 @@ interface Player {
   cmd: NetCommand | null;
   cmdTick: number;
   bleat: boolean;
+  jumpUntil: number;
   fireUntil: number;
   firedBefore: number;
   // Limite di messaggi
@@ -101,7 +102,7 @@ export class Room {
   private newPlayer(id: number, token: string, name: string, now: number): Player {
     return {
       id, token, name, conn: null, heardAt: now, offlineSince: now, waiting: false, sheep: null, cmd: null, cmdTick: 0,
-      bleat: false, fireUntil: -1, firedBefore: 0, windowAt: now, windowCount: 0,
+      bleat: false, jumpUntil: -1, fireUntil: -1, firedBefore: 0, windowAt: now, windowCount: 0,
     };
   }
 
@@ -237,13 +238,15 @@ export class Room {
 
   private command(p: Player, m: Record<string, unknown>): void {
     if (!this.sim || p.sheep === null) return;
-    const f = num(m.f, 0, 31) | 0;
+    const f = num(m.f, 0, 63) | 0;
     p.cmd = {
       t: 'cmd', s: num(m.s, 0, 2 ** 30) | 0, x: num(m.x, -1, 1), z: num(m.z, -1, 1), f,
       y: num(m.y, -1000, 1000), p: num(m.p, -2, 2), a: num(m.a, -1000, 1000), r: num(m.r, 0, 1e6),
     };
     p.cmdTick = this.sim.tick;
     if (f & FLAG.bleat) p.bleat = true;
+    // Come per lo sparo: sul telefono la pausa tra due salti può finire un attimo prima che qui.
+    if (f & FLAG.jump) p.jumpUntil = this.sim.time + 0.3;
     if (f & FLAG.fire) {
       // La pistola può essere pronta sul telefono un attimo prima che qui.
       p.fireUntil = this.sim.time + 0.3;
@@ -347,6 +350,7 @@ export class Room {
       p.sheep = mode.humanIds[i];
       p.cmd = null;
       p.bleat = false;
+      p.jumpUntil = -1;
       p.fireUntil = -1;
       p.heardAt = now;
     });
@@ -371,7 +375,7 @@ export class Room {
     }
     const fire = sim.time <= p.fireUntil && s.agent!.shotsFired === p.firedBefore;
     const cmd: Command = {
-      id, moveX: c.x, moveZ: c.z, run: !!(c.f & FLAG.run), graze: !!(c.f & FLAG.graze), bleat: p.bleat,
+      id, moveX: c.x, moveZ: c.z, run: !!(c.f & FLAG.run), graze: !!(c.f & FLAG.graze), bleat: p.bleat, jump: sim.time <= p.jumpUntil,
       aim: !!(c.f & FLAG.aim), fire, lookYaw: c.y, lookPitch: c.p, aimYaw: c.a,
       rewind: clamp(sim.time - c.r, 0, NET.maxRewind),
     };
@@ -389,6 +393,7 @@ export class Room {
       for (const p of this.players) if (p.sheep !== null && sim.sheep[p.sheep].alive) cmds.push(this.toCommand(p, p.sheep, now));
       for (const b of this.bots) if (sim.sheep[b.id].alive) cmds.push(b.think(sim.botView(b.id), sim.dt));
       const events = sim.step(cmds);
+      for (const p of this.players) if (p.sheep !== null && sim.sheep[p.sheep].jumpT === 0) p.jumpUntil = -1;
       if (events.length) {
         for (const p of this.online()) {
           const mine = events.filter((e) => e.type !== 'end' && (e.type !== 'penalty' || e.id === p.sheep));

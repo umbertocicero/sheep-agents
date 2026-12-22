@@ -1,4 +1,4 @@
-export type ButtonAction = 'run' | 'graze' | 'bleat' | 'aim' | 'fire';
+export type ButtonAction = 'run' | 'graze' | 'bleat' | 'aim' | 'fire' | 'jump';
 
 /**
  * Raccoglie l'input touch, tastiera e mouse in uno stato unico che il gioco
@@ -12,6 +12,7 @@ export class Input {
   aimToggle = false;
   private bleatEdge = false;
   private fireEdge = false;
+  private jumpEdge = false;
   private lookDX = 0;
   private lookDY = 0;
   private zoomD = 0;
@@ -94,6 +95,9 @@ export class Input {
         break;
       case 'fire':
         this.fireEdge = true;
+        break;
+      case 'jump':
+        this.jumpEdge = true;
         break;
     }
     this.onAction?.(action);
@@ -209,6 +213,7 @@ export class Input {
       if (!this.keys.has(k)) {
         if (k === 'KeyE' || k === 'KeyQ') this.press('bleat');
         if (k === 'KeyG' || k === 'KeyC') this.press('graze');
+        if (k === 'Space') this.press('jump');
         if (k === 'KeyR') this.press('aim');
         if (k === 'KeyF' || k === 'Enter') this.press('fire');
       }
@@ -250,8 +255,9 @@ export class Input {
     return r;
   }
 
-  consumeEdges(): { bleat: boolean; fire: boolean } {
-    const r = { bleat: this.bleatEdge, fire: this.fireEdge };
+  consumeEdges(): { bleat: boolean; fire: boolean; jump: boolean } {
+    const r = { bleat: this.bleatEdge, fire: this.fireEdge, jump: this.jumpEdge };
+    this.jumpEdge = false;
     this.bleatEdge = false;
     this.fireEdge = false;
     return r;
@@ -264,6 +270,7 @@ export class Input {
     this.grazeToggle = false;
     this.aimToggle = false;
     this.mouseAim = false;
+    this.jumpEdge = false;
     this.bleatEdge = false;
     this.fireEdge = false;
     this.lookDX = 0;

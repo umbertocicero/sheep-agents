@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Config } from '../config';
 import type { Role } from '../sim/types';
+import { lerpPhase } from '../sim/jump';
 import { lerp, wrapAngle } from '../sim/math';
 import {
   EYE, MOUTH, eyeballGeometry, eyelidGeometry, flatMat, glassesGeometry, gunGeometry, mouthGeometry, mouthfulGeometry, pupilGeometry,
@@ -25,6 +26,9 @@ export interface SheepView {
   alive: boolean;
   deathTime: number;
   bleatUntil: number;
+  /** Fase del salto a fine e a inizio tick: 0 = a terra, 0..1 = in aria, 1..2 = rotolata. */
+  jump: number;
+  pjump: number;
   agent: { aimT: number } | null;
 }
 
@@ -45,6 +49,7 @@ interface Anim {
   chew: number;
   /** Spavento sul muso, dalla velocità. */
   scare: number;
+  tint: THREE.Color;
   face: Face;
 }
 
@@ -66,7 +71,7 @@ const FACES: Face[] = [
 ];
 
 /** Oltre questa distanza dalla telecamera basta il corpo con meno dettaglio (m). */
-const FAR = 13;
+const FAR = 9;
 
 const LEGS: [number, number][] = [[0.2, 0.33], [-0.2, 0.33], [0.2, -0.36], [-0.2, -0.36]];
 
@@ -118,15 +123,16 @@ export class SheepRenderer {
   private readonly e = new THREE.Euler();
   private readonly v = new THREE.Vector3();
   private readonly s = new THREE.Vector3();
-  private readonly zero = new THREE.Matrix4().makeScale(0, 0, 0);
+  private readonly frustum = new THREE.Frustum();
+  private readonly sphere = new THREE.Sphere(new THREE.Vector3(), 2.5);
 
   constructor(count: number) {
     this.n = count;
     const mat = softMat({ emissive: 0x15161a });
     // Un velo di luce propria tiene bianchi lana e occhi anche dal lato in ombra.
     const white = softMat({ emissive: 0x484c58 });
-    this.body = new THREE.InstancedMesh(sheepBodyGeometry(13), white, count);
-    this.bodyFar = new THREE.InstancedMesh(sheepBodyGeometry(7), white, count);
+    this.body = new THREE.InstancedMesh(sheepBodyGeometry(11), white, count);
+    this.bodyFar = new THREE.InstancedMesh(sheepBodyGeometry(6), white, count);
     this.cap = new THREE.InstancedMesh(sheepCapGeometry(), white, count);
     this.eyes = new THREE.InstancedMesh(eyeballGeometry(), white, count * 2);
     this.pupils = new THREE.InstancedMesh(pupilGeometry(), mat, count * 2);
@@ -164,13 +170,21 @@ export class SheepRenderer {
       const h = Math.sin(i * 12.9898) * 43758.5453;
       const r = h - Math.floor(h);
       c.setRGB(1, 1, 1).lerp(new THREE.Color(0xdccfba), r * 0.6);
-      for (const m of [this.body, this.bodyFar, this.neck, this.cap]) m.setColorAt(i, c);
-      this.anim.push({ phase: r * 10, speed: 0, x: 0, z: 0, yaw: 0, chew: 0, scare: 0, face: FACES[Math.floor(r * 997) % FACES.length] });
+      this.anim.push({ phase: r * 10, speed: 0, x: 0, z: 0, yaw: 0, chew: 0, scare: 0, tint: c.clone(), face: FACES[Math.floor(r * 997) % FACES.length] });
     }
     this.markers.visible = false;
   }
 
-  update(sim: SimView, alpha: number, dt: number, hideId: number, camera?: THREE.Vector3): void {
+  /** Accoda una copia: si disegnano solo le parti che servono davvero. */
+  private put(mesh: THREE.InstancedMesh, m: THREE.Matrix4, color?: THREE.Color): void {
+    const i = mesh.count++;
+    mesh.setMatrixAt(i, m);
+    if (color) mesh.setColorAt(i, color);
+  }
+
+  update(sim: SimView, alpha: number, dt: number, hideId: number, camera?: THREE.Camera): void {
+    for (const m of this.meshes) m.count = 0;
+    if (camera) this.frustum.setFromProjectionMatrix(this.mTmp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const now = sim.time;
     const markerColor = new THREE.Color();
     for (let i = 0; i < this.n; i++) {
@@ -192,7 +206,9 @@ export class SheepRenderer {
       a.z = z;
       a.yaw = simYaw;
 
-      const hidden = i === hideId;
+      // Chi è fuori dall'inquadratura non si disegna. La telecamera è quella del fotogramma prima: il raggio è largo apposta.
+      this.sphere.center.set(x, 0.8, z);
+      const hidden = i === hideId || (camera !== undefined && !this.frustum.intersectsSphere(this.sphere));
       const moving = Math.min(1, a.speed / 1.2);
       const running = Math.min(1, Math.max(0, (a.speed - 2) / 2));
       let bob = Math.abs(Math.sin(a.phase)) * (0.04 * moving + 0.14 * running);
@@ -200,8 +216,25 @@ export class SheepRenderer {
       let drop = 0;
       let legSwingK = 0.55 * moving + 0.25 * running;
       let legUp = 0;
+      let flip = 0;
+      let tuck = 0;
+      const jump = sh.alive ? lerpPhase(sh.pjump, sh.jump, alpha) : 0;
+      if (jump > 0) legSwingK = 0;
+      if (jump > 0 && jump <= 1) {
+        // In aria: muso su allo stacco, giù prima di toccare terra; zampe distese.
+        bob = 4 * jump * (1 - jump) * sim.cfg.jump.height;
+        flip = -0.35 * Math.sin(jump * Math.PI * 2);
+        tuck = -0.7 * Math.sin(jump * Math.PI);
+      } else if (jump > 1) {
+        // Rotolata: capriola in avanti, raccolta e vicina a terra.
+        const k = jump - 1;
+        flip = Math.PI * 2 * k * (1.4 - 0.4 * k);
+        tuck = 1.5 * Math.min(1, Math.sin(k * Math.PI) * 2);
+        bob = 0;
+        drop = -0.12 * Math.sin(k * Math.PI);
+      }
       // In corsa il corpo beccheggia.
-      let rock = Math.sin(a.phase * 2) * 0.05 * running;
+      let rock = Math.sin(a.phase * 2) * 0.05 * (jump > 0 ? 0 : running);
       if (!sh.alive) {
         const t = Math.max(0, now - sh.deathTime);
         const k = Math.min(1, t / 0.45);
@@ -224,12 +257,21 @@ export class SheepRenderer {
         this.mTmp.makeTranslation(0, -0.75, 0);
         this.mBody.multiply(this.mTmp);
       }
-      const far = camera !== undefined && Math.hypot(camera.x - x, camera.z - z) > FAR;
-      this.body.setMatrixAt(i, hidden || far ? this.zero : this.mBody);
-      this.bodyFar.setMatrixAt(i, hidden || !far ? this.zero : this.mBody);
+      if (flip !== 0) {
+        this.mTmp.makeTranslation(0, 0.72, 0);
+        this.mBody.multiply(this.mTmp);
+        this.mTmp.makeRotationX(flip);
+        this.mBody.multiply(this.mTmp);
+        this.mTmp.makeTranslation(0, -0.72, 0);
+        this.mBody.multiply(this.mTmp);
+      }
+      const far = camera !== undefined && Math.hypot(camera.position.x - x, camera.position.z - z) > FAR;
+      if (!hidden) this.put(far ? this.bodyFar : this.body, this.mBody, a.tint);
 
       // testa
-      const graze = Math.max(0, -sh.headPitch);
+      const curl = Math.max(0, tuck) / 1.5;
+      const headPitch = lerp(sh.headPitch, -1, curl);
+      const graze = Math.max(0, -headPitch);
       const bleating = sh.alive && now < sh.bleatUntil;
       const bleatShake = bleating ? Math.sin(now * 40) * 0.08 : 0;
       const chew = sh.grazing ? Math.sin(now * 9 + i) * 0.05 : 0;
@@ -239,12 +281,14 @@ export class SheepRenderer {
       this.mTmp.makeTranslation(0, headY, headZ);
       this.mHead.multiply(this.mTmp);
       // Il muso è già inclinato: brucando basta metà della rotazione.
-      const pitch = sh.headPitch < 0 ? sh.headPitch * 0.5 : sh.headPitch;
-      this.q.setFromEuler(this.e.set(-(pitch + (bleating ? 0.35 : 0)) + chew, headYaw, bleatShake, 'YXZ'));
+      const pitch = headPitch < 0 ? headPitch * 0.5 : headPitch;
+      this.q.setFromEuler(this.e.set(-(pitch + (bleating ? 0.35 : 0)) + chew, headYaw * (1 - curl), bleatShake, 'YXZ'));
       this.mTmp.makeRotationFromQuaternion(this.q);
       this.mHead.multiply(this.mTmp);
-      this.head.setMatrixAt(i, hidden ? this.zero : this.mHead);
-      this.cap.setMatrixAt(i, hidden ? this.zero : this.mHead);
+      if (!hidden) {
+        this.put(this.head, this.mHead);
+        this.put(this.cap, this.mHead, a.tint);
+      }
 
       // collo: teso dal petto alla nuca, così la testa non si stacca quando bruca
       const ny = headY - NECK_Y;
@@ -253,13 +297,13 @@ export class SheepRenderer {
       this.q.setFromEuler(this.e.set(-Math.atan2(ny, nz), 0, 0, 'XYZ'));
       this.mTmp.compose(this.v.set(0, NECK_Y, NECK_Z), this.q, this.s.set(1, 1, Math.hypot(ny, nz)));
       this.mPart.multiply(this.mTmp);
-      this.neck.setMatrixAt(i, hidden ? this.zero : this.mPart);
+      if (!hidden) this.put(this.neck, this.mPart, a.tint);
 
       // zampe
       for (let l = 0; l < 4; l++) {
         const [lx, lz] = LEGS[l];
         const sign = l === 0 || l === 3 ? 1 : -1;
-        const swing = Math.sin(a.phase) * legSwingK * sign + legUp * sign;
+        const swing = Math.sin(a.phase) * legSwingK * sign + legUp * sign + tuck * (lz > 0 ? 1 : -1);
         this.mPart.copy(this.mBody);
         if (l === GUN_LEG && aim > 0) {
           // La zampa si alza in avanti, un po' in fuori per non coprire il muso.
@@ -273,7 +317,7 @@ export class SheepRenderer {
           this.mTmp.makeRotationX(swing);
           this.mPart.multiply(this.mTmp);
         }
-        this.legs.setMatrixAt(i * 4 + l, hidden ? this.zero : this.mPart);
+        if (!hidden) this.put(this.legs, this.mPart);
       }
 
       // occhiali e pistola (solo agenti rivelati)
@@ -286,10 +330,10 @@ export class SheepRenderer {
       // muso: palpebre, pupille e bocca. Solo da ciò che tutti vedono, uguale per agenti e pecore vere.
       a.chew = sh.alive && sh.grazing ? Math.min(1, a.chew + dt * 2) : Math.max(0, a.chew - dt * 0.4);
       a.scare = lerp(a.scare, sh.alive ? running : 1, Math.min(1, dt * 6));
-      const showEyes = hidden ? 0 : Math.max(0, 1 - gS);
+      const showEyes = Math.max(0, 1 - gS);
       const blink = sh.alive && (now * 0.31 + i * 0.37) % 1 < 0.035 ? 1 : 0;
       const lid = blink ? 1.15 : lerp(a.face.lid, -1.25, a.scare);
-      for (let k = 0; k < 2; k++) {
+      for (let k = 0; k < 2 && !hidden && showEyes > 0.001; k++) {
         const side = k === 0 ? 1 : -1;
         const gaze = k === 0 ? a.face.left : a.face.right;
         const calm = 1 - a.scare * 0.8;
@@ -298,13 +342,13 @@ export class SheepRenderer {
         this.mEye.multiply(this.mTmp);
         this.mTmp.makeScale(showEyes, showEyes, showEyes);
         this.mEye.multiply(this.mTmp);
-        this.eyes.setMatrixAt(i * 2 + k, this.mEye);
+        this.put(this.eyes, this.mEye);
         this.q.setFromEuler(this.e.set(gaze[1] * calm, side * 0.22 + gaze[0] * calm, 0, 'YXZ'));
         this.mPart.copy(this.mEye).multiply(this.mTmp.makeRotationFromQuaternion(this.q));
-        this.pupils.setMatrixAt(i * 2 + k, this.mPart);
+        this.put(this.pupils, this.mPart);
         this.q.setFromEuler(this.e.set(lid, side * 0.22, 0, 'YXZ'));
         this.mPart.copy(this.mEye).multiply(this.mTmp.makeRotationFromQuaternion(this.q));
-        this.lids.setMatrixAt(i * 2 + k, this.mPart);
+        this.put(this.lids, this.mPart);
       }
       const munch = Math.sin(now * 9 + i) * a.chew;
       const open = bleating ? 0.85 + Math.sin(now * 40) * 0.15 : Math.max(0.1, a.scare * 0.8);
@@ -312,46 +356,44 @@ export class SheepRenderer {
       this.mTmp.compose(this.v.set(munch * 0.012, MOUTH.y, MOUTH.z), this.q, this.s.setScalar(1));
       this.mEye.copy(this.mHead).multiply(this.mTmp);
       this.mPart.copy(this.mEye).multiply(this.mTmp.makeScale(1 - open * 0.15, open, 1));
-      // Il ghigno dell'agente prende il posto della bocca.
-      this.mouth.setMatrixAt(i, hidden || gS > 0.5 ? this.zero : this.mPart);
+      // Il ghigno dell'agente prende il posto della bocca; da lontano una bocca chiusa non si vede.
+      if (!hidden && gS <= 0.5 && !(far && open <= 0.1)) this.put(this.mouth, this.mPart);
       const full = a.chew * (1 + munch * 0.08);
       this.mPart.copy(this.mEye).multiply(this.mTmp.makeScale(full, full, full));
-      this.mouthful.setMatrixAt(i, hidden || full < 0.02 || gS > 0.5 ? this.zero : this.mPart);
+      if (!hidden && full >= 0.02 && gS <= 0.5) this.put(this.mouthful, this.mPart);
 
       if (gS > 0.001 && !hidden) {
         this.mPart.copy(this.mHead);
         this.mTmp.makeScale(gS, gS, gS);
         this.mPart.multiply(this.mTmp);
-        this.glasses.setMatrixAt(i, this.mPart);
-      } else this.glasses.setMatrixAt(i, this.zero);
+        this.put(this.glasses, this.mPart);
+      }
       if (gunS > 0.001 && !hidden) {
         // Stretta nello zoccolo: segue la zampa e resta parallela al terreno.
         this.mPart.copy(this.mArm);
         this.q.setFromEuler(this.e.set(AIM_LIFT, 0.12, 0, 'XYZ'));
         this.mTmp.compose(this.v.set(0, -0.52, 0.01), this.q, this.s.setScalar(gunS * 1.15));
         this.mPart.multiply(this.mTmp);
-        this.gun.setMatrixAt(i, this.mPart);
-      } else this.gun.setMatrixAt(i, this.zero);
+        this.put(this.gun, this.mPart);
+      }
 
       // ombra
       const sScale = sh.alive ? 1 - bob * 0.6 : 1.1;
       this.q.setFromEuler(this.e.set(0, yaw, 0, 'XYZ'));
       this.mPart.compose(this.v.set(x, 0.03, z), this.q, this.s.set(sScale, 1, sScale));
-      this.shadow.setMatrixAt(i, hidden ? this.zero : this.mPart);
+      if (!hidden) this.put(this.shadow, this.mPart);
 
       // marcatori debug
       if (this.showAgents && agent && sh.alive) {
         this.mPart.compose(this.v.set(x, 2.1 + Math.sin(now * 4) * 0.1, z), this.q.identity(), this.s.set(1, 1, 1));
-        this.markers.setMatrixAt(i, this.mPart);
-        markerColor.set(sh.role === 'player' ? 0x3fa9ff : 0xff3b3b);
-        this.markers.setColorAt(i, markerColor);
-      } else this.markers.setMatrixAt(i, this.zero);
+        this.put(this.markers, this.mPart, markerColor.set(sh.role === 'player' ? 0x3fa9ff : 0xff3b3b));
+      }
     }
     for (const m of this.meshes) {
       m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
     }
     this.markers.visible = this.showAgents;
-    if (this.markers.instanceColor) this.markers.instanceColor.needsUpdate = true;
   }
 
   /** Libera la memoria grafica: a ogni partita se ne crea uno nuovo. */
