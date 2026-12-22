@@ -32,13 +32,6 @@ export interface Tree {
   scale: number;
 }
 
-export interface Segment {
-  ax: number;
-  az: number;
-  bx: number;
-  bz: number;
-}
-
 /** Tolleranza: chi striscia già contro un lato non risulta bloccato (m). */
 const SKIN = 0.05;
 
@@ -79,22 +72,21 @@ function around(p: Vec2, goal: Vec2, r: Rect, pad: number, wide: number, turns: 
 }
 
 /**
- * Layout statico del pascolo: due prati separati da una recinzione a x = 0
- * con un cancello stretto centrato in z = 0.
+ * Layout statico del pascolo: un solo prato recintato, con il fienile
+ * nell'angolo nord-est e due cancelli chiusi sui lati corti.
  */
 export class World {
   readonly halfW: number;
   readonly halfD: number;
-  readonly gateHalf: number;
-  readonly fenceHalfThick: number;
   readonly sheepRadius: number;
   private readonly avoidLook: number;
   readonly boxes: Box[];
   readonly trees: Tree[];
-  readonly segments: Segment[];
   /** Ingombri di ostacoli e tronchi, per aggirarli. */
   private readonly solids: Rect[];
-  readonly barnFront: Vec2 = { x: 23.5, z: -18 };
+  readonly barnFront: Vec2 = { x: 11.5, z: -13 };
+  /** Centro del gregge a inizio partita. */
+  readonly flockStart: Vec2 = { x: -6, z: 1 };
   readonly troughSpots: Vec2[];
   /** Cancelli perimetrali (chiusi) usati dall'evento "cancello che sbatte". */
   readonly outerGates: Vec2[];
@@ -104,44 +96,42 @@ export class World {
   constructor(cfg: Config) {
     this.halfW = cfg.world.halfWidth;
     this.halfD = cfg.world.halfDepth;
-    this.gateHalf = cfg.world.gateHalfWidth;
-    this.fenceHalfThick = cfg.world.fenceThickness / 2;
     this.sheepRadius = cfg.flock.radius;
     this.avoidLook = cfg.world.avoidLook;
 
     const box = (kind: BoxKind, minX: number, minZ: number, w: number, d: number, height: number): Box => ({
       kind, minX, maxX: minX + w, minZ, maxZ: minZ + d, height, blocksSight: kind !== 'trough',
     });
-    const tractor = box('tractor', 10, 15, 4.4, 2.4, 2.6);
-    const trailer = box('trailer', 5, 15.1, 5, 2.2, 2.4);
+    const tractor = box('tractor', 6, 12, 4.4, 2.4, 2.6);
+    const trailer = box('trailer', 1, 12.1, 5, 2.2, 2.4);
     this.boxes = [
-      box('barn', 27, -23.5, 11.5, 11, 7),
-      box('trough', -25, 15, 4.5, 1, 0.7),
+      box('barn', 15, -18.5, 11.5, 11, 7),
+      box('trough', -21, 14.5, 4.5, 1, 0.7),
       // Trattori: il lato lungo indica il verso di marcia. Il primo traina un rimorchio.
       tractor,
       trailer,
-      box('tractor', -16, -14.5, 4.4, 2.4, 2.6),
-      box('tractor', 31, 4, 2.4, 4.4, 2.6),
+      box('tractor', -14, -12, 4.4, 2.4, 2.6),
+      box('tractor', 20, 4.5, 2.4, 4.4, 2.6),
       // Balle di fieno grandi: il rullo è lungo quanto il lato maggiore.
-      box('bale', 21, -9, 1.8, 2, 1.8),
-      box('bale', -30, 2, 1.8, 2, 1.8),
-      box('bale', -13, 6, 2, 1.8, 1.8),
-      box('bale', -21, -13, 1.8, 2, 1.8),
-      box('bale', 11, 5.5, 1.8, 2, 1.8),
-      box('bale', 25, 8, 2, 1.8, 1.8),
+      box('bale', 8, -5, 1.8, 2, 1.8),
+      box('bale', -22, 3, 1.8, 2, 1.8),
+      box('bale', -8, 6, 2, 1.8, 1.8),
+      box('bale', -20, -9, 1.8, 2, 1.8),
+      box('bale', 8, 4, 1.8, 2, 1.8),
+      box('bale', 16, 10, 2, 1.8, 1.8),
       // Cataste di legna
-      box('wood', -23, -20, 3.4, 1.1, 1.6),
-      box('wood', 16, 11, 3.4, 1.1, 1.6),
+      box('wood', -18, -16, 3.4, 1.1, 1.6),
+      box('wood', 13, 0.5, 3.4, 1.1, 1.6),
     ];
 
     const t = (x: number, z: number, kind: Tree['kind'], scale = 1): Tree => ({
       x, z, kind, scale, r: 0.45 * scale, sightR: 0.5 * scale,
     });
     this.trees = [
-      t(-34, -18, 'pine', 2.0), t(-31, 20, 'round', 1.9), t(-12, -20, 'pine', 1.7),
-      t(-8, 19, 'round', 2.1), t(-36, 6, 'pine', 1.8), t(-15, -6, 'round', 1.6),
-      t(8, -19, 'pine', 2.1), t(18, 4, 'round', 1.8), t(33, 18, 'pine', 1.9),
-      t(6, 9, 'round', 1.6), t(36, -4, 'pine', 1.7), t(-26, -12, 'round', 1.8),
+      t(-24, -15, 'pine', 2.0), t(-24.5, 10.5, 'round', 1.9), t(-7, -16.5, 'pine', 1.7),
+      t(-6, 15, 'round', 2.1), t(-12, -3, 'round', 1.6), t(4, -15, 'pine', 2.1),
+      t(13.5, 6, 'round', 1.8), t(23.5, 15.5, 'pine', 1.9), t(1.5, 5, 'round', 1.6),
+      t(24, -3.5, 'pine', 1.7),
     ];
 
     // Trattore e rimorchio agganciati si aggirano come un pezzo solo.
@@ -155,21 +145,11 @@ export class World {
       ...this.trees.map((o) => ({ minX: o.x - o.r, maxX: o.x + o.r, minZ: o.z - o.r, maxZ: o.z + o.r })),
     ];
 
-    const g = this.gateHalf;
-    this.segments = [
-      { ax: 0, az: -this.halfD, bx: 0, bz: -g },
-      { ax: 0, az: g, bx: 0, bz: this.halfD },
-    ];
-
     this.troughSpots = [];
-    for (let i = 0; i < 5; i++) this.troughSpots.push({ x: -24.5 + i * 0.95, z: 14.2 });
+    for (let i = 0; i < 5; i++) this.troughSpots.push({ x: -20.5 + i * 0.95, z: 13.7 });
 
     this.outerGates = [{ x: -this.halfW, z: 0 }, { x: this.halfW, z: 0 }];
-    this.bucketSpots = [{ x: 24, z: -11 }, { x: -22.5, z: 13.5 }, { x: 12, z: 13.5 }];
-  }
-
-  side(x: number): number {
-    return x < 0 ? -1 : 1;
+    this.bucketSpots = [{ x: 12, z: -7 }, { x: -18.5, z: 13 }, { x: 8, z: 10.5 }];
   }
 
   /** Spinge un cerchio fuori da recinzioni e ostacoli. Restituisce true se è stato spostato. */
@@ -183,36 +163,6 @@ export class World {
       p.x = nx;
       p.z = nz;
       moved = true;
-    }
-
-    const rr = r + this.fenceHalfThick;
-    for (const s of this.segments) {
-      const sx = s.bx - s.ax;
-      const sz = s.bz - s.az;
-      const len2 = sx * sx + sz * sz;
-      let u = ((p.x - s.ax) * sx + (p.z - s.az) * sz) / len2;
-      u = clamp(u, 0, 1);
-      const qx = s.ax + sx * u;
-      const qz = s.az + sz * u;
-      let dx = p.x - qx;
-      let dz = p.z - qz;
-      const d2 = dx * dx + dz * dz;
-      if (d2 < rr * rr) {
-        let d = Math.sqrt(d2);
-        if (d < 1e-6) {
-          dx = p.x >= 0 ? 1 : -1;
-          dz = 0;
-          d = 1;
-          const push = rr;
-          p.x = qx + dx * push;
-          p.z = qz;
-        } else {
-          const push = rr - d;
-          p.x += (dx / d) * push;
-          p.z += (dz / d) * push;
-        }
-        moved = true;
-      }
     }
 
     for (const b of this.boxes) {
@@ -256,16 +206,6 @@ export class World {
     return moved;
   }
 
-  /** Punto intermedio da seguire per raggiungere (tx,tz) passando dal cancello se serve. */
-  navTarget(x: number, z: number, tx: number, tz: number): Vec2 {
-    const s = this.side(x);
-    const ts = this.side(tx);
-    if (s === ts) return { x: tx, z: tz };
-    const corridor = this.gateHalf - this.sheepRadius * 0.75;
-    if (Math.abs(z) > corridor) return { x: s * 1.2, z: 0 };
-    return { x: -s * 3, z: z * 0.5 };
-  }
-
   /** Corregge una direzione di fuga perché scivoli lungo le recinzioni invece di spingerci contro. */
   slide(x: number, z: number, dx: number, dz: number): [number, number] {
     const len = Math.hypot(dx, dz);
@@ -275,11 +215,10 @@ export class World {
     let oz = dz;
     if ((x > this.halfW - m && ox > 0) || (x < -this.halfW + m && ox < 0)) ox = 0;
     if ((z > this.halfD - m && oz > 0) || (z < -this.halfD + m && oz < 0)) oz = 0;
-    if (Math.abs(x) < m && Math.abs(z) > this.gateHalf && ox * -this.side(x) > 0) ox = 0;
     let l2 = Math.hypot(ox, oz);
     if (l2 < 1e-3) {
-      // In un angolo: scivola verso il centro del proprio prato.
-      ox = this.side(x) * this.halfW * 0.5 - x;
+      // In un angolo: scivola verso il centro del prato.
+      ox = -x;
       oz = -z;
       l2 = Math.hypot(ox, oz) || 1;
     }

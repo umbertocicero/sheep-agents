@@ -64,13 +64,16 @@ describe('aggirare gli ostacoli', () => {
       const sim = new Simulation({ seed, config: cloneConfig(), mode: flockOnly, scheduledEvents: false });
       for (const s of sim.sheep) s.dumb = false;
       for (const kind of ['gate', 'thunder', 'gate', 'shot'] as const) {
-        sim.triggerPanic(kind, kind === 'gate' ? 40 * (seed % 2 ? 1 : -1) : undefined, kind === 'gate' ? 0 : undefined);
+        const gate = sim.world.outerGates[seed % 2];
+        if (kind === 'gate') sim.triggerPanic(kind, gate.x, gate.z);
+        else sim.triggerPanic(kind);
         for (let i = 0; i < 30 * 9; i++) {
           sim.step([]);
           if (i < 60 || i > 150) continue;
           for (const s of sim.sheep) {
-            // Lontano dal cancello, dove la calca è voluta.
-            if (Math.hypot(s.dvx, s.dvz) < 3 || Math.hypot(s.x, s.z) < 10) continue;
+            // Lontano dal portone del fienile, dove la calca è voluta.
+            const { barnFront } = sim.world;
+            if (Math.hypot(s.dvx, s.dvz) < 3 || Math.hypot(s.x - barnFront.x, s.z - barnFront.z) < 10) continue;
             running++;
             if (Math.hypot(s.vx, s.vz) < 0.6) stuck++;
           }

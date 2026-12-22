@@ -36,10 +36,8 @@ export const CONFIG = {
     matchDuration: 240,
   },
   world: {
-    halfWidth: 40,
-    halfDepth: 25,
-    gateHalfWidth: 1.35,
-    fenceThickness: 0.14,
+    halfWidth: 28,
+    halfDepth: 20,
     /** Quanto avanti pecore e bot guardano per aggirare un ostacolo (m). */
     avoidLook: 3,
   },

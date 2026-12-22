@@ -3,35 +3,33 @@ import { cloneConfig } from '../src/config';
 import type { GameMode } from '../src/sim/modes/gameMode';
 import { Simulation } from '../src/sim/simulation';
 
-describe('calca al cancello', () => {
-  it('col tuono il gregge passa dal cancello senza compenetrarsi né restare bloccato', () => {
+const flockOnly: GameMode = { id: 'flock', name: 'Solo gregge', duration: 999, assignRoles: () => {}, evaluate: () => null };
+
+describe('calca al fienile', () => {
+  it('col tuono il gregge arriva al fienile senza compenetrarsi né restare bloccato', () => {
     const cfg = cloneConfig();
-    const flockOnly: GameMode = { id: 'flock', name: 'Solo gregge', duration: 999, assignRoles: () => {}, evaluate: () => null };
     const sim = new Simulation({ seed: 4242, config: cfg, mode: flockOnly, scheduledEvents: false });
     for (const s of sim.sheep) s.dumb = false;
 
     const r = cfg.flock.radius;
-    const gate = sim.world.gateHalf;
+    const barn = sim.world.barnFront;
+    const near = (d: number) => sim.sheep.filter((s) => Math.hypot(s.x - barn.x, s.z - barn.z) < d).length;
     let maxOverlap = 0;
-    let crossed = new Set<number>();
-    let illegalCrossings = 0;
     let crowdSamples = 0;
 
     for (let wave = 0; wave < 3; wave++) {
+      // Ogni ondata parte dal lato opposto del recinto.
+      sim.sheep.forEach((s, i) => {
+        s.x = s.px = -26 + (i % 10) * 1.3;
+        s.z = s.pz = 5 + Math.floor(i / 10) * 1.3;
+        sim.world.resolveCircle(s, r);
+      });
+      for (let i = 0; i < 30; i++) sim.step([]);
       sim.triggerPanic('thunder');
-      sim.panic!.end = sim.time + 7;
-      for (let i = 0; i < 30 * 10; i++) {
-        const before = sim.sheep.map((s) => s.x);
+      sim.panic!.end = sim.time + 12;
+      for (let i = 0; i < 30 * 12; i++) {
         sim.step([]);
-        let nearGate = 0;
-        for (const s of sim.sheep) {
-          if (Math.sign(before[s.id]) !== Math.sign(s.x) && before[s.id] !== 0) {
-            if (Math.abs(s.z) > gate) illegalCrossings++;
-            crossed.add(s.id);
-          }
-          if (Math.hypot(s.x, s.z) < 4) nearGate++;
-        }
-        if (nearGate >= 6) crowdSamples++;
+        if (near(4) >= 6) crowdSamples++;
         for (let a = 0; a < sim.sheep.length; a++) {
           for (let b = a + 1; b < sim.sheep.length; b++) {
             const d = Math.hypot(sim.sheep[a].x - sim.sheep[b].x, sim.sheep[a].z - sim.sheep[b].z);
@@ -39,21 +37,34 @@ describe('calca al cancello', () => {
           }
         }
       }
-      // Riporta tutte le pecore a ovest per la prossima ondata.
-      if (wave < 2) {
-        for (const s of sim.sheep) if (s.x > 0) { s.x = -s.x; s.px = s.x; }
-        crossed = new Set();
-      }
+      // Quasi tutte arrivano: nessun gruppo resta incastrato per strada.
+      expect(near(cfg.panic.barnHuddleRadius + 3)).toBeGreaterThan(sim.sheep.length * 0.9);
     }
 
     // Non si attraversano: compenetrazione residua minima.
     expect(maxOverlap).toBeLessThan(r * 0.5);
-    // Nessuno passa attraverso la recinzione.
-    expect(illegalCrossings).toBe(0);
-    // C'è davvero calca vicino al cancello.
+    // C'è davvero calca davanti al portone.
     expect(crowdSamples).toBeGreaterThan(30);
-    // E il flusso continua: nell'ultima ondata la maggior parte passa.
-    expect(crossed.size).toBeGreaterThan(sim.sheep.length * 0.6);
   });
 });
 
+describe('recinto unico', () => {
+  it('nessuna barriera divide il prato e nessuno ne esce', () => {
+    const sim = new Simulation({ seed: 7, config: cloneConfig(), mode: flockOnly, scheduledEvents: false });
+    const w = sim.world;
+    // Lungo tutta la vecchia recinzione si passa, tranne dove c'è un oggetto.
+    const solids = [...w.boxes, ...w.trees.map((t) => ({ minX: t.x - t.r, maxX: t.x + t.r, minZ: t.z - t.r, maxZ: t.z + t.r }))];
+    for (let z = -w.halfD + 1; z <= w.halfD - 1; z += 0.5) {
+      if (solids.some((b) => b.minX < 1 && b.maxX > -1 && b.minZ < z + 1 && b.maxZ > z - 1)) continue;
+      expect(w.resolveCircle({ x: 0, z }, w.sheepRadius)).toBe(false);
+    }
+    for (const kind of ['gate', 'shot', 'bucket', 'thunder'] as const) {
+      sim.triggerPanic(kind);
+      for (let i = 0; i < 30 * 8; i++) sim.step([]);
+      for (const s of sim.sheep) {
+        expect(Math.abs(s.x)).toBeLessThanOrEqual(w.halfW);
+        expect(Math.abs(s.z)).toBeLessThanOrEqual(w.halfD);
+      }
+    }
+  });
+});

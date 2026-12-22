@@ -24,7 +24,7 @@ Gratis e senza registrazione. Su iPhone apri il link in Safari e tieni il telefo
   | Suono | Reazione del gregge |
   |---|---|
   | 🐕 Abbaio fuori campo | si compatta |
-  | ⛈️ Tuono | corre verso il fienile (calca al cancello!) |
+  | ⛈️ Tuono | corre verso il fienile (calca davanti al portone!) |
   | 🪣 Secchio che cade | si blocca 1 s, poi scappa dal rumore |
   | 🚪 Cancello che sbatte | scappa dal lato opposto |
   | 💥 Sparo | fuga caotica dal punto dello sparo |
@@ -55,7 +55,7 @@ Pannello debug nascosto: **tocca 3 volte il timer** (oppure tasto `` ` `` / F2, 
 - **Simulazione separata dal rendering**, a passo fisso 30 Hz, con **seed riproducibile** (impostabile da *Impostazioni*).
 - **Giocatore e bot inviano gli stessi `Command`** alla simulazione: la stessa simulazione gira sul telefono (da soli) e sul server (online).
 - **Bot senza informazioni privilegiate**: ricevono solo ciò che vedono (campo visivo, ostacoli) e sentono; accumulano sospetto da indizi osservabili (reazioni tardive, corse a gregge calmo, sguardo fisso, isolamento, camminate innaturali) e commettono errori umani. Tre difficoltà.
-- **Gregge fisico**: coesione/allineamento/separazione + vincoli di posizione; le pecore si spingono, si incastrano al cancello e trascinano chi è in mezzo, con un meccanismo anti-blocco.
+- **Gregge fisico**: coesione/allineamento/separazione + vincoli di posizione; le pecore si spingono, si accalcano davanti al fienile e trascinano chi è in mezzo, con un meccanismo anti-blocco.
 - **Prestazioni**: 50 pecore in 7 `InstancedMesh` (≈7 draw call), scenario statico fuso in un'unica mesh, qualità adattiva automatica se gli fps calano.
 - **Modalità di gioco dietro un'interfaccia** (`GameMode`), tutti i **parametri di bilanciamento in un solo file** (`src/config.ts`).
 
@@ -65,7 +65,7 @@ src/
 ├─ sim/                 ← simulazione pura (nessuna dipendenza da Three.js)
 │  ├─ simulation.ts     ← tick 30 Hz, fisica del gregge, panico, sparo
 │  ├─ behavior.ts       ← comportamento calmo e risposte al panico
-│  ├─ world.ts          ← pascolo, recinzioni, cancello, ostacoli
+│  ├─ world.ts          ← pascolo, recinto, ostacoli
 │  ├─ modes/            ← interfaccia GameMode + modalità "Ultimo agente"
 │  └─ types.ts, rng.ts, math.ts
 ├─ bots/botBrain.ts     ← percezione, sospetto, errori umani, decisione di sparo
@@ -76,7 +76,7 @@ src/
 └─ audio/sfx.ts         ← suoni procedurali Web Audio
 server/                 ← stanze: room.ts (logica pura) e worker.ts (Cloudflare)
 scripts/                ← prova con più browser, misura del bilanciamento
-tests/                  ← Vitest: regole, calca al cancello, stanze e rete
+tests/                  ← Vitest: regole, calca al fienile, stanze e rete
 ```
 
 Istruzioni per avviare, testare e pubblicare: vedi **[AVVIO.md](./AVVIO.md)**.
