@@ -57,6 +57,8 @@ export class OnlineMatch {
   showFps = false;
   /** Pecora e colore degli agenti rimasti: il server li manda solo a chi è stato eliminato. */
   agents: ReadonlyMap<number, string> | null = null;
+  /** Fine dello scontro finale tra soli agenti; null finché restano pecore vere. */
+  finalEnd: number | null = null;
   /** Il belato di ogni pecora, uguale per tutti i giocatori. */
   private readonly voices: number[];
 
@@ -258,6 +260,8 @@ export class OnlineMatch {
       if (mine.agent) mine.agent.aimT = this.aimT;
     }
     this.playEvents();
+    const storm = latest.time >= this.duration;
+    this.renderer.stormy = storm;
 
     if (alive) {
       this.renderer.render(this.view, 1, dt, id!, this.aimT > 0, this.wall);
@@ -278,7 +282,8 @@ export class OnlineMatch {
     this.sfx.dances(this.view.sheep);
 
     paintHud(this.hud, this.input, {
-      left: Math.max(0, this.duration - latest.time), agents: latest.agentsAlive,
+      left: Math.max(0, (this.finalEnd ?? this.duration) - latest.time), agents: latest.agentsAlive,
+      flock: storm && this.finalEnd === null ? latest.sheep.filter((s) => s.alive).length - latest.agentsAlive : null,
       aiming: alive && this.aimT > 0, ready: this.aimT >= this.cfg.agent.drawTime - 1e-6, alive, dancing: this.dancer.danceT >= 0,
       onTarget: this.aimProbe.hitId !== null && this.aimProbe.hitId === this.aimProbe.sheepId,
       wrongTarget: this.aimProbe.blocked || (this.aimProbe.hitId !== null && this.aimProbe.hitId !== this.aimProbe.sheepId), queued: this.trigger.queued,
@@ -320,6 +325,17 @@ export class OnlineMatch {
         case 'damage':
           this.world.setHits(e.prop, e.hits);
           playDamage(this.sfx, this.renderer, this.world, e);
+          break;
+        case 'storm':
+          this.toast('Tempo scaduto! I fulmini colpiscono le pecore vere', 4);
+          break;
+        case 'lightning':
+          this.renderer.lightning(e.x, e.z);
+          this.sfx.lightning(e.x, e.z);
+          break;
+        case 'final':
+          this.finalEnd = e.end;
+          this.toast(`Restano solo agenti! ${CONFIG.storm.finalTime} secondi, poi contano i punti`, 4);
           break;
         case 'eliminated':
           fx.woolPuff(e.x, e.z, 26, 0.9, 1.2);
