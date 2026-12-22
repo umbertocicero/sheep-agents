@@ -202,7 +202,7 @@ describe('partita online', () => {
     bed.run(40);
     for (const p of [a, b]) {
       const text = p.raw.join('\n');
-      for (const secret of ['role', 'seed', 'bot"', 'human', 'player"', 'agentIds']) expect(text.includes(secret)).toBe(false);
+      for (const secret of ['role', 'seed', 'left', 'human', 'player"', 'agentIds']) expect(text.includes(secret)).toBe(false);
       expect(p.messages.filter((m) => m.t === 'match').length).toBe(1);
       expect(p.messages.some((m) => m.t === 'end')).toBe(false);
       for (const r of p.messages) if (r.t === 'room') for (const q of r.players) expect('sheep' in q).toBe(false);
@@ -240,8 +240,13 @@ describe('partita online', () => {
     expect(typeof c.last('match')!.sheep).toBe('number');
   });
 
-  it('riconnessione: si riprende la stessa pecora entro 30 s, poi la guida un bot', () => {
-    const { bed, a, b, sb } = playing();
+  it('riconnessione: si riprende la stessa pecora entro 30 s, poi esce dalla partita', () => {
+    const bed = new Bed();
+    const a = bed.join('Anna');
+    const b = bed.join('Bruno');
+    bed.join('Carla');
+    bed.start(a);
+    const sb = b.last('match')!.sheep!;
     b.drop();
     bed.alive.delete(b);
     bed.run(5);
@@ -251,7 +256,44 @@ describe('partita online', () => {
     bed.alive.delete(b2);
     bed.run(NET.matchGrace + 2);
     const b3 = bed.join('Bruno', b.token);
-    if (a.room.phase === 'playing') expect(b3.last('match')!.sheep).toBe(null);
+    expect(a.room.phase).toBe('playing');
+    expect(a.snaps.at(-1)!.agentsAlive).toBe(2);
+    expect(b3.last('match')!.sheep).toBe(null);
+  });
+
+  it('gli agenti sono solo le persone collegate', () => {
+    for (const n of [2, 3, NET.maxPlayers]) {
+      const bed = new Bed();
+      const phones = Array.from({ length: n }, (_, i) => bed.join(`G${i}`));
+      bed.start(phones[0]);
+      const sim = (bed.room as unknown as { sim: Simulation }).sim;
+      expect(sim.agentIds.sort()).toEqual(phones.map((p) => p.last('match')!.sheep!).sort());
+      expect(phones[0].snaps.at(-1)!.agentsAlive).toBe(n);
+      expect(sim.sheep.length).toBe(50);
+    }
+  });
+
+  it('chi esce non viene sostituito: la sua pecora torna nel gregge e nei risultati resta il nome', () => {
+    const bed = new Bed();
+    const [a, b, c] = ['Anna', 'Bruno', 'Carla'].map((n) => bed.join(n));
+    bed.start(a);
+    const sb = b.last('match')!.sheep!;
+    const sim = (bed.room as unknown as { sim: Simulation }).sim;
+    sim.triggerPanic('thunder');
+    bed.alive.delete(b);
+    b.tell({ t: 'leave' });
+    const from = { x: sim.sheep[sb].x, z: sim.sheep[sb].z };
+    let moved = 0;
+    bed.run(10, () => (moved = Math.max(moved, Math.hypot(sim.sheep[sb].x - from.x, sim.sheep[sb].z - from.z))));
+    expect(moved).toBeGreaterThan(1);
+    expect(a.room.phase).toBe('playing');
+    expect(a.snaps.at(-1)!.sheep[sb].alive).toBe(true);
+    bed.alive.delete(c);
+    c.tell({ t: 'leave' });
+    bed.run(0.5);
+    const end = a.last('end')!;
+    expect(end.reason).toBe('last-standing');
+    expect(end.agents.map((x) => [x.name, x.left, x.winner])).toEqual([['Anna', false, true], ['Bruno', true, false], ['Carla', true, false]]);
   });
 
   it('se tutte le persone se ne vanno la partita finisce', () => {
@@ -265,7 +307,10 @@ describe('partita online', () => {
   });
 
   it('la morte di una persona non chiude la partita; alla fine si scoprono i nomi', () => {
-    const { bed, a, b, sa, sb } = playing(5);
+    const bed = new Bed(5);
+    const [a, b, c] = ['Anna', 'Bruno', 'Carla'].map((n) => bed.join(n));
+    bed.start(a);
+    const [sa, sb, sc] = [a, b, c].map((p) => p.last('match')!.sheep!);
     const sim = (bed.room as unknown as { sim: Simulation }).sim;
     const kill = (id: number, by: number) => {
       sim.sheep[id].alive = false;
@@ -275,14 +320,13 @@ describe('partita online', () => {
     kill(sb, sa);
     bed.run(0.5);
     expect(a.room.phase).toBe('playing');
-    for (const id of sim.agentIds) if (id !== sa && sim.sheep[id].alive) kill(id, sa);
+    kill(sc, sa);
     bed.run(0.5);
     const end = b.last('end')!;
     expect(end.reason).toBe('last-standing');
-    expect(end.agents.length).toBe(NET.agents);
+    expect(end.agents.length).toBe(3);
     expect(end.agents.find((x) => x.winner)!.name).toBe('Anna');
     expect(end.agents.find((x) => x.you)!.name).toBe('Bruno');
-    expect(end.agents.filter((x) => x.bot).length).toBe(NET.agents - 2);
     expect(a.room.phase).toBe('lobby');
   });
 
@@ -322,7 +366,7 @@ describe('rete e previsione', () => {
   it('lo sparo tiene conto di dove si vedeva il bersaglio', () => {
     const shoot = (rewind: number): boolean => {
       const cfg = cloneConfig();
-      const mode = new OnlineMode(240, 2, 0);
+      const mode = new OnlineMode(240, 2);
       const sim = new Simulation({ seed: 3, config: cfg, mode, scheduledEvents: false, historySeconds: NET.maxRewind });
       const [me, other] = mode.humanIds;
       for (const s of sim.sheep) if (s.id !== me && s.id !== other) s.alive = false;
@@ -346,7 +390,7 @@ describe('rete e previsione', () => {
 
   it('il movimento previsto coincide con quello del server', () => {
     const cfg = cloneConfig();
-    const mode = new OnlineMode(240, 2, 0);
+    const mode = new OnlineMode(240, 2);
     const sim = new Simulation({ seed: 8, config: cfg, mode, scheduledEvents: false });
     const me = mode.humanIds[0];
     for (const s of sim.sheep) if (s.id !== me) Object.assign(s, { x: 26, z: 9 + (s.id % 8) });

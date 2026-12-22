@@ -1,5 +1,4 @@
 import type { Sfx } from '../audio/sfx';
-import type { Difficulty } from '../config';
 import type { Hud } from '../game/hud';
 import type { Input } from '../input/input';
 import type { GameRenderer } from '../render/renderer';
@@ -38,7 +37,6 @@ const REASONS: Partial<Record<EndReason, string>> = {
   'timeout-kills': 'Tempo scaduto: vince chi ha più eliminazioni.',
   'timeout-draw': 'Tempo scaduto a pari eliminazioni.',
   'all-dead': 'Non è rimasto nessun agente.',
-  'bots-win': 'Nessuna persona è rimasta in gioco.',
 };
 
 function load(): string {
@@ -85,9 +83,6 @@ export class OnlineUi {
     });
     this.click('online-resume', () => this.closeMenu());
     this.click('online-leave', () => this.leave());
-    for (const b of Array.from(document.querySelectorAll<HTMLElement>('#lobby-difficulty button'))) {
-      b.addEventListener('click', () => this.client?.send({ t: 'difficulty', d: b.dataset.d as Difficulty }));
-    }
   }
 
   private click(id: string, fn: () => void): void {
@@ -185,7 +180,7 @@ export class OnlineUi {
         this.match?.queue(m.time, m.e);
         break;
       case 'end':
-        this.ended(m.reason, m.draw, m.agents);
+        this.ended(m.reason, m.agents);
         break;
       case 'error': {
         this.client = null;
@@ -261,17 +256,12 @@ export class OnlineUi {
     const host = r.players.find((p) => p.host);
     const enough = online >= NET.minPlayers;
     const counting = r.phase === 'countdown';
-    for (const b of Array.from(document.querySelectorAll<HTMLButtonElement>('#lobby-difficulty button'))) {
-      b.classList.toggle('sel', b.dataset.d === r.difficulty);
-      b.disabled = !this.isHost || counting;
-    }
-    const bots = Math.max(0, NET.agents - online);
     $('lobby-status').textContent = counting
       ? `Si parte tra ${r.countdown}…`
       : !enough
         ? 'Manca almeno un amico.'
         : this.isHost
-          ? bots === 0 ? 'Siete abbastanza: niente bot.' : `Con voi ${bots === 1 ? 'giocherà 1 bot' : `giocheranno ${bots} bot`}.`
+          ? `${online} agenti nel gregge: solo voi, niente bot.`
           : `In attesa che ${host?.name ?? 'l’host'} prema Start.`;
     const start = $<HTMLButtonElement>('lobby-start');
     start.textContent = counting ? 'Annulla' : 'Start';
@@ -364,11 +354,11 @@ export class OnlineUi {
     this.d.show('buttons', true);
   }
 
-  private ended(reason: EndReason, draw: boolean, agents: EndAgent[]): void {
+  private ended(reason: EndReason, agents: EndAgent[]): void {
     const me = agents.find((a) => a.you);
     const winner = agents.find((a) => a.winner);
     const title = $('results-title');
-    title.textContent = me?.winner ? 'Vittoria!' : draw ? 'Pareggio' : winner ? `Vince ${winner.name}` : 'Vincono i bot';
+    title.textContent = me?.winner ? 'Vittoria!' : winner ? `Vince ${winner.name}` : 'Pareggio';
     title.className = me?.winner ? 'win' : '';
     $('results-reason').textContent = REASONS[reason] ?? '';
     const sorted = [...agents].sort((a, b) => Number(b.winner) - Number(a.winner) || b.kills - a.kills || Number(b.alive) - Number(a.alive));
@@ -379,7 +369,7 @@ export class OnlineUi {
       const what = document.createElement('span');
       const parts = [a.kills === 1 ? '1 agente' : `${a.kills} agenti`];
       if (a.innocent) parts.push(a.innocent === 1 ? '1 pecora vera' : `${a.innocent} pecore vere`);
-      parts.push(a.alive ? 'vivo' : 'eliminato');
+      parts.push(a.left ? 'uscito' : a.alive ? 'vivo' : 'eliminato');
       what.textContent = parts.join(' · ');
       li.append(who, what);
       li.classList.toggle('me', a.you);

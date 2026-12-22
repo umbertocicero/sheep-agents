@@ -183,6 +183,18 @@ export class Simulation {
     this.ensureDumbSheep();
   }
 
+  /** L'agente lascia la partita (online): la sua pecora torna una pecora vera del gregge. */
+  releaseAgent(id: number): void {
+    const s = this.sheep[id];
+    if (!s.agent || !s.alive) return;
+    s.role = 'normal';
+    s.agent = null;
+    s.brain = new CalmBrain(this.rng, this.cfg);
+    s.brain.reset(this.time, 'idle');
+    this.agentIds = this.agentIds.filter((x) => x !== id);
+    if (this.panic && this.time < this.panic.end) this.startle(s, this.panic);
+  }
+
   /** Garantisce almeno una pecora "tonta" tra le normali. */
   private ensureDumbSheep(): void {
     const normals = this.sheep.filter((s) => s.role === 'normal');
@@ -223,16 +235,21 @@ export class Simulation {
 
     for (const s of this.sheep) {
       if (s.role !== 'normal' || !s.alive) continue;
-      const roll = rollReaction(this.rng, s.dumb, this.cfg);
-      s.panicSerial = ev.serial;
-      s.panicIgnore = roll.ignore;
-      s.panicReactAt = roll.ignore ? null : now + roll.delay;
-      s.panicTail = this.rng.range(0, p.tailMax);
-      s.panicMem = newPanicMemory(this.rng, this.cfg);
+      this.startle(s, ev);
     }
     this.events.push({ type: 'panic', kind, x, z, fromAgent });
     this.sounds.push({ kind, x, z, time: now, fromSelf: false, source: fromAgent });
     return ev;
+  }
+
+  /** Decide come una pecora vera reagirà al panico in corso. */
+  private startle(s: Sheep, ev: PanicEvent): void {
+    const roll = rollReaction(this.rng, s.dumb, this.cfg);
+    s.panicSerial = ev.serial;
+    s.panicIgnore = roll.ignore;
+    s.panicReactAt = roll.ignore ? null : this.time + roll.delay;
+    s.panicTail = this.rng.range(0, this.cfg.panic.tailMax);
+    s.panicMem = newPanicMemory(this.rng, this.cfg);
   }
 
   private defaultPanicPos(kind: PanicKind): { x: number; z: number } {
