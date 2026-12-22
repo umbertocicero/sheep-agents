@@ -315,13 +315,14 @@ export class World {
         box = null;
       }
     }
-    const toX = Math.abs(dx) < 1e-9 ? Infinity : ((dx > 0 ? this.halfW : -this.halfW) - x) / dx;
-    const toZ = Math.abs(dz) < 1e-9 ? Infinity : ((dz > 0 ? this.halfD : -this.halfD) - z) / dz;
-    const edge = Math.max(0, Math.min(toX, toZ));
-    if (edge < dist && y + slope * edge <= FENCE_HEIGHT) {
+    // Rasente al recinto la linea può cominciare appena fuori: si guardano tutti e quattro i lati.
+    const near = 0.02;
+    const edges = [(this.halfW - x) / dx, (-this.halfW - x) / dx, (this.halfD - z) / dz, (-this.halfD - z) / dz]
+      .filter((t) => t >= 0 && t < dist).sort((p, q) => p - q);
+    for (const edge of edges) {
+      if (y + slope * edge > FENCE_HEIGHT) continue;
       const px = x + dx * edge;
       const pz = z + dz * edge;
-      const near = 0.02;
       const panel = this.props.find((p) => p.panel && this.stage(p) !== 2
         && px > p.panel.ax - near && px < p.panel.bx + near && pz > p.panel.az - near && pz < p.panel.bz + near);
       if (panel) return { dist: edge, prop: panel };

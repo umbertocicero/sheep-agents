@@ -354,20 +354,6 @@ button {
   background: var(--red);
 }
 
-/* Un'altra pecora o un oggetto è sulla traiettoria: il colpo si fermerebbe lì. */
-#crosshair.wrong::after {
-  content: '';
-  position: absolute;
-  left: -5px;
-  right: -5px;
-  top: 50%;
-  height: 4px;
-  margin-top: -2px;
-  background: #fff;
-  box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.55);
-  transform: rotate(-45deg);
-}
-
 /*
  * Pulsanti a ventaglio attorno al pollice destro: SPARA nell'angolo, attorno le azioni
  * da usare al volo (MIRA, SALTA, CORRI), più in fuori ciò che si fa con calma (BALLA, BELA, BRUCA).

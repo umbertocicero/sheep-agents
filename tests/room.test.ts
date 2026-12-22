@@ -447,6 +447,20 @@ describe('partita online', () => {
     expect(fired()).toBe(1);
   });
 
+  it('il colpo va dove puntava il mirino quando si è sparato, anche se parte un attimo dopo', () => {
+    const { bed, a, sa } = playing();
+    const s = (bed.room as unknown as { sim: Simulation }).sim.sheep[sa];
+    a.tell(still(1, FLAG.aim));
+    bed.run(0.5);
+    a.tell({ ...still(16, FLAG.aim | FLAG.fire), a: 1, h: 2, o: [s.x + 1, 1.6, s.z] });
+    a.tell({ ...still(17, FLAG.aim), a: -2, h: 2, o: [s.x + 1, 1.6, s.z] });
+    bed.run(0.5);
+    const shot = a.messages.flatMap((m) => (m.t === 'ev' ? m.e : [])).find((e) => e.type === 'shot' && e.id === sa);
+    if (shot?.type !== 'shot') throw new Error('nessun colpo');
+    expect(Math.atan2(shot.tx - shot.x - 1, shot.tz - shot.z)).toBeCloseTo(1, 1);
+    expect(shot.ty).toBeGreaterThan(1.6);
+  });
+
   it('il salto premuto dal telefono parte una volta sola e lo vedono tutti', () => {
     const { bed, a, b, sa } = playing();
     const from = b.snaps.length;

@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import type { Config } from '../config';
-import { clamp, lerp, yawOf } from '../sim/math';
-import { traceShot } from '../sim/shot';
+import { lerp, yawOf } from '../sim/math';
+import { shotOrigin, traceShot, type ShotOrigin } from '../sim/shot';
 import type { SimEvent } from '../sim/types';
-import { MUZZLE, type World } from '../sim/world';
+import type { World } from '../sim/world';
 import { CameraRig } from './cameraRig';
 import { buildEnvironment, type Environment } from './environment';
 import { Fx, type ShardStyle } from './fx';
@@ -15,24 +15,22 @@ const HAY: ShardStyle = { colors: [0xe2c25a, 0xcfa944, 0xf0da8a], size: [0.4, 0.
 const LEAVES: ShardStyle = { colors: [0x5c9a3a, 0x37783f, 0x6aa843], size: [0.26, 0.03, 0.2], gravity: 3.5 };
 const DUST = 0xdcc496;
 const SMOKE = 0x5a5550;
-/** Di lato una pecora è più lunga che larga: anche muso e coda contano come bersaglio (m). */
-const AIM_RADIUS = 0.75;
-/** Quanto lontano dal centro di una pecora può passare il colpo (m). */
-const AIM_EDGE = 0.62;
 
-/** Cosa c'è sotto il mirino e chi verrebbe colpito sparando adesso. */
+/** La linea che passa per il mirino e chi verrebbe colpito sparando adesso. */
 export interface AimProbe {
-  x: number;
-  z: number;
-  /** La pecora sotto il mirino. */
-  sheepId: number | null;
-  /** Quella che il colpo prenderebbe davvero: può essercene un'altra in mezzo. */
-  hitId: number | null;
-  /** Un oggetto vicino ferma il colpo prima del punto mirato. */
-  blocked: boolean;
+  /** Dove la linea passa accanto alla propria pecora: il colpo parte da qui. */
+  from: ShotOrigin;
+  yaw: number;
   /** Di quanto sale il colpo per ogni metro. */
   slope: number;
+  /** Il punto d'arrivo. */
+  x: number;
+  y: number;
+  z: number;
+  hitId: number | null;
 }
+
+export const NO_AIM: AimProbe = { from: { x: 0, y: 1, z: 0 }, yaw: 0, slope: 0, x: 0, y: 0, z: 0, hitId: null };
 
 export class GameRenderer {
   readonly renderer: THREE.WebGLRenderer;
@@ -46,8 +44,6 @@ export class GameRenderer {
   sheep: SheepRenderer;
   private pixelRatio: number;
   private readonly raycaster = new THREE.Raycaster();
-  private readonly sphere = new THREE.Sphere();
-  private readonly tmpV = new THREE.Vector3();
   /** Dove sta il mirino nell'immagine: (0, 0) è il centro. */
   private readonly ndc = new THREE.Vector2(0, 0);
   /** Il mirino disegnato sullo schermo: la mira parte da qui. */
@@ -261,20 +257,28 @@ export class GameRenderer {
   }
 
   /**
-   * Raggio che passa per il mirino: restituisce il punto mirato, l'eventuale
-   * pecora sotto il mirino (escluso il giocatore) e quella che verrebbe colpita:
-   * la telecamera guarda dall'alto, il colpo parte dalla propria pecora. Una pecora
-   * coperta da un ostacolo non viene segnalata: il mirino non deve tradirla.
+   * Il colpo segue la linea che passa per il mirino, quindi prende sempre la prima cosa
+   * che si vede lì sotto. Comincia accanto alla propria pecora: ciò che sta tra lei e la
+   * telecamera non conta.
    */
-  aimProbe(sim: SimView, selfId: number): AimProbe {
+  aimProbe(sim: SimView, selfId: number, aiming: boolean): AimProbe {
     this.locateSight();
-    const at = this.aimPoint(sim, selfId);
-    const me = sim.sheep[selfId];
-    const far = Math.max(0.5, Math.hypot(at.x - me.x, at.z - me.z));
-    const slope = (at.y - MUZZLE) / far;
-    const { hitId, dist } = traceShot(me, yawOf(at.x - me.x, at.z - me.z), sim.sheep, this.world, sim.cfg, slope);
-    const blocked = hitId === null && dist < Math.min(sim.cfg.agent.range, far) - 0.8;
-    return { x: at.x, z: at.z, sheepId: at.sheepId, hitId, blocked, slope };
+    const me = this.sheep.position(selfId);
+    // La telecamera com'è adesso, con l'ultimo movimento del dito e senza scossoni.
+    this.rig.update(me.x, me.z, aiming, this.env.cameraColliders, 0);
+    this.camera.updateMatrixWorld();
+    this.raycaster.setFromCamera(this.ndc, this.camera);
+    const { origin: o, direction: d } = this.raycaster.ray;
+    const flat = Math.max(1e-3, Math.hypot(d.x, d.z));
+    const dx = d.x / flat;
+    const dz = d.z / flat;
+    const slope = d.y / flat;
+    const start = Math.max(0, (me.x - o.x) * dx + (me.z - o.z) * dz);
+    const from = shotOrigin(me, { x: o.x + dx * start, y: o.y + slope * start, z: o.z + dz * start });
+    const yaw = yawOf(dx, dz);
+    const seen = sim.sheep.map((s) => ({ id: s.id, alive: s.alive, ...this.sheep.position(s.id) }));
+    const { hitId, dist, y } = traceShot(selfId, from, yaw, seen, this.world, sim.cfg, slope);
+    return { from, yaw, slope, x: from.x + dx * dist, y, z: from.z + dz * dist, hitId };
   }
 
   /**
@@ -292,42 +296,5 @@ export class GameRenderer {
       ((mark.left + mark.width / 2 - view.left) / view.width) * 2 - 1,
       1 - ((mark.top + mark.height / 2 - view.top) / view.height) * 2,
     );
-  }
-
-  /** La prima cosa sotto il mirino: pecora, oggetto, erba, o un punto lontano se si guarda oltre tutto. */
-  private aimPoint(sim: SimView, selfId: number): { x: number; y: number; z: number; sheepId: number | null } {
-    this.raycaster.setFromCamera(this.ndc, this.camera);
-    const { origin: o, direction: d } = this.raycaster.ray;
-    const flat = Math.max(1e-3, Math.hypot(d.x, d.z));
-    const dx = d.x / flat;
-    const dz = d.z / flat;
-    const slope = d.y / flat;
-    // Si parte dall'altezza della propria pecora: ciò che sta tra lei e la telecamera non conta.
-    const me = this.sheep.position(selfId);
-    const start = Math.max(0, (me.x - o.x) * dx + (me.z - o.z) * dz);
-    // Guardando oltre tutto si mira a fondo gittata: è lì che il colpo finisce.
-    let reach = start + this.world.shotHit(o.x + dx * start, o.z + dz * start, dx, dz, sim.cfg.agent.range, Math.max(0.01, o.y + slope * start), slope).dist;
-    let sheepId: number | null = null;
-    for (const s of sim.sheep) {
-      if (s.id === selfId || !s.alive) continue;
-      const p = this.sheep.position(s.id);
-      this.sphere.center.set(p.x, 0.8, p.z);
-      this.sphere.radius = AIM_RADIUS;
-      if (!this.raycaster.ray.intersectSphere(this.sphere, this.tmpV)) continue;
-      const near = Math.hypot(this.tmpV.x - o.x, this.tmpV.z - o.z);
-      if (near >= reach || near < start - AIM_RADIUS || near - start > sim.cfg.agent.range) continue;
-      if (this.world.rayBlock(me.x, me.z, p.x, p.z) <= 0.999) continue;
-      reach = near;
-      sheepId = s.id;
-    }
-    if (sheepId !== null) {
-      // Il punto del corpo sotto il mirino, non il centro: da vicino si noterebbe. Mai troppo di lato, o la mancherebbe.
-      const p = this.sheep.position(sheepId);
-      const at = this.raycaster.ray.closestPointToPoint(this.tmpV.set(p.x, 0.8, p.z), new THREE.Vector3());
-      const off = Math.hypot(at.x - p.x, at.z - p.z);
-      const k = Math.min(1, AIM_EDGE / Math.max(off, 1e-6));
-      return { x: p.x + (at.x - p.x) * k, y: clamp(at.y, 0.2, 1.3), z: p.z + (at.z - p.z) * k, sheepId };
-    }
-    return { x: o.x + dx * reach, y: o.y + slope * reach, z: o.z + dz * reach, sheepId };
   }
 }
