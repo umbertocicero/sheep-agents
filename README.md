@@ -1,57 +1,136 @@
-# 🐑 Sheep Agents *(titolo provvisorio)*
+<div align="center">
 
-**Spie sotto la lana.** Prototipo di gioco 3D in terza persona di *stealth* e *deduzione sociale*: sei un agente segreto travestito da pecora, nascosto in un gregge di 50 animali insieme ad altri 5 agenti (bot). Confonditi, sopravvivi al panico e smaschera gli altri prima che smascherino te.
+<img src="public/icon-192.png" width="112" alt="Icona di Sheep Agents" />
 
-## ▶️ Gioca subito
+# Sheep Agents
 
-| Link | Da solo contro i bot | Online con gli amici (2–8) |
-|---|---|---|
+**Spie sotto la lana.** *(titolo provvisorio)*
+
+Cinquanta pecore in un prato. Alcune sono agenti segreti. Una sei tu.
+
+### ▶️ [Gioca subito](https://sheep-agents.ucicero.workers.dev)
+
+Gratis, nel browser, senza registrazione
+
+<img src="docs/screenshot/copertina.jpg" width="100%" alt="Il gregge al pascolo fra balle di fieno, trattori e alberi, con il fienile rosso sullo sfondo" />
+
+</div>
+
+Sheep Agents è un gioco 3D di *stealth* e *deduzione sociale*. Sei travestito da pecora in un gregge di 50 animali, insieme ad altri agenti nascosti come te. Comportati da pecora, sopravvivi al panico e smaschera gli altri prima che smascherino te.
+
+| Dove si gioca | Da solo contro 5 bot | Online con gli amici (2–8) |
+|---|:---:|:---:|
 | **[sheep-agents.ucicero.workers.dev](https://sheep-agents.ucicero.workers.dev)** (Cloudflare) | ✅ | ✅ |
 | [umbertocicero.github.io/sheep-agents](https://umbertocicero.github.io/sheep-agents/) (GitHub Pages) | ✅ | ❌ |
 
-Gratis e senza registrazione. Su iPhone apri il link in Safari e tieni il telefono in orizzontale. Nelle stanze online si entra con un QR o un link, e gli agenti sono solo le persone collegate: niente bot.
+Su iPhone apri il link in Safari e tieni il telefono in **orizzontale**. Per giocare senza barre: *Condividi → Aggiungi alla schermata Home*.
 
-> È un prototipo. Per pubblicare una tua copia con le stanze online: [AVVIO.md](./AVVIO.md), §6.
+> È un prototipo in evoluzione: qualche dettaglio può essere diverso dalle immagini.
 
 ---
 
-## Come si gioca
+## 🐑 Come si gioca
 
-- **Mimetizzati.** Le pecore vere brucano, camminano, si fermano, si guardano intorno, belano e bevono. Fai lo stesso.
-- **Copriti.** Balle, cataste, trattori e tronchi coprono dalla vista e fermano i colpi, finché qualcuno non li fa a pezzi: 2 o 3 colpi e il riparo non c'è più. Gli alberi perdono prima la cima, poi cadono. Si rompono anche staccionate e cancelli, ma dal recinto non esce nessuno.
-- **Imita il panico.** Ogni 20–40 secondi succede qualcosa e il gregge reagisce (con 0,2–0,9 s di ritardo). Il gioco **non** ti muove da solo:
+### 1. Fai la pecora
 
-  | Suono | Reazione del gregge |
-  |---|---|
-  | 🐕 Abbaio fuori campo | si compatta |
-  | ⛈️ Tuono | corre verso il fienile (calca davanti al portone!) |
-  | 🪣 Secchio che cade | si blocca 1 s, poi scappa dal rumore |
-  | 🚪 Cancello che sbatte | scappa dal lato opposto |
-  | 💥 Sparo | fuga caotica dal punto dello sparo |
+<img src="docs/screenshot/partita.jpg" width="100%" alt="Una partita sul telefono: il gregge, il tempo rimasto, gli agenti vivi e i pulsanti delle azioni" />
 
-  Circa il 5% delle pecore è "tonta" e reagisce tardi o per niente: chi sbaglia è sospetto, ma mai con certezza.
-- **Mira e spara.** *Mira* fa spuntare occhiali da sole e pistola dalla lana (0,6 s): da quel momento sei **visibile**. I colpi sono infiniti, ma chi spara resta rivelato 3 s; colpire una pecora vera costa altri 5 s allo scoperto.
-- **Se vieni eliminato** finisci a zampe all'aria e resti nel pascolo, ma la partita continua: la guardi con una telecamera libera (joystick per spostarti, trascina per girare, pizzica per lo zoom). Solo tu vedi una freccia sopra gli agenti rimasti, che online ha il colore del giocatore. Da soli puoi anche andare subito ai risultati.
-- **Vittoria.** Vince l'ultimo agente vivo; a tempo scaduto, tra i vivi, chi ha più punti: **+3** per ogni agente eliminato, **−1** per ogni pecora vera colpita. A pari punti conta chi ha eliminato più agenti; se sono pari anche quelli è pareggio. A fine partita vedi cosa ti ha tradito.
+Le pecore vere brucano, camminano, si fermano, si guardano intorno, belano e bevono. Fai lo stesso: chi corre a gregge calmo, resta isolato o fissa qualcuno si fa notare.
 
-### Comandi
+### 2. Quando il gregge si spaventa, imitalo
 
-| Touch (iPhone) | Tastiera e mouse |
+<img src="docs/screenshot/panico.jpg" width="100%" alt="Il gregge corre verso il fienile sollevando polvere" />
+
+Ogni 20–40 secondi succede qualcosa e le pecore reagiscono in meno di un secondo. Il gioco **non** ti muove da solo: devi capire al volo cosa fare.
+
+| Suono | Reazione del gregge |
 |---|---|
-| Joystick a sinistra (appare dove appoggi il pollice) | WASD / frecce |
-| Trascina a destra per guardare · pizzica per lo zoom | Mouse (click per catturare il puntatore) · rotella |
-| **CORRI** · **SALTA** · **BRUCA** · **BELA** · **BALLA** | Shift · Spazio · G · E · B |
-| **MIRA** · **SPARA** (tieni e trascina per correggere, spara al rilascio) | R o tasto destro · F o click sinistro |
-| ❚❚ pausa | Esc / P |
-| ⛶ schermo intero (su iPhone: istruzioni per la schermata Home) | ⛶ nel menu o in pausa |
+| 🐕 Abbaio fuori campo | si compatta |
+| ⛈️ Tuono | corre verso il fienile (calca davanti al portone!) |
+| 🪣 Secchio che cade | si blocca 1 s, poi scappa dal rumore |
+| 🚪 Cancello che sbatte | scappa dal lato opposto |
+| 💥 Sparo | fuga caotica dal punto dello sparo |
 
-Il colpo segue il mirino anche in alto e in basso: sull'erba si ferma lì, sopra una staccionata esce dal prato. Il mirino diventa rosso solo se il colpo prenderà davvero la pecora che stai guardando. Se è sbarrato, il colpo si fermerebbe prima: su un'altra pecora o su un oggetto vicino.
+Circa il 5% delle pecore è "tonta" e reagisce tardi o per niente: chi sbaglia è sospetto, ma mai con certezza.
 
-Pannello debug nascosto: **tocca 3 volte il timer** (oppure tasto `` ` `` / F2, oppure aggiungi `?debug` all'URL). Permette di forzare gli eventi, mostrare gli agenti e gli fps.
+### 3. Smaschera gli altri
+
+<img src="docs/screenshot/agente.jpg" width="100%" alt="Un agente con occhiali da sole e pistola davanti al gregge" />
+
+Quando miri, dalla lana spuntano occhiali da sole e pistola: da quel momento tutti possono **vederti**. I colpi sono infiniti, ma ogni sparo ti lascia allo scoperto per 3 secondi, 5 in più se era una pecora vera.
+
+### 4. Usa i ripari, finché ci sono
+
+<img src="docs/screenshot/distruzione.jpg" width="100%" alt="Un trattore a pezzi che fuma e una balla di fieno sparsa sull'erba" />
+
+Balle, cataste, trattori e alberi coprono dalla vista e fermano i colpi, ma dopo 2 o 3 colpi vanno in pezzi. Si rompono anche staccionate e cancelli, però dal recinto non esce nessuno.
+
+### 5. Balla, se hai coraggio
+
+<img src="docs/screenshot/balletto.jpg" width="100%" alt="Un agente balla su due zampe in mezzo al prato" />
+
+Saltare e ballare lo sanno fare solo gli agenti. È divertente, ma ti tradisce.
+
+### Chi vince
+
+Vince l'ultimo agente vivo. Se scadono i 4 minuti, tra i vivi vince chi ha più punti:
+
+- **+3** per ogni agente eliminato
+- **−1** per ogni pecora vera colpita
+
+A pari punti conta chi ha eliminato più agenti; se sono pari anche quelli, è pareggio. Chi viene eliminato può continuare a guardare la partita.
 
 ---
 
-## Caratteristiche tecniche
+## 👥 Con gli amici
+
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshot/stanza.jpg" alt="La stanza online con codice QR ed elenco dei giocatori" /></td>
+<td width="50%"><img src="docs/screenshot/online.jpg" alt="Partita online: nomi e colori dei quattro giocatori a sinistra" /></td>
+</tr>
+<tr>
+<td align="center">Crea una stanza e fai inquadrare il QR</td>
+<td align="center">Sai chi gioca, non quale pecora è</td>
+</tr>
+</table>
+
+Si entra con un QR, un link o un codice di 5 caratteri. Gli agenti sono solo le persone collegate: niente bot. Ogni giocatore ha il suo colore, e chi viene eliminato risulta sbarrato nell'elenco.
+
+---
+
+## 🎮 Comandi
+
+| Azione | Touch (iPhone) | Tastiera e mouse |
+|---|---|---|
+| Muoversi | joystick a sinistra, appare dove appoggi il pollice | WASD / frecce |
+| Guardare | trascina a destra | mouse (click per catturare il puntatore) |
+| Zoom | pizzica | rotella |
+| Correre | **CORRI** | Shift |
+| Saltare | **SALTA** | Spazio |
+| Brucare | **BRUCA** | G |
+| Belare | **BELA** | E |
+| Ballare | **BALLA** | B |
+| Mirare | **MIRA** | R o tasto destro |
+| Sparare | **SPARA** | F o click sinistro |
+| Pausa | ❚❚ | Esc / P |
+
+Pannello debug, solo da soli: **tocca 3 volte il timer**, premi `` ` `` o F2, oppure aggiungi `?debug` all'indirizzo. Permette di forzare gli eventi, mostrare gli agenti e gli fps.
+
+---
+
+## 🛠️ Per chi sviluppa
+
+```bash
+npm ci
+npm run dev       # http://localhost:5173, da soli
+npm run online    # http://localhost:8787, anche le stanze online
+npm test
+```
+
+Serve Node.js 20 o successivo. Come provare, regolare e pubblicare il gioco: **[AVVIO.md](./AVVIO.md)**.
+
+### Com'è fatto
 
 - **TypeScript + Three.js + Vite**. Da solo è un sito statico; le stanze online girano su Cloudflare (Workers + Durable Objects).
 - **Simulazione separata dal rendering**, a passo fisso 30 Hz, con **seed riproducibile** (impostabile da *Impostazioni*).
@@ -81,11 +160,9 @@ scripts/                ← prova con più browser, misura del bilanciamento
 tests/                  ← Vitest: regole, calca al fienile, stanze e rete
 ```
 
-Istruzioni per avviare, testare e pubblicare: vedi **[AVVIO.md](./AVVIO.md)**.
-
 ---
 
-## Licenze
+## 📄 Licenze
 
 | Elemento | Origine | Licenza |
 |---|---|---|
@@ -99,6 +176,6 @@ Istruzioni per avviare, testare e pubblicare: vedi **[AVVIO.md](./AVVIO.md)**.
 
 Nessun altro asset di terze parti, nessun font esterno. Nomi, grafica e interfaccia sono originali.
 
-## Fuori ambito (per ora)
+## 🚧 Fuori ambito (per ora)
 
 Cane e contadino come personaggi attivi, missioni, "ruba la bandiera", account, negozio. Il gioco sarà gratuito; altre modalità arriveranno in futuro tramite l'interfaccia `GameMode`.
