@@ -177,9 +177,10 @@ export class GameRenderer {
     this.resize();
   }
 
+  /** Disegna alla misura a cui il canvas si vede davvero: il suo centro è il mirino. */
   resize(): void {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    const { clientWidth: w, clientHeight: h } = this.renderer.domElement;
+    if (!w || !h) return;
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();

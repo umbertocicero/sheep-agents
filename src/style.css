@@ -34,8 +34,9 @@ body {
 #c {
   position: fixed;
   inset: 0;
-  width: 100vw;
-  height: 100vh;
+  /* Mai 100vh: in Safari su iPhone conta anche lo spazio sotto le barre, e il centro dell'immagine finisce più in basso del mirino. */
+  width: 100%;
+  height: 100%;
   display: block;
 }
 

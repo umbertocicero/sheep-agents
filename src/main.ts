@@ -403,8 +403,8 @@ if (new URLSearchParams(location.search).has('debug')) toggleDebug();
 online.openFromLink();
 
 // ------------------------------------------------------------ loop
-window.addEventListener('resize', () => renderer.resize());
-window.addEventListener('orientationchange', () => setTimeout(() => renderer.resize(), 300));
+// Anche quando le barre di Safari compaiono o spariscono.
+new ResizeObserver(() => renderer.resize()).observe(canvas);
 
 let last = performance.now();
 let dbgNext = 0;
