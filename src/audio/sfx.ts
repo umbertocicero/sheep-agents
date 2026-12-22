@@ -251,6 +251,27 @@ export class Sfx {
     rumble.stop(t + 4.1);
   }
 
+  /** Schianto secco di un fulmine vicino; il brontolio lo fa `thunder`. */
+  lightning(x: number, z: number): void {
+    const out = this.out(x, z, 0.9, 10);
+    if (!out) return;
+    const ctx = this.ctx!;
+    const t = ctx.currentTime;
+    const crack = this.noiseSrc();
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'lowpass';
+    bp.frequency.setValueAtTime(7000, t);
+    bp.frequency.exponentialRampToValueAtTime(250, t + 0.5);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.9, t);
+    g.gain.exponentialRampToValueAtTime(0.15, t + 0.09);
+    g.gain.linearRampToValueAtTime(0.5, t + 0.13);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.7);
+    crack.connect(bp).connect(g).connect(out);
+    crack.start(t);
+    crack.stop(t + 0.75);
+  }
+
   bucket(x: number, z: number): void {
     const ctx = this.ctx;
     if (!ctx) return;

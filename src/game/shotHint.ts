@@ -1,0 +1,76 @@
+import { clamp } from '../sim/math';
+
+/** Quanto resta visibile (s). */
+const LIFE = 1.3;
+/** Dopo questo tempo comincia a svanire (s). */
+const HOLD = 0.45;
+/** Oltre questa distanza lo spicchio è al minimo (m). */
+const FAR = 45;
+/** Spicchi insieme: oltre, il più vecchio lascia il posto. */
+const MAX = 3;
+
+/** Lunetta appuntita ai lati, sul bordo alto di un cerchio di raggio 100. */
+const SHAPE = '<svg viewBox="-110 -110 220 220" aria-hidden="true"><path d="M-36-93Q0-122 36-93Q0-104-36-93Z"/></svg>';
+
+interface Hint {
+  shooter: number;
+  x: number;
+  z: number;
+  t: number;
+  el: HTMLElement;
+}
+
+/**
+ * Da che parte sta (x, z) per chi sta in (px, pz) e guarda verso `yaw`:
+ * 0 davanti, positivo a destra, ±π alle spalle. È anche la rotazione in senso orario sullo schermo.
+ */
+export function bearing(x: number, z: number, px: number, pz: number, yaw: number): number {
+  const dx = x - px;
+  const dz = z - pz;
+  const fx = Math.sin(yaw);
+  const fz = Math.cos(yaw);
+  return Math.atan2(dz * fx - dx * fz, dx * fx + dz * fz);
+}
+
+/**
+ * Lunetta attorno al centro dello schermo che indica da dove è partito uno sparo altrui.
+ * Dice solo la direzione, come già fa il suono, e resta giusta se intanto si gira lo sguardo.
+ */
+export class ShotHints {
+  private readonly hints: Hint[] = [];
+
+  constructor(private readonly root: HTMLElement) {
+    root.replaceChildren();
+  }
+
+  add(shooter: number, x: number, z: number): void {
+    // Chi spara di nuovo aggiorna la sua lunetta.
+    const old = this.hints.findIndex((h) => h.shooter === shooter);
+    if (old >= 0) this.drop(old);
+    else if (this.hints.length >= MAX) this.drop(0);
+    const el = document.createElement('div');
+    el.innerHTML = SHAPE;
+    el.style.opacity = '0';
+    this.root.append(el);
+    this.hints.push({ shooter, x, z, t: 0, el });
+  }
+
+  /** (px, pz) è la propria pecora, o il punto guardato da chi osserva. */
+  tick(dt: number, px: number, pz: number, yaw: number): void {
+    for (let i = this.hints.length - 1; i >= 0; i--) {
+      const h = this.hints[i];
+      h.t += dt;
+      if (h.t >= LIFE) {
+        this.drop(i);
+        continue;
+      }
+      const near = 1 - 0.45 * clamp(Math.hypot(h.x - px, h.z - pz) / FAR, 0, 1);
+      h.el.style.opacity = (near * clamp((LIFE - h.t) / (LIFE - HOLD), 0, 1)).toFixed(3);
+      h.el.style.transform = `rotate(${bearing(h.x, h.z, px, pz, yaw).toFixed(3)}rad)`;
+    }
+  }
+
+  private drop(i: number): void {
+    this.hints.splice(i, 1)[0].el.remove();
+  }
+}

@@ -380,7 +380,10 @@ export class Room {
 
   private sendMatch(p: Player): void {
     const sim = this.sim!;
-    this.send(p, { t: 'match', sheep: p.sheep, count: sim.sheep.length, duration: sim.mode.duration, voices: this.voices, damage: sim.world.damage });
+    this.send(p, {
+      t: 'match', sheep: p.sheep, count: sim.sheep.length, duration: sim.mode.duration, voices: this.voices, damage: sim.world.damage,
+      finalEnd: (sim.mode as OnlineMode).storm.finalEnd,
+    });
   }
 
   /** Mai a chi gioca ancora, né a chi è arrivato tardi: solo a chi è stato eliminato in questa partita. */

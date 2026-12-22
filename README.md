@@ -59,6 +59,8 @@ Circa il 5% delle pecore è "tonta" e reagisce tardi o per niente: chi sbaglia �
 
 Quando miri, dalla lana spuntano occhiali da sole e pistola: da quel momento tutti possono **vederti**. I colpi sono infiniti, ma ogni sparo ti lascia allo scoperto per 3 secondi, 5 in più se era una pecora vera.
 
+Se spara qualcun altro, una lunetta gialla attorno al centro dello schermo ti dice da che parte, e dove è partito il colpo resta un po' di fumo.
+
 ### 4. Usa i ripari, finché ci sono
 
 <img src="docs/screenshot/distruzione.jpg" width="100%" alt="Un trattore a pezzi che fuma e una balla di fieno sparsa sull'erba" />
@@ -73,12 +75,19 @@ Saltare e ballare lo sanno fare solo gli agenti. È divertente, ma ti tradisce.
 
 ### Chi vince
 
-Vince l'ultimo agente vivo. Se scadono i 4 minuti, tra i vivi vince chi ha più punti:
+Vince l'ultimo agente vivo. Allo scadere dei 4 minuti:
+
+- **Da soli** la partita finisce e, tra i vivi, vince chi ha più punti.
+- **Online** arrivano i fulmini ⚡: ogni 8 secondi un'ondata abbatte 5 pecore vere, mai gli agenti, che restano sempre più scoperti. Finite le pecore vere, ci sono 30 secondi di scontro finale; se resta più di un agente, decidono i punti.
+
+I punti:
 
 - **+3** per ogni agente eliminato
 - **−1** per ogni pecora vera colpita
 
-A pari punti conta chi ha eliminato più agenti; se sono pari anche quelli, è pareggio. Chi viene eliminato può continuare a guardare la partita.
+A pari punti conta chi ha eliminato più agenti; se sono pari anche quelli, è pareggio.
+
+Chi viene eliminato può continuare a guardare la partita con una telecamera libera, e vede una freccia sopra gli agenti rimasti.
 
 ---
 
@@ -171,6 +180,8 @@ tests/                  ← Vitest: regole, calca al fienile, stanze e rete
 | Belati (`src/assets/belati/`) | registrazioni di pecore vere: [Sheyvan](https://freesound.org/people/Sheyvan/sounds/471162/) (1), [Garuda1982](https://freesound.org/people/Garuda1982/sounds/428103/) (2 e 5), [Yuval](https://freesound.org/people/Yuval/sounds/210511/) (3 e 4), ritagliate e convertite | CC0 |
 | Altri suoni (abbaio, tuono, secchio, cancello, sparo, ambiente) | sintetizzati in tempo reale con Web Audio | MIT (originali) |
 | Icona (`public/*.png`) | generata con IA (GPT Image tramite ElevenLabs) su descrizione originale | secondo i termini del servizio, non CC0 |
+| Figure del tutorial 1 e 2 (`src/assets/tutorial/`) | generate con IA (GPT Image tramite ElevenLabs) su descrizione originale | secondo i termini del servizio, non CC0 |
+| Figure del tutorial 3-7 (`src/assets/tutorial/`) | modelli del gioco in posa, `node scripts/tutorial/crea.mjs` | MIT (originali) |
 | [Three.js](https://github.com/mrdoob/three.js) | dipendenza runtime | MIT |
 | Vite, TypeScript, Vitest | solo sviluppo | MIT / Apache-2.0 |
 

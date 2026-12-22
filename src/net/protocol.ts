@@ -107,8 +107,9 @@ export type ServerMessage =
   /**
    * `voices`: numero casuale, estraneo al seed, da cui ogni client ricava lo stesso belato per ogni pecora.
    * `damage`: colpi già presi da ogni oggetto, per chi entra o si ricollega a partita iniziata.
+   * `finalEnd`: fine dello scontro finale, se è già cominciato.
    */
-  | { t: 'match'; sheep: number | null; count: number; duration: number; voices?: number; damage?: number[] }
+  | { t: 'match'; sheep: number | null; count: number; duration: number; voices?: number; damage?: number[]; finalEnd?: number | null }
   | { t: 'ev'; time: number; e: SimEvent[] }
   /** Solo a chi è stato eliminato: gli agenti ancora in gioco e il colore del giocatore. */
   | { t: 'agents'; agents: { sheep: number; color: number }[] }

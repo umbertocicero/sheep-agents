@@ -18,9 +18,7 @@ const SMOKE = 0x5a5550;
 /** Di lato una pecora è più lunga che larga: anche muso e coda contano come bersaglio (m). */
 const AIM_RADIUS = 0.75;
 /** Quanto lontano dal centro di una pecora può passare il colpo (m). */
-const AIM_EDGE = 0.5;
-/** Guardando oltre il recinto si mira a un punto così lontano (m). */
-const AIM_FAR = 60;
+const AIM_EDGE = 0.62;
 
 /** Cosa c'è sotto il mirino e chi verrebbe colpito sparando adesso. */
 export interface AimProbe {
@@ -43,13 +41,17 @@ export class GameRenderer {
   readonly rig: CameraRig;
   readonly fx = new Fx();
   private readonly hemi: THREE.HemisphereLight;
+  private readonly sun: THREE.DirectionalLight;
   env: Environment;
   sheep: SheepRenderer;
   private pixelRatio: number;
   private readonly raycaster = new THREE.Raycaster();
   private readonly sphere = new THREE.Sphere();
   private readonly tmpV = new THREE.Vector3();
+  /** Dove sta il mirino nell'immagine: (0, 0) è il centro. */
   private readonly ndc = new THREE.Vector2(0, 0);
+  /** Il mirino disegnato sullo schermo: la mira parte da qui. */
+  sight: HTMLElement | null = null;
 
   constructor(canvas: HTMLCanvasElement, private world: World, private readonly cfg: Config, sheepCount: number) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: window.devicePixelRatio < 2, powerPreference: 'high-performance' });
@@ -59,7 +61,7 @@ export class GameRenderer {
 
     const sky = 0xf6c98a;
     this.scene.background = new THREE.Color(0x9cc9e8);
-    this.scene.fog = new THREE.Fog(0xcfe0e6, 70, 230);
+    this.scene.fog = new THREE.Fog(this.fogClear.getHex(), 70, 230);
     this.addSky(sky);
 
     const hemi = new THREE.HemisphereLight(0xfff1d6, 0x6b8f3a, 1.15);
@@ -67,6 +69,7 @@ export class GameRenderer {
     this.scene.add(hemi);
     const sun = new THREE.DirectionalLight(0xffd9a0, 1.6);
     sun.position.set(-40, 60, 30);
+    this.sun = sun;
     this.scene.add(sun);
     this.scene.add(new THREE.AmbientLight(0xffffff, 0.15));
 
@@ -90,6 +93,7 @@ export class GameRenderer {
   /** Nuova partita: pecore nuove e pascolo com'è in `world`, danni compresi. */
   resetMatch(count: number, world: World): void {
     this.world = world;
+    this.stormy = false;
     this.env.breakables.reset(world);
     this.scene.remove(this.sheep.group);
     const show = this.sheep.showAgents;
@@ -159,9 +163,33 @@ export class GameRenderer {
       cols.set([c.r, c.g, c.b], i * 3);
     }
     geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-    const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
+    this.sky = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false });
+    const mesh = new THREE.Mesh(geo, this.sky);
     mesh.renderOrder = -10;
     this.scene.add(mesh);
+  }
+
+  /** Un fulmine cade in (x, z). La luce generale la dà il tuono, una volta per ondata: lampi troppo fitti danno fastidio. */
+  lightning(x: number, z: number): void {
+    this.fx.lightning(x, z);
+    for (let i = 0; i < 5; i++) this.fx.smoke(x, z, SMOKE);
+    if (Math.hypot(x - this.camera.position.x, z - this.camera.position.z) < 18) this.rig.addShake(0.08);
+  }
+
+  /** Cielo scuro mentre cadono i fulmini. */
+  stormy = false;
+  private gloom = 0;
+  private sky!: THREE.MeshBasicMaterial;
+  private readonly fogClear = new THREE.Color(0xcfe0e6);
+  private readonly fogStorm = new THREE.Color(0x56616f);
+
+  private updateSky(dt: number): void {
+    const want = this.stormy ? 1 : 0;
+    if (this.gloom === want) return;
+    this.gloom = want > this.gloom ? Math.min(1, this.gloom + dt / 2) : Math.max(0, this.gloom - dt / 2);
+    this.sky.color.setRGB(1, 1, 1).lerp(this.fogStorm, this.gloom);
+    this.scene.fog!.color.copy(this.fogClear).lerp(this.fogStorm, this.gloom);
+    this.sun.intensity = 1.6 - this.gloom * 1.1;
   }
 
   /** Lampo del tuono. */
@@ -177,9 +205,10 @@ export class GameRenderer {
     this.resize();
   }
 
+  /** Disegna alla misura a cui il canvas si vede davvero: il suo centro è il mirino. */
   resize(): void {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    const { clientWidth: w, clientHeight: h } = this.renderer.domElement;
+    if (!w || !h) return;
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
@@ -202,15 +231,17 @@ export class GameRenderer {
   }
 
   private draw(dt: number, wallTime: number, x: number, z: number): void {
+    this.updateSky(dt);
     this.env.update(wallTime, this.camera.position, x, z);
     this.env.breakables.update(dt);
     this.smoke(dt);
     this.fx.update(dt);
+    const base = 1.15 - this.gloom * 0.35;
     if (this.flashT > 0) {
       this.flashT = Math.max(0, this.flashT - dt * 2.5);
       const k = this.flashT > 0.6 || (this.flashT > 0.25 && this.flashT < 0.4) ? this.flashT : 0;
-      this.hemi.intensity = 1.15 + k * 2.5;
-    } else this.hemi.intensity = 1.15;
+      this.hemi.intensity = base + k * 2.5;
+    } else this.hemi.intensity = base;
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -223,18 +254,20 @@ export class GameRenderer {
       this.camera.fov = 60;
       this.camera.updateProjectionMatrix();
     }
+    this.updateSky(dt);
     this.env.update(wallTime, null, 0, 0);
     this.fx.update(dt);
     this.renderer.render(this.scene, this.camera);
   }
 
   /**
-   * Raggio dal centro dello schermo: restituisce il punto mirato, l'eventuale
+   * Raggio che passa per il mirino: restituisce il punto mirato, l'eventuale
    * pecora sotto il mirino (escluso il giocatore) e quella che verrebbe colpita:
    * la telecamera guarda dall'alto, il colpo parte dalla propria pecora. Una pecora
    * coperta da un ostacolo non viene segnalata: il mirino non deve tradirla.
    */
   aimProbe(sim: SimView, selfId: number): AimProbe {
+    this.locateSight();
     const at = this.aimPoint(sim, selfId);
     const me = sim.sheep[selfId];
     const far = Math.max(0.5, Math.hypot(at.x - me.x, at.z - me.z));
@@ -242,6 +275,23 @@ export class GameRenderer {
     const { hitId, dist } = traceShot(me, yawOf(at.x - me.x, at.z - me.z), sim.sheep, this.world, sim.cfg, slope);
     const blocked = hitId === null && dist < Math.min(sim.cfg.agent.range, far) - 0.8;
     return { x: at.x, z: at.z, sheepId: at.sheepId, hitId, blocked, slope };
+  }
+
+  /**
+   * Misura dove il mirino appare davvero sopra l'immagine. Così il colpo arriva lì con
+   * qualunque schermo, barra del browser, zoom o proporzione, senza dare per scontato che
+   * mirino e centro dell'immagine coincidano.
+   */
+  private locateSight(): void {
+    const mark = this.sight?.getBoundingClientRect();
+    // Nascosto quando non si mira: vale l'ultima misura.
+    if (!mark?.width) return;
+    const view = this.renderer.domElement.getBoundingClientRect();
+    if (!view.width || !view.height) return;
+    this.ndc.set(
+      ((mark.left + mark.width / 2 - view.left) / view.width) * 2 - 1,
+      1 - ((mark.top + mark.height / 2 - view.top) / view.height) * 2,
+    );
   }
 
   /** La prima cosa sotto il mirino: pecora, oggetto, erba, o un punto lontano se si guarda oltre tutto. */
@@ -255,7 +305,8 @@ export class GameRenderer {
     // Si parte dall'altezza della propria pecora: ciò che sta tra lei e la telecamera non conta.
     const me = this.sheep.position(selfId);
     const start = Math.max(0, (me.x - o.x) * dx + (me.z - o.z) * dz);
-    let reach = start + this.world.shotHit(o.x + dx * start, o.z + dz * start, dx, dz, AIM_FAR, Math.max(0.01, o.y + slope * start), slope).dist;
+    // Guardando oltre tutto si mira a fondo gittata: è lì che il colpo finisce.
+    let reach = start + this.world.shotHit(o.x + dx * start, o.z + dz * start, dx, dz, sim.cfg.agent.range, Math.max(0.01, o.y + slope * start), slope).dist;
     let sheepId: number | null = null;
     for (const s of sim.sheep) {
       if (s.id === selfId || !s.alive) continue;

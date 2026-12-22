@@ -87,6 +87,13 @@ export type SimEvent =
   | { type: 'shot'; id: number; x: number; z: number; tx: number; ty: number; tz: number; hitId: number | null }
   /** Un colpo ha raggiunto un oggetto in (x,z), con direzione (dx,dz): `hits` sono i colpi presi in tutto. */
   | { type: 'damage'; prop: number; hits: number; x: number; y: number; z: number; dx: number; dz: number }
+  /** Tempo scaduto online: comincia il temporale. */
+  | { type: 'storm' }
+  /** Un fulmine cade su una pecora vera. */
+  | { type: 'lightning'; x: number; z: number }
+  /** Restano solo agenti: all'istante `end` decidono i punti. */
+  | { type: 'final'; end: number }
+  /** `by` è -1 se è stato un fulmine. */
   | { type: 'eliminated'; id: number; by: number; wasAgent: boolean; x: number; z: number }
   | { type: 'penalty'; id: number }
   | { type: 'end' };

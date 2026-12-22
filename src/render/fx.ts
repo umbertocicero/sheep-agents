@@ -45,6 +45,13 @@ interface Tracer {
   t: number;
 }
 
+interface Bolt {
+  mesh: THREE.Mesh;
+  t: number;
+}
+
+const BOLT_LIFE = 0.45;
+
 export class Fx {
   readonly group = new THREE.Group();
   private readonly puffMesh: THREE.InstancedMesh;
@@ -56,6 +63,7 @@ export class Fx {
   private readonly c = new THREE.Color();
   private readonly turn = new THREE.Quaternion();
   private readonly tracers: Tracer[] = [];
+  private readonly bolts: Bolt[] = [];
   private readonly m = new THREE.Matrix4();
   private readonly zero = new THREE.Matrix4().makeScale(0, 0, 0);
   private readonly q = new THREE.Quaternion();
@@ -147,7 +155,8 @@ export class Fx {
     });
   }
 
-  shot(x: number, z: number, tx: number, ty: number, tz: number): void {
+  /** `smoke`: resta un po' di fumo dove è partito il colpo. Non per i propri: coprirebbe la mira. */
+  shot(x: number, z: number, tx: number, ty: number, tz: number, smoke = false): void {
     const dx = tx - x;
     const dz = tz - z;
     const d = Math.hypot(dx, dz) || 1;
@@ -165,9 +174,58 @@ export class Fx {
     flash.position.set(mx, my, mz);
     this.group.add(line, flash);
     this.tracers.push({ line, flash, t: 0 });
+    if (!smoke) return;
+    for (let i = 0; i < 6; i++) {
+      if (this.puffs.length >= this.max) this.puffs.shift();
+      const drift = () => (Math.random() - 0.5) * 0.7;
+      this.puffs.push({
+        x: mx + drift() * 0.4, y: my + drift() * 0.3, z: mz + drift() * 0.4,
+        vx: (dx / d) * 0.8 + drift(), vy: 0.5 + Math.random() * 0.7, vz: (dz / d) * 0.8 + drift(),
+        t: 0, life: 1.2 + Math.random() * 0.7, size: 1.5 + Math.random() * 1.1, color: 0xf3efe6, gravity: 0,
+      });
+    }
+  }
+
+  /** Fulmine a zigzag dal cielo a terra, con un ramo e un alone azzurro. */
+  lightning(x: number, z: number): void {
+    const path = [new THREE.Vector3(x, 0.1, z)];
+    for (let y = 2.5; y <= 40; y += 2.5) path.push(new THREE.Vector3(x + (Math.random() - 0.5) * 2.4, y, z + (Math.random() - 0.5) * 2.4));
+    const fork = path[3 + Math.floor(Math.random() * 3)];
+    const side = Math.random() * Math.PI * 2;
+    const branch = [0, 1, 2, 3].map((i) => new THREE.Vector3(
+      fork.x + Math.sin(side) * i * 1.1 + (i ? Math.random() - 0.5 : 0), fork.y - i * 0.9, fork.z + Math.cos(side) * i * 1.1));
+    const layer = (width: number, color: number, opacity: number): void => {
+      const pos: number[] = [];
+      ribbon(pos, path, width);
+      ribbon(pos, branch, width * 0.55);
+      const geo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+        color, transparent: true, opacity, side: THREE.DoubleSide, fog: false, depthWrite: false,
+      }));
+      mesh.userData.opacity = opacity;
+      this.group.add(mesh);
+      this.bolts.push({ mesh, t: 0 });
+    };
+    layer(0.6, 0x9fc4ff, 0.4);
+    layer(0.2, 0xffffff, 1);
+  }
+
+  private updateBolts(dt: number): void {
+    for (let i = this.bolts.length - 1; i >= 0; i--) {
+      const b = this.bolts[i];
+      const mat = b.mesh.material as THREE.MeshBasicMaterial;
+      b.t += dt;
+      mat.opacity = b.mesh.userData.opacity * Math.max(0, 1 - (b.t / BOLT_LIFE) ** 2);
+      if (b.t < BOLT_LIFE) continue;
+      this.group.remove(b.mesh);
+      b.mesh.geometry.dispose();
+      mat.dispose();
+      this.bolts.splice(i, 1);
+    }
   }
 
   update(dt: number): void {
+    this.updateBolts(dt);
     for (let i = this.puffs.length - 1; i >= 0; i--) {
       const p = this.puffs[i];
       p.t += dt;
@@ -214,6 +272,19 @@ export class Fx {
         fm.dispose();
         this.tracers.splice(i, 1);
       }
+    }
+  }
+}
+
+/** Striscia lungo un percorso, doppia e incrociata: si vede da ogni lato. */
+function ribbon(out: number[], path: readonly THREE.Vector3[], width: number): void {
+  const w = width / 2;
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1];
+    const b = path[i];
+    for (const [dx, dz] of [[w, 0], [0, w]]) {
+      out.push(a.x - dx, a.y, a.z - dz, a.x + dx, a.y, a.z + dz, b.x + dx, b.y, b.z + dz);
+      out.push(a.x - dx, a.y, a.z - dz, b.x + dx, b.y, b.z + dz, b.x - dx, b.y, b.z - dz);
     }
   }
 }

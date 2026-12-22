@@ -260,7 +260,7 @@ describe('partita online', () => {
     bed.run(1);
     expect(c.snaps.length).toBeGreaterThan(5);
     c.tell({ ...still(1), x: 1 });
-    bed.run(245);
+    bed.run(380);
     expect(c.last('end')!.agents.some((x) => x.you)).toBe(false);
     expect(b.room.phase).toBe('lobby');
     bed.start(a);
@@ -385,11 +385,50 @@ describe('partita online', () => {
     for (const p of [a, c, late]) expect(p.raw.some((r) => r.includes('"agents"'))).toBe(false);
   });
 
-  it('in due fino allo scadere: chi ha colpito una pecora vera perde', () => {
+  it('a tempo scaduto i fulmini abbattono solo pecore vere, poi decidono i punti', () => {
+    const { bed, a, b, sa, sb } = playing();
+    const sim = (bed.room as unknown as { sim: Simulation }).sim;
+    const { warning, waveEvery, perWave, finalTime } = sim.cfg.storm;
+    const real = sim.sheep.length - 2;
+    const events = () => a.messages.flatMap((m) => (m.t === 'ev' ? m.e : []));
+    bed.run(sim.mode.duration - sim.time - 1);
+    expect(events().some((e) => e.type === 'storm' || e.type === 'lightning')).toBe(false);
+    bed.run(1 + warning + waveEvery - 0.5);
+    expect(a.last('end')).toBeUndefined();
+    expect(events().filter((e) => e.type === 'lightning')).toHaveLength(perWave);
+    expect(a.last('match')!.finalEnd).toBeNull();
+
+    bed.run(Math.ceil(real / perWave - 1) * waveEvery);
+    expect(events().filter((e) => e.type === 'lightning')).toHaveLength(real);
+    expect(sim.sheep.filter((s) => s.alive).map((s) => s.id).sort()).toEqual([sa, sb].sort());
+    expect(events().filter((e) => e.type === 'eliminated').every((e) => e.type === 'eliminated' && e.by === -1 && !e.wasAgent)).toBe(true);
+    expect([sa, sb].map((id) => sim.sheep[id].agent!.innocentHits)).toEqual([0, 0]);
+
+    // Chi si ricollega nello scontro finale sa quando finisce.
+    const final = events().find((e) => e.type === 'final') as { end: number };
+    b.drop();
+    expect(bed.join('Bruno', b.token).last('match')!.finalEnd).toBe(final.end);
+    expect(a.last('end')).toBeUndefined();
+    bed.run(finalTime);
+    expect(a.last('end')!.reason).toBe('timeout-draw');
+  });
+
+  it('durante i fulmini vince subito chi resta l’ultimo agente', () => {
+    const { bed, a, b, sa } = playing();
+    const sim = (bed.room as unknown as { sim: Simulation }).sim;
+    bed.run(sim.mode.duration - sim.time + 12);
+    expect(a.last('end')).toBeUndefined();
+    b.tell({ t: 'leave' });
+    bed.run(0.2);
+    expect(a.last('end')!.reason).toBe('last-standing');
+    expect(a.last('end')!.agents.find((x) => x.winner)!.sheep).toBe(sa);
+  });
+
+  it('in due fino alla fine dei fulmini: chi ha colpito una pecora vera perde', () => {
     const { bed, a, sa } = playing();
     const sim = (bed.room as unknown as { sim: Simulation }).sim;
     sim.sheep[sa].agent!.innocentHits = 1;
-    bed.run(sim.mode.duration + 1);
+    bed.run(sim.mode.duration + 130);
     const end = a.last('end')!;
     expect(end.reason).toBe('timeout-points');
     expect(end.draw).toBe(false);

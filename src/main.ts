@@ -3,6 +3,7 @@ import { Sfx } from './audio/sfx';
 import { cloneConfig, type Difficulty } from './config';
 import { setupFullscreen } from './game/fullscreen';
 import { fmtTime, type Hud } from './game/hud';
+import { Tutorial } from './game/tutorial';
 import { Match, type MatchSummary } from './game/match';
 import { CUE_LABEL } from './game/coach';
 import { Input, type ButtonAction } from './input/input';
@@ -56,8 +57,9 @@ renderer.rig.distance = settings.dist;
 
 const hud: Hud = {
   timer: $('timer'), agents: $('agents'), toast: $('toast'),
-  crosshair: $('crosshair'), fire: $('b-fire'), aim: $('b-aim'), run: $('b-run'), graze: $('b-graze'), jump: $('b-jump'), dance: $('b-dance'), buttons: $('buttons'), spectator: $('spectator'), fps: $('fps'),
+  crosshair: $('crosshair'), shots: $('shots'), fire: $('b-fire'), aim: $('b-aim'), run: $('b-run'), graze: $('b-graze'), jump: $('b-jump'), dance: $('b-dance'), buttons: $('buttons'), spectator: $('spectator'), fps: $('fps'),
 };
+renderer.sight = hud.crosshair;
 for (const el of Array.from(document.querySelectorAll<HTMLElement>('#buttons .act'))) {
   if (el === hud.fire) input.bindFire(el);
   else input.bindButton(el, el.dataset.a as ButtonAction);
@@ -175,59 +177,26 @@ $('close-credits').addEventListener('click', () => show('credits', false));
 setupFullscreen(Array.from(document.querySelectorAll<HTMLElement>('.fs-btn')), () => show('fs-help', true));
 $('close-fs-help').addEventListener('click', () => show('fs-help', false));
 
-// ------------------------------------------------------------ tutorial (max 20 s)
-const TUTORIAL = [
-  {
-    t: 'Sei un agente sotto la lana',
-    p: ['Nel gregge di 50 pecore si nascondono 6 agenti. Tu sei uno di loro.', 'Confonditi: bruca, cammina piano, fermati, guardati intorno, bela.', 'Balle, trattori e tronchi ti coprono: usali, ma non restarci da solo.'],
-  },
-  {
-    t: 'Quando il gregge si spaventa, imitalo!',
-    p: ['Abbaio → stringetevi · Tuono → al fienile · Secchio → fermo 1 s, poi via', 'Cancello che sbatte → lato opposto · Sparo → fuga caotica.', 'Il gioco non ti muove da solo: chi sbaglia si fa notare.'],
-  },
-  {
-    t: 'Comandi',
-    p: ['Joystick a sinistra · trascina a destra per guardare (pizzica = zoom).', 'BRUCA, BELA, CORRI. SALTA: in corsa rotoli, BALLA: un balletto. Ma saltano e ballano solo gli agenti! Quando muovi la visuale la testa la segue: non fissare nessuno.'],
-  },
-  {
-    t: 'Mira e spara',
-    p: ['MIRA estrae la pistola (0,6 s) e ti rende visibile. Tieni SPARA, trascina per correggere e lascia per sparare.', "Mirino rosso: colpirai lei. Sbarrato: c'è qualcosa in mezzo.", 'Ogni sparo ti rivela per 3 s, 5 in più se colpisci una pecora vera. A vuoto rompe alberi, trattori e staccionate.', "Vince l'ultimo in piedi. A tempo scaduto: agente +3, pecora vera −1."],
-  },
-];
-let tutStart = 0;
+// ------------------------------------------------------------ tutorial
 let tutThenPlay = false;
-let tutStep = -1;
-const TUT_STEP = 5;
+const tutorial = new Tutorial(endTutorial, () => sfx.ui());
 
 function startTutorial(thenPlay: boolean): void {
   state = 'tutorial';
   tutThenPlay = thenPlay;
-  tutStart = performance.now() / 1000;
-  tutStep = -1;
   show('menu', false);
   show('tutorial', true);
-}
-
-function updateTutorial(now: number): void {
-  const t = now - tutStart;
-  const step = Math.min(TUTORIAL.length - 1, Math.floor(t / TUT_STEP));
-  if (step !== tutStep) {
-    tutStep = step;
-    const s = TUTORIAL[step];
-    $('tut-step').innerHTML = `<h2>${s.t}</h2>${s.p.map((x) => `<p>${x}</p>`).join('')}`;
-  }
-  $('tut-progress').style.width = `${Math.min(100, (t / (TUT_STEP * TUTORIAL.length)) * 100)}%`;
-  if (t >= TUT_STEP * TUTORIAL.length) endTutorial();
+  tutorial.start(thenPlay ? 'Gioca!' : 'Fine');
 }
 
 function endTutorial(): void {
   settings.tutorialSeen = true;
   save();
+  sfx.ui();
   show('tutorial', false);
   if (tutThenPlay) startMatch();
   else goMenu();
 }
-$('tut-skip').addEventListener('click', () => endTutorial());
 
 // ------------------------------------------------------------ partita
 function startMatch(): void {
@@ -403,8 +372,8 @@ if (new URLSearchParams(location.search).has('debug')) toggleDebug();
 online.openFromLink();
 
 // ------------------------------------------------------------ loop
-window.addEventListener('resize', () => renderer.resize());
-window.addEventListener('orientationchange', () => setTimeout(() => renderer.resize(), 300));
+// Anche quando le barre di Safari compaiono o spariscono.
+new ResizeObserver(() => renderer.resize()).observe(canvas);
 
 let last = performance.now();
 let dbgNext = 0;
@@ -413,7 +382,7 @@ function loop(t: number): void {
   const dt = Math.min(0.1, (t - last) / 1000);
   last = t;
   const wall = t / 1000;
-  if (state === 'tutorial') updateTutorial(wall);
+  if (state === 'tutorial') tutorial.update(dt);
   if (state === 'online' && online.active) online.frame(dt);
   else if (match && (state === 'playing' || state === 'paused' || state === 'end')) match.frame(dt);
   else renderDemo(dt, wall);

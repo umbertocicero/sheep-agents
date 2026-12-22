@@ -3,12 +3,15 @@ import type { Input } from '../input/input';
 import type { GameRenderer } from '../render/renderer';
 import type { PanicKind, SimEvent } from '../sim/types';
 import type { World } from '../sim/world';
+import type { ShotHints } from './shotHint';
 
 export interface Hud {
   timer: HTMLElement;
   agents: HTMLElement;
   toast: HTMLElement;
   crosshair: HTMLElement;
+  /** Contiene le lunette che dicono da dove arrivano gli spari. */
+  shots: HTMLElement;
   fire: HTMLElement;
   aim: HTMLElement;
   run: HTMLElement;
@@ -24,6 +27,8 @@ export interface Hud {
 export interface HudState {
   /** Secondi rimasti. */
   left: number;
+  /** Durante i fulmini: pecore vere rimaste, al posto del tempo. */
+  flock?: number | null;
   agents: number;
   aiming: boolean;
   ready: boolean;
@@ -43,10 +48,11 @@ export interface HudState {
 
 /** Aggiorna l'interfaccia di gioco: usata sia contro i bot sia online. */
 export function paintHud(hud: Hud, input: Input, s: HudState, force = false): void {
-  const t = fmtTime(s.left);
+  const storm = s.flock != null;
+  const t = storm ? `⚡ ${s.flock}` : fmtTime(s.left);
   if (force || hud.timer.textContent !== t) {
     hud.timer.textContent = t;
-    hud.timer.classList.toggle('low', s.left < 30);
+    hud.timer.classList.toggle('low', storm || s.left < 30);
   }
   const agents = String(s.agents);
   if (hud.agents.textContent !== agents) hud.agents.textContent = agents;
@@ -89,6 +95,14 @@ export function playPanic(sfx: Sfx, renderer: GameRenderer, kind: PanicKind, x: 
       if (fromAgent === null) sfx.shot(x, z);
       break;
   }
+}
+
+/** Sparo di un agente. Quelli altrui lasciano fumo alla volata e una lunetta che ne indica la direzione. */
+export function playShot(sfx: Sfx, renderer: GameRenderer, hints: ShotHints, e: Extract<SimEvent, { type: 'shot' }>, selfId: number | null): void {
+  const other = e.id !== selfId;
+  renderer.fx.shot(e.x, e.z, e.tx, e.ty, e.tz, other);
+  sfx.shot(e.x, e.z);
+  if (other) hints.add(e.id, e.x, e.z);
 }
 
 /** Un colpo ha rovinato o distrutto un oggetto. `world` ne conosce già i danni. */
