@@ -1,0 +1,14 @@
+{
+  "name": "Sheep Agents",
+  "short_name": "Sheep Agents",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#3a2a1e",
+  "theme_color": "#3a2a1e",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "icon-180.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}

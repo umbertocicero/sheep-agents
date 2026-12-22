@@ -1,0 +1,280 @@
+export type ButtonAction = 'run' | 'graze' | 'bleat' | 'aim' | 'fire';
+
+/**
+ * Raccoglie l'input touch, tastiera e mouse in uno stato unico che il gioco
+ * converte in Command per la simulazione.
+ */
+export class Input {
+  moveX = 0;
+  moveY = 0;
+  runToggle = false;
+  grazeToggle = false;
+  aimToggle = false;
+  private bleatEdge = false;
+  private fireEdge = false;
+  private lookDX = 0;
+  private lookDY = 0;
+  private zoomD = 0;
+  private keys = new Set<string>();
+  private mouseAim = false;
+  private joyId: number | null = null;
+  private joyOX = 0;
+  private joyOY = 0;
+  private looks = new Map<number, { x: number; y: number }>();
+  private pinchDist = 0;
+  enabled = false;
+  sensitivity = 1;
+  onPause: (() => void) | null = null;
+  onDebug: (() => void) | null = null;
+  onAction: ((a: ButtonAction) => void) | null = null;
+  private readonly joyRadius = 60;
+
+  constructor(
+    layer: HTMLElement,
+    private readonly joyBase: HTMLElement,
+    private readonly joyKnob: HTMLElement,
+    private readonly canvas: HTMLCanvasElement,
+  ) {
+    layer.addEventListener('pointerdown', (e) => this.down(e));
+    window.addEventListener('pointermove', (e) => this.move(e), { passive: false });
+    window.addEventListener('pointerup', (e) => this.up(e));
+    window.addEventListener('pointercancel', (e) => this.up(e));
+    window.addEventListener('keydown', (e) => this.key(e, true));
+    window.addEventListener('keyup', (e) => this.key(e, false));
+    window.addEventListener('blur', () => this.keys.clear());
+    window.addEventListener('mousemove', (e) => {
+      if (document.pointerLockElement === this.canvas && this.enabled) {
+        this.lookDX += e.movementX;
+        this.lookDY += e.movementY;
+      }
+    });
+    window.addEventListener('mousedown', (e) => {
+      if (!this.enabled || document.pointerLockElement !== this.canvas) return;
+      if (e.button === 2) this.mouseAim = true;
+      if (e.button === 0) this.fireEdge = true;
+    });
+    window.addEventListener('mouseup', (e) => {
+      if (e.button === 2) this.mouseAim = false;
+    });
+    window.addEventListener('contextmenu', (e) => e.preventDefault());
+    window.addEventListener('wheel', (e) => {
+      if (this.enabled) this.zoomD += e.deltaY * 0.01;
+    }, { passive: true });
+  }
+
+  bindButton(el: HTMLElement, action: ButtonAction): void {
+    el.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!this.enabled) return;
+      this.press(action);
+      el.classList.add('pressed');
+    });
+    const release = () => el.classList.remove('pressed');
+    el.addEventListener('pointerup', release);
+    el.addEventListener('pointerleave', release);
+    el.addEventListener('pointercancel', release);
+  }
+
+  press(action: ButtonAction): void {
+    switch (action) {
+      case 'run':
+        this.runToggle = !this.runToggle;
+        if (this.runToggle) this.grazeToggle = false;
+        break;
+      case 'graze':
+        this.grazeToggle = !this.grazeToggle;
+        if (this.grazeToggle) this.runToggle = false;
+        break;
+      case 'bleat':
+        this.bleatEdge = true;
+        break;
+      case 'aim':
+        this.aimToggle = !this.aimToggle;
+        break;
+      case 'fire':
+        this.fireEdge = true;
+        break;
+    }
+    this.onAction?.(action);
+  }
+
+  private down(e: PointerEvent): void {
+    if (!this.enabled) return;
+    if (e.pointerType === 'mouse') {
+      if (document.pointerLockElement !== this.canvas && this.canvas.requestPointerLock) {
+        try {
+          const r = this.canvas.requestPointerLock() as unknown;
+          if (r instanceof Promise) r.catch(() => undefined);
+        } catch {
+          /* il trascinamento resta come alternativa */
+        }
+      }
+      this.looks.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      return;
+    }
+    e.preventDefault();
+    const leftZone = e.clientX < window.innerWidth * 0.42;
+    if (leftZone && this.joyId === null) {
+      this.joyId = e.pointerId;
+      this.joyOX = e.clientX;
+      this.joyOY = e.clientY;
+      this.joyBase.style.display = 'block';
+      this.joyBase.style.left = `${e.clientX}px`;
+      this.joyBase.style.top = `${e.clientY}px`;
+      this.setKnob(0, 0);
+    } else {
+      this.looks.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this.looks.size === 2) this.pinchDist = this.pinchDistance();
+    }
+  }
+
+  private pinchDistance(): number {
+    const [a, b] = [...this.looks.values()];
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  }
+
+  private move(e: PointerEvent): void {
+    if (e.pointerId === this.joyId) {
+      e.preventDefault();
+      let dx = e.clientX - this.joyOX;
+      let dy = e.clientY - this.joyOY;
+      const d = Math.hypot(dx, dy);
+      if (d > this.joyRadius) {
+        // Il joystick "segue" il dito oltre il bordo.
+        this.joyOX += (dx / d) * (d - this.joyRadius);
+        this.joyOY += (dy / d) * (d - this.joyRadius);
+        this.joyBase.style.left = `${this.joyOX}px`;
+        this.joyBase.style.top = `${this.joyOY}px`;
+        dx = e.clientX - this.joyOX;
+        dy = e.clientY - this.joyOY;
+      }
+      this.moveX = dx / this.joyRadius;
+      this.moveY = -dy / this.joyRadius;
+      const m = Math.hypot(this.moveX, this.moveY);
+      if (m < 0.12) {
+        this.moveX = 0;
+        this.moveY = 0;
+      }
+      this.setKnob(dx, dy);
+      return;
+    }
+    const l = this.looks.get(e.pointerId);
+    if (!l) return;
+    if (e.pointerType === 'mouse' && document.pointerLockElement === this.canvas) return;
+    e.preventDefault();
+    if (this.looks.size === 2 && e.pointerType !== 'mouse') {
+      l.x = e.clientX;
+      l.y = e.clientY;
+      const d = this.pinchDistance();
+      this.zoomD -= (d - this.pinchDist) * 0.03;
+      this.pinchDist = d;
+      return;
+    }
+    const k = e.pointerType === 'mouse' ? 1 : 1.4;
+    this.lookDX += (e.clientX - l.x) * k;
+    this.lookDY += (e.clientY - l.y) * k;
+    l.x = e.clientX;
+    l.y = e.clientY;
+  }
+
+  private up(e: PointerEvent): void {
+    if (e.pointerId === this.joyId) {
+      this.joyId = null;
+      this.moveX = 0;
+      this.moveY = 0;
+      this.joyBase.style.display = 'none';
+      this.runToggle = false;
+    }
+    this.looks.delete(e.pointerId);
+  }
+
+  private setKnob(dx: number, dy: number): void {
+    this.joyKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+  }
+
+  private key(e: KeyboardEvent, down: boolean): void {
+    const k = e.code;
+    if (down) {
+      if (k === 'Backquote' || k === 'F2') {
+        this.onDebug?.();
+        e.preventDefault();
+        return;
+      }
+      if (!this.enabled) return;
+      if (k === 'Escape' || k === 'KeyP') {
+        this.onPause?.();
+        return;
+      }
+      if (!this.keys.has(k)) {
+        if (k === 'KeyE' || k === 'KeyQ') this.press('bleat');
+        if (k === 'KeyG' || k === 'KeyC') this.press('graze');
+        if (k === 'KeyR') this.press('aim');
+        if (k === 'KeyF' || k === 'Enter') this.press('fire');
+      }
+      this.keys.add(k);
+      if (k.startsWith('Arrow') || k === 'Space') e.preventDefault();
+    } else this.keys.delete(k);
+  }
+
+  /** Movimento combinato (x destra, y avanti), modulo 0..1. */
+  getMove(): { x: number; y: number; run: boolean } {
+    let x = this.moveX;
+    let y = this.moveY;
+    const kx = (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0) - (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0);
+    const ky = (this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0) - (this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0);
+    if (kx || ky) {
+      const l = Math.hypot(kx, ky);
+      x = kx / l;
+      y = ky / l;
+    }
+    const m = Math.hypot(x, y);
+    if (m > 1) {
+      x /= m;
+      y /= m;
+    }
+    const run = (this.runToggle || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) && m > 0.05;
+    if (m > 0.2 && this.grazeToggle) this.grazeToggle = false;
+    return { x, y, run };
+  }
+
+  get aiming(): boolean {
+    return this.aimToggle || this.mouseAim;
+  }
+
+  consumeLook(): { dx: number; dy: number; zoom: number } {
+    const r = { dx: this.lookDX * this.sensitivity, dy: this.lookDY * this.sensitivity, zoom: this.zoomD };
+    this.lookDX = 0;
+    this.lookDY = 0;
+    this.zoomD = 0;
+    return r;
+  }
+
+  consumeEdges(): { bleat: boolean; fire: boolean } {
+    const r = { bleat: this.bleatEdge, fire: this.fireEdge };
+    this.bleatEdge = false;
+    this.fireEdge = false;
+    return r;
+  }
+
+  reset(): void {
+    this.moveX = 0;
+    this.moveY = 0;
+    this.runToggle = false;
+    this.grazeToggle = false;
+    this.aimToggle = false;
+    this.mouseAim = false;
+    this.bleatEdge = false;
+    this.fireEdge = false;
+    this.lookDX = 0;
+    this.lookDY = 0;
+    this.zoomD = 0;
+    this.joyId = null;
+    this.looks.clear();
+    this.joyBase.style.display = 'none';
+  }
+
+  releasePointerLock(): void {
+    if (document.pointerLockElement) document.exitPointerLock();
+  }
+}

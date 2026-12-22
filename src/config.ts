@@ -1,0 +1,201 @@
+// Tutti i parametri di bilanciamento in un unico punto.
+export type Difficulty = 'easy' | 'medium' | 'hard';
+
+export interface BotDifficulty {
+  label: string;
+  /** Ritardo con cui il bot imita una reazione di panico (s). */
+  reactMin: number;
+  reactMax: number;
+  /** Probabilità di ignorare un evento di panico. */
+  ignoreChance: number;
+  /** Probabilità di reagire nel modo sbagliato. */
+  wrongReactChance: number;
+  /** Probabilità (ogni ~3 s) di fissare il sospettato principale. */
+  stareChance: number;
+  /** Probabilità che una camminata si allontani dal gregge. */
+  wanderOffChance: number;
+  /** Probabilità che una camminata sia lunga e rettilinea (innaturale). */
+  straightWalkChance: number;
+  /** Soglia di sospetto oltre cui il bot spara. */
+  threshold: number;
+  fireRange: number;
+  aimErrorDeg: number;
+  /** Tempo di "decisione" prima di iniziare a mirare (s). */
+  decisionDelay: number;
+  /** Moltiplicatore della capacità di notare indizi. */
+  perception: number;
+  /** Se vero, preferisce sparare durante il panico. */
+  waitForPanic: boolean;
+  /** Pausa minima tra due ingaggi (s). */
+  cooldown: number;
+}
+
+export const CONFIG = {
+  sim: {
+    tickRate: 30,
+    matchDuration: 240,
+  },
+  world: {
+    halfWidth: 40,
+    halfDepth: 25,
+    gateHalfWidth: 1.35,
+    fenceThickness: 0.14,
+  },
+  flock: {
+    total: 50,
+    botAgents: 5,
+    radius: 0.55,
+    walkSpeed: 1.2,
+    trotSpeed: 2.5,
+    runSpeed: 4.8,
+    accel: 4,
+    panicAccel: 12,
+    turnRate: 4.5,
+    standTurnRate: 1.6,
+    headTurnRate: 5,
+    headYawLimit: 1.9,
+    neighborRadius: 12,
+    separationRadius: 1.4,
+    separationWeight: 1.2,
+    alignmentWeight: 0.35,
+    isolationDistance: 9,
+    collisionIterations: 4,
+    velocityBlend: 0.8,
+    stuckSpeed: 0.4,
+    stuckTime: 0.7,
+    wiggleTime: 0.6,
+    wiggleStrength: 1.0,
+  },
+  behavior: {
+    grazeMin: 3,
+    grazeMax: 11,
+    idleMin: 1.5,
+    idleMax: 5,
+    walkDistMin: 2,
+    walkDistMax: 7,
+    walkSpeedMin: 0.75,
+    walkSpeedMax: 1.0,
+    weightGraze: 0.45,
+    weightIdle: 0.25,
+    weightWalk: 0.3,
+    bleatOnChange: 0.1,
+    bleatPerSecond: 0.012,
+    bleatDuration: 0.9,
+    drinkChance: 0.12,
+    drinkRange: 16,
+    drinkMin: 3,
+    drinkMax: 7,
+    lookMin: 0.8,
+    lookMax: 2.6,
+    lookRange: 1.2,
+    turnAroundChance: 0.15,
+    /** Anche le pecore normali a volte camminano in modo strano: rumore utile alla deduzione. */
+    normalStraightWalkChance: 0.03,
+    normalWanderOffChance: 0.03,
+  },
+  panic: {
+    intervalMin: 20,
+    intervalMax: 40,
+    firstEventMin: 16,
+    firstEventMax: 24,
+    reactionMin: 0.2,
+    reactionMax: 0.9,
+    dumbFraction: 0.05,
+    dumbDelayMin: 1.8,
+    dumbDelayMax: 4,
+    dumbIgnoreChance: 0.5,
+    durationMin: 4,
+    durationMax: 7,
+    tailMax: 0.8,
+    calmDuration: 3,
+    bucketFreeze: 1.0,
+    shotZigMin: 0.5,
+    shotZigMax: 1.2,
+    shotSpread: 0.9,
+    compactRadius: 14,
+    barnHuddleRadius: 6,
+    minGapAfterAnyPanic: 8,
+  },
+  agent: {
+    shots: 3,
+    drawTime: 0.6,
+    holsterTime: 0.25,
+    revealAfterShot: 3,
+    wrongTargetExtraShots: 1,
+    wrongTargetExtraReveal: 5,
+    range: 35,
+    hitRadius: 0.7,
+    fireCooldown: 0.4,
+    aimWalkFactor: 0.6,
+  },
+  bots: {
+    viewRange: 30,
+    fovDeg: 240,
+    nearSenseRange: 3,
+    senseInterval: 0.2,
+    suspicionDecay: 0.012,
+    cues: {
+      lateReaction: 16,
+      wrongPanic: 8,
+      calmRunning: 10,
+      staring: 7,
+      stareTime: 2.5,
+      stareAngleDeg: 12,
+      stareRange: 16,
+      isolation: 3,
+      isolationDist: 7.5,
+      nonstopMove: 2.5,
+      nonstopTime: 9,
+      panicWindowStart: 1.3,
+      panicWindowEnd: 4.0,
+      calmAfterPanic: 9,
+    },
+    difficulty: {
+      easy: {
+        label: 'Facile',
+        reactMin: 0.9, reactMax: 2.2,
+        ignoreChance: 0.15, wrongReactChance: 0.2,
+        stareChance: 0.5, wanderOffChance: 0.25, straightWalkChance: 0.4,
+        threshold: 75, fireRange: 18, aimErrorDeg: 5,
+        decisionDelay: 1.6, perception: 0.6, waitForPanic: false, cooldown: 8,
+      },
+      medium: {
+        label: 'Normale',
+        reactMin: 0.5, reactMax: 1.4,
+        ignoreChance: 0.07, wrongReactChance: 0.1,
+        stareChance: 0.3, wanderOffChance: 0.12, straightWalkChance: 0.2,
+        threshold: 55, fireRange: 22, aimErrorDeg: 2.5,
+        decisionDelay: 1.0, perception: 0.85, waitForPanic: false, cooldown: 6,
+      },
+      hard: {
+        label: 'Difficile',
+        reactMin: 0.25, reactMax: 0.95,
+        ignoreChance: 0.03, wrongReactChance: 0.04,
+        stareChance: 0.12, wanderOffChance: 0.05, straightWalkChance: 0.07,
+        threshold: 45, fireRange: 28, aimErrorDeg: 1.2,
+        decisionDelay: 0.6, perception: 1.1, waitForPanic: true, cooldown: 4,
+      },
+    } as Record<Difficulty, BotDifficulty>,
+  },
+  camera: {
+    distance: 5.5,
+    minDistance: 2.5,
+    maxDistance: 11,
+    pitch: 0.38,
+    minPitch: -0.25,
+    maxPitch: 1.2,
+    aimDistance: 3.4,
+    aimShoulder: 1.0,
+    lookSensitivity: 0.006,
+  },
+  render: {
+    maxPixelRatio: 1.5,
+    lowPixelRatio: 1,
+  },
+};
+
+export type Config = typeof CONFIG;
+
+export function cloneConfig(): Config {
+  return JSON.parse(JSON.stringify(CONFIG)) as Config;
+}

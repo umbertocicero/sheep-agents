@@ -1,0 +1,613 @@
+import { cloneConfig, type Config } from '../config';
+import { CalmBrain, newPanicMemory, panicDesire, type NeighborLike, type PanicMemory } from './behavior';
+import { approach, approachAngle, clamp, wrapAngle, yawOf } from './math';
+import type { GameMode } from './modes/gameMode';
+import { Rng } from './rng';
+import {
+  PANIC_KINDS, emptyCommand,
+  type BotView, type Command, type HeardSound, type MatchResult, type PanicEvent, type PanicKind,
+  type PublicSheep, type Role, type SimEvent,
+} from './types';
+import { World } from './world';
+
+export interface AgentState {
+  shots: number;
+  aimT: number;
+  aiming: boolean;
+  revealedUntil: number;
+  kills: number;
+  innocentHits: number;
+  lastFireAt: number;
+  shotsFired: number;
+  lookYaw: number;
+  lookPitch: number;
+}
+
+export interface Sheep {
+  id: number;
+  role: Role;
+  x: number;
+  z: number;
+  vx: number;
+  vz: number;
+  /** Posizione all'inizio del tick (per interpolazione e velocità). */
+  px: number;
+  pz: number;
+  pyaw: number;
+  yaw: number;
+  headYaw: number;
+  headPitch: number;
+  targetHeadYaw: number;
+  targetHeadPitch: number;
+  dvx: number;
+  dvz: number;
+  accel: number;
+  alive: boolean;
+  deathTime: number;
+  killedBy: number;
+  grazing: boolean;
+  bleatUntil: number;
+  // Pecore normali
+  brain: CalmBrain | null;
+  dumb: boolean;
+  panicSerial: number;
+  panicReactAt: number | null;
+  panicIgnore: boolean;
+  panicTail: number;
+  panicMem: PanicMemory;
+  inPanic: boolean;
+  stuckT: number;
+  wiggleUntil: number;
+  wiggleSign: number;
+  // Agenti
+  agent: AgentState | null;
+}
+
+export interface SimOptions {
+  seed: number;
+  mode: GameMode;
+  config?: Config;
+  /** Disattiva gli eventi casuali (test). */
+  scheduledEvents?: boolean;
+}
+
+export interface ReactionRoll {
+  ignore: boolean;
+  delay: number;
+}
+
+/** Ritardo di reazione di una pecora normale a un evento di panico. */
+export function rollReaction(rng: Rng, dumb: boolean, cfg: Config): ReactionRoll {
+  const p = cfg.panic;
+  if (dumb) {
+    if (rng.chance(p.dumbIgnoreChance)) return { ignore: true, delay: Infinity };
+    return { ignore: false, delay: rng.range(p.dumbDelayMin, p.dumbDelayMax) };
+  }
+  return { ignore: false, delay: rng.range(p.reactionMin, p.reactionMax) };
+}
+
+export class Simulation {
+  readonly cfg: Config;
+  readonly rng: Rng;
+  readonly world: World;
+  readonly mode: GameMode;
+  readonly seed: number;
+  readonly dt: number;
+  tick = 0;
+  time = 0;
+  sheep: Sheep[] = [];
+  panic: PanicEvent | null = null;
+  panicHistory: PanicEvent[] = [];
+  nextEventAt: number;
+  scheduledEvents: boolean;
+  result: MatchResult | null = null;
+  playerId = -1;
+  agentIds: number[] = [];
+  private panicSerial = 0;
+  private lastKind: PanicKind | null = null;
+  private events: SimEvent[] = [];
+  private sounds: (HeardSound & { source: number | null })[] = [];
+  private prevSounds: (HeardSound & { source: number | null })[] = [];
+
+  constructor(opts: SimOptions) {
+    this.cfg = opts.config ?? cloneConfig();
+    this.seed = opts.seed >>> 0;
+    this.rng = new Rng(this.seed);
+    this.world = new World(this.cfg);
+    this.mode = opts.mode;
+    this.dt = 1 / this.cfg.sim.tickRate;
+    this.scheduledEvents = opts.scheduledEvents ?? true;
+    this.nextEventAt = this.rng.range(this.cfg.panic.firstEventMin, this.cfg.panic.firstEventMax);
+    this.spawn();
+    this.mode.assignRoles(this);
+  }
+
+  private spawn(): void {
+    const n = this.cfg.flock.total;
+    const r = this.cfg.flock.radius;
+    const pts: { x: number; z: number }[] = [];
+    let guard = 0;
+    while (pts.length < n && guard++ < 20000) {
+      const a = this.rng.range(0, Math.PI * 2);
+      const d = Math.sqrt(this.rng.next()) * 12;
+      const p = { x: -20 + Math.sin(a) * d, z: Math.cos(a) * d * 0.9 };
+      const q = { ...p };
+      if (this.world.resolveCircle(q, r + 0.3)) continue;
+      if (pts.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < r * 2.4)) continue;
+      pts.push(p);
+    }
+    const nonDumb: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const p = pts[i] ?? { x: -20 + (i % 10), z: Math.floor(i / 10) * 1.5 };
+      const yaw = this.rng.range(-Math.PI, Math.PI);
+      const s: Sheep = {
+        id: i, role: 'normal', x: p.x, z: p.z, vx: 0, vz: 0, px: p.x, pz: p.z, pyaw: yaw, yaw,
+        headYaw: 0, headPitch: 0, targetHeadYaw: 0, targetHeadPitch: 0, dvx: 0, dvz: 0,
+        accel: this.cfg.flock.accel, alive: true, deathTime: -1, killedBy: -1, grazing: false, bleatUntil: 0,
+        brain: new CalmBrain(this.rng, this.cfg), dumb: this.rng.chance(this.cfg.panic.dumbFraction),
+        panicSerial: -1, panicReactAt: null, panicIgnore: false, panicTail: 0,
+        panicMem: newPanicMemory(this.rng, this.cfg), inPanic: false, stuckT: 0, wiggleUntil: 0, wiggleSign: 1,
+        agent: null,
+      };
+      s.brain!.reset(this.rng.range(-3, 0), this.rng.chance(0.6) ? 'graze' : 'idle');
+      if (!s.dumb) nonDumb.push(i);
+      this.sheep.push(s);
+    }
+  }
+
+  /** Trasforma una pecora in agente (usato dalle modalità). */
+  makeAgent(id: number, role: 'player' | 'bot'): void {
+    const s = this.sheep[id];
+    s.role = role;
+    s.brain = null;
+    s.dumb = false;
+    s.agent = {
+      shots: this.cfg.agent.shots, aimT: 0, aiming: false, revealedUntil: -1, kills: 0, innocentHits: 0,
+      lastFireAt: -99, shotsFired: 0, lookYaw: s.yaw, lookPitch: 0,
+    };
+    if (role === 'player') this.playerId = id;
+    this.agentIds.push(id);
+    this.ensureDumbSheep();
+  }
+
+  /** Garantisce almeno una pecora "tonta" tra le normali. */
+  private ensureDumbSheep(): void {
+    const normals = this.sheep.filter((s) => s.role === 'normal');
+    if (normals.length > 0 && !normals.some((s) => s.dumb)) {
+      normals[Math.floor(normals.length / 2)].dumb = true;
+    }
+  }
+
+  get player(): Sheep | undefined {
+    return this.sheep[this.playerId];
+  }
+
+  isRevealed(s: Sheep): boolean {
+    const a = s.agent;
+    if (!a || !s.alive) return false;
+    return a.aimT > 0 || this.time < a.revealedUntil;
+  }
+
+  // ---------------------------------------------------------------- panico
+
+  triggerPanic(kind: PanicKind, x?: number, z?: number, fromAgent: number | null = null): PanicEvent {
+    const now = this.time;
+    const p = this.cfg.panic;
+    if (x === undefined || z === undefined) {
+      const pos = this.defaultPanicPos(kind);
+      x = pos.x;
+      z = pos.z;
+    }
+    const ev: PanicEvent = {
+      serial: ++this.panicSerial, kind, x, z, start: now,
+      end: now + this.rng.range(p.durationMin, p.durationMax), fromAgent,
+    };
+    this.panic = ev;
+    this.panicHistory.push(ev);
+    this.lastKind = kind;
+    if (fromAgent === null) this.nextEventAt = now + this.rng.range(p.intervalMin, p.intervalMax);
+    else this.nextEventAt = Math.max(this.nextEventAt, now + p.minGapAfterAnyPanic);
+
+    for (const s of this.sheep) {
+      if (s.role !== 'normal' || !s.alive) continue;
+      const roll = rollReaction(this.rng, s.dumb, this.cfg);
+      s.panicSerial = ev.serial;
+      s.panicIgnore = roll.ignore;
+      s.panicReactAt = roll.ignore ? null : now + roll.delay;
+      s.panicTail = this.rng.range(0, p.tailMax);
+      s.panicMem = newPanicMemory(this.rng, this.cfg);
+    }
+    this.events.push({ type: 'panic', kind, x, z, fromAgent });
+    this.sounds.push({ kind, x, z, time: now, fromSelf: false, source: fromAgent });
+    return ev;
+  }
+
+  private defaultPanicPos(kind: PanicKind): { x: number; z: number } {
+    const w = this.world;
+    const outside = (): { x: number; z: number } => {
+      const edge = this.rng.int(4);
+      if (edge < 2) return { x: this.rng.range(-w.halfW, w.halfW), z: (edge === 0 ? -1 : 1) * (w.halfD + 10) };
+      return { x: (edge === 2 ? -1 : 1) * (w.halfW + 10), z: this.rng.range(-w.halfD, w.halfD) };
+    };
+    switch (kind) {
+      case 'bark':
+      case 'shot':
+        return outside();
+      case 'thunder':
+        return { x: 0, z: 0 };
+      case 'bucket': {
+        const b = this.rng.pick(w.bucketSpots);
+        return { x: b.x + this.rng.range(-1, 1), z: b.z + this.rng.range(-1, 1) };
+      }
+      case 'gate':
+        return { ...this.rng.pick(w.outerGates) };
+    }
+  }
+
+  private pickScheduledKind(): PanicKind {
+    const options = PANIC_KINDS.filter((k) => k !== this.lastKind);
+    return this.rng.pick(options);
+  }
+
+  // ------------------------------------------------------------------ tick
+
+  step(commands: readonly Command[]): SimEvent[] {
+    this.events = [];
+    if (this.result) return this.events;
+    this.prevSounds = this.sounds;
+    this.sounds = [];
+    const dt = this.dt;
+    this.tick++;
+    this.time = this.tick * dt;
+    const now = this.time;
+
+    if (this.scheduledEvents && now >= this.nextEventAt) {
+      this.triggerPanic(this.pickScheduledKind());
+    }
+
+    const cmds: (Command | undefined)[] = [];
+    for (const c of commands) cmds[c.id] = c;
+
+    const alive = this.sheep.filter((s) => s.alive);
+    for (const s of this.sheep) {
+      s.px = s.x;
+      s.pz = s.z;
+      s.pyaw = s.yaw;
+    }
+    for (const s of alive) {
+      if (s.role === 'normal') this.updateNormal(s, alive, now, dt);
+      else this.updateAgent(s, cmds[s.id] ?? emptyCommand(s.id, s.agent!.lookYaw), now, dt);
+    }
+
+    this.integrate(alive, dt);
+    this.updateOrientation(alive, dt);
+
+    this.result = this.mode.evaluate(this);
+    if (this.result) this.events.push({ type: 'end' });
+    return this.events;
+  }
+
+  private neighborsOf(s: Sheep, alive: Sheep[], radius: number): NeighborLike[] {
+    const out: NeighborLike[] = [];
+    for (const o of alive) {
+      if (o === s) continue;
+      const dx = o.x - s.x;
+      const dz = o.z - s.z;
+      if (dx * dx + dz * dz < radius * radius) out.push(o);
+    }
+    return out;
+  }
+
+  private updateNormal(s: Sheep, alive: Sheep[], now: number, dt: number): void {
+    const f = this.cfg.flock;
+    const ev = this.panic;
+    let level = 0;
+    if (ev && s.panicSerial === ev.serial && !s.panicIgnore && s.panicReactAt !== null && now >= s.panicReactAt) {
+      const endAt = ev.end + s.panicTail;
+      level = now < endAt ? 1 : 1 - (now - endAt) / this.cfg.panic.calmDuration;
+    }
+
+    if (level > 0.25) {
+      s.inPanic = true;
+      s.grazing = false;
+      let centroid: { x: number; z: number } | null = null;
+      if (ev!.kind === 'bark') {
+        let cx = 0;
+        let cz = 0;
+        let n = 0;
+        const r2 = this.cfg.panic.compactRadius ** 2;
+        for (const o of alive) {
+          const dx = o.x - s.x;
+          const dz = o.z - s.z;
+          if (dx * dx + dz * dz < r2) {
+            cx += o.x;
+            cz += o.z;
+            n++;
+          }
+        }
+        centroid = n > 0 ? { x: cx / n, z: cz / n } : null;
+      }
+      const d = panicDesire(ev!.kind, ev!, s, now - s.panicReactAt!, now, this.world, centroid, s.panicMem, this.rng, this.cfg);
+      const k = clamp(level, 0, 1);
+      s.dvx = d.vx * k;
+      s.dvz = d.vz * k;
+      s.accel = f.panicAccel;
+      if (d.look) {
+        s.targetHeadYaw = clamp(wrapAngle(yawOf(d.look.x - s.x, d.look.z - s.z) - s.yaw), -f.headYawLimit, f.headYawLimit);
+      } else s.targetHeadYaw = 0;
+      s.targetHeadPitch = 0.15;
+      this.applyStuckWiggle(s, now, dt);
+      return;
+    }
+
+    if (s.inPanic) {
+      s.inPanic = false;
+      s.brain!.reset(now, 'idle');
+    }
+    const intent = s.brain!.update(now, dt, s, this.neighborsOf(s, alive, f.neighborRadius * 1.6), this.world, {
+      straightWalkChance: this.cfg.behavior.normalStraightWalkChance,
+      wanderOffChance: this.cfg.behavior.normalWanderOffChance,
+    });
+    s.dvx = intent.vx;
+    s.dvz = intent.vz;
+    s.accel = f.accel;
+    s.grazing = intent.graze && Math.hypot(s.vx, s.vz) < 0.4;
+    s.targetHeadYaw = intent.headYawRel;
+    s.targetHeadPitch = intent.headPitch;
+    if (intent.bleat) this.bleat(s, now);
+  }
+
+  /** Se una pecora in fuga è bloccata nella calca, aggiunge una spinta laterale per sbloccarla. */
+  private applyStuckWiggle(s: Sheep, now: number, dt: number): void {
+    const f = this.cfg.flock;
+    const want = Math.hypot(s.dvx, s.dvz);
+    const have = Math.hypot(s.vx, s.vz);
+    if (want > 1.5 && have < f.stuckSpeed) s.stuckT += dt;
+    else s.stuckT = Math.max(0, s.stuckT - dt);
+    if (s.stuckT > f.stuckTime && now >= s.wiggleUntil) {
+      s.wiggleUntil = now + f.wiggleTime;
+      s.wiggleSign = this.rng.chance(0.5) ? 1 : -1;
+      s.stuckT = 0;
+    }
+    if (now < s.wiggleUntil && want > 1e-3) {
+      const px = (-s.dvz / want) * s.wiggleSign;
+      const pz = (s.dvx / want) * s.wiggleSign;
+      s.dvx = s.dvx * 0.4 + px * want * f.wiggleStrength;
+      s.dvz = s.dvz * 0.4 + pz * want * f.wiggleStrength;
+    }
+  }
+
+  private bleat(s: Sheep, now: number): void {
+    if (now < s.bleatUntil) return;
+    s.bleatUntil = now + this.cfg.behavior.bleatDuration;
+    this.events.push({ type: 'bleat', id: s.id, x: s.x, z: s.z });
+  }
+
+  private updateAgent(s: Sheep, cmd: Command, now: number, dt: number): void {
+    const a = s.agent!;
+    const ac = this.cfg.agent;
+    const f = this.cfg.flock;
+    a.lookYaw = Number.isFinite(cmd.lookYaw) ? cmd.lookYaw : a.lookYaw;
+    a.lookPitch = Number.isFinite(cmd.lookPitch) ? cmd.lookPitch : 0;
+
+    const wantsAim = cmd.aim && a.shots > 0;
+    if (wantsAim) {
+      if (a.aimT === 0) this.events.push({ type: 'draw', id: s.id });
+      a.aimT = Math.min(ac.drawTime, a.aimT + dt);
+      a.aiming = true;
+    } else {
+      a.aimT = Math.max(0, a.aimT - dt * (ac.drawTime / ac.holsterTime));
+      a.aiming = false;
+    }
+
+    if (cmd.fire && a.aiming && a.aimT >= ac.drawTime - 1e-6 && a.shots > 0 && now - a.lastFireAt >= ac.fireCooldown) {
+      this.fire(s, Number.isFinite(cmd.aimYaw) ? cmd.aimYaw : a.lookYaw, now);
+    }
+
+    let mx = Number.isFinite(cmd.moveX) ? cmd.moveX : 0;
+    let mz = Number.isFinite(cmd.moveZ) ? cmd.moveZ : 0;
+    const m = Math.hypot(mx, mz);
+    if (m > 1) {
+      mx /= m;
+      mz /= m;
+    }
+    const running = cmd.run && !a.aiming;
+    const speed = running ? f.runSpeed : f.walkSpeed * (a.aiming ? ac.aimWalkFactor : 1);
+    s.dvx = mx * speed;
+    s.dvz = mz * speed;
+    s.accel = running ? f.panicAccel : f.accel * 1.5;
+    s.grazing = cmd.graze && m < 0.1 && !a.aiming && Math.hypot(s.vx, s.vz) < 0.4;
+    if (cmd.bleat) this.bleat(s, now);
+    s.targetHeadPitch = s.grazing ? -1.0 : clamp(a.lookPitch, -0.5, 0.4);
+  }
+
+  private fire(s: Sheep, aimYaw: number, now: number): void {
+    const a = s.agent!;
+    const ac = this.cfg.agent;
+    a.shots -= 1;
+    a.shotsFired++;
+    a.lastFireAt = now;
+    const dx = Math.sin(aimYaw);
+    const dz = Math.cos(aimYaw);
+    let best: Sheep | null = null;
+    let bestT = ac.range;
+    for (const o of this.sheep) {
+      if (o === s || !o.alive) continue;
+      const rx = o.x - s.x;
+      const rz = o.z - s.z;
+      const t = rx * dx + rz * dz;
+      if (t < 0.2 || t > bestT) continue;
+      const perp = Math.abs(rx * dz - rz * dx);
+      if (perp < ac.hitRadius) {
+        best = o;
+        bestT = t;
+      }
+    }
+    const blockT = this.world.rayBlock(s.x, s.z, s.x + dx * ac.range, s.z + dz * ac.range) * ac.range;
+    if (best && blockT < bestT) best = null;
+    const endT = best ? bestT : Math.min(blockT, ac.range);
+    this.events.push({ type: 'shot', id: s.id, x: s.x, z: s.z, tx: s.x + dx * endT, tz: s.z + dz * endT, hitId: best?.id ?? null });
+    a.revealedUntil = Math.max(a.revealedUntil, now + ac.revealAfterShot);
+    if (best) {
+      this.eliminate(best, s, now);
+      if (best.role === 'normal') {
+        a.shots = Math.max(0, a.shots - ac.wrongTargetExtraShots);
+        a.revealedUntil = Math.max(a.revealedUntil, now + ac.revealAfterShot + ac.wrongTargetExtraReveal);
+        a.innocentHits++;
+        this.events.push({ type: 'penalty', id: s.id });
+      } else {
+        a.kills++;
+      }
+    }
+    this.triggerPanic('shot', s.x, s.z, s.id);
+  }
+
+  private eliminate(o: Sheep, by: Sheep, now: number): void {
+    o.alive = false;
+    o.deathTime = now;
+    o.killedBy = by.id;
+    o.vx = 0;
+    o.vz = 0;
+    if (o.agent) {
+      o.agent.aimT = 0;
+      o.agent.aiming = false;
+    }
+    this.events.push({ type: 'eliminated', id: o.id, by: by.id, wasAgent: !!o.agent, x: o.x, z: o.z });
+  }
+
+  private integrate(alive: Sheep[], dt: number): void {
+    const f = this.cfg.flock;
+    for (const s of alive) {
+      const ex = s.dvx - s.vx;
+      const ez = s.dvz - s.vz;
+      const e = Math.hypot(ex, ez);
+      const maxDv = s.accel * dt;
+      if (e > maxDv) {
+        s.vx += (ex / e) * maxDv;
+        s.vz += (ez / e) * maxDv;
+      } else {
+        s.vx = s.dvx;
+        s.vz = s.dvz;
+      }
+      s.x += s.vx * dt;
+      s.z += s.vz * dt;
+    }
+
+    // Vincoli di posizione: le pecore si spingono e scivolano sugli ostacoli.
+    const r = f.radius;
+    const minD = r * 2;
+    const n = alive.length;
+    for (let it = 0; it < f.collisionIterations; it++) {
+      for (let i = 0; i < n; i++) {
+        const a = alive[i];
+        for (let j = i + 1; j < n; j++) {
+          const b = alive[j];
+          let dx = b.x - a.x;
+          let dz = b.z - a.z;
+          const d2 = dx * dx + dz * dz;
+          if (d2 >= minD * minD) continue;
+          let d = Math.sqrt(d2);
+          if (d < 1e-6) {
+            dx = Math.sin(a.id * 1.7 + b.id);
+            dz = Math.cos(a.id * 1.7 + b.id);
+            d = 1;
+          } else {
+            dx /= d;
+            dz /= d;
+          }
+          const push = (minD - Math.sqrt(d2)) * 0.5;
+          a.x -= dx * push;
+          a.z -= dz * push;
+          b.x += dx * push;
+          b.z += dz * push;
+        }
+      }
+      for (const s of alive) this.world.resolveCircle(s, r);
+    }
+
+    const blend = f.velocityBlend;
+    for (const s of alive) {
+      const rvx = (s.x - s.px) / dt;
+      const rvz = (s.z - s.pz) / dt;
+      s.vx = blend * rvx + (1 - blend) * s.vx;
+      s.vz = blend * rvz + (1 - blend) * s.vz;
+      const sp = Math.hypot(s.vx, s.vz);
+      const max = f.runSpeed * 1.3;
+      if (sp > max) {
+        s.vx = (s.vx / sp) * max;
+        s.vz = (s.vz / sp) * max;
+      }
+    }
+  }
+
+  private updateOrientation(alive: Sheep[], dt: number): void {
+    const f = this.cfg.flock;
+    for (const s of alive) {
+      const sp = Math.hypot(s.vx, s.vz);
+      const intended = Math.hypot(s.dvx, s.dvz);
+      if (sp > 0.25 && intended > 0.2) {
+        s.yaw = approachAngle(s.yaw, yawOf(s.vx, s.vz), f.turnRate * dt * Math.min(1.5, 0.4 + sp / 1.5));
+      }
+      if (s.agent) {
+        const rel = wrapAngle(s.agent.lookYaw - s.yaw);
+        if (Math.abs(rel) > f.headYawLimit * 0.8 && sp < 0.25) {
+          s.yaw = approachAngle(s.yaw, s.agent.lookYaw, f.standTurnRate * dt);
+        }
+        s.targetHeadYaw = clamp(wrapAngle(s.agent.lookYaw - s.yaw), -f.headYawLimit, f.headYawLimit);
+      } else if (Math.abs(s.targetHeadYaw) > f.headYawLimit * 0.8 && sp < 0.25) {
+        // Le pecore normali che si guardano alle spalle ruotano il corpo con la stessa regola.
+        const abs = s.yaw + s.targetHeadYaw;
+        const ny = approachAngle(s.yaw, abs, f.standTurnRate * dt);
+        s.targetHeadYaw -= wrapAngle(ny - s.yaw);
+        s.yaw = ny;
+      }
+      const th = clamp(s.targetHeadYaw, -f.headYawLimit, f.headYawLimit);
+      s.headYaw = approach(s.headYaw, th, f.headTurnRate * dt);
+      s.headPitch = approach(s.headPitch, s.targetHeadPitch, 3 * dt);
+    }
+  }
+
+  // --------------------------------------------------------- osservazione
+
+  toPublic(s: Sheep): PublicSheep {
+    const a = s.agent;
+    return {
+      id: s.id, x: s.x, z: s.z, vx: s.vx, vz: s.vz, yaw: s.yaw, headYaw: s.headYaw, headPitch: s.headPitch,
+      grazing: s.grazing, bleating: this.time < s.bleatUntil, alive: s.alive, deathTime: s.deathTime,
+      revealed: this.isRevealed(s), aimProgress: a ? a.aimT / this.cfg.agent.drawTime : 0,
+    };
+  }
+
+  /** Vista di un bot: solo pecore nel campo visivo e non coperte da ostacoli, più i suoni. */
+  botView(id: number): BotView {
+    const s = this.sheep[id];
+    const bc = this.cfg.bots;
+    const headYaw = s.yaw + s.headYaw;
+    const halfFov = ((bc.fovDeg / 2) * Math.PI) / 180;
+    const visible: PublicSheep[] = [];
+    for (const o of this.sheep) {
+      if (o === s) continue;
+      const dx = o.x - s.x;
+      const dz = o.z - s.z;
+      const d = Math.hypot(dx, dz);
+      if (d > bc.viewRange) continue;
+      if (d > bc.nearSenseRange) {
+        const ang = Math.abs(wrapAngle(yawOf(dx, dz) - headYaw));
+        if (ang > halfFov) continue;
+        if (this.world.rayBlock(s.x, s.z, o.x, o.z) < 0.999) continue;
+      }
+      visible.push(this.toPublic(o));
+    }
+    const heard: HeardSound[] = this.prevSounds.map((h) => ({ kind: h.kind, x: h.x, z: h.z, time: h.time, fromSelf: h.source === id }));
+    return {
+      now: this.time,
+      self: { ...this.toPublic(s), shots: s.agent?.shots ?? 0, aimT: s.agent?.aimT ?? 0 },
+      visible,
+      heard,
+    };
+  }
+
+  aliveAgents(): Sheep[] {
+    return this.sheep.filter((s) => s.agent && s.alive);
+  }
+}

@@ -1,0 +1,362 @@
+import type { Config } from '../config';
+import { clamp, type Vec2 } from './math';
+import type { Rng } from './rng';
+import type { PanicKind } from './types';
+import type { World } from './world';
+
+export interface NeighborLike {
+  x: number;
+  z: number;
+  vx: number;
+  vz: number;
+}
+
+export interface Intent {
+  vx: number;
+  vz: number;
+  graze: boolean;
+  bleat: boolean;
+  headYawRel: number;
+  headPitch: number;
+}
+
+export interface CalmOptions {
+  straightWalkChance: number;
+  wanderOffChance: number;
+}
+
+type CalmState = 'graze' | 'idle' | 'walk' | 'drink';
+
+/**
+ * Comportamento "da pecora tranquilla": bruca, cammina, si ferma, si guarda
+ * intorno, bela e beve. Include separazione, coesione e allineamento.
+ */
+export class CalmBrain {
+  state: CalmState = 'idle';
+  private until = 0;
+  private tx = 0;
+  private tz = 0;
+  private speedF = 1;
+  private lookUntil = 0;
+  private headYaw = 0;
+  private headPitch = 0;
+  private drinking = false;
+  private straight = false;
+
+  constructor(private readonly rng: Rng, private readonly cfg: Config) {}
+
+  reset(now: number, state: CalmState = 'idle'): void {
+    this.state = state;
+    this.until = now + this.rng.range(this.cfg.behavior.idleMin, this.cfg.behavior.idleMax);
+    this.drinking = false;
+    this.lookUntil = 0;
+  }
+
+  /** Forza uno stato (usato dai bot per correggersi). */
+  get currentState(): CalmState {
+    return this.state;
+  }
+
+  update(
+    now: number,
+    dt: number,
+    self: { x: number; z: number; yaw: number },
+    neighbors: readonly NeighborLike[],
+    world: World,
+    opts: CalmOptions,
+  ): Intent {
+    const b = this.cfg.behavior;
+    const f = this.cfg.flock;
+    let cx = 0;
+    let cz = 0;
+    let n = 0;
+    let ax = 0;
+    let az = 0;
+    let sepX = 0;
+    let sepZ = 0;
+    let nearest = Infinity;
+    let gx = 0;
+    let gz = 0;
+    for (const nb of neighbors) {
+      const dx = nb.x - self.x;
+      const dz = nb.z - self.z;
+      const d = Math.hypot(dx, dz);
+      if (d < 1e-4) continue;
+      gx += nb.x;
+      gz += nb.z;
+      if (d < nearest) nearest = d;
+      if (d < f.neighborRadius) {
+        cx += nb.x;
+        cz += nb.z;
+        ax += nb.vx;
+        az += nb.vz;
+        n++;
+      }
+      if (d < f.separationRadius) {
+        const w = (f.separationRadius - d) / f.separationRadius;
+        sepX -= (dx / d) * w;
+        sepZ -= (dz / d) * w;
+      }
+    }
+    if (n > 0) {
+      cx /= n;
+      cz /= n;
+      ax /= n;
+      az /= n;
+    }
+    const total = neighbors.length;
+    let bleat = false;
+
+    if (now >= this.until) {
+      const isolated = nearest > f.isolationDistance;
+      let next: CalmState;
+      const r = this.rng.next() * (b.weightGraze + b.weightIdle + b.weightWalk);
+      if (isolated && total > 0) next = 'walk';
+      else if (r < b.weightGraze) next = 'graze';
+      else if (r < b.weightGraze + b.weightIdle) next = 'idle';
+      else next = 'walk';
+
+      const nearTrough = world.troughSpots.some((s) => Math.hypot(s.x - self.x, s.z - self.z) < b.drinkRange);
+      if (!isolated && nearTrough && this.rng.chance(b.drinkChance)) next = 'drink';
+
+      if (next !== this.state && this.rng.chance(b.bleatOnChange)) bleat = true;
+      this.state = next;
+      this.drinking = false;
+      this.straight = false;
+
+      if (next === 'graze') {
+        this.until = now + this.rng.range(b.grazeMin, b.grazeMax);
+      } else if (next === 'idle') {
+        this.until = now + this.rng.range(b.idleMin, b.idleMax);
+      } else if (next === 'drink') {
+        const spot = this.rng.pick(world.troughSpots);
+        this.tx = spot.x + this.rng.range(-0.2, 0.2);
+        this.tz = spot.z;
+        this.until = now + 25;
+        this.speedF = this.rng.range(b.walkSpeedMin, b.walkSpeedMax);
+      } else {
+        this.chooseWalk(now, self, isolated && total > 0, n > 0 ? cx : gx / Math.max(1, total), n > 0 ? cz : gz / Math.max(1, total), n > 0 || total > 0, world, opts);
+      }
+    }
+
+    if (this.state !== 'graze' && this.state !== 'drink' && this.rng.chance(b.bleatPerSecond * dt)) bleat = true;
+
+    let vx = 0;
+    let vz = 0;
+    let graze = false;
+
+    if (this.state === 'walk' || (this.state === 'drink' && !this.drinking)) {
+      const wp = world.navTarget(self.x, self.z, this.tx, this.tz);
+      const dx = wp.x - self.x;
+      const dz = wp.z - self.z;
+      const d = Math.hypot(dx, dz);
+      const arrive = Math.hypot(this.tx - self.x, this.tz - self.z);
+      if (arrive < 0.45 || now > this.until) {
+        if (this.state === 'drink') {
+          this.drinking = true;
+          this.until = now + this.rng.range(b.drinkMin, b.drinkMax);
+        } else {
+          this.state = 'idle';
+          this.until = now + this.rng.range(b.idleMin, b.idleMax);
+        }
+      } else if (d > 1e-4) {
+        const sp = f.walkSpeed * this.speedF * clamp(arrive / 0.8, 0.35, 1);
+        vx = (dx / d) * sp + sepX * f.separationWeight * 0.6 + (this.straight ? 0 : ax * f.alignmentWeight * 0.3);
+        vz = (dz / d) * sp + sepZ * f.separationWeight * 0.6 + (this.straight ? 0 : az * f.alignmentWeight * 0.3);
+        const l = Math.hypot(vx, vz);
+        const max = f.walkSpeed;
+        if (l > max) {
+          vx = (vx / l) * max;
+          vz = (vz / l) * max;
+        }
+      }
+    } else {
+      // Fermi: solo una leggera separazione per non sovrapporsi.
+      vx = sepX * f.separationWeight * 0.35;
+      vz = sepZ * f.separationWeight * 0.35;
+    }
+
+    if (this.state === 'graze' || this.drinking) {
+      graze = true;
+      this.headPitch = -1.0;
+      if (now >= this.lookUntil) {
+        this.headYaw = this.rng.range(-0.25, 0.25);
+        this.lookUntil = now + this.rng.range(1.5, 4);
+      }
+    } else if (now >= this.lookUntil) {
+      const walking = this.state === 'walk' || this.state === 'drink';
+      if (!walking && this.rng.chance(b.turnAroundChance)) {
+        this.headYaw = (this.rng.chance(0.5) ? -1 : 1) * this.rng.range(2.0, 2.6);
+      } else {
+        const range = walking ? 0.45 : b.lookRange;
+        this.headYaw = this.rng.range(-range, range);
+      }
+      this.headPitch = this.rng.range(-0.15, 0.25);
+      this.lookUntil = now + this.rng.range(b.lookMin, b.lookMax);
+    }
+
+    return { vx, vz, graze, bleat, headYawRel: this.headYaw, headPitch: this.headPitch };
+  }
+
+  private chooseWalk(
+    now: number,
+    self: Vec2,
+    isolated: boolean,
+    cx: number,
+    cz: number,
+    hasCentroid: boolean,
+    world: World,
+    opts: CalmOptions,
+  ): void {
+    const b = this.cfg.behavior;
+    this.speedF = this.rng.range(b.walkSpeedMin, b.walkSpeedMax);
+    this.straight = this.rng.chance(opts.straightWalkChance);
+    const wander = !isolated && this.rng.chance(opts.wanderOffChance);
+    let dist = this.rng.range(b.walkDistMin, b.walkDistMax);
+    if (this.straight) dist *= 2.8;
+    let ang = this.rng.range(0, Math.PI * 2);
+    let tx = self.x + Math.sin(ang) * dist;
+    let tz = self.z + Math.cos(ang) * dist;
+    if (hasCentroid) {
+      const dcx = cx - self.x;
+      const dcz = cz - self.z;
+      const dc = Math.hypot(dcx, dcz);
+      if (isolated) {
+        tx = cx + this.rng.range(-2, 2);
+        tz = cz + this.rng.range(-2, 2);
+      } else if (wander && dc > 0.1) {
+        ang = Math.atan2(-dcx, -dcz) + this.rng.range(-0.5, 0.5);
+        const far = dist * 2.2;
+        tx = self.x + Math.sin(ang) * far;
+        tz = self.z + Math.cos(ang) * far;
+      } else if (dc > 4) {
+        tx = (tx + cx) / 2;
+        tz = (tz + cz) / 2;
+      }
+    }
+    const side = world.side(self.x);
+    if (!isolated) {
+      // Le passeggiate tranquille restano nel proprio prato.
+      if (side < 0) tx = Math.min(tx, -1.5);
+      else tx = Math.max(tx, 1.5);
+    }
+    const c = world.clampInside(tx, tz, 1.5);
+    this.tx = c.x;
+    this.tz = c.z;
+    const travel = Math.hypot(this.tx - self.x, this.tz - self.z) / Math.max(0.3, this.cfg.flock.walkSpeed * this.speedF);
+    this.until = now + Math.max(1.5, travel * 1.6 + 1);
+  }
+}
+
+export interface PanicMemory {
+  fleeAngle: number;
+  zigUntil: number;
+  targetZ: number;
+  targetX: number;
+}
+
+export function newPanicMemory(rng: Rng, cfg: Config): PanicMemory {
+  return {
+    fleeAngle: rng.range(-cfg.panic.shotSpread, cfg.panic.shotSpread),
+    zigUntil: 0,
+    targetZ: rng.range(-1, 1),
+    targetX: rng.range(-1, 1),
+  };
+}
+
+export interface PanicDesire {
+  vx: number;
+  vz: number;
+  run: boolean;
+  /** Punto da guardare (o null = guarda avanti). */
+  look: Vec2 | null;
+}
+
+/**
+ * Risposta "corretta" a un evento di panico. Usata dalle pecore normali e
+ * imitata dai bot (con i loro errori).
+ */
+export function panicDesire(
+  kind: PanicKind,
+  ev: Vec2,
+  self: Vec2,
+  sinceReact: number,
+  now: number,
+  world: World,
+  centroid: Vec2 | null,
+  mem: PanicMemory,
+  rng: Rng,
+  cfg: Config,
+): PanicDesire {
+  const f = cfg.flock;
+  const p = cfg.panic;
+  const toward = (tx: number, tz: number, speed: number): [number, number] => {
+    const wp = world.navTarget(self.x, self.z, tx, tz);
+    const dx = wp.x - self.x;
+    const dz = wp.z - self.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 1e-4) return [0, 0];
+    return [(dx / d) * speed, (dz / d) * speed];
+  };
+
+  switch (kind) {
+    case 'bark': {
+      const c = centroid ?? self;
+      const dx = c.x - self.x;
+      const dz = c.z - self.z;
+      const d = Math.hypot(dx, dz);
+      if (d < 1.6) return { vx: 0, vz: 0, run: false, look: ev };
+      const sp = Math.min(f.trotSpeed, d * 1.2);
+      const [vx, vz] = world.slide(self.x, self.z, (dx / d) * sp, (dz / d) * sp);
+      return { vx, vz, run: true, look: null };
+    }
+    case 'thunder': {
+      const bf = world.barnFront;
+      const tx = bf.x - 1.5 + mem.targetX * 1.5;
+      const tz = bf.z + mem.targetZ * 4;
+      const d = Math.hypot(tx - self.x, tz - self.z);
+      if (d < p.barnHuddleRadius && world.side(self.x) > 0) {
+        const [vx, vz] = toward(tx, tz, Math.min(f.trotSpeed, d * 0.6));
+        return { vx, vz, run: d > 3, look: null };
+      }
+      const [vx, vz] = toward(tx, tz, f.runSpeed);
+      return { vx, vz, run: true, look: null };
+    }
+    case 'bucket': {
+      if (sinceReact < p.bucketFreeze) return { vx: 0, vz: 0, run: false, look: ev };
+      let dx = self.x - ev.x;
+      let dz = self.z - ev.z;
+      const d = Math.hypot(dx, dz) || 1;
+      dx /= d;
+      dz /= d;
+      const sp = d > 22 ? f.trotSpeed : f.runSpeed;
+      const [vx, vz] = world.slide(self.x, self.z, dx * sp, dz * sp);
+      return { vx, vz, run: true, look: null };
+    }
+    case 'gate': {
+      const tx = -Math.sign(ev.x || 1) * (world.halfW - 8 + mem.targetX * 3);
+      const tz = mem.targetZ * (world.halfD - 6);
+      const d = Math.hypot(tx - self.x, tz - self.z);
+      const [vx, vz] = toward(tx, tz, d < 4 ? f.trotSpeed : f.runSpeed);
+      return { vx, vz, run: true, look: null };
+    }
+    case 'shot': {
+      if (now >= mem.zigUntil) {
+        mem.fleeAngle = rng.range(-p.shotSpread, p.shotSpread);
+        mem.zigUntil = now + rng.range(p.shotZigMin, p.shotZigMax);
+      }
+      let dx = self.x - ev.x;
+      let dz = self.z - ev.z;
+      const d = Math.hypot(dx, dz) || 1;
+      dx /= d;
+      dz /= d;
+      const c = Math.cos(mem.fleeAngle);
+      const s = Math.sin(mem.fleeAngle);
+      const rx = dx * c - dz * s;
+      const rz = dx * s + dz * c;
+      const sp = d > 25 ? f.trotSpeed : f.runSpeed;
+      const [vx, vz] = world.slide(self.x, self.z, rx * sp, rz * sp);
+      return { vx, vz, run: true, look: null };
+    }
+  }
+}

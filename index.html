@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Sheep Agents" />
+    <meta name="theme-color" content="#3a2a1e" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./icon-180.png" />
+    <title>Sheep Agents — prototipo</title>
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <canvas id="c"></canvas>
+    <div id="touch"></div>
+
+    <div id="hud" class="hidden">
+      <div class="top">
+        <div class="pill" id="agents-pill">Agenti <b id="agents">6</b></div>
+        <div class="pill timer" id="timer">4:00</div>
+        <div class="pill" id="shots-pill">Colpi <span id="shots"></span></div>
+      </div>
+      <button id="pause" class="icon-btn" aria-label="Pausa">❚❚</button>
+      <div id="revealed">RIVELATO</div>
+      <div id="toast"></div>
+      <div id="crosshair"><i></i></div>
+      <div id="buttons">
+        <button class="act big" id="b-fire" data-a="fire">SPARA</button>
+        <button class="act" id="b-aim" data-a="aim">MIRA</button>
+        <button class="act" id="b-run" data-a="run">CORRI</button>
+        <button class="act" id="b-graze" data-a="graze">BRUCA</button>
+        <button class="act" id="b-bleat" data-a="bleat">BELA</button>
+      </div>
+      <div id="joy"><div id="knob"></div></div>
+      <div id="fps"></div>
+    </div>
+
+    <div id="menu" class="screen">
+      <div class="card menu-card">
+        <h1>Sheep&nbsp;Agents</h1>
+        <p class="sub">Spie sotto la lana · prototipo</p>
+        <button class="primary" id="play">Gioca</button>
+        <div class="row">
+          <span class="label">Bot</span>
+          <div class="seg" id="difficulty">
+            <button data-d="easy">Facile</button>
+            <button data-d="medium">Normale</button>
+            <button data-d="hard">Difficile</button>
+          </div>
+        </div>
+        <div class="row small-btns">
+          <button id="open-tutorial">Tutorial</button>
+          <button id="open-settings">Impostazioni</button>
+          <button id="open-credits">Licenze</button>
+        </div>
+        <p class="hint">Telefono in orizzontale · tastiera: WASD, Shift, G, E, R/tasto destro, F/click</p>
+      </div>
+    </div>
+
+    <div id="settings" class="screen hidden">
+      <div class="card">
+        <h2>Impostazioni</h2>
+        <label>Distanza telecamera <input type="range" id="set-dist" min="2.5" max="11" step="0.5" /></label>
+        <label>Sensibilità sguardo <input type="range" id="set-sens" min="0.4" max="2" step="0.1" /></label>
+        <label>Volume <input type="range" id="set-vol" min="0" max="1" step="0.05" /></label>
+        <label class="check"><input type="checkbox" id="set-low" /> Grafica leggera (più fps)</label>
+        <label>Seed partita (vuoto = casuale) <input type="text" id="set-seed" inputmode="numeric" placeholder="casuale" /></label>
+        <button class="primary" id="close-settings">Fatto</button>
+      </div>
+    </div>
+
+    <div id="credits" class="screen hidden">
+      <div class="card scroll">
+        <h2>Licenze</h2>
+        <ul class="credits">
+          <li><b>Modelli 3D</b>: generati via codice (procedurali), originali di questo progetto — MIT.</li>
+          <li><b>Suoni</b>: sintetizzati in tempo reale con Web Audio (procedurali), originali — MIT.</li>
+          <li><b>Three.js</b> — licenza MIT, © three.js authors.</li>
+          <li><b>Vite</b>, <b>TypeScript</b>, <b>Vitest</b> (solo sviluppo) — MIT / Apache-2.0.</li>
+          <li>Nessun asset di terze parti, nessun font esterno.</li>
+        </ul>
+        <button class="primary" id="close-credits">Chiudi</button>
+      </div>
+    </div>
+
+    <div id="tutorial" class="screen hidden">
+      <div class="card tut">
+        <div id="tut-step"></div>
+        <div class="tut-bar"><i id="tut-progress"></i></div>
+        <button id="tut-skip">Salta ›</button>
+      </div>
+    </div>
+
+    <div id="pausemenu" class="screen hidden">
+      <div class="card">
+        <h2>Pausa</h2>
+        <button class="primary" id="resume">Riprendi</button>
+        <button id="quit">Esci al menu</button>
+      </div>
+    </div>
+
+    <div id="end" class="screen hidden">
+      <div class="card scroll end-card">
+        <h2 id="end-title"></h2>
+        <p id="end-reason"></p>
+        <div id="end-stats"></div>
+        <h3>Cosa ti ha tradito</h3>
+        <ul id="end-mistakes"></ul>
+        <div class="row">
+          <button class="primary" id="again">Rigioca</button>
+          <button id="to-menu">Menu</button>
+        </div>
+        <p class="hint" id="end-seed"></p>
+      </div>
+    </div>
+
+    <div id="debug" class="hidden">
+      <b>Debug</b>
+      <label><input type="checkbox" id="dbg-agents" /> Mostra agenti</label>
+      <label><input type="checkbox" id="dbg-fps" /> Mostra FPS</label>
+      <div class="dbg-events">
+        <button data-ev="bark">Abbaio</button>
+        <button data-ev="thunder">Tuono</button>
+        <button data-ev="bucket">Secchio</button>
+        <button data-ev="gate">Cancello</button>
+        <button data-ev="shot">Sparo</button>
+      </div>
+      <pre id="dbg-info"></pre>
+      <button id="dbg-close">Chiudi</button>
+    </div>
+
+    <div id="rotate"><div>📱↻<br />Ruota il telefono in orizzontale</div></div>
+
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

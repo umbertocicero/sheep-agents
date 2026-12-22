@@ -1,0 +1,78 @@
+import * as THREE from 'three';
+import type { Config } from '../config';
+import { clamp, lerp } from '../sim/math';
+
+/**
+ * Telecamera in terza persona alle spalle: orbita libera, distanza regolabile,
+ * spalla destra in mira e collisione con gli oggetti.
+ */
+export class CameraRig {
+  yaw = 0;
+  pitch: number;
+  distance: number;
+  private curDist: number;
+  private aimBlend = 0;
+  private readonly ray = new THREE.Ray();
+  private readonly hit = new THREE.Vector3();
+  private readonly target = new THREE.Vector3();
+  private readonly desired = new THREE.Vector3();
+  private readonly dir = new THREE.Vector3();
+  private readonly right = new THREE.Vector3();
+  private shake = 0;
+
+  constructor(readonly camera: THREE.PerspectiveCamera, private readonly cfg: Config['camera']) {
+    this.pitch = cfg.pitch;
+    this.distance = cfg.distance;
+    this.curDist = cfg.distance;
+  }
+
+  look(dx: number, dy: number): void {
+    this.yaw -= dx;
+    this.pitch = clamp(this.pitch + dy, this.cfg.minPitch, this.cfg.maxPitch);
+  }
+
+  zoom(delta: number): void {
+    this.distance = clamp(this.distance + delta, this.cfg.minDistance, this.cfg.maxDistance);
+  }
+
+  addShake(a: number): void {
+    this.shake = Math.max(this.shake, a);
+  }
+
+  update(px: number, pz: number, aiming: boolean, colliders: THREE.Box3[], dt: number, eyeHeight = 1.25): void {
+    this.aimBlend = lerp(this.aimBlend, aiming ? 1 : 0, Math.min(1, dt * 10));
+    const dist = lerp(this.distance, this.cfg.aimDistance, this.aimBlend);
+    const fx = Math.sin(this.yaw);
+    const fz = Math.cos(this.yaw);
+    this.right.set(-fz, 0, fx);
+    this.target.set(px, eyeHeight + this.aimBlend * 0.35, pz).addScaledVector(this.right, this.cfg.aimShoulder * this.aimBlend);
+    const cp = Math.cos(this.pitch);
+    this.dir.set(-fx * cp, Math.sin(this.pitch), -fz * cp).normalize();
+
+    // Collisione: accorcia il braccio se un oggetto è in mezzo.
+    let allowed = dist;
+    this.ray.set(this.target, this.dir);
+    for (const b of colliders) {
+      if (this.ray.intersectBox(b, this.hit)) {
+        const d = this.hit.distanceTo(this.target);
+        if (d < allowed) allowed = Math.max(0.6, d - 0.3);
+      }
+    }
+    // Non scendere sotto il terreno.
+    if (this.dir.y < 0) allowed = Math.min(allowed, (this.target.y - 0.25) / -this.dir.y);
+    this.curDist = allowed < this.curDist ? allowed : lerp(this.curDist, allowed, Math.min(1, dt * 3));
+    this.desired.copy(this.target).addScaledVector(this.dir, this.curDist);
+    this.camera.position.copy(this.desired);
+    if (this.shake > 0.001) {
+      this.camera.position.x += (Math.random() - 0.5) * this.shake;
+      this.camera.position.y += (Math.random() - 0.5) * this.shake;
+      this.shake *= Math.exp(-dt * 8);
+    }
+    this.camera.lookAt(this.target.x - this.dir.x * 10, this.target.y - this.dir.y * 10, this.target.z - this.dir.z * 10);
+    const fov = lerp(60, 48, this.aimBlend);
+    if (Math.abs(this.camera.fov - fov) > 0.05) {
+      this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
+    }
+  }
+}

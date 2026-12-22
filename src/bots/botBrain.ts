@@ -1,0 +1,365 @@
+import type { BotDifficulty, Config } from '../config';
+import { CalmBrain, newPanicMemory, panicDesire, type PanicMemory } from '../sim/behavior';
+import { clamp, wrapAngle, yawOf, type Vec2 } from '../sim/math';
+import { Rng } from '../sim/rng';
+import { PANIC_KINDS, emptyCommand, type BotView, type Command, type PanicKind, type PublicSheep } from '../sim/types';
+import type { World } from '../sim/world';
+
+export type CueName = 'revealed' | 'late' | 'wrongPanic' | 'calmRun' | 'stare' | 'isolated' | 'nonstop';
+
+export interface SuspicionRecord {
+  value: number;
+  cues: Record<CueName, number>;
+  stareT: number;
+  moveT: number;
+  lastSeen: number;
+  certainAt: number;
+}
+
+interface BotPanic {
+  kind: PanicKind;
+  act: PanicKind;
+  x: number;
+  z: number;
+  heardAt: number;
+  reactAt: number;
+  ignore: boolean;
+  mem: PanicMemory;
+}
+
+/**
+ * Bot agente. Riceve solo una BotView (niente ruoli) e produce gli stessi
+ * Command del giocatore.
+ */
+export class BotBrain {
+  readonly sus = new Map<number, SuspicionRecord>();
+  private readonly calm: CalmBrain;
+  private panic: BotPanic | null = null;
+  private lastPanicHeard = -99;
+  private nextSense = 0;
+  private aimTarget: number | null = null;
+  private engageAt = 0;
+  private cooldownUntil = 0;
+  private stareAt: number | null = null;
+  private stareUntil = 0;
+  private nextStareRoll = 0;
+  private hideUntil = 0;
+  private yaw = 0;
+
+  constructor(
+    readonly id: number,
+    private readonly d: BotDifficulty,
+    private readonly rng: Rng,
+    private readonly cfg: Config,
+    private readonly world: World,
+  ) {
+    this.calm = new CalmBrain(rng, cfg);
+    this.calm.reset(0, rng.chance(0.6) ? 'graze' : 'idle');
+    this.cooldownUntil = rng.range(10, 20);
+  }
+
+  private record(id: number): SuspicionRecord {
+    let r = this.sus.get(id);
+    if (!r) {
+      r = {
+        value: 0, stareT: 0, moveT: 0, lastSeen: 0, certainAt: -99,
+        cues: { revealed: 0, late: 0, wrongPanic: 0, calmRun: 0, stare: 0, isolated: 0, nonstop: 0 },
+      };
+      this.sus.set(id, r);
+    }
+    return r;
+  }
+
+  think(view: BotView, dt: number): Command {
+    const now = view.now;
+    const self = view.self;
+    this.yaw = self.yaw;
+    const cmd = emptyCommand(this.id, self.yaw + self.headYaw);
+    if (!self.alive) return cmd;
+
+    this.hear(view);
+    if (now >= this.nextSense) {
+      this.sense(view, this.cfg.bots.senseInterval);
+      this.nextSense = now + this.cfg.bots.senseInterval;
+    }
+
+    const visibleAlive = view.visible.filter((v) => v.alive);
+
+    // ---- ingaggio
+    if (this.aimTarget === null && self.shots > 0 && now >= this.cooldownUntil) this.chooseTarget(view, visibleAlive);
+    if (this.aimTarget !== null) {
+      const t = visibleAlive.find((v) => v.id === this.aimTarget);
+      if (!t || self.shots <= 0) {
+        this.aimTarget = null;
+        this.cooldownUntil = now + 1.5;
+      } else if (now >= this.engageAt) {
+        const yaw = yawOf(t.x - self.x, t.z - self.z);
+        cmd.aim = true;
+        cmd.lookYaw = yaw;
+        cmd.aimYaw = yaw + this.rng.gauss() * ((this.d.aimErrorDeg * Math.PI) / 180);
+        if (self.aimT >= this.cfg.agent.drawTime - 1e-6 && now >= this.engageAt + this.cfg.agent.drawTime + 0.15) {
+          cmd.fire = true;
+          const rec = this.record(t.id);
+          rec.value *= 0.3;
+          this.aimTarget = null;
+          this.cooldownUntil = now + this.d.cooldown * this.rng.range(0.8, 1.3);
+          this.hideUntil = now + 4;
+        }
+        return cmd;
+      }
+    }
+
+    // ---- movimento: imita il panico o la calma
+    const p = this.panic;
+    if (p && !p.ignore && now >= p.reactAt) {
+      const avgSpeed = visibleAlive.length
+        ? visibleAlive.reduce((acc, v) => acc + Math.hypot(v.vx, v.vz), 0) / visibleAlive.length
+        : 0;
+      const elapsed = now - p.heardAt;
+      if ((elapsed > 4 && avgSpeed < 1.0) || elapsed > 9) {
+        this.panic = null;
+        this.calm.reset(now, 'idle');
+      } else {
+        const centroid = this.centroid(self, visibleAlive, this.cfg.panic.compactRadius);
+        const des = panicDesire(p.act, p, self, now - p.reactAt, now, this.world, centroid, p.mem, this.rng, this.cfg);
+        this.applyVelocity(cmd, des.vx, des.vz);
+        cmd.lookYaw = des.look ? yawOf(des.look.x - self.x, des.look.z - self.z) : self.yaw;
+        return cmd;
+      }
+    }
+
+    if (now < this.hideUntil) {
+      // Dopo aver sparato: torna in mezzo al gregge.
+      const c = this.centroid(self, visibleAlive, 25);
+      if (c) {
+        const dx = c.x - self.x;
+        const dz = c.z - self.z;
+        const d = Math.hypot(dx, dz);
+        if (d > 2) {
+          this.applyVelocity(cmd, (dx / d) * this.cfg.flock.walkSpeed, (dz / d) * this.cfg.flock.walkSpeed);
+          cmd.lookYaw = yawOf(dx, dz);
+          return cmd;
+        }
+      }
+    }
+
+    const intent = this.calm.update(now, dt, { x: self.x, z: self.z, yaw: self.yaw }, visibleAlive, this.world, {
+      straightWalkChance: this.d.straightWalkChance,
+      wanderOffChance: this.d.wanderOffChance,
+    });
+    this.applyVelocity(cmd, intent.vx, intent.vz);
+    cmd.graze = intent.graze;
+    cmd.bleat = intent.bleat;
+    cmd.lookPitch = intent.graze ? -1 : intent.headPitch;
+    cmd.lookYaw = self.yaw + intent.headYawRel;
+
+    // Errore umano: fissare il sospettato principale.
+    if (now >= this.nextStareRoll) {
+      this.nextStareRoll = now + 3;
+      const top = this.topSuspect(visibleAlive);
+      if (top && top.rec.value > 20 && this.rng.chance(this.d.stareChance)) {
+        this.stareAt = top.v.id;
+        this.stareUntil = now + this.rng.range(3, 6);
+      }
+    }
+    if (this.stareAt !== null && now < this.stareUntil && !intent.graze) {
+      const t = visibleAlive.find((v) => v.id === this.stareAt);
+      if (t) cmd.lookYaw = yawOf(t.x - self.x, t.z - self.z);
+    }
+    return cmd;
+  }
+
+  private applyVelocity(cmd: Command, vx: number, vz: number): void {
+    const f = this.cfg.flock;
+    const sp = Math.hypot(vx, vz);
+    if (sp < 1e-3) return;
+    if (sp > f.walkSpeed * 1.02) {
+      cmd.run = true;
+      const m = Math.min(1, sp / f.runSpeed);
+      cmd.moveX = (vx / sp) * m;
+      cmd.moveZ = (vz / sp) * m;
+    } else {
+      cmd.moveX = vx / f.walkSpeed;
+      cmd.moveZ = vz / f.walkSpeed;
+    }
+  }
+
+  private centroid(self: Vec2, vs: PublicSheep[], radius: number): Vec2 | null {
+    let cx = self.x;
+    let cz = self.z;
+    let n = 1;
+    for (const v of vs) {
+      if (Math.hypot(v.x - self.x, v.z - self.z) < radius) {
+        cx += v.x;
+        cz += v.z;
+        n++;
+      }
+    }
+    return n > 1 ? { x: cx / n, z: cz / n } : null;
+  }
+
+  private hear(view: BotView): void {
+    for (const h of view.heard) {
+      this.lastPanicHeard = view.now;
+      const d = this.d;
+      let act: PanicKind = h.kind;
+      let ignore = false;
+      let delay = this.rng.range(d.reactMin, d.reactMax);
+      if (h.fromSelf) {
+        delay = 0.3;
+      } else if (this.rng.chance(d.ignoreChance)) {
+        ignore = true;
+      } else if (this.rng.chance(d.wrongReactChance)) {
+        act = this.rng.pick(PANIC_KINDS.filter((k) => k !== h.kind));
+      }
+      this.panic = {
+        kind: h.kind, act, x: h.x, z: h.z, heardAt: view.now, reactAt: view.now + delay, ignore,
+        mem: newPanicMemory(this.rng, this.cfg),
+      };
+    }
+  }
+
+  private sense(view: BotView, dtSense: number): void {
+    const c = this.cfg.bots.cues;
+    const now = view.now;
+    const self = view.self;
+    const alive = view.visible.filter((v) => v.alive);
+    const per = this.d.perception;
+    const add = (rec: SuspicionRecord, cue: CueName, w: number) => {
+      const amount = w * dtSense * per * this.rng.range(0.6, 1.4);
+      rec.value += amount;
+      rec.cues[cue] += amount;
+    };
+
+    let mx = 0;
+    let mz = 0;
+    for (const v of alive) {
+      mx += v.vx;
+      mz += v.vz;
+    }
+    if (alive.length) {
+      mx /= alive.length;
+      mz /= alive.length;
+    }
+    const meanSpeed = Math.hypot(mx, mz);
+    const p = this.panic;
+    const sincePanic = p ? now - p.heardAt : Infinity;
+    const stareCos = Math.cos((c.stareAngleDeg * Math.PI) / 180);
+
+    for (const v of alive) {
+      const rec = this.record(v.id);
+      rec.lastSeen = now;
+      const sp = Math.hypot(v.vx, v.vz);
+      if (v.revealed) {
+        if (now - rec.certainAt > 1) rec.cues.revealed += 100;
+        rec.certainAt = now;
+        rec.value = Math.max(rec.value, 150);
+      }
+      const kindStart = p ? (p.kind === 'bucket' ? c.panicWindowStart + this.cfg.panic.bucketFreeze : c.panicWindowStart) : 0;
+      const inPanicWindow = p !== null && sincePanic > kindStart && sincePanic < c.panicWindowEnd;
+      // Le pecore ferme per motivi "legittimi" (calca al cancello, già al fienile) non sono indizi.
+      const jammed = Math.hypot(v.x, v.z) < 5;
+      const arrived = p !== null && p.kind === 'thunder' && Math.hypot(v.x - this.world.barnFront.x, v.z - this.world.barnFront.z) < this.cfg.panic.barnHuddleRadius + 2;
+      if (inPanicWindow && p.kind !== 'bark' && !jammed && !arrived) {
+        if (sp < 0.8) add(rec, 'late', c.lateReaction);
+        else if (p.kind !== 'shot' && meanSpeed > 1.2) {
+          const cos = (v.vx * mx + v.vz * mz) / (sp * meanSpeed);
+          if (cos < -0.17) add(rec, 'wrongPanic', c.wrongPanic);
+        }
+      }
+      if (now - this.lastPanicHeard > c.calmAfterPanic && sp > 3.2) add(rec, 'calmRun', c.calmRunning);
+
+      // Sguardo fisso verso di me
+      const hy = v.yaw + v.headYaw;
+      const dx = self.x - v.x;
+      const dz = self.z - v.z;
+      const dist = Math.hypot(dx, dz);
+      const cos = (Math.sin(hy) * dx + Math.cos(hy) * dz) / (dist || 1);
+      if (!v.grazing && dist < c.stareRange && cos > stareCos) rec.stareT += dtSense;
+      else rec.stareT = Math.max(0, rec.stareT - dtSense * 2);
+      if (rec.stareT > c.stareTime) add(rec, 'stare', c.staring);
+
+      // Isolamento
+      let nearest = dist;
+      for (const o of alive) {
+        if (o === v) continue;
+        const d = Math.hypot(o.x - v.x, o.z - v.z);
+        if (d < nearest) nearest = d;
+      }
+      if (nearest > c.isolationDist) add(rec, 'isolated', c.isolation);
+
+      // Movimento continuo innaturale
+      if (sp > 0.5 && !(p && sincePanic < 9)) rec.moveT += dtSense;
+      else rec.moveT = 0;
+      if (rec.moveT > c.nonstopTime) add(rec, 'nonstop', c.nonstopMove);
+    }
+
+    const decay = this.cfg.bots.suspicionDecay * dtSense;
+    for (const [id, rec] of this.sus) {
+      rec.value -= rec.value * decay;
+      if (!view.visible.some((v) => v.id === id && v.alive) && view.visible.some((v) => v.id === id && !v.alive)) rec.value = 0;
+    }
+  }
+
+  private topSuspect(vs: PublicSheep[]): { v: PublicSheep; rec: SuspicionRecord } | null {
+    let best: { v: PublicSheep; rec: SuspicionRecord } | null = null;
+    for (const v of vs) {
+      const rec = this.sus.get(v.id);
+      if (!rec) continue;
+      if (!best || rec.value > best.rec.value) best = { v, rec };
+    }
+    return best;
+  }
+
+  private chooseTarget(view: BotView, vs: PublicSheep[]): void {
+    const now = view.now;
+    const self = view.self;
+    let best: PublicSheep | null = null;
+    let bestScore = 0;
+    for (const v of vs) {
+      const rec = this.sus.get(v.id);
+      if (!rec) continue;
+      const dist = Math.hypot(v.x - self.x, v.z - self.z);
+      const certain = now - rec.certainAt < 1.5;
+      const range = certain ? this.d.fireRange * 1.25 : this.d.fireRange;
+      if (dist > range) continue;
+      if (this.world.rayBlock(self.x, self.z, v.x, v.z) < 0.999) continue;
+      const score = certain ? 1000 - dist : rec.value;
+      if (!certain && rec.value < this.d.threshold) continue;
+      if (!certain && this.d.waitForPanic && now - this.lastPanicHeard > 6 && rec.value < this.d.threshold + 25) continue;
+      if (score > bestScore) {
+        bestScore = score;
+        best = v;
+      }
+    }
+    if (best) {
+      this.aimTarget = best.id;
+      const certain = bestScore >= 900;
+      this.engageAt = now + this.d.decisionDelay * (certain ? 0.5 : 1) * this.rng.range(0.6, 1.3);
+    }
+  }
+
+  /** Sospetto corrente verso una pecora (per riepilogo e debug). */
+  suspicionOf(id: number): number {
+    return this.sus.get(id)?.value ?? 0;
+  }
+
+  get aiming(): boolean {
+    return this.aimTarget !== null;
+  }
+
+  headingDebug(): number {
+    return clamp(wrapAngle(this.yaw), -Math.PI, Math.PI);
+  }
+}
+
+export function createBots(
+  ids: number[],
+  difficulty: BotDifficulty,
+  seed: number,
+  cfg: Config,
+  world: World,
+  derive: (seed: number, salt: number) => number,
+): BotBrain[] {
+  return ids.map((id, i) => new BotBrain(id, difficulty, new Rng(derive(seed, 1000 + i)), cfg, world));
+}

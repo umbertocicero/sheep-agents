@@ -1,0 +1,191 @@
+import type { BotBrain, CueName } from '../bots/botBrain';
+import { yawOf, wrapAngle } from '../sim/math';
+import type { Simulation } from '../sim/simulation';
+import type { PanicEvent, PanicKind } from '../sim/types';
+
+export const PANIC_LABEL: Record<PanicKind, string> = {
+  bark: "all'abbaio",
+  thunder: 'al tuono',
+  bucket: 'al secchio',
+  gate: 'al cancello',
+  shot: 'allo sparo',
+};
+
+export const CUE_LABEL: Record<CueName, string> = {
+  revealed: 'ti hanno visto con occhiali e pistola',
+  late: 'hai reagito in ritardo al panico',
+  wrongPanic: 'sei scappato nella direzione sbagliata',
+  calmRun: 'hai corso a gregge calmo',
+  stare: 'hai fissato qualcuno troppo a lungo',
+  isolated: 'eri lontano dal gregge',
+  nonstop: 'hai camminato troppo senza fermarti',
+};
+
+export interface Mistake {
+  text: string;
+  at: number;
+}
+
+interface Episode {
+  t: number;
+  active: boolean;
+  count: number;
+  total: number;
+}
+
+const ep = (): Episode => ({ t: 0, active: false, count: 0, total: 0 });
+
+/** Osserva il giocatore e annota i comportamenti che lo tradiscono. */
+export class Coach {
+  readonly mistakes: Mistake[] = [];
+  private pending: { ev: PanicEvent; reacted: boolean }[] = [];
+  private lastPanicAt = -99;
+  private calmRun = ep();
+  private stare = ep();
+  private stareTarget = -1;
+  private isolated = ep();
+  private nonstop = ep();
+  aims = 0;
+
+  constructor(private readonly sim: Simulation) {}
+
+  onPanic(ev: PanicEvent): void {
+    this.lastPanicAt = ev.start;
+    if (ev.fromAgent === this.sim.playerId) return;
+    this.pending.push({ ev, reacted: false });
+  }
+
+  onDraw(): void {
+    this.aims++;
+  }
+
+  tick(): void {
+    const sim = this.sim;
+    const p = sim.player;
+    if (!p || !p.alive) return;
+    const now = sim.time;
+    const dt = sim.dt;
+    const sp = Math.hypot(p.vx, p.vz);
+
+    // Reazioni al panico
+    for (const pr of this.pending) {
+      if (pr.reacted) continue;
+      const since = now - pr.ev.start;
+      let ok = false;
+      if (pr.ev.kind === 'bark') {
+        let cx = 0;
+        let cz = 0;
+        let n = 0;
+        for (const o of sim.sheep) {
+          if (!o.alive || o === p) continue;
+          if (Math.hypot(o.x - p.x, o.z - p.z) < 14) {
+            cx += o.x;
+            cz += o.z;
+            n++;
+          }
+        }
+        ok = sp > 0.8 || (n > 0 && Math.hypot(cx / n - p.x, cz / n - p.z) < 2.5);
+      } else if (pr.ev.kind === 'bucket') {
+        ok = since > 0.9 && sp > 2;
+      } else ok = sp > 2;
+      if (ok) {
+        pr.reacted = true;
+        const limit = pr.ev.kind === 'bucket' ? 2.3 : 1.3;
+        if (since > limit) this.add(`Hai reagito tardi ${PANIC_LABEL[pr.ev.kind]} (${since.toFixed(1)} s)`);
+      } else if (since > Math.min(6, pr.ev.end - pr.ev.start)) {
+        pr.reacted = true;
+        this.add(`Non hai reagito ${PANIC_LABEL[pr.ev.kind]}`);
+      }
+    }
+    this.pending = this.pending.filter((x) => !x.reacted);
+
+    const calm = now - this.lastPanicAt > 9;
+    this.episode(this.calmRun, calm && sp > 3.2, dt, 0.6, (d) => `Hai corso a gregge calmo (${d.toFixed(1)} s)`);
+
+    // Sguardo fisso
+    const hy = p.yaw + p.headYaw;
+    let target = -1;
+    let best = Math.cos((12 * Math.PI) / 180);
+    for (const o of sim.sheep) {
+      if (o === p || !o.alive) continue;
+      const dx = o.x - p.x;
+      const dz = o.z - p.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 16 || d < 0.1) continue;
+      const c = Math.cos(wrapAngle(yawOf(dx, dz) - hy));
+      if (c > best) {
+        best = c;
+        target = o.id;
+      }
+    }
+    if (target !== this.stareTarget) {
+      this.episode(this.stare, false, dt, 2.5, () => '');
+      this.stareTarget = target;
+    }
+    this.episode(this.stare, target >= 0 && !p.grazing, dt, 2.5, (d) => `Hai fissato la stessa pecora per ${d.toFixed(1)} s`);
+
+    let nearest = Infinity;
+    for (const o of sim.sheep) {
+      if (o === p || !o.alive) continue;
+      nearest = Math.min(nearest, Math.hypot(o.x - p.x, o.z - p.z));
+    }
+    this.episode(this.isolated, nearest > 7.5, dt, 4, (d) => `Sei rimasto lontano dal gregge per ${d.toFixed(0)} s`);
+    this.episode(this.nonstop, sp > 0.5 && calm, dt, 9, (d) => `Hai camminato senza fermarti per ${d.toFixed(0)} s`);
+  }
+
+  private episode(e: Episode, cond: boolean, dt: number, min: number, msg: (d: number) => string): void {
+    if (cond) {
+      e.t += dt;
+      e.active = true;
+    } else if (e.active) {
+      if (e.t >= min) {
+        e.count++;
+        e.total += e.t;
+        const m = msg(e.t);
+        if (m) this.add(m);
+      }
+      e.t = 0;
+      e.active = false;
+    }
+  }
+
+  private add(text: string): void {
+    this.mistakes.push({ text, at: this.sim.time });
+  }
+
+  /** Chiude gli episodi aperti a fine partita. */
+  finish(): void {
+    for (const [e, min, msg] of [
+      [this.calmRun, 0.6, (d: number) => `Hai corso a gregge calmo (${d.toFixed(1)} s)`],
+      [this.stare, 2.5, (d: number) => `Hai fissato la stessa pecora per ${d.toFixed(1)} s`],
+      [this.isolated, 4, (d: number) => `Sei rimasto lontano dal gregge per ${d.toFixed(0)} s`],
+      [this.nonstop, 9, (d: number) => `Hai camminato senza fermarti per ${d.toFixed(0)} s`],
+    ] as [Episode, number, (d: number) => string][]) {
+      this.episode(e, false, 0, min, msg);
+    }
+  }
+
+  /** Cosa pensavano i bot del giocatore. */
+  botOpinions(bots: BotBrain[]): { max: number; topCue: CueName | null; watchers: number } {
+    const id = this.sim.playerId;
+    let max = 0;
+    let watchers = 0;
+    const totals: Partial<Record<CueName, number>> = {};
+    for (const b of bots) {
+      const r = b.sus.get(id);
+      if (!r) continue;
+      max = Math.max(max, r.value);
+      if (r.value > 25) watchers++;
+      for (const [k, v] of Object.entries(r.cues) as [CueName, number][]) totals[k] = (totals[k] ?? 0) + v;
+    }
+    let topCue: CueName | null = null;
+    let topV = 5;
+    for (const [k, v] of Object.entries(totals) as [CueName, number][]) {
+      if (v > topV) {
+        topV = v;
+        topCue = k;
+      }
+    }
+    return { max, topCue, watchers };
+  }
+}

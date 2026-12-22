@@ -1,0 +1,101 @@
+export type PanicKind = 'bark' | 'thunder' | 'bucket' | 'gate' | 'shot';
+
+export const PANIC_KINDS: readonly PanicKind[] = ['bark', 'thunder', 'bucket', 'gate', 'shot'];
+
+/**
+ * Comando inviato da giocatore e bot alla simulazione (stesso formato:
+ * in futuro potrà viaggiare in rete verso un server autorevole).
+ */
+export interface Command {
+  id: number;
+  /** Direzione di movimento nel mondo, modulo 0..1. */
+  moveX: number;
+  moveZ: number;
+  run: boolean;
+  graze: boolean;
+  /** Fronte: true solo nel tick in cui si preme. */
+  bleat: boolean;
+  aim: boolean;
+  /** Fronte: true solo nel tick in cui si preme. */
+  fire: boolean;
+  /** Yaw assoluto verso cui guarda la testa (segue la telecamera). */
+  lookYaw: number;
+  lookPitch: number;
+  /** Yaw assoluto del colpo. */
+  aimYaw: number;
+}
+
+export function emptyCommand(id: number, lookYaw = 0): Command {
+  return {
+    id, moveX: 0, moveZ: 0, run: false, graze: false, bleat: false,
+    aim: false, fire: false, lookYaw, lookPitch: 0, aimYaw: lookYaw,
+  };
+}
+
+export type Role = 'normal' | 'player' | 'bot';
+
+/** Stato osservabile di una pecora: non contiene il ruolo. */
+export interface PublicSheep {
+  id: number;
+  x: number;
+  z: number;
+  vx: number;
+  vz: number;
+  yaw: number;
+  /** Relativo al corpo. */
+  headYaw: number;
+  /** Positivo = in alto. */
+  headPitch: number;
+  grazing: boolean;
+  bleating: boolean;
+  alive: boolean;
+  deathTime: number;
+  revealed: boolean;
+  /** 0..1 avanzamento estrazione occhiali/pistola. */
+  aimProgress: number;
+}
+
+export interface PanicEvent {
+  serial: number;
+  kind: PanicKind;
+  x: number;
+  z: number;
+  start: number;
+  end: number;
+  /** Id dell'agente che l'ha causato (sparo), altrimenti null. */
+  fromAgent: number | null;
+}
+
+export type SimEvent =
+  | { type: 'panic'; kind: PanicKind; x: number; z: number; fromAgent: number | null }
+  | { type: 'bleat'; id: number; x: number; z: number }
+  | { type: 'draw'; id: number }
+  | { type: 'shot'; id: number; x: number; z: number; tx: number; tz: number; hitId: number | null }
+  | { type: 'eliminated'; id: number; by: number; wasAgent: boolean; x: number; z: number }
+  | { type: 'penalty'; id: number }
+  | { type: 'end' };
+
+export type EndReason = 'last-standing' | 'timeout-kills' | 'timeout-draw' | 'player-eliminated' | 'all-dead';
+
+export interface MatchResult {
+  winnerId: number | null;
+  draw: boolean;
+  reason: EndReason;
+  endedAt: number;
+}
+
+export interface HeardSound {
+  kind: PanicKind;
+  x: number;
+  z: number;
+  time: number;
+  fromSelf: boolean;
+}
+
+/** Ciò che un bot può percepire: niente ruoli, solo ciò che vede e sente. */
+export interface BotView {
+  now: number;
+  self: PublicSheep & { shots: number; aimT: number };
+  visible: PublicSheep[];
+  heard: HeardSound[];
+}
