@@ -229,7 +229,10 @@ export class Room {
     this.byConn.set(conn, p);
     this.send(p, { t: 'joined', token: p.token });
     this.broadcastRoom();
-    if (this.sim) this.sendMatch(p);
+    if (this.sim) {
+      this.sendMatch(p);
+      if (p.out) this.sendAgents(p);
+    }
     this.deps.changed?.();
   }
 
@@ -302,6 +305,7 @@ export class Room {
     if (alive) {
       this.entrants.find((e) => e.sheep === id)!.left = { kills: agent!.kills, innocent: agent!.innocentHits };
       this.sim.releaseAgent(id);
+      for (const q of this.players) if (q.out) this.sendAgents(q);
     }
     this.broadcastRoom();
   }
@@ -379,6 +383,12 @@ export class Room {
     this.send(p, { t: 'match', sheep: p.sheep, count: sim.sheep.length, duration: sim.mode.duration, voices: this.voices, damage: sim.world.damage });
   }
 
+  /** Mai a chi gioca ancora, né a chi è arrivato tardi: solo a chi è stato eliminato in questa partita. */
+  private sendAgents(p: Player): void {
+    const agents = this.entrants.filter((e) => !e.left && this.sim!.sheep[e.sheep].alive).map((e) => ({ sheep: e.sheep, color: e.player.color }));
+    this.send(p, { t: 'agents', agents });
+  }
+
   private toCommand(p: Player, id: number, now: number): Command {
     const sim = this.sim!;
     const c = p.cmd;
@@ -428,6 +438,7 @@ export class Room {
     if (!fallen.length) return;
     for (const p of fallen) p.out = true;
     this.broadcastRoom();
+    for (const p of fallen) this.sendAgents(p);
   }
 
   private broadcastSnapshot(): void {

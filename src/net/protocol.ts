@@ -110,6 +110,8 @@ export type ServerMessage =
    */
   | { t: 'match'; sheep: number | null; count: number; duration: number; voices?: number; damage?: number[] }
   | { t: 'ev'; time: number; e: SimEvent[] }
+  /** Solo a chi è stato eliminato: gli agenti ancora in gioco e il colore del giocatore. */
+  | { t: 'agents'; agents: { sheep: number; color: number }[] }
   | { t: 'end'; reason: EndReason; draw: boolean; agents: EndAgent[] }
   | { t: 'error'; code: ErrorCode }
   | { t: 'pong' };

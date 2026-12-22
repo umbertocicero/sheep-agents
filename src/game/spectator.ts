@@ -6,8 +6,7 @@ import { clamp, lerp } from '../sim/math';
 /**
  * Chi è stato eliminato (o è arrivato tardi) guarda la partita. Prima resta
  * sul proprio corpo, poi la telecamera si alza e segue il gregge; con il
- * joystick la si porta dove si vuole. Non segue mai un agente: a chi guarda
- * non si svela nulla che non si veda già.
+ * joystick la si porta dove si vuole.
  */
 export class Spectator {
   x = 0;
