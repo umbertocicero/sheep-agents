@@ -191,7 +191,7 @@ const TUTORIAL = [
   },
   {
     t: 'Mira e spara',
-    p: ['MIRA estrae la pistola (0,6 s) e ti rende visibile. Tieni SPARA, trascina per correggere e lascia per sparare.', "Mirino rosso: colpirai lei. Sbarrato: un'altra pecora è in mezzo.", 'Ogni sparo ti rivela per 3 s, 5 in più se colpisci una pecora vera. A vuoto rompe alberi, trattori e staccionate.', "Vince l'ultimo agente in piedi. A tempo scaduto: agente +3, pecora vera −1."],
+    p: ['MIRA estrae la pistola (0,6 s) e ti rende visibile. Tieni SPARA, trascina per correggere e lascia per sparare.', "Mirino rosso: colpirai lei. Sbarrato: un'altra pecora è in mezzo.", 'Ogni sparo ti rivela per 3 s, 5 in più se colpisci una pecora vera. A vuoto rompe alberi, trattori e staccionate.', "Vince l'ultimo in piedi. A tempo scaduto: agente +3, pecora vera −1."],
   },
 ];
 let tutStart = 0;
