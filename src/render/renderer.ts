@@ -109,7 +109,7 @@ export class GameRenderer {
 
   /** Come render, ma guarda un punto qualsiasi del pascolo invece della propria pecora. */
   renderWatch(sim: SimView, alpha: number, dt: number, wallTime: number, at: { x: number; z: number; distance: number }): void {
-    this.sheep.update(sim, alpha, dt, -1);
+    this.sheep.update(sim, alpha, dt, -1, this.camera);
     // Il punto guardato può finire dentro un oggetto: quello non deve accorciare la telecamera.
     const colliders = this.env.cameraColliders.filter((b) => at.x < b.min.x || at.x > b.max.x || at.z < b.min.z || at.z > b.max.z);
     this.rig.update(at.x, at.z, false, colliders, dt, at.distance);
