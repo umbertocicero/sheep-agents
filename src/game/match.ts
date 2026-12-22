@@ -101,7 +101,7 @@ export class Match {
     const fz = Math.cos(rig.yaw);
     const rx = -fz;
     const rz = fx;
-    const edges = firstSub ? this.input.consumeEdges() : { bleat: false, fire: false, jump: false };
+    const edges = firstSub ? this.input.consumeEdges() : { bleat: false, fire: false, jump: false, dance: false };
     const aiming = this.input.aiming && !isJumping(p, this.cfg);
     const fire = this.trigger.tick(edges.fire, this.input.aiming, aiming && p.agent!.aimT >= this.cfg.agent.drawTime - 1e-6);
     const aimYaw = yawOf(this.aimProbe.x - p.x, this.aimProbe.z - p.z);
@@ -117,6 +117,7 @@ export class Match {
       graze: this.input.grazeToggle,
       bleat: edges.bleat,
       jump: edges.jump,
+      dance: edges.dance,
       aim: aiming,
       fire,
       lookYaw: aiming ? aimYaw : gaze.yaw,
@@ -187,6 +188,7 @@ export class Match {
     const ear = this.spectator.active ? this.spectator : p;
     this.sfx.setListener(ear.x, ear.z, this.renderer.rig.yaw);
     this.sfx.tick(this.wall);
+    this.sfx.dances(this.sim.sheep);
     this.updateHud(false);
   }
 
@@ -275,7 +277,7 @@ export class Match {
     paintHud(this.hud, this.input, {
       left: Math.max(0, sim.mode.duration - sim.time), agents: sim.aliveAgents().length,
       revealed: sim.isRevealed(p), aiming: a.aimT > 0,
-      ready: a.aimT >= this.cfg.agent.drawTime - 1e-6, alive: p.alive,
+      ready: a.aimT >= this.cfg.agent.drawTime - 1e-6, alive: p.alive, dancing: p.dance > 0,
       onTarget: this.aimProbe.hitId !== null && this.aimProbe.hitId === this.aimProbe.sheepId,
       wrongTarget: this.aimProbe.hitId !== null && this.aimProbe.hitId !== this.aimProbe.sheepId, queued: this.trigger.queued,
       watching: !p.alive,

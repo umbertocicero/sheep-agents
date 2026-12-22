@@ -56,7 +56,7 @@ renderer.rig.distance = settings.dist;
 
 const hud: Hud = {
   timer: $('timer'), agents: $('agents'), revealed: $('revealed'), toast: $('toast'),
-  crosshair: $('crosshair'), fire: $('b-fire'), aim: $('b-aim'), run: $('b-run'), graze: $('b-graze'), jump: $('b-jump'), buttons: $('buttons'), spectator: $('spectator'), fps: $('fps'),
+  crosshair: $('crosshair'), fire: $('b-fire'), aim: $('b-aim'), run: $('b-run'), graze: $('b-graze'), jump: $('b-jump'), dance: $('b-dance'), buttons: $('buttons'), spectator: $('spectator'), fps: $('fps'),
 };
 for (const el of Array.from(document.querySelectorAll<HTMLElement>('#buttons .act'))) {
   if (el === hud.fire) input.bindFire(el);
@@ -187,7 +187,7 @@ const TUTORIAL = [
   },
   {
     t: 'Comandi',
-    p: ['Joystick a sinistra · trascina a destra per guardare (pizzica = zoom).', 'BRUCA, BELA, CORRI. SALTA: in corsa rotoli, ma saltano solo gli agenti! Quando muovi la visuale la testa la segue: non fissare nessuno.'],
+    p: ['Joystick a sinistra · trascina a destra per guardare (pizzica = zoom).', 'BRUCA, BELA, CORRI. SALTA: in corsa rotoli, BALLA: un balletto. Ma saltano e ballano solo gli agenti! Quando muovi la visuale la testa la segue: non fissare nessuno.'],
   },
   {
     t: 'Mira e spara',

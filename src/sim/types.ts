@@ -17,6 +17,8 @@ export interface Command {
   bleat: boolean;
   /** Fronte: true solo nel tick in cui si preme. */
   jump: boolean;
+  /** Fronte: true solo nel tick in cui si preme. */
+  dance: boolean;
   aim: boolean;
   /** Fronte: true solo nel tick in cui si preme. */
   fire: boolean;
@@ -31,7 +33,7 @@ export interface Command {
 
 export function emptyCommand(id: number, lookYaw = 0): Command {
   return {
-    id, moveX: 0, moveZ: 0, run: false, graze: false, bleat: false, jump: false,
+    id, moveX: 0, moveZ: 0, run: false, graze: false, bleat: false, jump: false, dance: false,
     aim: false, fire: false, lookYaw, lookPitch: 0, aimYaw: lookYaw,
   };
 }
@@ -59,6 +61,8 @@ export interface PublicSheep {
   aimProgress: number;
   /** 0 = a terra, 0..1 = in aria, 1..2 = rotolata. */
   jump: number;
+  /** 0 = non balla, poi fino a 1. */
+  dance: number;
 }
 
 export interface PanicEvent {

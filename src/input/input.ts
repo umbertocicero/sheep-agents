@@ -1,4 +1,4 @@
-export type ButtonAction = 'run' | 'graze' | 'bleat' | 'aim' | 'fire' | 'jump';
+export type ButtonAction = 'run' | 'graze' | 'bleat' | 'aim' | 'fire' | 'jump' | 'dance';
 
 /** Quanto pesa il trascinamento del dito rispetto al mouse. */
 const TOUCH_LOOK = 1.4;
@@ -18,6 +18,7 @@ export class Input {
   private bleatEdge = false;
   private fireEdge = false;
   private jumpEdge = false;
+  private danceEdge = false;
   private lookDX = 0;
   private lookDY = 0;
   private zoomD = 0;
@@ -134,6 +135,12 @@ export class Input {
         break;
       case 'jump':
         this.jumpEdge = true;
+        break;
+      case 'dance':
+        // Si balla da fermi o al passo: corsa e brucata si interrompono.
+        this.danceEdge = true;
+        this.runToggle = false;
+        this.grazeToggle = false;
         break;
     }
     this.onAction?.(action);
@@ -263,6 +270,7 @@ export class Input {
         if (k === 'KeyE' || k === 'KeyQ') this.press('bleat');
         if (k === 'KeyG' || k === 'KeyC') this.press('graze');
         if (k === 'Space') this.press('jump');
+        if (k === 'KeyB') this.press('dance');
         if (k === 'KeyR') this.press('aim');
         if (k === 'KeyF' || k === 'Enter') this.press('fire');
       }
@@ -304,8 +312,9 @@ export class Input {
     return r;
   }
 
-  consumeEdges(): { bleat: boolean; fire: boolean; jump: boolean } {
-    const r = { bleat: this.bleatEdge, fire: this.fireEdge, jump: this.jumpEdge };
+  consumeEdges(): { bleat: boolean; fire: boolean; jump: boolean; dance: boolean } {
+    const r = { bleat: this.bleatEdge, fire: this.fireEdge, jump: this.jumpEdge, dance: this.danceEdge };
+    this.danceEdge = false;
     this.jumpEdge = false;
     this.bleatEdge = false;
     this.fireEdge = false;
@@ -320,6 +329,7 @@ export class Input {
     this.aimToggle = false;
     this.mouseAim = false;
     this.jumpEdge = false;
+    this.danceEdge = false;
     this.bleatEdge = false;
     this.fireEdge = false;
     this.lookDX = 0;

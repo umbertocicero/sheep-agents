@@ -396,6 +396,17 @@ describe('partita online', () => {
     expect(jumps.length).toBe(1);
   });
 
+  it('il balletto chiesto dal telefono parte una volta sola e lo vedono tutti', () => {
+    const { bed, a, b, sa } = playing();
+    const from = b.snaps.length;
+    a.tell(still(1, FLAG.dance));
+    bed.run(2);
+    const mid = b.snaps.slice(from).map((s) => s.sheep[sa].dance);
+    expect(mid.at(-1)).toBeGreaterThan(0.4);
+    bed.run(3);
+    expect(b.snaps.at(-1)!.sheep.every((s) => s.dance === 0)).toBe(true);
+  });
+
   it('gli oggetti rotti li vedono tutti, anche chi arriva o si ricollega dopo', () => {
     const bed = new Bed();
     const a = bed.join('Anna');

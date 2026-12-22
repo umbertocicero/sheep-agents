@@ -1,5 +1,6 @@
 import type { Config } from '../config';
 import type { SheepView, SimView } from '../render/sheepRenderer';
+import { lerpDance } from '../sim/dance';
 import { lerpPhase } from '../sim/jump';
 import { clamp, lerp, wrapAngle } from '../sim/math';
 import type { Snapshot } from './protocol';
@@ -22,7 +23,7 @@ export class NetWorld implements SimView {
     for (let id = 0; id < count; id++) {
       this.sheep.push({
         id, role: 'normal', x: 0, z: 0, px: 0, pz: 0, yaw: 0, pyaw: 0, vx: 0, vz: 0, headYaw: 0, headPitch: 0,
-        grazing: false, alive: true, deathTime: -1, bleatUntil: 0, jump: 0, pjump: 0, agent: null,
+        grazing: false, alive: true, deathTime: -1, bleatUntil: 0, jump: 0, pjump: 0, dance: 0, pdance: 0, agent: null,
       });
       this.revealed.push(false);
     }
@@ -80,6 +81,7 @@ export class NetWorld implements SimView {
       s.headYaw = lerp(p.headYaw, q.headYaw, k);
       s.headPitch = lerp(p.headPitch, q.headPitch, k);
       s.jump = s.pjump = lerpPhase(p.jump, q.jump, k);
+      s.dance = s.pdance = lerpDance(p.dance, q.dance, k);
       const now = k < 0.5 ? p : q;
       s.grazing = now.grazing;
       s.bleatUntil = now.bleating ? this.time + 0.1 : 0;

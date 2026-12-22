@@ -34,6 +34,7 @@ interface Player {
   cmdTick: number;
   bleat: boolean;
   jumpUntil: number;
+  dance: boolean;
   fireUntil: number;
   firedBefore: number;
   // Limite di messaggi
@@ -103,7 +104,7 @@ export class Room {
   private newPlayer(id: number, token: string, name: string, now: number, color = this.freeColor()): Player {
     return {
       id, token, name, color, conn: null, heardAt: now, offlineSince: now, waiting: false, sheep: null, out: false, cmd: null, cmdTick: 0,
-      bleat: false, jumpUntil: -1, fireUntil: -1, firedBefore: 0, windowAt: now, windowCount: 0,
+      bleat: false, jumpUntil: -1, dance: false, fireUntil: -1, firedBefore: 0, windowAt: now, windowCount: 0,
     };
   }
 
@@ -243,13 +244,14 @@ export class Room {
 
   private command(p: Player, m: Record<string, unknown>): void {
     if (!this.sim || p.sheep === null) return;
-    const f = num(m.f, 0, 63) | 0;
+    const f = num(m.f, 0, 127) | 0;
     p.cmd = {
       t: 'cmd', s: num(m.s, 0, 2 ** 30) | 0, x: num(m.x, -1, 1), z: num(m.z, -1, 1), f,
       y: num(m.y, -1000, 1000), p: num(m.p, -2, 2), a: num(m.a, -1000, 1000), r: num(m.r, 0, 1e6),
     };
     p.cmdTick = this.sim.tick;
     if (f & FLAG.bleat) p.bleat = true;
+    if (f & FLAG.dance) p.dance = true;
     // Come per lo sparo: sul telefono la pausa tra due salti può finire un attimo prima che qui.
     if (f & FLAG.jump) p.jumpUntil = this.sim.time + 0.3;
     if (f & FLAG.fire) {
@@ -358,6 +360,7 @@ export class Room {
       p.cmd = null;
       p.bleat = false;
       p.jumpUntil = -1;
+      p.dance = false;
       p.fireUntil = -1;
       p.heardAt = now;
     }
@@ -382,11 +385,12 @@ export class Room {
     }
     const fire = sim.time <= p.fireUntil && s.agent!.shotsFired === p.firedBefore;
     const cmd: Command = {
-      id, moveX: c.x, moveZ: c.z, run: !!(c.f & FLAG.run), graze: !!(c.f & FLAG.graze), bleat: p.bleat, jump: sim.time <= p.jumpUntil,
+      id, moveX: c.x, moveZ: c.z, run: !!(c.f & FLAG.run), graze: !!(c.f & FLAG.graze), bleat: p.bleat, jump: sim.time <= p.jumpUntil, dance: p.dance,
       aim: !!(c.f & FLAG.aim), fire, lookYaw: c.y, lookPitch: c.p, aimYaw: c.a,
       rewind: clamp(sim.time - c.r, 0, NET.maxRewind),
     };
     p.bleat = false;
+    p.dance = false;
     return cmd;
   }
 

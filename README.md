@@ -40,7 +40,7 @@ Gratis e senza registrazione. Su iPhone apri il link in Safari e tieni il telefo
 |---|---|
 | Joystick a sinistra (appare dove appoggi il pollice) | WASD / frecce |
 | Trascina a destra per guardare · pizzica per lo zoom | Mouse (click per catturare il puntatore) · rotella |
-| **CORRI** · **SALTA** · **BRUCA** · **BELA** | Shift · Spazio · G · E |
+| **CORRI** · **SALTA** · **BRUCA** · **BELA** · **BALLA** | Shift · Spazio · G · E · B |
 | **MIRA** · **SPARA** (tieni e trascina per correggere, spara al rilascio) | R o tasto destro · F o click sinistro |
 | ❚❚ pausa | Esc / P |
 | ⛶ schermo intero (su iPhone: istruzioni per la schermata Home) | ⛶ nel menu o in pausa |

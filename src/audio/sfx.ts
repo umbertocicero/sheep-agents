@@ -1,5 +1,10 @@
+import { DANCE_BEATS } from '../sim/dance';
 import type { PropKind } from '../sim/world';
 import { BLEAT_URLS } from './bleats';
+
+/** Melodia del balletto: due note per battuta (semitoni dal La3), e il basso. */
+const DANCE_TUNE = [0, 7, 3, 7, 5, 8, 12, 8, 10, 7, 12, 15, 14, 10, 12, 12];
+const DANCE_BASS = [0, 0, 5, 5, 3, 3, -2, 0];
 
 /** Porta le registrazioni al volume del vecchio belato procedurale. */
 const BLEAT_GAIN = 0.35;
@@ -17,6 +22,8 @@ export class Sfx {
   private volume = 0.8;
   private listener = { x: 0, z: 0, yaw: 0 };
   private nextBird = 0;
+  /** Ultima battuta suonata per ogni pecora che balla. */
+  private readonly beats = new Map<number, number>();
   /** Belati registrati; null finché non sono pronti o se non si caricano. */
   private readonly bleats: (AudioBuffer | null)[] = BLEAT_URLS.map(() => null);
 
@@ -361,6 +368,44 @@ export class Sfx {
     o.start(t);
     o.stop(t + 0.16);
     if (roll) this.whoosh(x, z, 0.2, 900, 250, 0.45);
+  }
+
+  /** Musica di chi balla: a ogni battuta nuova suona la sua, così se il balletto si interrompe tace anche lei. */
+  dances(sheep: readonly { id: number; x: number; z: number; dance: number; alive: boolean }[]): void {
+    for (const s of sheep) {
+      if (!s.alive || s.dance <= 0) {
+        this.beats.delete(s.id);
+        continue;
+      }
+      const beat = Math.min(DANCE_BEATS - 1, Math.floor(s.dance * DANCE_BEATS));
+      if (this.beats.get(s.id) === beat) continue;
+      this.beats.set(s.id, beat);
+      this.danceBeat(s.x, s.z, beat);
+    }
+  }
+
+  private danceBeat(x: number, z: number, beat: number): void {
+    const out = this.out(x, z, 0.5, 8);
+    if (!out) return;
+    const ctx = this.ctx!;
+    const t = ctx.currentTime;
+    const note = (type: OscillatorType, freq: number, at: number, gain: number, dur: number, to = freq): void => {
+      const o = ctx.createOscillator();
+      o.type = type;
+      o.frequency.setValueAtTime(freq, at);
+      o.frequency.exponentialRampToValueAtTime(to, at + dur);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(gain, at);
+      g.gain.exponentialRampToValueAtTime(0.001, at + dur);
+      o.connect(g).connect(out);
+      o.start(at);
+      o.stop(at + dur + 0.02);
+    };
+    const pitch = (semi: number): number => 220 * Math.pow(2, semi / 12);
+    note('sine', 140, t, 0.9, 0.16, 45);
+    note('triangle', pitch(DANCE_BASS[beat] - 12), t, 0.5, 0.3);
+    for (let i = 0; i < 2; i++) note('square', pitch(DANCE_TUNE[beat * 2 + i] + 12), t + i * 0.2, 0.14, 0.18);
+    this.knock(out, t + 0.2, 6000, 0.35, 0.05);
   }
 
   /** Schianto di un oggetto colpito; più lungo e pesante se va distrutto. */
