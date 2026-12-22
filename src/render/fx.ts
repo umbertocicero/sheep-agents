@@ -54,16 +54,19 @@ export class Fx {
   }
 
   shot(x: number, z: number, tx: number, tz: number): void {
-    const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x, 1.0, z), new THREE.Vector3(tx, 0.85, tz)]);
+    const dx = tx - x;
+    const dz = tz - z;
+    const d = Math.hypot(dx, dz) || 1;
+    // Volata: davanti alla pecora, dal lato della zampa destra.
+    const mx = x + (dx / d) * 1.4 - (dz / d) * 0.4;
+    const mz = z + (dz / d) * 1.4 + (dx / d) * 0.4;
+    const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(mx, 0.92, mz), new THREE.Vector3(tx, 0.85, tz)]);
     const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xfff3a0, transparent: true, opacity: 1 }));
     const flash = new THREE.Mesh(
       new THREE.IcosahedronGeometry(0.35, 0),
       new THREE.MeshBasicMaterial({ color: 0xffd24a, transparent: true, opacity: 1 }),
     );
-    const dx = tx - x;
-    const dz = tz - z;
-    const d = Math.hypot(dx, dz) || 1;
-    flash.position.set(x + (dx / d) * 0.8, 1.0, z + (dz / d) * 0.8);
+    flash.position.set(mx, 0.92, mz);
     this.group.add(line, flash);
     this.tracers.push({ line, flash, t: 0 });
   }
