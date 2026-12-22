@@ -15,7 +15,8 @@ import { Coach } from './coach';
 import { HeadLook } from './headLook';
 import { Spectator } from './spectator';
 import { Trigger } from './trigger';
-import { fmtTime, paintHud, playDamage, playLanding, playPanic, type Hud } from './hud';
+import { fmtTime, paintHud, playDamage, playLanding, playPanic, playShot, type Hud } from './hud';
+import { ShotHints } from './shotHint';
 
 export interface MatchSummary {
   result: MatchResult;
@@ -56,6 +57,7 @@ export class Match {
   private wall = 0;
   private aimProbe: AimProbe = { x: 0, z: 0, sheepId: null, hitId: null, blocked: false, slope: 0 };
   private readonly trigger = new Trigger();
+  private readonly hints: ShotHints;
   private fpsFrames = 0;
   private fpsTime = 0;
   fps = 0;
@@ -77,6 +79,7 @@ export class Match {
   ) {
     this.cfg = cloneConfig();
     this.head = new HeadLook(this.cfg);
+    this.hints = new ShotHints(hud.shots);
     this.spectator = new Spectator(this.cfg, renderer.rig);
     this.sim = new Simulation({
       seed,
@@ -191,6 +194,7 @@ export class Match {
     else this.renderer.render(this.sim, alpha, dt, p.id, aimingVisual, this.wall);
     const ear = this.spectator.active ? this.spectator : p;
     this.sfx.setListener(ear.x, ear.z, this.renderer.rig.yaw);
+    this.hints.tick(this.paused ? 0 : dt, ear.x, ear.z, this.renderer.rig.yaw);
     this.sfx.tick(this.wall);
     this.sfx.dances(this.sim.sheep);
     this.updateHud(false);
@@ -222,8 +226,7 @@ export class Match {
           break;
         }
         case 'shot': {
-          fx.shot(e.x, e.z, e.tx, e.ty, e.tz);
-          this.sfx.shot(e.x, e.z);
+          playShot(this.sfx, this.renderer, this.hints, e, p.id);
           const ear = this.spectator.active ? this.spectator : p;
           const d = Math.hypot(e.x - ear.x, e.z - ear.z);
           this.renderer.rig.addShake(Math.max(0, 0.35 - d * 0.015));

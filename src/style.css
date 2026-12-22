@@ -284,6 +284,35 @@ button {
   opacity: 1;
 }
 
+/* Da dove è partito uno sparo: una lunetta sottile attorno al centro, che resta libero. */
+#shots div {
+  --r: 31dvh;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(var(--r) * 2.2);
+  height: calc(var(--r) * 2.2);
+  margin: calc(var(--r) * -1.1) 0 0 calc(var(--r) * -1.1);
+}
+
+/* Più stretta quando si guarda: la striscia in basso la coprirebbe. */
+#hud:has(#spectator:not(.hidden)) #shots div {
+  --r: 22dvh;
+}
+
+#shots svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+#shots path {
+  fill: #ffd24a;
+  stroke: var(--wood);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+
 #crosshair {
   position: absolute;
   left: 50%;
