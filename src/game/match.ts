@@ -9,6 +9,7 @@ import { Rng, deriveSeed } from '../sim/rng';
 import { Simulation } from '../sim/simulation';
 import type { Command, MatchResult, PanicKind, SimEvent } from '../sim/types';
 import { Coach } from './coach';
+import { HeadLook } from './headLook';
 import { fmtTime, paintHud, playPanic, type Hud } from './hud';
 
 export interface MatchSummary {
@@ -34,6 +35,7 @@ export class Match {
   readonly bots: BotBrain[];
   readonly coach: Coach;
   readonly cfg: Config;
+  private readonly head: HeadLook;
   private acc = 0;
   paused = false;
   finished = false;
@@ -58,6 +60,7 @@ export class Match {
     private readonly hud: Hud,
   ) {
     this.cfg = cloneConfig();
+    this.head = new HeadLook(this.cfg);
     this.sim = new Simulation({
       seed,
       config: this.cfg,
@@ -88,6 +91,10 @@ export class Match {
     if (shots <= 0) this.input.aimToggle = false;
     const aiming = this.input.aiming && shots > 0;
     const aimYaw = yawOf(this.aimProbe.x - p.x, this.aimProbe.z - p.z);
+    const gaze = this.head.tick({
+      bodyYaw: p.yaw, cameraYaw: rig.yaw, cameraPitch: rig.pitch, moving: Math.hypot(mv.x, mv.y) > 0.05, running: mv.run,
+      grazing: this.input.grazeToggle,
+    }, this.sim.dt);
     return {
       id: p.id,
       moveX: rx * mv.x + fx * mv.y,
@@ -97,8 +104,8 @@ export class Match {
       bleat: edges.bleat,
       aim: aiming,
       fire: edges.fire && aiming,
-      lookYaw: aiming ? aimYaw : rig.yaw,
-      lookPitch: clamp((this.cfg.camera.pitch - rig.pitch) * 0.8, -0.5, 0.4),
+      lookYaw: aiming ? aimYaw : gaze.yaw,
+      lookPitch: aiming ? clamp((this.cfg.camera.pitch - rig.pitch) * 0.8, -0.5, 0.4) : gaze.pitch,
       aimYaw,
     };
   }
@@ -125,6 +132,7 @@ export class Match {
     const sens = this.cfg.camera.lookSensitivity * (this.input.aiming ? 0.55 : 1);
     if (!this.paused && !this.finished) {
       this.renderer.rig.look(look.dx * sens, look.dy * sens);
+      this.head.cameraMoved(look.dx * sens, look.dy * sens);
       if (look.zoom) this.renderer.rig.zoom(look.zoom);
     }
 

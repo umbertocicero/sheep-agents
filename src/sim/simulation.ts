@@ -360,7 +360,7 @@ export class Simulation {
       if (d.look) {
         s.targetHeadYaw = clamp(wrapAngle(yawOf(d.look.x - s.x, d.look.z - s.z) - s.yaw), -f.headYawLimit, f.headYawLimit);
       } else s.targetHeadYaw = 0;
-      s.targetHeadPitch = 0.15;
+      s.targetHeadPitch = this.cfg.panic.headPitch;
       this.applyStuckWiggle(s, now, dt);
       return;
     }

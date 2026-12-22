@@ -181,7 +181,7 @@ const TUTORIAL = [
   },
   {
     t: 'Comandi',
-    p: ['Joystick a sinistra · trascina a destra per guardare (pizzica = zoom).', 'BRUCA, BELA, CORRI. La testa segue lo sguardo: fissare qualcuno a lungo è sospetto.'],
+    p: ['Joystick a sinistra · trascina a destra per guardare (pizzica = zoom).', 'BRUCA, BELA, CORRI. Quando muovi la visuale la testa la segue: non fissare nessuno.'],
   },
   {
     t: 'Mira e spara',

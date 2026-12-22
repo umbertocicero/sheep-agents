@@ -124,6 +124,7 @@ export class BotBrain {
         const des = panicDesire(p.act, p, self, now - p.reactAt, now, this.world, centroid, p.mem, this.rng, this.cfg);
         this.applyVelocity(cmd, des.vx, des.vz);
         cmd.lookYaw = des.look ? yawOf(des.look.x - self.x, des.look.z - self.z) : self.yaw;
+        cmd.lookPitch = this.cfg.panic.headPitch;
         return cmd;
       }
     }

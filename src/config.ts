@@ -88,6 +88,7 @@ export const CONFIG = {
     lookMin: 0.8,
     lookMax: 2.6,
     lookRange: 1.2,
+    walkLookRange: 0.45,
     turnAroundChance: 0.15,
     /** Anche le pecore normali a volte camminano in modo strano: rumore utile alla deduzione. */
     normalStraightWalkChance: 0.03,
@@ -109,6 +110,7 @@ export const CONFIG = {
     tailMax: 0.8,
     calmDuration: 3,
     bucketFreeze: 1.0,
+    headPitch: 0.15,
     shotZigMin: 0.5,
     shotZigMax: 1.2,
     shotSpread: 0.9,
@@ -187,6 +189,8 @@ export const CONFIG = {
     aimDistance: 3.4,
     aimShoulder: 1.0,
     lookSensitivity: 0.006,
+    /** Per quanto la testa segue la telecamera dopo che si smette di muoverla (s). */
+    headHold: 2,
   },
   render: {
     maxPixelRatio: 1.5,

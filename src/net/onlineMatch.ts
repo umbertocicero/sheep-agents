@@ -1,5 +1,6 @@
 import type { Sfx } from '../audio/sfx';
 import { cloneConfig, type Config } from '../config';
+import { HeadLook } from '../game/headLook';
 import { paintHud, playPanic, type Hud } from '../game/hud';
 import type { Input } from '../input/input';
 import type { GameRenderer } from '../render/renderer';
@@ -22,6 +23,7 @@ export class OnlineMatch {
   private readonly world: World;
   private readonly me: Body = { x: 0, z: 0, vx: 0, vz: 0, yaw: 0 };
   private prev = { x: 0, z: 0, yaw: 0 };
+  private readonly head = new HeadLook(this.cfg);
   private headYaw = 0;
   private headPitch = 0;
   private aimT = 0;
@@ -121,10 +123,14 @@ export class OnlineMatch {
     if (shots <= 0) this.input.aimToggle = false;
     const aiming = this.input.aiming && shots > 0;
     const aimYaw = yawOf(this.aimProbe.x - this.me.x, this.aimProbe.z - this.me.z);
+    const gaze = this.head.tick({
+      bodyYaw: this.me.yaw, cameraYaw: rig.yaw, cameraPitch: rig.pitch, moving: Math.hypot(mv.x, mv.y) > 0.05, running: mv.run,
+      grazing: this.input.grazeToggle,
+    }, 1 / 30);
     const c: LocalInput = {
-      moveX: -fz * mv.x + fx * mv.y, moveZ: fx * mv.x + fz * mv.y, run: mv.run, aiming, lookYaw: aiming ? aimYaw : rig.yaw,
+      moveX: -fz * mv.x + fx * mv.y, moveZ: fx * mv.x + fz * mv.y, run: mv.run, aiming, lookYaw: aiming ? aimYaw : gaze.yaw,
     };
-    const lookPitch = clamp((this.cfg.camera.pitch - rig.pitch) * 0.8, -0.5, 0.4);
+    const lookPitch = aiming ? clamp((this.cfg.camera.pitch - rig.pitch) * 0.8, -0.5, 0.4) : gaze.pitch;
     const ac = this.cfg.agent;
     this.aimT = aiming ? Math.min(ac.drawTime, this.aimT + 1 / 30) : Math.max(0, this.aimT - (1 / 30) * (ac.drawTime / ac.holsterTime));
     if (edges.bleat) this.bleat = true;
@@ -182,6 +188,7 @@ export class OnlineMatch {
     if (inputOn) {
       const sens = this.cfg.camera.lookSensitivity * (this.input.aiming ? 0.55 : 1);
       this.renderer.rig.look(look.dx * sens, look.dy * sens);
+      this.head.cameraMoved(look.dx * sens, look.dy * sens);
       if (look.zoom) this.renderer.rig.zoom(look.zoom);
       this.watchYaw -= look.dx * sens;
     }

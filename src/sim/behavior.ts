@@ -188,7 +188,7 @@ export class CalmBrain {
       if (!walking && this.rng.chance(b.turnAroundChance)) {
         this.headYaw = (this.rng.chance(0.5) ? -1 : 1) * this.rng.range(2.0, 2.6);
       } else {
-        const range = walking ? 0.45 : b.lookRange;
+        const range = walking ? b.walkLookRange : b.lookRange;
         this.headYaw = this.rng.range(-range, range);
       }
       this.headPitch = this.rng.range(-0.15, 0.25);
