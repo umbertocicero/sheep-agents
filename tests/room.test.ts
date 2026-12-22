@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { Room, cleanName, type Conn } from '../server/room';
-import { FLAG, NET, decodeSnapshot, type RoomInfo, type ServerMessage, type Snapshot } from '../src/net/protocol';
+import { Room, type Conn } from '../server/room';
+import { FLAG, NET, cleanName, decodeSnapshot, type RoomInfo, type ServerMessage, type Snapshot } from '../src/net/protocol';
 import { NetWorld } from '../src/net/netWorld';
 import { newJump } from '../src/sim/jump';
 import { predictStep, type Body } from '../src/net/predict';
@@ -162,7 +162,7 @@ describe('stanza', () => {
 
   it('ripulisce i nomi e ignora i messaggi malformati', () => {
     expect(cleanName('  <b>Zoe</b>\n\u0000 con nome lunghissimo ')).toBe('<b>Zoe</b> con n');
-    expect(cleanName('   ')).toBe('Pecora');
+    for (const empty of ['   ', '\u200b\u200b', '...', null]) expect(cleanName(empty)).toBe('');
     const bed = new Bed();
     const a = bed.join('Anna');
     const b = bed.join('Bruno');
@@ -172,6 +172,33 @@ describe('stanza', () => {
     bed.run(1);
     expect(b.snaps.length).toBeGreaterThan(10);
     expect(b.snaps.at(-1)!.sheep.every((s) => Number.isFinite(s.x) && Math.abs(s.x) <= 40)).toBe(true);
+  });
+
+  it('senza nome non si entra', () => {
+    const bed = new Bed();
+    const x = bed.join('  ');
+    expect(x.last('error')?.code).toBe('name');
+    expect(x.closed).toBe(4000);
+    expect(bed.join('Anna').room.players.length).toBe(1);
+  });
+
+  it('ogni giocatore ha un colore diverso, che resta suo', () => {
+    const bed = new Bed();
+    const all = Array.from({ length: NET.maxPlayers }, (_, i) => bed.join(`G${i}`));
+    const colors = (p: Phone) => Object.fromEntries(p.room.players.map((q) => [q.name, q.color]));
+    const before = colors(all[0]);
+    expect(new Set(Object.values(before)).size).toBe(NET.maxPlayers);
+    bed.alive.delete(all[2]);
+    all[2].tell({ t: 'leave' });
+    bed.join('Nuovo');
+    const { Nuovo, ...rest } = colors(all[0]);
+    expect(Nuovo).toBe(before.G2);
+    for (const [name, c] of Object.entries(rest)) expect(c).toBe(before[name]);
+    // Una stanza salvata prima dei colori li riceve al risveglio.
+    const saved = bed.room.save();
+    for (const p of saved.players) delete p.color;
+    const again = new Room('ABCDE', { random32: () => 1, token: () => 'nuovo' }, bed.now, saved);
+    expect(new Set(again.save().players.map((p) => p.color)).size).toBe(NET.maxPlayers);
   });
 
   it('sopravvive a uno spegnimento del server tra una partita e l’altra', () => {
@@ -320,6 +347,9 @@ describe('partita online', () => {
     kill(sb, sa);
     bed.run(0.5);
     expect(a.room.phase).toBe('playing');
+    // Tutti vedono subito chi è caduto, ma non quale pecora fosse.
+    for (const p of [a, b]) expect(p.room.players.map((q) => [q.name, q.out])).toEqual([['Anna', false], ['Bruno', true], ['Carla', false]]);
+    expect(a.room.players.some((q) => 'sheep' in q)).toBe(false);
     kill(sc, sa);
     bed.run(0.5);
     const end = b.last('end')!;
@@ -328,6 +358,7 @@ describe('partita online', () => {
     expect(end.agents.find((x) => x.winner)!.name).toBe('Anna');
     expect(end.agents.find((x) => x.you)!.name).toBe('Bruno');
     expect(a.room.phase).toBe('lobby');
+    expect(a.room.players.some((q) => q.out)).toBe(false);
   });
 
   it('mirare e sparare funziona anche se lo sparo arriva un attimo prima della pistola pronta', () => {

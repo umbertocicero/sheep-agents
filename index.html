@@ -25,6 +25,7 @@
       </div>
       <button id="pause" class="icon-btn" aria-label="Pausa">❚❚</button>
       <button class="icon-btn fs-btn hidden"></button>
+      <ul id="players" aria-label="Giocatori"></ul>
       <div id="revealed">RIVELATO</div>
       <div id="toast"></div>
       <div id="crosshair"><i></i></div>
@@ -77,7 +78,7 @@
           <p>Le stanze online non sono ancora attive su questo sito.</p>
         </div>
         <div id="multi-form">
-          <label class="name">Il tuo nome <input type="text" id="mp-name" maxlength="16" autocomplete="off" autocapitalize="words" enterkeyhint="done" /></label>
+          <label class="name">Il tuo nome <input type="text" id="mp-name" maxlength="16" placeholder="Come ti chiami?" required autocomplete="off" autocapitalize="words" enterkeyhint="done" /></label>
           <div id="mp-choose">
             <button class="primary" id="mp-create">Crea una stanza</button>
             <div class="join">
