@@ -123,6 +123,7 @@ export class Match {
       lookYaw: aiming ? aimYaw : gaze.yaw,
       lookPitch: aiming ? clamp((this.cfg.camera.pitch - rig.pitch) * 0.8, -0.5, 0.4) : gaze.pitch,
       aimYaw,
+      aimDist: this.aimProbe.reach,
     };
   }
 
@@ -218,7 +219,7 @@ export class Match {
           break;
         }
         case 'shot': {
-          fx.shot(e.x, e.z, e.tx, e.tz);
+          fx.shot(e.x, e.z, e.tx, e.tz, e.ground);
           this.sfx.shot(e.x, e.z);
           const ear = this.spectator.active ? this.spectator : p;
           const d = Math.hypot(e.x - ear.x, e.z - ear.z);
@@ -276,7 +277,7 @@ export class Match {
     const a = p.agent!;
     paintHud(this.hud, this.input, {
       left: Math.max(0, sim.mode.duration - sim.time), agents: sim.aliveAgents().length,
-      revealed: sim.isRevealed(p), aiming: a.aimT > 0,
+      aiming: a.aimT > 0,
       ready: a.aimT >= this.cfg.agent.drawTime - 1e-6, alive: p.alive, dancing: p.dance > 0,
       onTarget: this.aimProbe.hitId !== null && this.aimProbe.hitId === this.aimProbe.sheepId,
       wrongTarget: this.aimProbe.hitId !== null && this.aimProbe.hitId !== this.aimProbe.sheepId, queued: this.trigger.queued,

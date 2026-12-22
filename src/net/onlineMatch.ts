@@ -192,6 +192,7 @@ export class OnlineMatch {
     const cmd: NetCommand = {
       t: 'cmd', s: this.tick, x: r(c.moveX), z: r(c.moveZ), f: flags | (this.bleat ? FLAG.bleat : 0) | (this.fire ? FLAG.fire : 0) | (this.jump ? FLAG.jump : 0) | (this.dance ? FLAG.dance : 0),
       y: r(wrapAngle(c.lookYaw)), p: r(pitch), a: r(aimYaw), r: r(this.view.time),
+      d: this.aimProbe.reach === undefined ? undefined : r(this.aimProbe.reach),
     };
     this.bleat = false;
     this.fire = false;
@@ -256,7 +257,6 @@ export class OnlineMatch {
     }
     this.playEvents();
 
-    const revealed = alive && (latest.sheep[id!].revealed || this.aimT > 0);
     if (alive) {
       this.renderer.render(this.view, 1, dt, id!, this.aimT > 0, this.wall);
       this.sfx.setListener(mine.x, mine.z, this.renderer.rig.yaw);
@@ -276,7 +276,7 @@ export class OnlineMatch {
 
     paintHud(this.hud, this.input, {
       left: Math.max(0, this.duration - latest.time), agents: latest.agentsAlive,
-      revealed, aiming: alive && this.aimT > 0, ready: this.aimT >= this.cfg.agent.drawTime - 1e-6, alive, dancing: this.dancer.danceT >= 0,
+      aiming: alive && this.aimT > 0, ready: this.aimT >= this.cfg.agent.drawTime - 1e-6, alive, dancing: this.dancer.danceT >= 0,
       onTarget: this.aimProbe.hitId !== null && this.aimProbe.hitId === this.aimProbe.sheepId,
       wrongTarget: this.aimProbe.hitId !== null && this.aimProbe.hitId !== this.aimProbe.sheepId, queued: this.trigger.queued,
       watching: !alive,
@@ -311,7 +311,7 @@ export class OnlineMatch {
           break;
         }
         case 'shot':
-          fx.shot(e.x, e.z, e.tx, e.tz);
+          fx.shot(e.x, e.z, e.tx, e.tz, e.ground);
           this.sfx.shot(e.x, e.z);
           break;
         case 'damage':

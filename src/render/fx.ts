@@ -146,14 +146,15 @@ export class Fx {
     });
   }
 
-  shot(x: number, z: number, tx: number, tz: number): void {
+  shot(x: number, z: number, tx: number, tz: number, ground = false): void {
     const dx = tx - x;
     const dz = tz - z;
     const d = Math.hypot(dx, dz) || 1;
     // Volata: davanti alla pecora, dal lato della zampa destra.
-    const mx = x + (dx / d) * 1.4 - (dz / d) * 0.4;
-    const mz = z + (dz / d) * 1.4 + (dx / d) * 0.4;
-    const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(mx, 0.92, mz), new THREE.Vector3(tx, 0.85, tz)]);
+    const ahead = Math.min(1.4, d * 0.6);
+    const mx = x + (dx / d) * ahead - (dz / d) * 0.4;
+    const mz = z + (dz / d) * ahead + (dx / d) * 0.4;
+    const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(mx, 0.92, mz), new THREE.Vector3(tx, ground ? 0.03 : 0.85, tz)]);
     const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xfff3a0, transparent: true, opacity: 1 }));
     const flash = new THREE.Mesh(
       new THREE.IcosahedronGeometry(0.35, 0),

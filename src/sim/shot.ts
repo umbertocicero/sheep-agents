@@ -10,13 +10,15 @@ interface Target {
 
 /**
  * Chi colpisce un colpo sparato da (x, z) in direzione `yaw`: la prima pecora
- * sulla traiettoria, se nessun ostacolo la copre. La usano sia la simulazione
+ * sulla traiettoria, se nessun ostacolo la copre. Mirando a terra il colpo si
+ * ferma a `reach` metri. La usano sia la simulazione
  * sia il mirino, che così promette solo ciò che il colpo farà davvero.
  */
 export function traceShot(
-  from: { id: number; x: number; z: number }, yaw: number, targets: Iterable<Target>, world: World, cfg: Config,
+  from: { id: number; x: number; z: number }, yaw: number, targets: Iterable<Target>, world: World, cfg: Config, reach = cfg.agent.range,
 ): { hitId: number | null; dist: number } {
-  const { range, hitRadius } = cfg.agent;
+  const { hitRadius } = cfg.agent;
+  const range = Math.min(cfg.agent.range, reach);
   const dx = Math.sin(yaw);
   const dz = Math.cos(yaw);
   let hitId: number | null = null;

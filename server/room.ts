@@ -248,6 +248,7 @@ export class Room {
     p.cmd = {
       t: 'cmd', s: num(m.s, 0, 2 ** 30) | 0, x: num(m.x, -1, 1), z: num(m.z, -1, 1), f,
       y: num(m.y, -1000, 1000), p: num(m.p, -2, 2), a: num(m.a, -1000, 1000), r: num(m.r, 0, 1e6),
+      d: m.d === undefined ? undefined : num(m.d, 0, 1000),
     };
     p.cmdTick = this.sim.tick;
     if (f & FLAG.bleat) p.bleat = true;
@@ -386,7 +387,7 @@ export class Room {
     const fire = sim.time <= p.fireUntil && s.agent!.shotsFired === p.firedBefore;
     const cmd: Command = {
       id, moveX: c.x, moveZ: c.z, run: !!(c.f & FLAG.run), graze: !!(c.f & FLAG.graze), bleat: p.bleat, jump: sim.time <= p.jumpUntil, dance: p.dance,
-      aim: !!(c.f & FLAG.aim), fire, lookYaw: c.y, lookPitch: c.p, aimYaw: c.a,
+      aim: !!(c.f & FLAG.aim), fire, lookYaw: c.y, lookPitch: c.p, aimYaw: c.a, aimDist: c.d,
       rewind: clamp(sim.time - c.r, 0, NET.maxRewind),
     };
     p.bleat = false;

@@ -45,7 +45,7 @@ Gratis e senza registrazione. Su iPhone apri il link in Safari e tieni il telefo
 | ❚❚ pausa | Esc / P |
 | ⛶ schermo intero (su iPhone: istruzioni per la schermata Home) | ⛶ nel menu o in pausa |
 
-Il mirino diventa rosso solo se il colpo prenderà davvero la pecora che stai guardando. Se è sbarrato, ne colpiresti un'altra più vicina.
+Il colpo finisce dove punta il mirino: se è sull'erba, si ferma lì. Il mirino diventa rosso solo se il colpo prenderà davvero la pecora che stai guardando. Se è sbarrato, ne colpiresti un'altra più vicina.
 
 Pannello debug nascosto: **tocca 3 volte il timer** (oppure tasto `` ` `` / F2, oppure aggiungi `?debug` all'URL). Permette di forzare gli eventi, mostrare gli agenti e gli fps.
 

@@ -477,7 +477,7 @@ export class Simulation {
     }
 
     if (cmd.fire && a.aiming && a.aimT >= ac.drawTime - 1e-6 && now - a.lastFireAt >= ac.fireCooldown) {
-      this.fire(s, Number.isFinite(cmd.aimYaw) ? cmd.aimYaw : a.lookYaw, now, cmd.rewind ?? 0);
+      this.fire(s, Number.isFinite(cmd.aimYaw) ? cmd.aimYaw : a.lookYaw, now, cmd.rewind ?? 0, cmd.aimDist);
     }
 
     let mx = Number.isFinite(cmd.moveX) ? cmd.moveX : 0;
@@ -497,20 +497,21 @@ export class Simulation {
     s.targetHeadPitch = s.grazing ? -1.0 : clamp(a.lookPitch, -0.5, 0.4);
   }
 
-  private fire(s: Sheep, aimYaw: number, now: number, rewind = 0): void {
+  private fire(s: Sheep, aimYaw: number, now: number, rewind = 0, aimDist = Infinity): void {
     const a = s.agent!;
     const ac = this.cfg.agent;
     a.shotsFired++;
     a.lastFireAt = now;
     const dx = Math.sin(aimYaw);
     const dz = Math.cos(aimYaw);
+    const range = Math.min(ac.range, aimDist);
     const past = this.sheep.map((o) => ({ id: o.id, alive: o.alive, ...this.positionAgo(o, rewind) }));
-    const { hitId, dist } = traceShot(s, aimYaw, past, this.world, this.cfg);
+    const { hitId, dist } = traceShot(s, aimYaw, past, this.world, this.cfg, range);
     const best = hitId === null ? null : this.sheep[hitId];
     // A vuoto, il colpo arriva fino al primo oggetto o al recinto.
-    const stop = best ? null : this.world.shotHit(s.x, s.z, dx, dz, ac.range);
+    const stop = best ? null : this.world.shotHit(s.x, s.z, dx, dz, range);
     const endT = stop?.dist ?? dist;
-    this.events.push({ type: 'shot', id: s.id, x: s.x, z: s.z, tx: s.x + dx * endT, tz: s.z + dz * endT, hitId });
+    this.events.push({ type: 'shot', id: s.id, x: s.x, z: s.z, tx: s.x + dx * endT, tz: s.z + dz * endT, hitId, ground: !best && range < ac.range && endT >= range });
     if (stop?.prop) {
       this.world.setHits(stop.prop.id, stop.prop.hits + 1);
       this.events.push({ type: 'damage', prop: stop.prop.id, hits: stop.prop.hits, x: s.x + dx * endT, z: s.z + dz * endT, dx, dz });
