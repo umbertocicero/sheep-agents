@@ -14,7 +14,8 @@ const check = (ok, what) => {
 
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 async function phone(name, url = base) {
-  const ctx = await browser.newContext({ viewport: { width: 667, height: 331 }, hasTouch: true, isMobile: true });
+  // Senza scheda video tre partite in 3D saturano il processore: un quarto dei pixel basta.
+  const ctx = await browser.newContext({ viewport: { width: 667, height: 331 }, hasTouch: true, isMobile: true, deviceScaleFactor: 0.5 });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
   // La pecora assegnata dal server a ogni ingresso in partita.
@@ -86,7 +87,7 @@ try {
   check(!(await visible(carla, 'spec-end')), 'online chi guarda non può chiudere la partita');
 
   // Bruno ricarica la pagina e riprende la sua pecora.
-  await bruno.page.reload();
+  await bruno.page.reload({ timeout: 60000 });
   await wait(bruno, 'mp-enter');
   await bruno.page.click('#mp-enter');
   await wait(bruno, 'hud');
