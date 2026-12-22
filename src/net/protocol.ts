@@ -129,7 +129,6 @@ export interface Snapshot {
   /** Tick locale del client a cui corrisponde questo stato. */
   ack: number;
   agentsAlive: number;
-  shots: number;
   sheep: SnapSheep[];
 }
 
@@ -158,10 +157,9 @@ export function encodeSnapshot(time: number, agentsAlive: number, sheep: readonl
 }
 
 /** Aggiunge i dati personali su una copia. */
-export function personalize(base: ArrayBuffer, shots: number, ack: number): ArrayBuffer {
+export function personalize(base: ArrayBuffer, ack: number): ArrayBuffer {
   const buf = base.slice(0);
   const v = new DataView(buf);
-  v.setUint8(2, shots);
   v.setInt32(8, ack, true);
   return buf;
 }
@@ -184,5 +182,5 @@ export function decodeSnapshot(buf: ArrayBuffer): Snapshot | null {
       aim: v.getUint8(o + 9) / 255, jump: v.getUint8(o + 10) / 127,
     });
   }
-  return { agentsAlive: v.getUint8(1), shots: v.getUint8(2), time: v.getFloat32(4, true), ack: v.getInt32(8, true), sheep };
+  return { agentsAlive: v.getUint8(1), time: v.getFloat32(4, true), ack: v.getInt32(8, true), sheep };
 }

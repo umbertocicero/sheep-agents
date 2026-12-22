@@ -6,7 +6,6 @@ import type { PanicKind } from '../sim/types';
 export interface Hud {
   timer: HTMLElement;
   agents: HTMLElement;
-  shots: HTMLElement;
   revealed: HTMLElement;
   toast: HTMLElement;
   crosshair: HTMLElement;
@@ -22,8 +21,6 @@ export interface HudState {
   /** Secondi rimasti. */
   left: number;
   agents: number;
-  shots: number;
-  totalShots: number;
   revealed: boolean;
   aiming: boolean;
   ready: boolean;
@@ -40,22 +37,14 @@ export function paintHud(hud: Hud, input: Input, s: HudState, force = false): vo
   }
   const agents = String(s.agents);
   if (hud.agents.textContent !== agents) hud.agents.textContent = agents;
-  const key = `${s.shots}/${s.totalShots}`;
-  if (hud.shots.dataset.n !== key) {
-    hud.shots.dataset.n = key;
-    let html = '';
-    for (let i = 0; i < s.totalShots; i++) html += i < s.shots ? '<i></i>' : '<i class="used"></i>';
-    hud.shots.innerHTML = html;
-  }
   hud.revealed.classList.toggle('on', s.revealed);
   hud.crosshair.classList.toggle('on', s.aiming && s.alive);
   hud.crosshair.classList.toggle('ready', s.ready);
   hud.crosshair.classList.toggle('target', s.ready && s.onTarget);
-  hud.fire.classList.toggle('ready', s.ready && s.shots > 0);
-  hud.fire.classList.toggle('disabled', !s.aiming || s.shots <= 0);
-  hud.aim.classList.toggle('on', input.aiming && s.shots > 0);
-  hud.aim.classList.toggle('disabled', s.shots <= 0);
-  hud.jump.classList.toggle('disabled', input.aiming && s.shots > 0);
+  hud.fire.classList.toggle('ready', s.ready);
+  hud.fire.classList.toggle('disabled', !s.aiming);
+  hud.aim.classList.toggle('on', input.aiming);
+  hud.jump.classList.toggle('disabled', input.aiming);
   hud.run.classList.toggle('on', input.runToggle);
   hud.graze.classList.toggle('on', input.grazeToggle);
 }

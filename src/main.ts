@@ -54,7 +54,7 @@ input.sensitivity = settings.sens;
 renderer.rig.distance = settings.dist;
 
 const hud: Hud = {
-  timer: $('timer'), agents: $('agents'), shots: $('shots'), revealed: $('revealed'), toast: $('toast'),
+  timer: $('timer'), agents: $('agents'), revealed: $('revealed'), toast: $('toast'),
   crosshair: $('crosshair'), fire: $('b-fire'), aim: $('b-aim'), run: $('b-run'), graze: $('b-graze'), jump: $('b-jump'), fps: $('fps'),
 };
 for (const el of Array.from(document.querySelectorAll<HTMLElement>('#buttons .act'))) {
@@ -188,7 +188,7 @@ const TUTORIAL = [
   },
   {
     t: 'Mira e spara',
-    p: ['MIRA estrae occhiali e pistola (0,6 s): da quel momento sei visibile!', '3 colpi. Colpire una pecora vera costa un colpo extra e 5 s allo scoperto.', "Vince l'ultimo agente in piedi."],
+    p: ['MIRA estrae occhiali e pistola (0,6 s): da quel momento sei visibile!', 'Colpi infiniti, ma ogni sparo ti rivela per 3 s. Colpire una pecora vera ti lascia allo scoperto 5 s in più.', "Vince l'ultimo agente in piedi."],
   },
 ];
 let tutStart = 0;

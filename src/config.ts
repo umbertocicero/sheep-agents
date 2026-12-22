@@ -134,11 +134,9 @@ export const CONFIG = {
     minGapAfterAnyPanic: 8,
   },
   agent: {
-    shots: 3,
     drawTime: 0.6,
     holsterTime: 0.25,
     revealAfterShot: 3,
-    wrongTargetExtraShots: 1,
     wrongTargetExtraReveal: 5,
     range: 35,
     hitRadius: 0.7,

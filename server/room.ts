@@ -412,9 +412,8 @@ export class Room {
     const sim = this.sim!;
     const base = encodeSnapshot(sim.time, sim.aliveAgents().length, sim.sheep.map((s) => sim.toPublic(s)), (id) => !!sim.sheep[id].agent);
     for (const p of this.online()) {
-      const shots = p.sheep === null ? 0 : sim.sheep[p.sheep].agent!.shots;
       const ack = p.cmd && p.sheep !== null ? p.cmd.s + sim.tick - p.cmdTick : -1;
-      this.sendRaw(p.conn!, personalize(base, shots, ack));
+      this.sendRaw(p.conn!, personalize(base, ack));
     }
   }
 

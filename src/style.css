@@ -76,6 +76,12 @@ button {
   gap: 8px;
 }
 
+/* Fa da contrappeso agli agenti: il timer resta al centro. */
+#hud .top::after {
+  content: '';
+  flex: 0 1 110px;
+}
+
 .pill {
   background: rgba(255, 246, 228, 0.92);
   border: 3px solid var(--wood);
@@ -97,22 +103,6 @@ button {
 .pill.timer.low {
   background: #ffd9c9;
   color: var(--red);
-}
-
-#shots i {
-  display: inline-block;
-  width: 10px;
-  height: 18px;
-  margin-left: 4px;
-  border-radius: 5px 5px 2px 2px;
-  background: #d9a23a;
-  border: 2px solid var(--wood);
-  vertical-align: -3px;
-}
-
-#shots i.used {
-  background: transparent;
-  opacity: 0.35;
 }
 
 .icon-btn {
