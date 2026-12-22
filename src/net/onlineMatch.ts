@@ -4,8 +4,9 @@ import { cloneConfig, type Config } from '../config';
 import { HeadLook } from '../game/headLook';
 import { paintHud, playLanding, playPanic, type Hud } from '../game/hud';
 import { Spectator } from '../game/spectator';
+import { Trigger } from '../game/trigger';
 import type { Input } from '../input/input';
-import type { GameRenderer } from '../render/renderer';
+import type { AimProbe, GameRenderer } from '../render/renderer';
 import { isJumping, jumpPhase, lerpPhase, newJump } from '../sim/jump';
 import { approach, clamp, wrapAngle, yawOf } from '../sim/math';
 import type { SimEvent } from '../sim/types';
@@ -44,7 +45,8 @@ export class OnlineMatch {
   private jump = false;
   private events: { time: number; e: SimEvent }[] = [];
   private toastUntil = 0;
-  private aimProbe: { x: number; z: number; sheepId: number | null } = { x: 0, z: 0, sheepId: null };
+  private aimProbe: AimProbe = { x: 0, z: 0, sheepId: null, hitId: null };
+  private readonly trigger = new Trigger();
   private readonly spectator: Spectator;
   private frames = 0;
   private fpsT = 0;
@@ -141,7 +143,7 @@ export class OnlineMatch {
     this.aimT = aiming ? Math.min(ac.drawTime, this.aimT + 1 / 30) : Math.max(0, this.aimT - (1 / 30) * (ac.drawTime / ac.holsterTime));
     if (edges.bleat) this.bleat = true;
     if (edges.jump && !aiming) this.jump = true;
-    if (edges.fire && aiming && this.aimT >= ac.drawTime - 1e-6) this.fire = true;
+    if (this.trigger.tick(edges.fire, this.input.aiming, aiming && this.aimT >= ac.drawTime - 1e-6)) this.fire = true;
 
     this.hist[this.tick % HISTORY] = { x: this.me.x, z: this.me.z };
     this.transmit(c, lookPitch, aimYaw);
@@ -255,7 +257,9 @@ export class OnlineMatch {
 
     paintHud(this.hud, this.input, {
       left: Math.max(0, this.duration - latest.time), agents: latest.agentsAlive,
-      revealed, aiming: alive && this.aimT > 0, ready: this.aimT >= this.cfg.agent.drawTime - 1e-6, alive, onTarget: this.aimProbe.sheepId !== null,
+      revealed, aiming: alive && this.aimT > 0, ready: this.aimT >= this.cfg.agent.drawTime - 1e-6, alive,
+      onTarget: this.aimProbe.hitId !== null && this.aimProbe.hitId === this.aimProbe.sheepId,
+      wrongTarget: this.aimProbe.hitId !== null && this.aimProbe.hitId !== this.aimProbe.sheepId, queued: this.trigger.queued,
       watching: !alive,
     });
     if (this.toastUntil && this.wall > this.toastUntil) {

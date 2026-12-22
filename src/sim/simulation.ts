@@ -4,6 +4,7 @@ import { isJumping, jumpPhase, newJump, stepJump, type Jumper } from './jump';
 import { approach, approachAngle, clamp, wrapAngle, yawOf } from './math';
 import type { GameMode } from './modes/gameMode';
 import { Rng } from './rng';
+import { traceShot } from './shot';
 import {
   PANIC_KINDS, emptyCommand,
   type BotView, type Command, type HeardSound, type MatchResult, type PanicEvent, type PanicKind,
@@ -317,7 +318,7 @@ export class Simulation {
   /** Posizione di una pecora `rewind` secondi fa (o attuale, senza storico). */
   private positionAgo(s: Sheep, rewind: number): { x: number; z: number } {
     const back = Math.min(this.history.length - 1, Math.round(rewind / this.dt));
-    if (!(back > 0)) return s;
+    if (!(back > 0)) return { x: s.x, z: s.z };
     const h = this.history[this.history.length - 1 - back];
     return { x: h[s.id * 2], z: h[s.id * 2 + 1] };
   }
@@ -479,25 +480,10 @@ export class Simulation {
     a.lastFireAt = now;
     const dx = Math.sin(aimYaw);
     const dz = Math.cos(aimYaw);
-    let best: Sheep | null = null;
-    let bestT = ac.range;
-    for (const o of this.sheep) {
-      if (o === s || !o.alive) continue;
-      const at = this.positionAgo(o, rewind);
-      const rx = at.x - s.x;
-      const rz = at.z - s.z;
-      const t = rx * dx + rz * dz;
-      if (t < 0.2 || t > bestT) continue;
-      const perp = Math.abs(rx * dz - rz * dx);
-      if (perp < ac.hitRadius) {
-        best = o;
-        bestT = t;
-      }
-    }
-    const blockT = this.world.rayBlock(s.x, s.z, s.x + dx * ac.range, s.z + dz * ac.range) * ac.range;
-    if (best && blockT < bestT) best = null;
-    const endT = best ? bestT : Math.min(blockT, ac.range);
-    this.events.push({ type: 'shot', id: s.id, x: s.x, z: s.z, tx: s.x + dx * endT, tz: s.z + dz * endT, hitId: best?.id ?? null });
+    const past = this.sheep.map((o) => ({ id: o.id, alive: o.alive, ...this.positionAgo(o, rewind) }));
+    const { hitId, dist: endT } = traceShot(s, aimYaw, past, this.world, this.cfg);
+    const best = hitId === null ? null : this.sheep[hitId];
+    this.events.push({ type: 'shot', id: s.id, x: s.x, z: s.z, tx: s.x + dx * endT, tz: s.z + dz * endT, hitId });
     a.revealedUntil = Math.max(a.revealedUntil, now + ac.revealAfterShot);
     if (best) {
       this.eliminate(best, s, now);

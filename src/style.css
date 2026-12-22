@@ -267,6 +267,20 @@ button {
   background: var(--red);
 }
 
+/* Un'altra pecora è sulla traiettoria: il colpo prenderebbe lei. */
+#crosshair.wrong::after {
+  content: '';
+  position: absolute;
+  left: -5px;
+  right: -5px;
+  top: 50%;
+  height: 4px;
+  margin-top: -2px;
+  background: #fff;
+  box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.55);
+  transform: rotate(-45deg);
+}
+
 #buttons {
   position: absolute;
   right: calc(14px + var(--sr));
@@ -313,6 +327,10 @@ button {
 .act.big.ready {
   background: var(--red);
   color: #fff;
+}
+
+.act.big.queued {
+  background: #ffd36b;
 }
 
 .act.disabled {

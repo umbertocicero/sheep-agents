@@ -1,10 +1,22 @@
 import * as THREE from 'three';
 import type { Config } from '../config';
+import { yawOf } from '../sim/math';
+import { traceShot } from '../sim/shot';
 import type { World } from '../sim/world';
 import { CameraRig } from './cameraRig';
 import { buildEnvironment, type Environment } from './environment';
 import { Fx } from './fx';
 import { SheepRenderer, type SimView } from './sheepRenderer';
+
+/** Cosa c'è sotto il mirino e chi verrebbe colpito sparando adesso. */
+export interface AimProbe {
+  x: number;
+  z: number;
+  /** La pecora sotto il mirino. */
+  sheepId: number | null;
+  /** Quella che il colpo prenderebbe davvero: può essercene un'altra in mezzo. */
+  hitId: number | null;
+}
 
 export class GameRenderer {
   readonly renderer: THREE.WebGLRenderer;
@@ -142,11 +154,19 @@ export class GameRenderer {
   }
 
   /**
-   * Raggio dal centro dello schermo: restituisce il punto mirato e l'eventuale
-   * pecora sotto il mirino (escluso il giocatore). Una pecora coperta da un
-   * ostacolo non viene segnalata: il mirino non deve tradirla.
+   * Raggio dal centro dello schermo: restituisce il punto mirato, l'eventuale
+   * pecora sotto il mirino (escluso il giocatore) e quella che verrebbe colpita:
+   * la telecamera guarda dall'alto, il colpo parte dalla propria pecora. Una pecora
+   * coperta da un ostacolo non viene segnalata: il mirino non deve tradirla.
    */
-  aimProbe(sim: SimView, selfId: number): { x: number; z: number; sheepId: number | null } {
+  aimProbe(sim: SimView, selfId: number): AimProbe {
+    const at = this.aimPoint(sim, selfId);
+    const me = sim.sheep[selfId];
+    const { hitId } = traceShot(me, yawOf(at.x - me.x, at.z - me.z), sim.sheep, this.world, sim.cfg);
+    return { ...at, hitId };
+  }
+
+  private aimPoint(sim: SimView, selfId: number): Omit<AimProbe, 'hitId'> {
     this.raycaster.setFromCamera(this.ndc, this.camera);
     const ray = this.raycaster.ray;
     let best = Infinity;
