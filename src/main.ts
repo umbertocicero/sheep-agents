@@ -55,7 +55,7 @@ input.sensitivity = settings.sens;
 renderer.rig.distance = settings.dist;
 
 const hud: Hud = {
-  timer: $('timer'), agents: $('agents'), revealed: $('revealed'), toast: $('toast'),
+  timer: $('timer'), agents: $('agents'), toast: $('toast'),
   crosshair: $('crosshair'), fire: $('b-fire'), aim: $('b-aim'), run: $('b-run'), graze: $('b-graze'), jump: $('b-jump'), buttons: $('buttons'), spectator: $('spectator'), fps: $('fps'),
 };
 for (const el of Array.from(document.querySelectorAll<HTMLElement>('#buttons .act'))) {

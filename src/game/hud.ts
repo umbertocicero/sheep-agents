@@ -7,7 +7,6 @@ import type { World } from '../sim/world';
 export interface Hud {
   timer: HTMLElement;
   agents: HTMLElement;
-  revealed: HTMLElement;
   toast: HTMLElement;
   crosshair: HTMLElement;
   fire: HTMLElement;
@@ -25,7 +24,6 @@ export interface HudState {
   /** Secondi rimasti. */
   left: number;
   agents: number;
-  revealed: boolean;
   aiming: boolean;
   ready: boolean;
   alive: boolean;
@@ -50,7 +48,6 @@ export function paintHud(hud: Hud, input: Input, s: HudState, force = false): vo
   if (hud.agents.textContent !== agents) hud.agents.textContent = agents;
   hud.buttons.classList.toggle('hidden', s.watching);
   hud.spectator.classList.toggle('hidden', !s.watching);
-  hud.revealed.classList.toggle('on', s.revealed);
   hud.crosshair.classList.toggle('on', s.aiming && s.alive);
   hud.crosshair.classList.toggle('ready', s.ready);
   hud.crosshair.classList.toggle('target', s.ready && s.onTarget);
