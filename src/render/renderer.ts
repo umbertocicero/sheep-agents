@@ -18,9 +18,7 @@ const SMOKE = 0x5a5550;
 /** Di lato una pecora è più lunga che larga: anche muso e coda contano come bersaglio (m). */
 const AIM_RADIUS = 0.75;
 /** Quanto lontano dal centro di una pecora può passare il colpo (m). */
-const AIM_EDGE = 0.5;
-/** Guardando oltre il recinto si mira a un punto così lontano (m). */
-const AIM_FAR = 60;
+const AIM_EDGE = 0.62;
 
 /** Cosa c'è sotto il mirino e chi verrebbe colpito sparando adesso. */
 export interface AimProbe {
@@ -49,7 +47,10 @@ export class GameRenderer {
   private readonly raycaster = new THREE.Raycaster();
   private readonly sphere = new THREE.Sphere();
   private readonly tmpV = new THREE.Vector3();
+  /** Dove sta il mirino nell'immagine: (0, 0) è il centro. */
   private readonly ndc = new THREE.Vector2(0, 0);
+  /** Il mirino disegnato sullo schermo: la mira parte da qui. */
+  sight: HTMLElement | null = null;
 
   constructor(canvas: HTMLCanvasElement, private world: World, private readonly cfg: Config, sheepCount: number) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: window.devicePixelRatio < 2, powerPreference: 'high-performance' });
@@ -230,12 +231,13 @@ export class GameRenderer {
   }
 
   /**
-   * Raggio dal centro dello schermo: restituisce il punto mirato, l'eventuale
+   * Raggio che passa per il mirino: restituisce il punto mirato, l'eventuale
    * pecora sotto il mirino (escluso il giocatore) e quella che verrebbe colpita:
    * la telecamera guarda dall'alto, il colpo parte dalla propria pecora. Una pecora
    * coperta da un ostacolo non viene segnalata: il mirino non deve tradirla.
    */
   aimProbe(sim: SimView, selfId: number): AimProbe {
+    this.locateSight();
     const at = this.aimPoint(sim, selfId);
     const me = sim.sheep[selfId];
     const far = Math.max(0.5, Math.hypot(at.x - me.x, at.z - me.z));
@@ -243,6 +245,23 @@ export class GameRenderer {
     const { hitId, dist } = traceShot(me, yawOf(at.x - me.x, at.z - me.z), sim.sheep, this.world, sim.cfg, slope);
     const blocked = hitId === null && dist < Math.min(sim.cfg.agent.range, far) - 0.8;
     return { x: at.x, z: at.z, sheepId: at.sheepId, hitId, blocked, slope };
+  }
+
+  /**
+   * Misura dove il mirino appare davvero sopra l'immagine. Così il colpo arriva lì con
+   * qualunque schermo, barra del browser, zoom o proporzione, senza dare per scontato che
+   * mirino e centro dell'immagine coincidano.
+   */
+  private locateSight(): void {
+    const mark = this.sight?.getBoundingClientRect();
+    // Nascosto quando non si mira: vale l'ultima misura.
+    if (!mark?.width) return;
+    const view = this.renderer.domElement.getBoundingClientRect();
+    if (!view.width || !view.height) return;
+    this.ndc.set(
+      ((mark.left + mark.width / 2 - view.left) / view.width) * 2 - 1,
+      1 - ((mark.top + mark.height / 2 - view.top) / view.height) * 2,
+    );
   }
 
   /** La prima cosa sotto il mirino: pecora, oggetto, erba, o un punto lontano se si guarda oltre tutto. */
@@ -256,7 +275,8 @@ export class GameRenderer {
     // Si parte dall'altezza della propria pecora: ciò che sta tra lei e la telecamera non conta.
     const me = this.sheep.position(selfId);
     const start = Math.max(0, (me.x - o.x) * dx + (me.z - o.z) * dz);
-    let reach = start + this.world.shotHit(o.x + dx * start, o.z + dz * start, dx, dz, AIM_FAR, Math.max(0.01, o.y + slope * start), slope).dist;
+    // Guardando oltre tutto si mira a fondo gittata: è lì che il colpo finisce.
+    let reach = start + this.world.shotHit(o.x + dx * start, o.z + dz * start, dx, dz, sim.cfg.agent.range, Math.max(0.01, o.y + slope * start), slope).dist;
     let sheepId: number | null = null;
     for (const s of sim.sheep) {
       if (s.id === selfId || !s.alive) continue;

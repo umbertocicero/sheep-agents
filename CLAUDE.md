@@ -36,7 +36,7 @@ Prima di un commit: `npm test && npm run build`.
 - Il recinto si rompe solo alla vista: `resolveCircle` tiene tutte le pecore dentro comunque. C'è un test.
 - Il client invia solo comandi; il server valida tutto. I nomi dei giocatori si mostrano con `textContent`.
 - Se cambi il movimento in `simulation.ts`, aggiorna `src/net/predict.ts`: un test confronta i due. Il salto sta in `src/sim/jump.ts`, usato da entrambi.
-- Il canvas deve coincidere con lo schermo visibile, perché il mirino è al suo centro: mai `100vh`, che in Safari su iPhone include lo spazio sotto le barre. Nelle prove con Chromium questo errore non si vede.
+- Il colpo parte da dove il mirino è disegnato sullo schermo (`locateSight` in `renderer.ts`), non dal centro supposto dell'immagine. Il canvas non va mai alto `100vh`: in Safari su iPhone include lo spazio sotto le barre e stira l'immagine. In Chromium questo errore non si vede.
 - Si gioca soprattutto da iPhone in orizzontale: verifica le schermate a 844×390 e a 844×280 (Safari con le barre visibili).
 - Chi è eliminato o arriva tardi guarda con `src/game/spectator.ts`: telecamera libera che non segue né segnala gli agenti ancora travestiti, perché chi guarda può parlare con chi gioca.
 - Online gli agenti sono solo le persone collegate, mai bot. Chi abbandona non viene sostituito: la sua pecora torna una pecora vera.

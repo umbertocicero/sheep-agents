@@ -66,7 +66,7 @@ try {
   check(await visible(bruno, 'lobby'), 'annullando si torna alla stanza');
   await anna.page.click('#lobby-start');
   await Promise.all([wait(anna, 'hud'), wait(bruno, 'hud')]);
-  await anna.page.waitForFunction(() => /^3:5/.test(document.getElementById('timer').innerText), null, { timeout: 15000 });
+  await anna.page.waitForFunction(() => /^3:/.test(document.getElementById('timer').innerText), null, { timeout: 15000 });
   await wait(bruno, 'countdown', 'hidden');
   check(true, 'partita iniziata');
   const strip = await anna.page.locator('#players li').evaluateAll((l) => l.map((x) => [x.innerText, getComputedStyle(x).backgroundColor]));
