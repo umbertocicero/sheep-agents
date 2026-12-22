@@ -86,10 +86,10 @@ export class BotBrain {
     const visibleAlive = view.visible.filter((v) => v.alive);
 
     // ---- ingaggio
-    if (this.aimTarget === null && self.shots > 0 && now >= this.cooldownUntil) this.chooseTarget(view, visibleAlive);
+    if (this.aimTarget === null && now >= this.cooldownUntil) this.chooseTarget(view, visibleAlive);
     if (this.aimTarget !== null) {
       const t = visibleAlive.find((v) => v.id === this.aimTarget);
-      if (!t || self.shots <= 0) {
+      if (!t) {
         this.aimTarget = null;
         this.cooldownUntil = now + 1.5;
       } else if (now >= this.engageAt) {

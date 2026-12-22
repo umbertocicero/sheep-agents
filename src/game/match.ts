@@ -87,9 +87,7 @@ export class Match {
     const rx = -fz;
     const rz = fx;
     const edges = firstSub ? this.input.consumeEdges() : { bleat: false, fire: false };
-    const shots = p.agent?.shots ?? 0;
-    if (shots <= 0) this.input.aimToggle = false;
-    const aiming = this.input.aiming && shots > 0;
+    const aiming = this.input.aiming;
     const aimYaw = yawOf(this.aimProbe.x - p.x, this.aimProbe.z - p.z);
     const gaze = this.head.tick({
       bodyYaw: p.yaw, cameraYaw: rig.yaw, cameraPitch: rig.pitch, moving: Math.hypot(mv.x, mv.y) > 0.05, running: mv.run,
@@ -204,7 +202,7 @@ export class Match {
           else if (e.by === p.id) this.toast('Era una pecora vera!', 2.2);
           break;
         case 'penalty':
-          if (e.id === p.id) setTimeout(() => this.toast('−1 colpo extra · rivelato +5 s', 2.2), 900);
+          if (e.id === p.id) setTimeout(() => this.toast('Rivelato +5 s', 2.2), 900);
           break;
         case 'end':
           break;
@@ -223,8 +221,8 @@ export class Match {
     const p = sim.player!;
     const a = p.agent!;
     paintHud(this.hud, this.input, {
-      left: Math.max(0, sim.mode.duration - sim.time), agents: sim.aliveAgents().length, shots: a.shots,
-      totalShots: this.cfg.agent.shots, revealed: sim.isRevealed(p), aiming: a.aimT > 0,
+      left: Math.max(0, sim.mode.duration - sim.time), agents: sim.aliveAgents().length,
+      revealed: sim.isRevealed(p), aiming: a.aimT > 0,
       ready: a.aimT >= this.cfg.agent.drawTime - 1e-6, alive: p.alive, onTarget: this.aimProbe.sheepId !== null,
     }, force);
     if (this.toastUntil && this.wall > this.toastUntil) {
@@ -269,7 +267,7 @@ export class Match {
     if (sim.panic && sim.time < sim.panic.end) lines.push(`panico: ${sim.panic.kind}`);
     for (const b of this.bots) {
       const s = sim.sheep[b.id];
-      lines.push(`bot ${b.id}${s.alive ? '' : ' ✝'} colpi ${s.agent!.shots} kill ${s.agent!.kills} sosp.te ${b.suspicionOf(sim.playerId).toFixed(0)}`);
+      lines.push(`bot ${b.id}${s.alive ? '' : ' ✝'} colpi ${s.agent!.shotsFired} kill ${s.agent!.kills} sosp.te ${b.suspicionOf(sim.playerId).toFixed(0)}`);
     }
     return lines.join('\n');
   }

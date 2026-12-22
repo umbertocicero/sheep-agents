@@ -119,9 +119,7 @@ export class OnlineMatch {
     const fx = Math.sin(rig.yaw);
     const fz = Math.cos(rig.yaw);
     const edges = this.input.consumeEdges();
-    const shots = this.view.latest!.shots;
-    if (shots <= 0) this.input.aimToggle = false;
-    const aiming = this.input.aiming && shots > 0;
+    const aiming = this.input.aiming;
     const aimYaw = yawOf(this.aimProbe.x - this.me.x, this.aimProbe.z - this.me.z);
     const gaze = this.head.tick({
       bodyYaw: this.me.yaw, cameraYaw: rig.yaw, cameraPitch: rig.pitch, moving: Math.hypot(mv.x, mv.y) > 0.05, running: mv.run,
@@ -233,7 +231,7 @@ export class OnlineMatch {
     this.sfx.tick(this.wall);
 
     paintHud(this.hud, this.input, {
-      left: Math.max(0, this.duration - latest.time), agents: latest.agentsAlive, shots: latest.shots, totalShots: this.cfg.agent.shots,
+      left: Math.max(0, this.duration - latest.time), agents: latest.agentsAlive,
       revealed, aiming: alive && this.aimT > 0, ready: this.aimT >= this.cfg.agent.drawTime - 1e-6, alive, onTarget: this.aimProbe.sheepId !== null,
     });
     this.hud.fire.parentElement?.classList.toggle('hidden', !alive);
@@ -288,7 +286,7 @@ export class OnlineMatch {
           this.sfx.poof(e.x, e.z);
           if (e.id === this.sheepId) this.toast('Sei stato eliminato! Ora guardi la partita', 4);
           else if (e.wasAgent) this.toast(e.by === this.sheepId ? 'Agente eliminato!' : 'Un agente è caduto!', 2.2);
-          else if (e.by === this.sheepId) this.toast('Era una pecora vera! −1 colpo extra', 2.6);
+          else if (e.by === this.sheepId) this.toast('Era una pecora vera! Rivelato +5 s', 2.6);
           break;
       }
     }

@@ -97,7 +97,7 @@ export interface HeardSound {
 /** Ciò che un bot può percepire: niente ruoli, solo ciò che vede e sente. */
 export interface BotView {
   now: number;
-  self: PublicSheep & { shots: number; aimT: number };
+  self: PublicSheep & { aimT: number };
   visible: PublicSheep[];
   heard: HeardSound[];
 }

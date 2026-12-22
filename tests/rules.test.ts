@@ -89,7 +89,7 @@ describe('ritardi di reazione al panico', () => {
 });
 
 describe('colpi e penalità', () => {
-  it('un colpo su un agente lo elimina, consuma 1 colpo e rivela per 3 s', () => {
+  it('un colpo su un agente lo elimina e rivela per 3 s', () => {
     const sim = makeSim(11);
     const shooter = sim.playerId;
     const target = sim.agentIds.find((id) => id !== shooter)!;
@@ -97,7 +97,6 @@ describe('colpi e penalità', () => {
     aimAndFire(sim, shooter, 0);
     const a = sim.sheep[shooter].agent!;
     expect(sim.sheep[target].alive).toBe(false);
-    expect(a.shots).toBe(2);
     expect(a.kills).toBe(1);
     const firedAt = a.lastFireAt;
     expect(a.revealedUntil - firedAt).toBeCloseTo(3, 5);
@@ -109,7 +108,7 @@ describe('colpi e penalità', () => {
     expect(sim.isRevealed(sim.sheep[shooter])).toBe(false);
   });
 
-  it('colpire una pecora normale costa un colpo extra e altri 5 s di rivelazione', () => {
+  it('colpire una pecora normale costa altri 5 s di rivelazione', () => {
     const sim = makeSim(12);
     const shooter = sim.playerId;
     const target = sim.sheep.find((s) => s.role === 'normal')!.id;
@@ -117,25 +116,23 @@ describe('colpi e penalità', () => {
     aimAndFire(sim, shooter, 0);
     const a = sim.sheep[shooter].agent!;
     expect(sim.sheep[target].alive).toBe(false);
-    expect(a.shots).toBe(1);
     expect(a.innocentHits).toBe(1);
     expect(a.revealedUntil - a.lastFireAt).toBeCloseTo(8, 5);
   });
 
-  it('un colpo mancato consuma un colpo; a zero colpi non si può mirare', () => {
+  it('i colpi sono infiniti: dopo molti spari si può ancora mirare e sparare', () => {
     const sim = makeSim(13);
     const shooter = sim.playerId;
     const target = sim.agentIds.find((id) => id !== shooter)!;
     lineUp(sim, shooter, target);
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 10; i++) {
       aimAndFire(sim, shooter, Math.PI); // spara nella direzione opposta
       for (let k = 0; k < 15; k++) sim.step([emptyCommand(shooter)]);
     }
     const a = sim.sheep[shooter].agent!;
-    expect(a.shots).toBe(0);
-    expect(a.shotsFired).toBe(3);
+    expect(a.shotsFired).toBe(10);
     sim.step([{ ...emptyCommand(shooter), aim: true }]);
-    expect(a.aimT).toBe(0);
+    expect(a.aiming).toBe(true);
   });
 
   it('non si può sparare prima che la pistola sia estratta (0,6 s)', () => {
@@ -143,7 +140,7 @@ describe('colpi e penalità', () => {
     const id = sim.playerId;
     sim.step([{ ...emptyCommand(id), aim: true }]);
     sim.step([{ ...emptyCommand(id), aim: true, fire: true }]);
-    expect(sim.sheep[id].agent!.shots).toBe(3);
+    expect(sim.sheep[id].agent!.shotsFired).toBe(0);
     expect(sim.isRevealed(sim.sheep[id])).toBe(true);
   });
 

@@ -11,7 +11,6 @@ import {
 import { World } from './world';
 
 export interface AgentState {
-  shots: number;
   aimT: number;
   aiming: boolean;
   revealedUntil: number;
@@ -168,7 +167,7 @@ export class Simulation {
     s.brain = null;
     s.dumb = false;
     s.agent = {
-      shots: this.cfg.agent.shots, aimT: 0, aiming: false, revealedUntil: -1, kills: 0, innocentHits: 0,
+      aimT: 0, aiming: false, revealedUntil: -1, kills: 0, innocentHits: 0,
       lastFireAt: -99, shotsFired: 0, lookYaw: s.yaw, lookPitch: 0,
     };
     if (role === 'player') this.playerId = id;
@@ -415,8 +414,7 @@ export class Simulation {
     a.lookYaw = Number.isFinite(cmd.lookYaw) ? cmd.lookYaw : a.lookYaw;
     a.lookPitch = Number.isFinite(cmd.lookPitch) ? cmd.lookPitch : 0;
 
-    const wantsAim = cmd.aim && a.shots > 0;
-    if (wantsAim) {
+    if (cmd.aim) {
       if (a.aimT === 0) this.events.push({ type: 'draw', id: s.id });
       a.aimT = Math.min(ac.drawTime, a.aimT + dt);
       a.aiming = true;
@@ -425,7 +423,7 @@ export class Simulation {
       a.aiming = false;
     }
 
-    if (cmd.fire && a.aiming && a.aimT >= ac.drawTime - 1e-6 && a.shots > 0 && now - a.lastFireAt >= ac.fireCooldown) {
+    if (cmd.fire && a.aiming && a.aimT >= ac.drawTime - 1e-6 && now - a.lastFireAt >= ac.fireCooldown) {
       this.fire(s, Number.isFinite(cmd.aimYaw) ? cmd.aimYaw : a.lookYaw, now, cmd.rewind ?? 0);
     }
 
@@ -449,7 +447,6 @@ export class Simulation {
   private fire(s: Sheep, aimYaw: number, now: number, rewind = 0): void {
     const a = s.agent!;
     const ac = this.cfg.agent;
-    a.shots -= 1;
     a.shotsFired++;
     a.lastFireAt = now;
     const dx = Math.sin(aimYaw);
@@ -477,7 +474,6 @@ export class Simulation {
     if (best) {
       this.eliminate(best, s, now);
       if (best.role === 'normal') {
-        a.shots = Math.max(0, a.shots - ac.wrongTargetExtraShots);
         a.revealedUntil = Math.max(a.revealedUntil, now + ac.revealAfterShot + ac.wrongTargetExtraReveal);
         a.innocentHits++;
         this.events.push({ type: 'penalty', id: s.id });
@@ -627,7 +623,7 @@ export class Simulation {
     const heard: HeardSound[] = this.prevSounds.map((h) => ({ kind: h.kind, x: h.x, z: h.z, time: h.time, fromSelf: h.source === id }));
     return {
       now: this.time,
-      self: { ...this.toPublic(s), shots: s.agent?.shots ?? 0, aimT: s.agent?.aimT ?? 0 },
+      self: { ...this.toPublic(s), aimT: s.agent?.aimT ?? 0 },
       visible,
       heard,
     };
