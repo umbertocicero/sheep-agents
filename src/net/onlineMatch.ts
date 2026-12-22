@@ -1,6 +1,6 @@
 import { bleatVoices } from '../audio/bleats';
 import type { Sfx } from '../audio/sfx';
-import { cloneConfig, type Config } from '../config';
+import { CONFIG, cloneConfig, type Config } from '../config';
 import { HeadLook } from '../game/headLook';
 import { paintHud, playDamage, playLanding, playPanic, type Hud } from '../game/hud';
 import { Spectator } from '../game/spectator';
@@ -9,6 +9,7 @@ import type { Input } from '../input/input';
 import type { AimProbe, GameRenderer } from '../render/renderer';
 import { isJumping, jumpPhase, lerpPhase, newJump } from '../sim/jump';
 import { approach, clamp, wrapAngle, yawOf } from '../sim/math';
+import { pointsLabel } from '../sim/score';
 import type { SimEvent } from '../sim/types';
 import { World } from '../sim/world';
 import { NetWorld } from './netWorld';
@@ -312,8 +313,8 @@ export class OnlineMatch {
           fx.woolPuff(e.x, e.z, 26, 0.9, 1.2);
           this.sfx.poof(e.x, e.z);
           if (e.id === this.sheepId) this.toast('Sei stato eliminato! Ora guardi la partita', 4);
-          else if (e.wasAgent) this.toast(e.by === this.sheepId ? 'Agente eliminato!' : 'Un agente è caduto!', 2.2);
-          else if (e.by === this.sheepId) this.toast('Era una pecora vera! Rivelato +5 s', 2.6);
+          else if (e.wasAgent) this.toast(e.by === this.sheepId ? `Agente eliminato! +${pointsLabel(CONFIG.score.agent)}` : 'Un agente è caduto!', 2.2);
+          else if (e.by === this.sheepId) this.toast(`Era una pecora vera! ${pointsLabel(-CONFIG.score.innocent)}, rivelato +5 s`, 2.6);
           break;
       }
     }

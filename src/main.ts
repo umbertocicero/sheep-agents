@@ -10,6 +10,7 @@ import { OnlineUi } from './net/onlineUi';
 import { GameRenderer } from './render/renderer';
 import type { GameMode } from './sim/modes/gameMode';
 import { randomSeed } from './sim/rng';
+import { points, pointsLabel } from './sim/score';
 import { Simulation } from './sim/simulation';
 import { PANIC_KINDS, type PanicKind } from './sim/types';
 import { World } from './sim/world';
@@ -190,7 +191,7 @@ const TUTORIAL = [
   },
   {
     t: 'Mira e spara',
-    p: ['MIRA estrae la pistola (0,6 s) e ti rende visibile. Tieni SPARA, trascina per correggere e lascia per sparare.', "Mirino rosso: colpirai lei. Sbarrato: un'altra pecora è in mezzo.", 'Ogni sparo ti rivela per 3 s, 5 in più se colpisci una pecora vera. A vuoto rompe alberi, trattori e staccionate.', "Vince l'ultimo agente in piedi."],
+    p: ['MIRA estrae la pistola (0,6 s) e ti rende visibile. Tieni SPARA, trascina per correggere e lascia per sparare.', "Mirino rosso: colpirai lei. Sbarrato: un'altra pecora è in mezzo.", 'Ogni sparo ti rivela per 3 s, 5 in più se colpisci una pecora vera. A vuoto rompe alberi, trattori e staccionate.', "Vince l'ultimo in piedi. A tempo scaduto: agente +3, pecora vera −1."],
   },
 ];
 let tutStart = 0;
@@ -308,8 +309,8 @@ document.addEventListener('pointerlockchange', () => {
 // ------------------------------------------------------------ fine partita
 const REASON: Record<string, string> = {
   'last-standing': "Ultimo agente rimasto nel pascolo.",
-  'timeout-kills': 'Tempo scaduto: vince chi ha più eliminazioni.',
-  'timeout-draw': 'Tempo scaduto a pari eliminazioni.',
+  'timeout-points': 'Tempo scaduto: vince chi ha più punti o, se pari, più agenti eliminati.',
+  'timeout-draw': 'Tempo scaduto: parità in testa.',
   'all-dead': 'Non è rimasto nessun agente.',
 };
 
@@ -323,17 +324,18 @@ function showEnd(s: MatchSummary): void {
   title.className = s.playerWon ? 'win' : s.draw ? '' : 'lose';
   title.textContent = s.playerWon ? 'Vittoria!' : s.draw ? 'Pareggio' : 'Sconfitta';
   let reason = REASON[s.result.reason] ?? '';
-  if (s.result.reason === 'timeout-kills' && !s.playerWon) reason = 'Tempo scaduto: un altro agente ha più eliminazioni.';
+  if (s.result.reason === 'timeout-points' && !s.playerWon) reason = 'Tempo scaduto: un altro agente è davanti in classifica.';
   if (s.died) {
     const after: Record<string, string> = {
       'last-standing': ' Ha vinto l’ultimo agente rimasto.',
-      'timeout-kills': ' A tempo scaduto ha vinto chi aveva più eliminazioni.',
+      'timeout-points': ' A tempo scaduto ha vinto chi aveva più punti.',
       'timeout-draw': ' Gli altri hanno pareggiato.',
     };
     reason = `Sei finito a zampe all’aria.${after[s.result.reason] ?? ''}`;
   }
   $('end-reason').textContent = reason;
   $('end-stats').innerHTML = [
+    pointsLabel(points(s)),
     `Sopravvissuto ${fmtTime(s.survived)}`,
     `Agenti eliminati ${s.kills}`,
     `Colpi sparati ${s.shotsUsed}`,
