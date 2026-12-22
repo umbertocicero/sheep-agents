@@ -38,6 +38,38 @@ describe('chi viene colpito', () => {
   });
 });
 
+describe('mira a terra', () => {
+  const shoot = (aimDist?: number) => {
+    const sim = new Simulation({ seed: 4, config: cloneConfig(), mode: new ClassicMode(240, 0), scheduledEvents: false });
+    sim.mode.evaluate = () => null;
+    const p = sim.player!;
+    const other = sim.sheep.find((s) => s !== p)!;
+    for (const s of sim.sheep) if (s !== p && s !== other) s.alive = false;
+    const place = () => {
+      Object.assign(p, { x: -20, z: -5 });
+      Object.assign(other, { x: -20, z: 1 });
+    };
+    const aim = { ...emptyCommand(p.id, 0), aim: true, aimDist };
+    for (let k = 0; k < 20; k++) sim.step([aim]);
+    place();
+    const shot = sim.step([{ ...aim, fire: true }]).find((e) => e.type === 'shot') as { tz: number; hitId: number | null; ground?: boolean };
+    return { shot, other: other.id };
+  };
+
+  it('il colpo si ferma dove punta il mirino e non prende chi sta dietro', () => {
+    const { shot } = shoot(3);
+    expect(shot).toMatchObject({ hitId: null, ground: true });
+    expect(shot.tz).toBeCloseTo(-2, 1);
+  });
+
+  it('chi sta in mezzo viene colpito lo stesso', () => {
+    for (const d of [9, undefined]) {
+      const { shot, other } = shoot(d);
+      expect(shot).toMatchObject({ hitId: other, ground: false });
+    }
+  });
+});
+
 describe('grilletto', () => {
   it('ricorda il tocco fatto durante l\'estrazione e spara una volta sola', () => {
     const t = new Trigger();

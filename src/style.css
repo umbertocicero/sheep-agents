@@ -258,29 +258,6 @@ button {
   display: none;
 }
 
-#revealed {
-  position: absolute;
-  top: calc(62px + var(--st));
-  left: 50%;
-  transform: translateX(-50%) rotate(-3deg);
-  background: var(--red);
-  color: #fff;
-  font-weight: 900;
-  font-size: 22px;
-  letter-spacing: 3px;
-  padding: 4px 18px;
-  border: 3px solid var(--wood);
-  border-radius: 8px;
-  box-shadow: 0 3px 0 var(--wood);
-  opacity: 0;
-  transition: opacity 0.15s;
-}
-
-#revealed.on {
-  opacity: 1;
-  animation: pulse 0.6s ease-in-out infinite alternate;
-}
-
 @keyframes pulse {
   to {
     transform: translateX(-50%) rotate(3deg) scale(1.08);
@@ -289,7 +266,7 @@ button {
 
 #toast {
   position: absolute;
-  top: 38%;
+  top: calc(62px + var(--st));
   left: 50%;
   transform: translateX(-50%);
   font-weight: 900;
