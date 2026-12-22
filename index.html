@@ -25,6 +25,7 @@
         <div class="pill" id="shots-pill">Colpi <span id="shots"></span></div>
       </div>
       <button id="pause" class="icon-btn" aria-label="Pausa">❚❚</button>
+      <button class="icon-btn fs-btn hidden"></button>
       <div id="revealed">RIVELATO</div>
       <div id="toast"></div>
       <div id="crosshair"><i></i></div>
@@ -40,6 +41,7 @@
     </div>
 
     <div id="menu" class="screen">
+      <button class="icon-btn fs-btn hidden"></button>
       <div class="card menu-card">
         <h1>Sheep&nbsp;Agents</h1>
         <p class="sub">Spie sotto la lana · prototipo</p>
@@ -127,6 +129,7 @@
     </div>
 
     <div id="online-menu" class="screen hidden">
+      <button class="icon-btn fs-btn hidden"></button>
       <div class="card">
         <h2>La partita continua</h2>
         <p>Online non c'è pausa: la tua pecora resta nel pascolo.</p>
@@ -163,6 +166,19 @@
       </div>
     </div>
 
+    <div id="fs-help" class="screen hidden">
+      <div class="card">
+        <h2>Schermo intero</h2>
+        <p>Su questo browser si gioca senza barre dalla schermata Home:</p>
+        <ol>
+          <li>Tocca <b>Condividi</b> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4M8 11H5v10h14V11h-3" /></svg> (o prima •••)</li>
+          <li>Scegli <b>Aggiungi alla schermata Home</b></li>
+          <li>Apri il gioco dalla nuova icona</li>
+        </ol>
+        <button class="primary" id="close-fs-help">Ho capito</button>
+      </div>
+    </div>
+
     <div id="tutorial" class="screen hidden">
       <div class="card tut">
         <div id="tut-step"></div>
@@ -172,6 +188,7 @@
     </div>
 
     <div id="pausemenu" class="screen hidden">
+      <button class="icon-btn fs-btn hidden"></button>
       <div class="card">
         <h2>Pausa</h2>
         <button class="primary" id="resume">Riprendi</button>
