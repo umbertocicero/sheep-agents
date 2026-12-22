@@ -1,6 +1,6 @@
 import { cloneConfig } from '../src/config';
 import {
-  FLAG, NET, encodeSnapshot, personalize,
+  FLAG, NET, cleanName, encodeSnapshot, personalize,
   type EndAgent, type ErrorCode, type NetCommand, type RoomPhase, type ServerMessage,
 } from '../src/net/protocol';
 import { clamp } from '../src/sim/math';
@@ -18,6 +18,8 @@ interface Player {
   id: number;
   token: string;
   name: string;
+  /** Colore nell'interfaccia, diverso per ogni giocatore della stanza. */
+  color: number;
   conn: Conn | null;
   /** Ultimo messaggio ricevuto (ms). */
   heardAt: number;
@@ -26,6 +28,8 @@ interface Player {
   waiting: boolean;
   // Partita in corso
   sheep: number | null;
+  /** Eliminato nella partita in corso. */
+  out: boolean;
   cmd: NetCommand | null;
   cmdTick: number;
   bleat: boolean;
@@ -58,7 +62,8 @@ export interface SavedRoom {
   code: string;
   hostId: number;
   nextId: number;
-  players: { id: number; token: string; name: string }[];
+  /** `color` manca nelle stanze salvate prima che esistesse. */
+  players: { id: number; token: string; name: string; color?: number }[];
   /** Ultima attività (ms). */
   activeAt: number;
 }
@@ -66,12 +71,6 @@ export interface SavedRoom {
 const MAX_MESSAGE = 512;
 const SOFT_RATE = 45;
 const HARD_RATE = 250;
-
-export function cleanName(raw: unknown): string {
-  const s = typeof raw === 'string' ? raw : '';
-  const name = [...s.normalize('NFC').replace(/[\p{C}\p{Z}\s]+/gu, ' ').trim()].slice(0, NET.nameMax).join('').trim();
-  return name || 'Pecora';
-}
 
 const num = (v: unknown, min: number, max: number): number => (typeof v === 'number' && Number.isFinite(v) ? clamp(v, min, max) : 0);
 
@@ -97,21 +96,27 @@ export class Room {
       this.lastActivity = saved.activeAt;
       this.hostId = saved.hostId;
       this.nextId = saved.nextId;
-      this.players = saved.players.map((p) => this.newPlayer(p.id, p.token, p.name, now));
+      for (const p of saved.players) this.players.push(this.newPlayer(p.id, p.token, p.name, now, p.color));
     }
   }
 
-  private newPlayer(id: number, token: string, name: string, now: number): Player {
+  private newPlayer(id: number, token: string, name: string, now: number, color = this.freeColor()): Player {
     return {
-      id, token, name, conn: null, heardAt: now, offlineSince: now, waiting: false, sheep: null, cmd: null, cmdTick: 0,
+      id, token, name, color, conn: null, heardAt: now, offlineSince: now, waiting: false, sheep: null, out: false, cmd: null, cmdTick: 0,
       bleat: false, jumpUntil: -1, fireUntil: -1, firedBefore: 0, windowAt: now, windowCount: 0,
     };
+  }
+
+  private freeColor(): number {
+    let c = 0;
+    while (this.players.some((p) => p.color === c)) c++;
+    return c;
   }
 
   save(): SavedRoom {
     return {
       code: this.code, hostId: this.hostId, nextId: this.nextId, activeAt: this.lastActivity,
-      players: this.players.map(({ id, token, name }) => ({ id, token, name })),
+      players: this.players.map(({ id, token, name, color }) => ({ id, token, name, color })),
     };
   }
 
@@ -189,6 +194,11 @@ export class Room {
   }
 
   private hello(conn: Conn, m: Record<string, unknown>, now: number): void {
+    const name = cleanName(m.name);
+    if (!name) {
+      this.refuse(conn, 'name');
+      return;
+    }
     const token = typeof m.token === 'string' ? m.token : '';
     let p = token ? this.players.find((x) => x.token === token) : undefined;
     if (p) {
@@ -198,14 +208,14 @@ export class Room {
         this.sendTo(old, { t: 'error', code: 'replaced' });
         old.close(4001, 'aperto altrove');
       }
-      p.name = cleanName(m.name);
+      p.name = name;
     } else {
       if (this.players.length >= NET.maxPlayers) this.dropOneOffline();
       if (this.players.length >= NET.maxPlayers) {
         this.refuse(conn, 'full');
         return;
       }
-      p = this.newPlayer(this.nextId++, this.deps.token(), cleanName(m.name), now);
+      p = this.newPlayer(this.nextId++, this.deps.token(), name, now);
       p.waiting = this.phase === 'playing';
       this.players.push(p);
       if (this.hostId < 0) this.hostId = p.id;
@@ -281,10 +291,14 @@ export class Room {
     if (p.sheep === null || !this.sim) return;
     const id = p.sheep;
     p.sheep = null;
+    // Chi torna dopo aver abbandonato aspetta la prossima partita; chi era già eliminato resta sbarrato.
+    p.waiting = !p.out;
     const { alive, agent } = this.sim.sheep[id];
-    if (!alive) return;
-    this.entrants.find((e) => e.sheep === id)!.left = { kills: agent!.kills, innocent: agent!.innocentHits };
-    this.sim.releaseAgent(id);
+    if (alive) {
+      this.entrants.find((e) => e.sheep === id)!.left = { kills: agent!.kills, innocent: agent!.innocentHits };
+      this.sim.releaseAgent(id);
+    }
+    this.broadcastRoom();
   }
 
   // ------------------------------------------------------------ tempo
@@ -335,6 +349,7 @@ export class Room {
     this.voices = this.deps.random32();
     for (const p of this.players) {
       p.sheep = null;
+      p.out = false;
       p.waiting = !p.conn;
     }
     this.entrants = humans.map((player, i) => ({ player, sheep: mode.humanIds[i], left: null }));
@@ -390,12 +405,21 @@ export class Room {
           if (mine.length) this.send(p, { t: 'ev', time: sim.time, e: mine });
         }
       }
+      this.markOut();
       if (sim.tick % NET.snapshotEvery === 0 || sim.result) this.broadcastSnapshot();
       if (sim.result) {
         this.finish();
         return;
       }
     }
+  }
+
+  /** Chi è stato eliminato si vede nell'elenco dei giocatori: la sua pecora è già a terra. */
+  private markOut(): void {
+    const fallen = this.players.filter((p) => !p.out && p.sheep !== null && !this.sim!.sheep[p.sheep].alive);
+    if (!fallen.length) return;
+    for (const p of fallen) p.out = true;
+    this.broadcastRoom();
   }
 
   private broadcastSnapshot(): void {
@@ -413,7 +437,7 @@ export class Room {
     const rows = this.entrants.map(({ player, sheep, left }) => {
       const s = sim.sheep[sheep];
       const row: EndAgent = {
-        sheep, name: player.name, left: !!left, you: false, alive: !left && s.alive,
+        sheep, name: player.name, color: player.color, left: !!left, you: false, alive: !left && s.alive,
         kills: left ? left.kills : s.agent!.kills, innocent: left ? left.innocent : s.agent!.innocentHits,
         winner: r.winnerId === sheep,
       };
@@ -426,6 +450,7 @@ export class Room {
     this.entrants = [];
     for (const p of this.players) {
       p.sheep = null;
+      p.out = false;
       p.cmd = null;
       p.waiting = false;
     }
@@ -437,7 +462,9 @@ export class Room {
   // ------------------------------------------------------------ invio
 
   private broadcastRoom(): void {
-    const players = this.players.map((p) => ({ id: p.id, name: p.name, online: !!p.conn, host: p.id === this.hostId, waiting: p.waiting }));
+    const players = this.players.map((p) => ({
+      id: p.id, name: p.name, color: p.color, online: !!p.conn, host: p.id === this.hostId, waiting: p.waiting, out: p.out,
+    }));
     for (const p of this.online()) {
       this.send(p, {
         t: 'room', code: this.code, phase: this.phase, you: p.id, players,

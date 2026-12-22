@@ -19,6 +19,7 @@ Prima di un commit: `npm test && npm run build`.
 - `src/bots/`: i bot ricevono solo `BotView`, cioè ciò che vedono e sentono. Mai dare loro i ruoli.
 - `src/render/`: disegna una `SimView`, fornita dalla simulazione locale o da `src/net/netWorld.ts`.
 - `src/net/`: protocollo, collegamento, interpolazione, previsione del proprio movimento, schermate online.
+- `src/net/playerHeads.ts`: testine e colori dei giocatori. Il colore lo assegna il server, uno diverso per persona. L'elenco in partita non segnala chi è scollegato: tradirebbe la sua pecora ferma.
 - `server/room.ts`: logica delle stanze, senza Cloudflare e quindi testabile. `server/worker.ts` è solo l'involucro.
 - `src/sim/world.ts`: mappa (oggetti, alberi), collisioni, `rayBlock` per vista e colpi, `avoid` per aggirare gli ostacoli. I modelli sono in `src/render/props.ts`.
 - `src/audio/bleats.ts`: assegna a ogni pecora un belato registrato, fisso per la partita e indipendente dal ruolo. Online il server manda lo stesso numero casuale a tutti.
@@ -26,7 +27,7 @@ Prima di un commit: `npm test && npm run build`.
 
 ## Regole da non rompere
 
-- Il client non deve mai ricevere ruoli, seed o l'abbinamento nome-pecora prima della fine della partita. C'è un test.
+- Il client non deve mai ricevere ruoli, seed o l'abbinamento nome-pecora prima della fine della partita. C'è un test. Unica eccezione: quando una persona viene eliminata, l'elenco dei giocatori la sbarra subito (`out`), senza dire quale pecora fosse.
 - Agenti mimetizzati e pecore vere devono essere indistinguibili a vista, testa compresa: lo sguardo del giocatore passa da `src/game/headLook.ts`. Eccezione voluta: il salto è un'abilità dei soli agenti e li tradisce.
 - Il client invia solo comandi; il server valida tutto. I nomi dei giocatori si mostrano con `textContent`.
 - Se cambi il movimento in `simulation.ts`, aggiorna `src/net/predict.ts`: un test confronta i due. Il salto sta in `src/sim/jump.ts`, usato da entrambi.
