@@ -316,18 +316,18 @@ export function glassesGeometry(): THREE.BufferGeometry {
   }
   parts.push(paint(at(new THREE.BoxGeometry(0.07, 0.026, 0.03), 0, 0.115, 0.302), FRAME));
   // ghigno storto
-  const smile = (w: number, up: number, down: number, depth: number, color: number) => {
+  const smile = (w: number, up: number, down: number, z: number, color: number) => {
     const sh = new THREE.Shape();
     sh.moveTo(-w, up);
     sh.quadraticCurveTo(0, -up * 0.9, w, up);
     sh.quadraticCurveTo(0, -down, -w, up);
-    const g = paint(new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: false, curveSegments: 10 }), color);
+    const g = paint(new THREE.ShapeGeometry(sh, 10), color);
     // Si piega attorno al muso.
     const pos = g.getAttribute('position');
-    for (let i = 0; i < pos.count; i++) pos.setZ(i, pos.getZ(i) - pos.getX(i) ** 2 * 2.4);
+    for (let i = 0; i < pos.count; i++) pos.setZ(i, z - pos.getX(i) ** 2 * 2.4);
     return at(g, 0, MOUTH.y - 0.005, MOUTH.z + 0.034, MOUTH.tilt, 0, 0.2);
   };
-  parts.push(smile(0.118, 0.045, 0.125, 0.03, 0x2b1c1e), smile(0.1, 0.036, 0.1, 0.036, 0xfffaf0));
+  parts.push(smile(0.12, 0.048, 0.135, 0.012, 0x2b1c1e), smile(0.098, 0.032, 0.102, 0.018, 0xfffaf0));
   return merge(parts);
 }
 
