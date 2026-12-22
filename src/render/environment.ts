@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { World } from '../sim/world';
 import { at, flatMat, merge, paint } from './geometry';
-import { SeeThrough, buildCorn, coverGeometries, treeGeometries } from './props';
+import { SeeThrough, coverGeometries, treeGeometries } from './props';
 
 export interface Environment {
   root: THREE.Group;
@@ -187,15 +187,12 @@ export function buildEnvironment(world: World): Environment {
   root.add(water);
   colliders.push(boxOf(tr));
 
-  // ---------------- trattori, balle, siepi, cataste
+  // ---------------- trattori, balle, cataste
   statics.push(...coverGeometries(world.boxes, R));
   for (const b of world.boxes) if (b.kind !== 'barn' && b.kind !== 'trough') colliders.push(boxOf(b));
 
-  // ---------------- granturco
-  const see = new SeeThrough();
-  root.add(buildCorn(world.corn, R, see.material(true, true)));
-
   // ---------------- alberi
+  const see = new SeeThrough();
   const trunks: THREE.BufferGeometry[] = [];
   const addTree = (x: number, z: number, kind: 'pine' | 'round', s: number, collide: boolean, r = 0.45 * s) => {
     const { trunk, crown } = treeGeometries({ x, z, r, kind, scale: s }, R, collide ? 1 : 0);
@@ -230,7 +227,7 @@ export function buildEnvironment(world: World): Environment {
     addTree(x, z, R() < 0.6 ? 'pine' : 'round', 1.4 + R() * 0.7, true);
   }
 
-  root.add(new THREE.Mesh(merge(trunks), see.material(false, false)));
+  root.add(new THREE.Mesh(merge(trunks), see.material));
 
   // ---------------- montagne
   for (let i = 0; i < 22; i++) {
@@ -246,7 +243,7 @@ export function buildEnvironment(world: World): Environment {
 
   // ---------------- fiori, ciuffi e sassi
   const flowerColors = [0xffffff, 0xf7d046, 0xe86fa8, 0x9b7be0, 0xf08a3c];
-  const covered = (x: number, z: number) => [...world.boxes, ...world.corn].some((b) => x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ);
+  const covered = (x: number, z: number) => world.boxes.some((b) => x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ);
   for (let i = 0; i < 420; i++) {
     const x = (R() * 2 - 1) * (W - 1);
     const z = (R() * 2 - 1) * (D - 1);
@@ -291,7 +288,7 @@ export function buildEnvironment(world: World): Environment {
     innerGate,
     update(t, camera, x, z) {
       lastT = t;
-      see.update(t, camera, x, z);
+      see.update(camera, x, z);
       clouds.rotation.y = t * 0.004;
       water.position.y = 0.64 + Math.sin(t * 2) * 0.01;
       for (const s of slams) {
