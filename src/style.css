@@ -178,6 +178,86 @@ button {
   max-width: min(560px, 100% - 108px);
 }
 
+/* Persone in partita: in colonna sotto la pausa, dove il joystick non viene coperto da niente di toccabile. */
+#players {
+  --h: min(34px, (100dvh - 84px - var(--st) - var(--sb)) / var(--n, 1) - 4px);
+  position: absolute;
+  top: calc(66px + var(--st));
+  left: calc(12px + var(--sl));
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#players li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--h) * 0.16);
+  height: var(--h);
+  padding-right: calc(var(--h) * 0.36);
+  background: var(--c);
+  border: 2px solid var(--wood);
+  border-radius: 999px;
+  font-size: max(11px, var(--h) * 0.44);
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+  transition: background 0.4s, opacity 0.4s;
+}
+
+#players li.me {
+  box-shadow: 0 0 0 2px #fff;
+}
+
+#players .head {
+  height: calc(var(--h) * 1.12);
+  margin: 0 0 0 calc(var(--h) * -0.06);
+}
+
+#players li.out {
+  background: #cfc6b8;
+  opacity: 0.85;
+  animation: fallen 0.5s ease-out;
+}
+
+#players li.out > span {
+  text-decoration: line-through 2px var(--red);
+}
+
+@keyframes fallen {
+  30% {
+    transform: scale(1.18) rotate(-4deg);
+  }
+}
+
+.head {
+  display: block;
+  flex: none;
+  width: auto;
+  aspect-ratio: 1;
+}
+
+.head .slash,
+.head .ko {
+  display: none;
+}
+
+.out .head .slash,
+.head.out .slash,
+.out .head .ko,
+.head.out .ko {
+  display: inline;
+}
+
+.out .head .shades,
+.head.out .shades {
+  display: none;
+}
+
 #revealed {
   position: absolute;
   top: calc(62px + var(--st));
@@ -625,13 +705,53 @@ input[type='text'] {
 }
 
 #lobby-players li {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding: 3px 9px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px 2px 3px;
   font-size: 15px;
   border-radius: 9px;
   background: #f1dfbd;
+}
+
+#lobby-players li > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#lobby-players .head {
+  height: 26px;
+}
+
+/* Con le barre di Safari c’è poco spazio: righe più basse, il resto si scorre. */
+@media (max-height: 320px) {
+  #lobby-players {
+    gap: 3px 5px;
+  }
+
+  #lobby-players li {
+    padding-block: 0;
+    font-size: 14px;
+  }
+
+  #lobby-players .head {
+    height: 20px;
+  }
+}
+
+.who {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.who .head {
+  height: 24px;
+}
+
+#mp-name[aria-invalid] {
+  border-color: var(--red);
 }
 
 #lobby-players li.me {
@@ -646,7 +766,7 @@ input[type='text'] {
 #lobby-players li.free {
   background: none;
   border: 2px dashed rgba(58, 42, 30, 0.35);
-  padding: 1px 7px;
+  padding: 4px 7px;
   color: rgba(58, 42, 30, 0.7);
 }
 

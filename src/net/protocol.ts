@@ -26,6 +26,13 @@ export const NET = {
   maxRewind: 0.4,
 } as const;
 
+/** Nome da mostrare, oppure '' se non c'è niente di leggibile: senza nome non si entra. */
+export function cleanName(raw: unknown): string {
+  const s = typeof raw === 'string' ? raw : '';
+  const name = [...s.normalize('NFC').replace(/[\p{C}\p{Z}\s]+/gu, ' ').trim()].slice(0, NET.nameMax).join('').trim();
+  return /[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(name) ? name : '';
+}
+
 export const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 export const CODE_LENGTH = 5;
 export const CODE_RE = new RegExp(`^[${CODE_ALPHABET}]{${CODE_LENGTH}}$`);
@@ -61,10 +68,14 @@ export type RoomPhase = 'lobby' | 'countdown' | 'playing';
 export interface RoomPlayer {
   id: number;
   name: string;
+  /** Da 0 a `maxPlayers` - 1, diverso per ogni giocatore della stanza. */
+  color: number;
   online: boolean;
   host: boolean;
   /** Entrato a partita iniziata: gioca la prossima. */
   waiting: boolean;
+  /** Eliminato nella partita in corso. Non dice quale fosse la sua pecora. */
+  out: boolean;
 }
 
 export interface RoomInfo {
@@ -81,6 +92,8 @@ export interface RoomInfo {
 export interface EndAgent {
   sheep: number;
   name: string;
+  /** Nullo per i bot. */
+  color: number | null;
   bot: boolean;
   you: boolean;
   alive: boolean;
@@ -89,7 +102,7 @@ export interface EndAgent {
   winner: boolean;
 }
 
-export type ErrorCode = 'full' | 'missing' | 'replaced' | 'bad';
+export type ErrorCode = 'full' | 'missing' | 'replaced' | 'name' | 'bad';
 
 export type ServerMessage =
   | { t: 'joined'; token: string }

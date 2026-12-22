@@ -37,6 +37,8 @@ try {
   await anna.page.click('#open-multi');
   await wait(anna, 'mp-create');
   await anna.page.screenshot({ path: `${out}/1-ingresso.png` });
+  await anna.page.click('#mp-create');
+  check((await text(anna, 'mp-error')).includes('nome') && !(await visible(anna, 'lobby')), 'senza nome non si crea la stanza');
   await anna.page.fill('#mp-name', 'Anna');
   await anna.page.click('#mp-create');
   await wait(anna, 'lobby');
@@ -59,6 +61,8 @@ try {
   await Promise.all([wait(anna, 'hud'), wait(bruno, 'hud')]);
   await anna.page.waitForFunction(() => /^3:5/.test(document.getElementById('timer').innerText), null, { timeout: 15000 });
   check(true, 'partita iniziata');
+  const strip = await anna.page.locator('#players li').evaluateAll((l) => l.map((x) => [x.innerText, getComputedStyle(x).backgroundColor]));
+  check(strip.length === 2 && strip[1][0].includes('<b>Bruno</b>') && strip[0][1] !== strip[1][1], 'in partita si vedono i nomi, ognuno con il suo colore');
   await bruno.page.keyboard.down('KeyW');
   await bruno.page.waitForTimeout(1500);
   await bruno.page.keyboard.up('KeyW');
@@ -67,6 +71,7 @@ try {
   // Carla arriva tardi.
   const carla = await phone('Carla', `${base}/r/${code}`);
   await wait(carla, 'mp-enter');
+  await carla.page.fill('#mp-name', 'Carla');
   await carla.page.click('#mp-enter');
   await wait(carla, 'hud');
   check(!(await visible(carla, 'buttons')), 'chi arriva tardi guarda soltanto');
@@ -111,6 +116,7 @@ try {
   for (const p of [anna, bruno, carla]) await p.ctx.close();
   const ghost = await phone('Fantasma', `${base}/r/ZZZZZ`);
   await wait(ghost, 'mp-enter');
+  await ghost.page.fill('#mp-name', 'Fantasma');
   await ghost.page.click('#mp-enter');
   await ghost.page.waitForFunction(() => document.getElementById('mp-error').innerText.length > 0, null, { timeout: 10000 });
   check((await text(ghost, 'mp-error')).includes('non esiste'), 'stanza inesistente spiegata');
