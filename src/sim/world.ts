@@ -12,6 +12,8 @@ export interface Box {
   height: number;
   /** Blocca vista e proiettili. */
   blocksSight: boolean;
+  /** Blocca il passaggio. */
+  solid: boolean;
 }
 
 interface Rect {
@@ -30,7 +32,37 @@ export interface Tree {
   sightR: number;
   kind: 'pine' | 'round';
   scale: number;
+  /** Falso quando ne resta solo il ceppo. */
+  blocksSight: boolean;
 }
+
+/** Un tratto di recinto fra due pali, o un cancello: si rompe da solo. */
+export interface Panel {
+  ax: number;
+  az: number;
+  bx: number;
+  bz: number;
+}
+
+export type PropKind = Exclude<BoxKind, 'barn' | 'trough'> | 'tree' | 'fence' | 'gate';
+
+/** Qualcosa che gli spari possono rompere. */
+export interface Prop {
+  /** Posizione in `World.props`: uguale per server e telefoni. */
+  id: number;
+  kind: PropKind;
+  /** Colpi presi finora. */
+  hits: number;
+  box?: Box;
+  tree?: Tree;
+  panel?: Panel;
+}
+
+/** 0 = intero, 1 = rovinato, 2 = distrutto. */
+export type PropStage = 0 | 1 | 2;
+
+/** Mezza larghezza dei cancelli sui lati corti (m). */
+const GATE_HALF = 2.2;
 
 /** Tolleranza: chi striscia già contro un lato non risulta bloccato (m). */
 const SKIN = 0.05;
@@ -73,7 +105,8 @@ function around(p: Vec2, goal: Vec2, r: Rect, pad: number, wide: number, turns: 
 
 /**
  * Layout statico del pascolo: un solo prato recintato, con il fienile
- * nell'angolo nord-est e due cancelli chiusi sui lati corti.
+ * nell'angolo nord-est e due cancelli chiusi sui lati corti. Gli spari rompono
+ * quasi tutto, ma il confine del prato resta invalicabile anche col recinto a pezzi.
  */
 export class World {
   readonly halfW: number;
@@ -82,8 +115,13 @@ export class World {
   private readonly avoidLook: number;
   readonly boxes: Box[];
   readonly trees: Tree[];
+  /** Tutto ciò che si può rompere, recinto compreso. */
+  readonly props: Prop[];
+  /** Tratti dritti del recinto, da palo a palo. */
+  readonly fences: Panel[][];
   /** Ingombri di ostacoli e tronchi, per aggirarli. */
-  private readonly solids: Rect[];
+  private solids: Rect[];
+  private readonly needed: Config['breaking'];
   readonly barnFront: Vec2 = { x: 11.5, z: -13 };
   /** Centro del gregge a inizio partita. */
   readonly flockStart: Vec2 = { x: -6, z: 1 };
@@ -98,9 +136,10 @@ export class World {
     this.halfD = cfg.world.halfDepth;
     this.sheepRadius = cfg.flock.radius;
     this.avoidLook = cfg.world.avoidLook;
+    this.needed = cfg.breaking;
 
     const box = (kind: BoxKind, minX: number, minZ: number, w: number, d: number, height: number): Box => ({
-      kind, minX, maxX: minX + w, minZ, maxZ: minZ + d, height, blocksSight: kind !== 'trough',
+      kind, minX, maxX: minX + w, minZ, maxZ: minZ + d, height, blocksSight: kind !== 'trough', solid: true,
     });
     const tractor = box('tractor', 6, 12, 4.4, 2.4, 2.6);
     const trailer = box('trailer', 1, 12.1, 5, 2.2, 2.4);
@@ -125,7 +164,7 @@ export class World {
     ];
 
     const t = (x: number, z: number, kind: Tree['kind'], scale = 1): Tree => ({
-      x, z, kind, scale, r: 0.45 * scale, sightR: 0.5 * scale,
+      x, z, kind, scale, r: 0.45 * scale, sightR: 0.5 * scale, blocksSight: true,
     });
     this.trees = [
       t(-24, -15, 'pine', 2.0), t(-24.5, 10.5, 'round', 1.9), t(-7, -16.5, 'pine', 1.7),
@@ -134,22 +173,107 @@ export class World {
       t(24, -3.5, 'pine', 1.7),
     ];
 
-    // Trattore e rimorchio agganciati si aggirano come un pezzo solo.
-    const convoy: Rect = {
-      minX: Math.min(tractor.minX, trailer.minX), maxX: Math.max(tractor.maxX, trailer.maxX),
-      minZ: Math.min(tractor.minZ, trailer.minZ), maxZ: Math.max(tractor.maxZ, trailer.maxZ),
-    };
-    this.solids = [
-      ...this.boxes.filter((b) => b !== tractor && b !== trailer),
-      convoy,
-      ...this.trees.map((o) => ({ minX: o.x - o.r, maxX: o.x + o.r, minZ: o.z - o.r, maxZ: o.z + o.r })),
-    ];
+    this.fences = this.layFences();
+    const breakable: Omit<Prop, 'id' | 'hits'>[] = [];
+    for (const b of this.boxes) if (b.kind !== 'barn' && b.kind !== 'trough') breakable.push({ kind: b.kind, box: b });
+    for (const tree of this.trees) breakable.push({ kind: 'tree', tree });
+    for (const x of [-this.halfW, this.halfW]) breakable.push({ kind: 'gate', panel: { ax: x, az: -GATE_HALF, bx: x, bz: GATE_HALF } });
+    for (const panel of this.fences.flat()) breakable.push({ kind: 'fence', panel });
+    this.props = breakable.map((p, id) => ({ ...p, id, hits: 0 }));
+    this.solids = this.listSolids();
 
     this.troughSpots = [];
     for (let i = 0; i < 5; i++) this.troughSpots.push({ x: -20.5 + i * 0.95, z: 13.7 });
 
     this.outerGates = [{ x: -this.halfW, z: 0 }, { x: this.halfW, z: 0 }];
     this.bucketSpots = [{ x: 12, z: -7 }, { x: -18.5, z: 13 }, { x: 8, z: 10.5 }];
+  }
+
+  private layFences(): Panel[][] {
+    const w = this.halfW;
+    const d = this.halfD;
+    const sides: [number, number, number, number][] = [
+      [-w, -d, w, -d], [-w, d, w, d],
+      [-w, -d, -w, -GATE_HALF], [-w, GATE_HALF, -w, d], [w, -d, w, -GATE_HALF], [w, GATE_HALF, w, d],
+    ];
+    return sides.map(([ax, az, bx, bz]) => {
+      const n = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) / 2.5));
+      const at = (i: number): [number, number] => [ax + ((bx - ax) * i) / n, az + ((bz - az) * i) / n];
+      return Array.from({ length: n }, (_, i) => {
+        const [x0, z0] = at(i);
+        const [x1, z1] = at(i + 1);
+        return { ax: x0, az: z0, bx: x1, bz: z1 };
+      });
+    });
+  }
+
+  private listSolids(): Rect[] {
+    const out: Rect[] = [];
+    // Trattore e rimorchio agganciati si aggirano come un pezzo solo.
+    const trailer = this.boxes.find((b) => b.kind === 'trailer')!;
+    const tractor = this.boxes.find((b) => b.kind === 'tractor')!;
+    for (const b of this.boxes) if (b.solid && b !== tractor && b !== trailer) out.push(b);
+    out.push({
+      minX: Math.min(tractor.minX, trailer.minX), maxX: Math.max(tractor.maxX, trailer.maxX),
+      minZ: Math.min(tractor.minZ, trailer.minZ), maxZ: Math.max(tractor.maxZ, trailer.maxZ),
+    });
+    for (const o of this.trees) out.push({ minX: o.x - o.r, maxX: o.x + o.r, minZ: o.z - o.r, maxZ: o.z + o.r });
+    return out;
+  }
+
+  // -------------------------------------------------------------- rotture
+
+  stage(p: Prop): PropStage {
+    return p.hits >= this.needed[p.kind] ? 2 : p.hits > 0 ? 1 : 0;
+  }
+
+  /** Colpi presi da ogni oggetto: tutto ciò che serve a ricostruire i danni. */
+  get damage(): number[] {
+    return this.props.map((p) => p.hits);
+  }
+
+  /** Porta un oggetto a `hits` colpi. I danni non si riparano: un valore più basso si ignora. */
+  setHits(id: number, hits: number): void {
+    const p = this.props[id];
+    if (!p || !(hits > p.hits)) return;
+    p.hits = Math.min(hits, this.needed[p.kind]);
+    if (this.stage(p) < 2) return;
+    // Fieno e legna si spargono e ci si passa sopra; carcasse e ceppi restano d'intralcio, ma non coprono più.
+    if (p.box) {
+      p.box.blocksSight = false;
+      p.box.solid = p.kind === 'tractor' || p.kind === 'trailer';
+    } else if (p.tree) p.tree.blocksSight = false;
+    this.solids = this.listSolids();
+  }
+
+  /**
+   * Dove finisce un colpo che parte da (x,z) in direzione (dx,dz), unitaria: distanza
+   * percorsa e oggetto colpito, se si può rompere. Dai buchi del recinto i colpi escono.
+   */
+  shotHit(x: number, z: number, dx: number, dz: number, range: number): { dist: number; prop: Prop | null } {
+    const bx = x + dx * range;
+    const bz = z + dz * range;
+    const blocked = this.rayBlock(x, z, bx, bz) * range;
+    const toX = Math.abs(dx) < 1e-9 ? Infinity : ((dx > 0 ? this.halfW : -this.halfW) - x) / dx;
+    const toZ = Math.abs(dz) < 1e-9 ? Infinity : ((dz > 0 ? this.halfD : -this.halfD) - z) / dz;
+    const edge = Math.max(0, Math.min(toX, toZ));
+    const dist = Math.min(blocked, edge, range);
+    if (dist >= range) return { dist: range, prop: null };
+    const px = x + dx * dist;
+    const pz = z + dz * dist;
+    const near = 0.02;
+    const prop = this.props.find((p) => {
+      if (this.stage(p) === 2) return false;
+      if (p.panel) {
+        const { ax, az, bx: cx, bz: cz } = p.panel;
+        return edge <= blocked && px > ax - near && px < cx + near && pz > az - near && pz < cz + near;
+      }
+      if (edge < blocked) return false;
+      if (p.tree) return Math.hypot(px - p.tree.x, pz - p.tree.z) < p.tree.sightR + near;
+      const b = p.box!;
+      return px > b.minX - near && px < b.maxX + near && pz > b.minZ - near && pz < b.maxZ + near;
+    }) ?? null;
+    return { dist: !prop && edge <= blocked ? range : dist, prop };
   }
 
   /** Spinge un cerchio fuori da recinzioni e ostacoli. Restituisce true se è stato spostato. */
@@ -166,6 +290,7 @@ export class World {
     }
 
     for (const b of this.boxes) {
+      if (!b.solid) continue;
       const cx = clamp(p.x, b.minX, b.maxX);
       const cz = clamp(p.z, b.minZ, b.maxZ);
       const dx = p.x - cx;
@@ -241,6 +366,7 @@ export class World {
     const a = dx * dx + dz * dz;
     if (a > 1e-9) {
       for (const t of this.trees) {
+        if (!t.blocksSight) continue;
         const fx = ax - t.x;
         const fz = az - t.z;
         const bq = 2 * (fx * dx + fz * dz);

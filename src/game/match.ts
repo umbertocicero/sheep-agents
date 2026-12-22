@@ -15,7 +15,7 @@ import { Coach } from './coach';
 import { HeadLook } from './headLook';
 import { Spectator } from './spectator';
 import { Trigger } from './trigger';
-import { fmtTime, paintHud, playLanding, playPanic, type Hud } from './hud';
+import { fmtTime, paintHud, playDamage, playLanding, playPanic, type Hud } from './hud';
 
 export interface MatchSummary {
   result: MatchResult;
@@ -86,7 +86,7 @@ export class Match {
       .map((id, i) => new BotBrain(id, diff, new Rng(deriveSeed(seed, 1000 + i)), this.cfg, this.sim.world));
     this.coach = new Coach(this.sim);
     this.voices = bleatVoices(this.sim.sheep.length, deriveSeed(seed, 500));
-    renderer.resetSheep(this.sim.sheep.length);
+    renderer.resetMatch(this.sim.sheep.length, this.sim.world);
     const p = this.sim.player!;
     renderer.rig.yaw = p.yaw;
     renderer.rig.pitch = this.cfg.camera.pitch;
@@ -223,6 +223,9 @@ export class Match {
           this.renderer.rig.addShake(Math.max(0, 0.35 - d * 0.015));
           break;
         }
+        case 'damage':
+          playDamage(this.sfx, this.renderer, this.sim.world, e);
+          break;
         case 'eliminated':
           fx.woolPuff(e.x, e.z, 26, 0.9, 1.2);
           this.sfx.poof(e.x, e.z);

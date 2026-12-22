@@ -1,7 +1,8 @@
 import type { Sfx } from '../audio/sfx';
 import type { Input } from '../input/input';
 import type { GameRenderer } from '../render/renderer';
-import type { PanicKind } from '../sim/types';
+import type { PanicKind, SimEvent } from '../sim/types';
+import type { World } from '../sim/world';
 
 export interface Hud {
   timer: HTMLElement;
@@ -84,6 +85,14 @@ export function playPanic(sfx: Sfx, renderer: GameRenderer, kind: PanicKind, x: 
       if (fromAgent === null) sfx.shot(x, z);
       break;
   }
+}
+
+/** Un colpo ha rovinato o distrutto un oggetto. `world` ne conosce già i danni. */
+export function playDamage(sfx: Sfx, renderer: GameRenderer, world: World, e: Extract<SimEvent, { type: 'damage' }>): void {
+  const p = world.props[e.prop];
+  if (!p) return;
+  renderer.damage(e);
+  sfx.smash(e.x, e.z, p.kind, world.stage(p) === 2);
 }
 
 /** Tonfo di un atterraggio, con un po' di lana se la pecora rotola. */

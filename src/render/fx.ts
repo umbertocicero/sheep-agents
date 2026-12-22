@@ -11,6 +11,31 @@ interface Puff {
   t: number;
   life: number;
   size: number;
+  color: number;
+  /** Il fumo sale, la lana ricade. */
+  gravity: number;
+}
+
+/** Scheggia, asse, filo di fieno o foglia che vola via. */
+interface Shard {
+  p: THREE.Vector3;
+  v: THREE.Vector3;
+  size: THREE.Vector3;
+  q: THREE.Quaternion;
+  axis: THREE.Vector3;
+  spin: number;
+  t: number;
+  life: number;
+  gravity: number;
+  color: number;
+}
+
+export interface ShardStyle {
+  colors: readonly number[];
+  /** Lunghezza, spessore e larghezza massime (m). */
+  size: readonly [number, number, number];
+  /** Le foglie planano. */
+  gravity?: number;
 }
 
 interface Tracer {
@@ -23,7 +48,12 @@ export class Fx {
   readonly group = new THREE.Group();
   private readonly puffMesh: THREE.InstancedMesh;
   private readonly puffs: Puff[] = [];
-  private readonly max = 120;
+  private readonly max = 160;
+  private readonly shardMesh: THREE.InstancedMesh;
+  private readonly shards: Shard[] = [];
+  private readonly maxShards = 260;
+  private readonly c = new THREE.Color();
+  private readonly turn = new THREE.Quaternion();
   private readonly tracers: Tracer[] = [];
   private readonly m = new THREE.Matrix4();
   private readonly zero = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -36,10 +66,63 @@ export class Fx {
     this.puffMesh.frustumCulled = false;
     this.puffMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     for (let i = 0; i < this.max; i++) this.puffMesh.setMatrixAt(i, this.zero);
-    this.group.add(this.puffMesh);
+    this.shardMesh = new THREE.InstancedMesh(paint(new THREE.BoxGeometry(1, 1, 1), 0xffffff), flatMat(), this.maxShards);
+    this.shardMesh.frustumCulled = false;
+    this.shardMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.shardMesh.count = 0;
+    // I colori per istanza vanno creati prima del primo disegno.
+    this.puffMesh.setColorAt(0, this.c.set(0xffffff));
+    this.shardMesh.setColorAt(0, this.c);
+    this.group.add(this.puffMesh, this.shardMesh);
   }
 
-  woolPuff(x: number, z: number, count = 18, y = 0.8, power = 1): void {
+  /** Pezzi che schizzano da (x,y,z), un po' all'indietro rispetto al colpo (dx,dz). */
+  burst(x: number, y: number, z: number, count: number, style: ShardStyle, power = 1, dx = 0, dz = 0): void {
+    for (let i = 0; i < count; i++) {
+      if (this.shards.length >= this.maxShards) this.shards.shift();
+      const a = Math.random() * Math.PI * 2;
+      const sp = (0.8 + Math.random() * 2.6) * power;
+      const k = 0.45 + Math.random() * 0.55;
+      this.shards.push({
+        p: new THREE.Vector3(x + Math.sin(a) * 0.2, y + (Math.random() - 0.5) * 0.4, z + Math.cos(a) * 0.2),
+        v: new THREE.Vector3(Math.sin(a) * sp - dx * power, (1.5 + Math.random() * 3) * power, Math.cos(a) * sp - dz * power),
+        size: new THREE.Vector3(style.size[0] * k, style.size[1], style.size[2] * k),
+        q: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.random() * 6, Math.random() * 6, 0)),
+        axis: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(),
+        spin: 4 + Math.random() * 8, t: 0, life: 1.1 + Math.random() * 0.9, gravity: style.gravity ?? 11,
+        color: style.colors[i % style.colors.length],
+      });
+    }
+  }
+
+  private updateShards(dt: number): void {
+    for (let i = this.shards.length - 1; i >= 0; i--) {
+      const s = this.shards[i];
+      s.t += dt;
+      if (s.t >= s.life) {
+        this.shards.splice(i, 1);
+        continue;
+      }
+      s.v.y -= s.gravity * dt;
+      s.p.addScaledVector(s.v, dt);
+      if (s.p.y < 0.06) {
+        s.p.y = 0.06;
+        s.v.set(s.v.x * 0.4, Math.abs(s.v.y) * 0.25, s.v.z * 0.4);
+        s.spin *= 0.3;
+      }
+      s.q.premultiply(this.turn.setFromAxisAngle(s.axis, s.spin * dt));
+    }
+    this.shardMesh.count = this.shards.length;
+    this.shards.forEach((s, i) => {
+      const k = Math.min(1, (s.life - s.t) / 0.3);
+      this.shardMesh.setMatrixAt(i, this.m.compose(s.p, s.q, this.s.copy(s.size).multiplyScalar(k)));
+      this.shardMesh.setColorAt(i, this.c.set(s.color));
+    });
+    this.shardMesh.instanceMatrix.needsUpdate = true;
+    this.shardMesh.instanceColor!.needsUpdate = true;
+  }
+
+  woolPuff(x: number, z: number, count = 18, y = 0.8, power = 1, color = 0xffffff): void {
     for (let i = 0; i < count; i++) {
       if (this.puffs.length >= this.max) this.puffs.shift();
       const a = Math.random() * Math.PI * 2;
@@ -48,9 +131,19 @@ export class Fx {
       this.puffs.push({
         x, y, z,
         vx: Math.cos(a) * sp, vy: 1 + up * 3 * power, vz: Math.sin(a) * sp,
-        t: 0, life: 0.7 + Math.random() * 0.6, size: 0.6 + Math.random() * 0.9,
+        t: 0, life: 0.7 + Math.random() * 0.6, size: 0.6 + Math.random() * 0.9, color, gravity: 2.5,
       });
     }
+  }
+
+  /** Uno sbuffo di fumo che sale piano. */
+  smoke(x: number, z: number, color: number): void {
+    if (this.puffs.length >= this.max) this.puffs.shift();
+    const drift = () => (Math.random() - 0.5) * 0.6;
+    this.puffs.push({
+      x: x + drift(), y: 0.9, z: z + drift(), vx: drift(), vy: 1.1 + Math.random() * 0.4, vz: drift(),
+      t: 0, life: 1.8 + Math.random() * 0.8, size: 1 + Math.random() * 0.7, color, gravity: 0,
+    });
   }
 
   shot(x: number, z: number, tx: number, tz: number): void {
@@ -81,7 +174,7 @@ export class Fx {
       }
       p.vx *= 1 - dt * 3;
       p.vz *= 1 - dt * 3;
-      p.vy -= dt * 2.5;
+      p.vy -= dt * p.gravity;
       p.x += p.vx * dt;
       p.y = Math.max(0.1, p.y + p.vy * dt);
       p.z += p.vz * dt;
@@ -96,8 +189,11 @@ export class Fx {
       const sc = p.size * (k < 0.2 ? k / 0.2 : 1 - (k - 0.2) / 0.8);
       this.m.compose(this.v.set(p.x, p.y, p.z), this.q.identity(), this.s.set(sc, sc, sc));
       this.puffMesh.setMatrixAt(i, this.m);
+      this.puffMesh.setColorAt(i, this.c.set(p.color));
     }
     this.puffMesh.instanceMatrix.needsUpdate = true;
+    this.puffMesh.instanceColor!.needsUpdate = true;
+    this.updateShards(dt);
 
     for (let i = this.tracers.length - 1; i >= 0; i--) {
       const t = this.tracers[i];

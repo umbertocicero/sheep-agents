@@ -396,6 +396,28 @@ describe('partita online', () => {
     expect(jumps.length).toBe(1);
   });
 
+  it('gli oggetti rotti li vedono tutti, anche chi arriva o si ricollega dopo', () => {
+    const bed = new Bed();
+    const a = bed.join('Anna');
+    const b = bed.join('Bruno');
+    bed.start(a);
+    expect(a.last('match')!.damage!.every((n) => n === 0)).toBe(true);
+    // Mira a caso finché un colpo non finisce contro qualcosa.
+    const damaged = (p: Phone) => p.messages.flatMap((m) => (m.t === 'ev' ? m.e : [])).filter((e) => e.type === 'damage');
+    for (let i = 0; i < 12 && !damaged(b).length; i++) {
+      a.tell({ ...still(i * 30, FLAG.aim), y: i, a: i });
+      bed.run(0.8);
+      a.tell({ ...still(i * 30 + 24, FLAG.aim | FLAG.fire), y: i, a: i });
+      bed.run(0.2);
+      if (a.room.phase !== 'playing') break;
+    }
+    const seen = damaged(b);
+    expect(seen.length).toBeGreaterThan(0);
+    expect(damaged(a)).toEqual(seen);
+    const late = bed.join('Carla');
+    for (const e of seen) if (e.type === 'damage') expect(late.last('match')!.damage![e.prop]).toBeGreaterThanOrEqual(e.hits);
+  });
+
   it('chi manda troppi messaggi viene scollegato', () => {
     const { bed, a } = playing();
     for (let i = 0; i < 400; i++) a.tell(still(i));

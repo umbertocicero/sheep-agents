@@ -2,7 +2,7 @@ import { bleatVoices } from '../audio/bleats';
 import type { Sfx } from '../audio/sfx';
 import { CONFIG, cloneConfig, type Config } from '../config';
 import { HeadLook } from '../game/headLook';
-import { paintHud, playLanding, playPanic, type Hud } from '../game/hud';
+import { paintHud, playDamage, playLanding, playPanic, type Hud } from '../game/hud';
 import { Spectator } from '../game/spectator';
 import { Trigger } from '../game/trigger';
 import type { Input } from '../input/input';
@@ -59,6 +59,8 @@ export class OnlineMatch {
     readonly sheepId: number | null,
     count: number,
     voices: number,
+    /** Danni già fatti agli oggetti, per chi entra a partita iniziata. */
+    damage: readonly number[],
     private readonly duration: number,
     private readonly renderer: GameRenderer,
     private readonly input: Input,
@@ -69,7 +71,8 @@ export class OnlineMatch {
     this.view = new NetWorld(this.cfg, count);
     this.world = new World(this.cfg);
     this.voices = bleatVoices(count, voices);
-    renderer.resetSheep(count);
+    damage.forEach((hits, prop) => this.world.setHits(prop, hits));
+    renderer.resetMatch(count, this.world);
     renderer.sheep.showAgents = false;
     renderer.rig.pitch = this.cfg.camera.pitch;
     this.spectator = new Spectator(this.cfg, renderer.rig);
@@ -121,6 +124,12 @@ export class OnlineMatch {
   /** Dopo una riconnessione il server non ricorda l'ultimo comando. */
   resend(): void {
     this.sent = null;
+  }
+
+  /** Dopo una riconnessione: gli oggetti rotti nel frattempo. */
+  syncDamage(damage: readonly number[]): void {
+    damage.forEach((hits, prop) => this.world.setHits(prop, hits));
+    this.renderer.env.breakables.reset(this.world);
   }
 
   private step(): void {
@@ -295,6 +304,10 @@ export class OnlineMatch {
         case 'shot':
           fx.shot(e.x, e.z, e.tx, e.tz);
           this.sfx.shot(e.x, e.z);
+          break;
+        case 'damage':
+          this.world.setHits(e.prop, e.hits);
+          playDamage(this.sfx, this.renderer, this.world, e);
           break;
         case 'eliminated':
           fx.woolPuff(e.x, e.z, 26, 0.9, 1.2);

@@ -188,8 +188,10 @@ export class OnlineUi {
         break;
       case 'match':
         // Dopo una riconnessione si riprende la stessa partita.
-        if (this.match && this.match.sheepId === m.sheep) this.match.resend();
-        else this.begin(m.sheep, m.count, m.duration, m.voices ?? 0);
+        if (this.match && this.match.sheepId === m.sheep) {
+          this.match.resend();
+          this.match.syncDamage(m.damage ?? []);
+        } else this.begin(m.sheep, m.count, m.duration, m.voices ?? 0, m.damage ?? []);
         break;
       case 'ev':
         this.match?.queue(m.time, m.e);
@@ -321,14 +323,14 @@ export class OnlineUi {
 
   // ------------------------------------------------------------ partita
 
-  private begin(sheep: number | null, count: number, duration: number, voices: number): void {
+  private begin(sheep: number | null, count: number, duration: number, voices: number, damage: readonly number[]): void {
     this.stopMatch();
     const { renderer, input, sfx, hud, show } = this.d;
     this.d.enter();
     input.reset();
     input.enabled = true;
     this.menuOpen = false;
-    this.match = new OnlineMatch(sheep, count, voices, duration, renderer, input, sfx, hud, (c) => this.client?.send(c));
+    this.match = new OnlineMatch(sheep, count, voices, damage, duration, renderer, input, sfx, hud, (c) => this.client?.send(c));
     if (this.room) this.strip.sync(this.room);
     this.match.showFps = this.d.showFps();
     for (const id of ['menu', 'multi', 'lobby', 'results', 'online-menu']) show(id, false);
