@@ -800,16 +800,6 @@ input[type='text'] {
   text-align: left;
 }
 
-#lobby-bots {
-  flex: none;
-  flex-wrap: nowrap;
-}
-
-#lobby-difficulty button {
-  font-size: 14px;
-  padding: 5px 9px;
-}
-
 .lobby-actions {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

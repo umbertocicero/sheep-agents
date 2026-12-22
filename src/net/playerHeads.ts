@@ -2,7 +2,6 @@ import type { RoomInfo } from './protocol';
 
 /** Un colore per giocatore, tutti abbastanza chiari per il testo scuro. */
 export const PLAYER_COLORS = ['#ff7f6e', '#5fb4ff', '#ffdf4a', '#74d656', '#c99cff', '#ffa733', '#3fd3c6', '#ff9fd8'];
-const BOT_COLOR = '#d8ccb6';
 
 // Testina originale: muso scuro, ciuffo di lana e occhiali da agente. Da eliminata perde gli occhiali e viene sbarrata.
 const HEAD = `
@@ -31,14 +30,14 @@ const HEAD = `
   <path d="M11 53L53 11" stroke="#e0452b" stroke-width="6"/>
 </g>`;
 
-/** Testina di pecora del colore di un giocatore (null: un bot). */
-export function sheepHead(color: number | null, out = false): SVGSVGElement {
+/** Testina di pecora del colore di un giocatore. */
+export function sheepHead(color: number, out = false): SVGSVGElement {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', '0 0 64 64');
   svg.setAttribute('class', out ? 'head out' : 'head');
   svg.setAttribute('aria-hidden', 'true');
   svg.innerHTML = HEAD;
-  svg.querySelector('.disc')!.setAttribute('fill', color === null ? BOT_COLOR : PLAYER_COLORS[color % PLAYER_COLORS.length]);
+  svg.querySelector('.disc')!.setAttribute('fill', PLAYER_COLORS[color % PLAYER_COLORS.length]);
   return svg;
 }
 

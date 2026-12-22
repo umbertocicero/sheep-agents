@@ -1,4 +1,3 @@
-import type { Difficulty } from '../config';
 import type { EndReason, PublicSheep, SimEvent } from '../sim/types';
 
 /** Protocollo tra client e stanza. Il client non riceve mai ruoli, seed o l'abbinamento nome-pecora prima della fine. */
@@ -6,14 +5,12 @@ import type { EndReason, PublicSheep, SimEvent } from '../sim/types';
 export const NET = {
   maxPlayers: 8,
   minPlayers: 2,
-  /** Agenti totali: i bot riempiono fino a questo numero. */
-  agents: 6,
   countdown: 5,
   snapshotEvery: 2,
   nameMax: 16,
   /** Senza messaggi per questo tempo, in partita la pecora bruca da sola (s). */
   silentNeutral: 3,
-  /** In partita, dopo questo tempo scollegato la pecora passa a un bot (s). */
+  /** In partita, dopo questo tempo scollegato si esce dal gioco e la pecora torna una pecora vera (s). */
   matchGrace: 30,
   /** Fuori partita un telefono muto per questo tempo risulta scollegato (s). */
   lobbySilent: 45,
@@ -58,7 +55,6 @@ export type ClientMessage =
   | { t: 'hello'; name: string; token?: string }
   | { t: 'start' }
   | { t: 'cancel' }
-  | { t: 'difficulty'; d: Difficulty }
   | { t: 'leave' }
   | { t: 'ping' }
   | NetCommand;
@@ -84,7 +80,6 @@ export interface RoomInfo {
   phase: RoomPhase;
   you: number;
   players: RoomPlayer[];
-  difficulty: Difficulty;
   /** Secondi mancanti alla partenza. */
   countdown: number;
 }
@@ -92,9 +87,9 @@ export interface RoomInfo {
 export interface EndAgent {
   sheep: number;
   name: string;
-  /** Nullo per i bot. */
-  color: number | null;
-  bot: boolean;
+  color: number;
+  /** Ha lasciato la partita prima della fine, da vivo. */
+  left: boolean;
   you: boolean;
   alive: boolean;
   kills: number;
