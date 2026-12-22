@@ -299,11 +299,12 @@ export class SheepRenderer {
       this.mPart.multiply(this.mTmp);
       if (!hidden) this.put(this.neck, this.mPart, a.tint);
 
-      // zampe
+      // zampe: da morta restano all'aria, divaricate e rigide
+      const stiff = sh.alive ? 0 : Math.min(1, Math.max(0, now - sh.deathTime) / 0.45);
       for (let l = 0; l < 4; l++) {
         const [lx, lz] = LEGS[l];
         const sign = l === 0 || l === 3 ? 1 : -1;
-        const swing = Math.sin(a.phase) * legSwingK * sign + legUp * sign + tuck * (lz > 0 ? 1 : -1);
+        const swing = Math.sin(a.phase) * legSwingK * sign + legUp * sign + tuck * (lz > 0 ? 1 : -1) - 0.35 * stiff * Math.sign(lz);
         this.mPart.copy(this.mBody);
         if (l === GUN_LEG && aim > 0) {
           // La zampa si alza in avanti, un po' in fuori per non coprire il muso.
@@ -314,7 +315,7 @@ export class SheepRenderer {
         } else {
           this.mTmp.makeTranslation(lx, 0.52, lz);
           this.mPart.multiply(this.mTmp);
-          this.mTmp.makeRotationX(swing);
+          this.mTmp.makeRotationFromEuler(this.e.set(swing, 0, 0.38 * stiff * Math.sign(lx), 'ZXY'));
           this.mPart.multiply(this.mTmp);
         }
         if (!hidden) this.put(this.legs, this.mPart);

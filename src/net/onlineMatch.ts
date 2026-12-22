@@ -2,6 +2,7 @@ import type { Sfx } from '../audio/sfx';
 import { cloneConfig, type Config } from '../config';
 import { HeadLook } from '../game/headLook';
 import { paintHud, playLanding, playPanic, type Hud } from '../game/hud';
+import { Spectator } from '../game/spectator';
 import type { Input } from '../input/input';
 import type { GameRenderer } from '../render/renderer';
 import { isJumping, jumpPhase, lerpPhase, newJump } from '../sim/jump';
@@ -43,8 +44,7 @@ export class OnlineMatch {
   private events: { time: number; e: SimEvent }[] = [];
   private toastUntil = 0;
   private aimProbe: { x: number; z: number; sheepId: number | null } = { x: 0, z: 0, sheepId: null };
-  private deadFor = 0;
-  private watchYaw = 0;
+  private readonly spectator: Spectator;
   private frames = 0;
   private fpsT = 0;
   showFps = false;
@@ -64,6 +64,7 @@ export class OnlineMatch {
     renderer.resetSheep(count);
     renderer.sheep.showAgents = false;
     renderer.rig.pitch = this.cfg.camera.pitch;
+    this.spectator = new Spectator(this.cfg, renderer.rig);
     if (sheepId === null) this.toast('Partita in corso: giochi la prossima', 4);
   }
 
@@ -191,12 +192,11 @@ export class OnlineMatch {
     }
     this.view.update(dt);
     const look = this.input.consumeLook();
-    if (inputOn) {
-      const sens = this.cfg.camera.lookSensitivity * (this.input.aiming ? 0.55 : 1);
+    const sens = this.cfg.camera.lookSensitivity * (this.input.aiming ? 0.55 : 1);
+    if (inputOn && !this.spectator.active) {
       this.renderer.rig.look(look.dx * sens, look.dy * sens);
       this.head.cameraMoved(look.dx * sens, look.dy * sens);
       if (look.zoom) this.renderer.rig.zoom(look.zoom);
-      this.watchYaw -= look.dx * sens;
     }
 
     const id = this.sheepId;
@@ -232,41 +232,31 @@ export class OnlineMatch {
     this.playEvents();
 
     const revealed = alive && (latest.sheep[id!].revealed || this.aimT > 0);
-    if (mine && (alive || this.deadFor < 2.5)) {
-      if (!alive) this.deadFor += dt;
-      this.renderer.render(this.view, 1, dt, id!, alive && this.aimT > 0, this.wall);
+    if (alive) {
+      this.renderer.render(this.view, 1, dt, id!, this.aimT > 0, this.wall);
       this.sfx.setListener(mine.x, mine.z, this.renderer.rig.yaw);
-    } else this.watch(dt);
+    } else {
+      if (!this.spectator.active) {
+        this.input.reset();
+        this.spectator.begin(mine);
+      }
+      const on = inputOn ? 1 : 0;
+      this.spectator.tick(dt, this.view.sheep, inputOn ? this.input.getMove() : { x: 0, y: 0, run: false },
+        { dx: look.dx * sens * on, dy: look.dy * sens * on, zoom: look.zoom * on });
+      this.renderer.renderWatch(this.view, 1, dt, this.wall, this.spectator);
+      this.sfx.setListener(this.spectator.x, this.spectator.z, this.renderer.rig.yaw);
+    }
     this.sfx.tick(this.wall);
 
     paintHud(this.hud, this.input, {
       left: Math.max(0, this.duration - latest.time), agents: latest.agentsAlive,
       revealed, aiming: alive && this.aimT > 0, ready: this.aimT >= this.cfg.agent.drawTime - 1e-6, alive, onTarget: this.aimProbe.sheepId !== null,
+      watching: !alive,
     });
-    this.hud.fire.parentElement?.classList.toggle('hidden', !alive);
     if (this.toastUntil && this.wall > this.toastUntil) {
       this.hud.toast.classList.remove('on');
       this.toastUntil = 0;
     }
-  }
-
-  /** Spettatore: telecamera alta che gira attorno al gregge. */
-  private watch(dt: number): void {
-    this.watchYaw += dt * 0.04;
-    let cx = 0;
-    let cz = 0;
-    let n = 0;
-    for (const s of this.view.sheep) {
-      if (!s.alive) continue;
-      cx += s.x;
-      cz += s.z;
-      n++;
-    }
-    cx /= n || 1;
-    cz /= n || 1;
-    const d = 20;
-    this.renderer.renderFree(this.view, 1, dt, this.wall, cx - Math.sin(this.watchYaw) * d, 11, cz - Math.cos(this.watchYaw) * d, cx, 0.5, cz);
-    this.sfx.setListener(cx, cz, this.watchYaw);
   }
 
   private playEvents(): void {

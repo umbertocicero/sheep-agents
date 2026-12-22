@@ -318,13 +318,14 @@ export class OnlineUi {
     const { renderer, input, sfx, hud, show } = this.d;
     this.d.enter();
     input.reset();
-    input.enabled = sheep !== null;
+    input.enabled = true;
     this.menuOpen = false;
     this.match = new OnlineMatch(sheep, count, duration, renderer, input, sfx, hud, (c) => this.client?.send(c));
     this.match.showFps = this.d.showFps();
     for (const id of ['menu', 'multi', 'lobby', 'results', 'online-menu']) show(id, false);
     show('hud', true);
     show('buttons', sheep !== null);
+    show('spectator', sheep === null);
     sfx.unlock();
     sfx.startAmbient();
   }
@@ -345,7 +346,7 @@ export class OnlineUi {
 
   private closeMenu(): void {
     this.menuOpen = false;
-    this.d.input.enabled = this.match?.sheepId !== null;
+    this.d.input.enabled = this.match !== null;
     this.d.show('online-menu', false);
   }
 

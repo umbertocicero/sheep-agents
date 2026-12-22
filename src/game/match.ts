@@ -11,6 +11,7 @@ import { Simulation } from '../sim/simulation';
 import type { Command, MatchResult, PanicKind, SimEvent } from '../sim/types';
 import { Coach } from './coach';
 import { HeadLook } from './headLook';
+import { Spectator } from './spectator';
 import { fmtTime, paintHud, playLanding, playPanic, type Hud } from './hud';
 
 export interface MatchSummary {
@@ -18,6 +19,8 @@ export interface MatchSummary {
   playerId: number;
   playerWon: boolean;
   draw: boolean;
+  /** Eliminato prima della fine. */
+  died: boolean;
   survived: number;
   kills: number;
   innocent: number;
@@ -37,6 +40,9 @@ export class Match {
   readonly coach: Coach;
   readonly cfg: Config;
   private readonly head: HeadLook;
+  private readonly spectator: Spectator;
+  /** Cosa pensavano i bot nel momento dell'eliminazione: poi se ne dimenticano. */
+  private lastOpinion: MatchSummary['opinion'] | null = null;
   private acc = 0;
   paused = false;
   finished = false;
@@ -62,6 +68,7 @@ export class Match {
   ) {
     this.cfg = cloneConfig();
     this.head = new HeadLook(this.cfg);
+    this.spectator = new Spectator(this.cfg, renderer.rig);
     this.sim = new Simulation({
       seed,
       config: this.cfg,
@@ -130,7 +137,10 @@ export class Match {
 
     const look = this.input.consumeLook();
     const sens = this.cfg.camera.lookSensitivity * (this.input.aiming ? 0.55 : 1);
-    if (!this.paused && !this.finished) {
+    const live = !this.paused && !this.finished;
+    if (live && this.spectator.active) {
+      this.spectator.tick(dt, this.sim.sheep, this.input.getMove(), { dx: look.dx * sens, dy: look.dy * sens, zoom: look.zoom });
+    } else if (live) {
       this.renderer.rig.look(look.dx * sens, look.dy * sens);
       this.head.cameraMoved(look.dx * sens, look.dy * sens);
       if (look.zoom) this.renderer.rig.zoom(look.zoom);
@@ -138,12 +148,12 @@ export class Match {
 
     const p = this.sim.player!;
     if (!this.paused && !this.finished) {
-      this.aimProbe = this.renderer.aimProbe(this.sim, p.id);
+      if (p.alive) this.aimProbe = this.renderer.aimProbe(this.sim, p.id);
       this.acc += Math.min(dt, 0.25);
       let first = true;
       let steps = 0;
       while (this.acc >= this.sim.dt && steps < 5) {
-        const cmds: Command[] = [this.playerCommand(first)];
+        const cmds: Command[] = p.alive ? [this.playerCommand(first)] : [];
         first = false;
         for (const b of this.bots) {
           if (!this.sim.sheep[b.id].alive) continue;
@@ -164,8 +174,10 @@ export class Match {
 
     const alpha = this.paused || this.finished ? 1 : clamp(this.acc / this.sim.dt, 0, 1);
     const aimingVisual = !!p.agent && p.agent.aimT > 0 && p.alive;
-    this.renderer.render(this.sim, alpha, dt, p.id, aimingVisual, this.wall);
-    this.sfx.setListener(p.x, p.z, this.renderer.rig.yaw);
+    if (this.spectator.active) this.renderer.renderWatch(this.sim, alpha, dt, this.wall, this.spectator);
+    else this.renderer.render(this.sim, alpha, dt, p.id, aimingVisual, this.wall);
+    const ear = this.spectator.active ? this.spectator : p;
+    this.sfx.setListener(ear.x, ear.z, this.renderer.rig.yaw);
     this.sfx.tick(this.wall);
     this.updateHud(false);
   }
@@ -198,14 +210,15 @@ export class Match {
         case 'shot': {
           fx.shot(e.x, e.z, e.tx, e.tz);
           this.sfx.shot(e.x, e.z);
-          const d = Math.hypot(e.x - p.x, e.z - p.z);
+          const ear = this.spectator.active ? this.spectator : p;
+          const d = Math.hypot(e.x - ear.x, e.z - ear.z);
           this.renderer.rig.addShake(Math.max(0, 0.35 - d * 0.015));
           break;
         }
         case 'eliminated':
           fx.woolPuff(e.x, e.z, 26, 0.9, 1.2);
           this.sfx.poof(e.x, e.z);
-          if (e.id === p.id) this.toast('Sei stato eliminato!', 3);
+          if (e.id === p.id) this.playerDied();
           else if (e.wasAgent) this.toast(e.by === p.id ? 'Agente eliminato!' : 'Un agente è caduto!', 2.2);
           else if (e.by === p.id) this.toast('Era una pecora vera!', 2.2);
           break;
@@ -216,6 +229,26 @@ export class Match {
           break;
       }
     }
+  }
+
+  /** La partita continua: da qui in poi si guarda. */
+  private playerDied(): void {
+    const p = this.sim.player!;
+    this.coach.finish();
+    this.lastOpinion = this.coach.botOpinions(this.bots);
+    this.input.reset();
+    this.spectator.begin(p);
+    this.toast('Sei stato eliminato!', 3);
+  }
+
+  get watchingFreely(): boolean {
+    return this.spectator.free;
+  }
+
+  /** Da eliminato: salta ai risultati senza aspettare la fine. */
+  stopWatching(): void {
+    if (!this.spectator.active || this.finished) return;
+    this.finish({ winnerId: null, draw: false, reason: 'player-eliminated', endedAt: this.sim.time });
   }
 
   private toast(msg: string, secs: number): void {
@@ -232,6 +265,7 @@ export class Match {
       left: Math.max(0, sim.mode.duration - sim.time), agents: sim.aliveAgents().length,
       revealed: sim.isRevealed(p), aiming: a.aimT > 0,
       ready: a.aimT >= this.cfg.agent.drawTime - 1e-6, alive: p.alive, onTarget: this.aimProbe.sheepId !== null,
+      watching: !p.alive,
     }, force);
     if (this.toastUntil && this.wall > this.toastUntil) {
       this.hud.toast.classList.remove('on');
@@ -244,8 +278,8 @@ export class Match {
   private finish(result: MatchResult): void {
     if (this.finished) return;
     this.finished = true;
-    this.coach.finish();
     const p = this.sim.player!;
+    if (p.alive) this.coach.finish();
     const a = p.agent!;
     const playerWon = !result.draw && result.winnerId === p.id;
     const mistakes = this.coach.mistakes.map((m) => `${fmtTime(m.at)} — ${m.text}`);
@@ -253,14 +287,16 @@ export class Match {
     if (this.coach.aims > 0) mistakes.unshift(`Hai estratto la pistola ${this.coach.aims} volt${this.coach.aims > 1 ? 'e' : 'a'} (ogni volta eri visibile)`);
     const killer = p.alive ? null : this.sim.sheep[p.killedBy];
     const summary: MatchSummary = {
-      result, playerId: p.id, playerWon, draw: result.draw,
+      result, playerId: p.id, playerWon, draw: result.draw && p.alive, died: !p.alive,
       survived: p.alive ? result.endedAt : p.deathTime,
       kills: a.kills, innocent: a.innocentHits, shotsUsed: a.shotsFired, aims: this.coach.aims,
-      mistakes, opinion: this.coach.botOpinions(this.bots), killerWasAgent: !!killer?.agent,
+      mistakes, opinion: this.lastOpinion ?? this.coach.botOpinions(this.bots), killerWasAgent: !!killer?.agent,
       seed: this.seed, difficulty: this.difficulty,
     };
     this.input.aimToggle = false;
-    setTimeout(() => this.onEnd?.(summary), p.alive ? 1200 : 2200);
+    // Lascia vedere l'ultimo colpo, o la propria caduta, prima dei risultati.
+    const wait = result.reason === 'player-eliminated' ? 0 : !p.alive && this.sim.time - p.deathTime < 1 ? 2200 : 1200;
+    setTimeout(() => this.onEnd?.(summary), wait);
   }
 
   forcePanic(kind: PanicKind): void {

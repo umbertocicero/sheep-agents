@@ -14,6 +14,9 @@ export interface Hud {
   run: HTMLElement;
   graze: HTMLElement;
   jump: HTMLElement;
+  /** I pulsanti dell'agente e, al loro posto, i comandi di chi guarda. */
+  buttons: HTMLElement;
+  spectator: HTMLElement;
   fps: HTMLElement;
 }
 
@@ -26,6 +29,8 @@ export interface HudState {
   ready: boolean;
   alive: boolean;
   onTarget: boolean;
+  /** Eliminato o arrivato tardi: guarda la partita. */
+  watching: boolean;
 }
 
 /** Aggiorna l'interfaccia di gioco: usata sia contro i bot sia online. */
@@ -37,6 +42,8 @@ export function paintHud(hud: Hud, input: Input, s: HudState, force = false): vo
   }
   const agents = String(s.agents);
   if (hud.agents.textContent !== agents) hud.agents.textContent = agents;
+  hud.buttons.classList.toggle('hidden', s.watching);
+  hud.spectator.classList.toggle('hidden', !s.watching);
   hud.revealed.classList.toggle('on', s.revealed);
   hud.crosshair.classList.toggle('on', s.aiming && s.alive);
   hud.crosshair.classList.toggle('ready', s.ready);

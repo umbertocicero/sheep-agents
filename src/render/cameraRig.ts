@@ -5,6 +5,7 @@ import { clamp, lerp } from '../sim/math';
 /** Sotto questa altezza un oggetto si scavalca con lo sguardo (m). */
 const LOW = 2.8;
 const MAX_LIFTED = 1.25;
+const EYE_HEIGHT = 1.25;
 
 /**
  * Telecamera in terza persona alle spalle: orbita libera, distanza regolabile,
@@ -45,13 +46,13 @@ export class CameraRig {
     this.shake = Math.max(this.shake, a);
   }
 
-  update(px: number, pz: number, aiming: boolean, colliders: THREE.Box3[], dt: number, eyeHeight = 1.25): void {
+  update(px: number, pz: number, aiming: boolean, colliders: THREE.Box3[], dt: number, distance = this.distance): void {
     this.aimBlend = lerp(this.aimBlend, aiming ? 1 : 0, Math.min(1, dt * 10));
-    const dist = lerp(this.distance, this.cfg.aimDistance, this.aimBlend);
+    const dist = lerp(distance, this.cfg.aimDistance, this.aimBlend);
     const fx = Math.sin(this.yaw);
     const fz = Math.cos(this.yaw);
     this.right.set(-fz, 0, fx);
-    this.target.set(px, eyeHeight + this.aimBlend * 0.35, pz).addScaledVector(this.right, this.cfg.aimShoulder * this.aimBlend);
+    this.target.set(px, EYE_HEIGHT + this.aimBlend * 0.35, pz).addScaledVector(this.right, this.cfg.aimShoulder * this.aimBlend);
     const point = (pitch: number) => {
       const cp = Math.cos(pitch);
       this.dir.set(-fx * cp, Math.sin(pitch), -fz * cp).normalize();
