@@ -325,6 +325,9 @@ export function glassesGeometry(): THREE.BufferGeometry {
     // Si piega attorno al muso.
     const pos = g.getAttribute('position');
     for (let i = 0; i < pos.count; i++) pos.setZ(i, z - pos.getX(i) ** 2 * 2.4);
+    // Normali verso la luce: i denti restano bianchi anche sotto il muso.
+    const nor = g.getAttribute('normal');
+    for (let i = 0; i < nor.count; i++) nor.setXYZ(i, 0, 0.8, 0.6);
     return at(g, 0, MOUTH.y - 0.005, MOUTH.z + 0.034, MOUTH.tilt, 0, 0.2);
   };
   parts.push(smile(0.12, 0.048, 0.135, 0.012, 0x2b1c1e), smile(0.098, 0.032, 0.102, 0.018, 0xfffaf0));
