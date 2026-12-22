@@ -37,8 +37,8 @@ const ERRORS: Record<ErrorCode, string> = {
 
 const REASONS: Partial<Record<EndReason, string>> = {
   'last-standing': 'Ultimo agente rimasto nel pascolo.',
-  'timeout-points': 'Tempo scaduto: vince chi ha più punti o, se pari, più agenti eliminati.',
-  'timeout-draw': 'Tempo scaduto: parità in testa.',
+  'timeout-points': 'Scontro finale scaduto: vince chi ha più punti o, se pari, più agenti eliminati.',
+  'timeout-draw': 'Scontro finale scaduto: parità in testa.',
   'all-dead': 'Non è rimasto nessun agente.',
 };
 
@@ -196,6 +196,7 @@ export class OnlineUi {
           this.match.resend();
           this.match.syncDamage(m.damage ?? []);
         } else this.begin(m.sheep, m.count, m.duration, m.voices ?? 0, m.damage ?? []);
+        if (this.match) this.match.finalEnd = m.finalEnd ?? null;
         break;
       case 'ev':
         this.match?.queue(m.time, m.e);

@@ -24,6 +24,8 @@ export interface Hud {
 export interface HudState {
   /** Secondi rimasti. */
   left: number;
+  /** Durante i fulmini: pecore vere rimaste, al posto del tempo. */
+  flock?: number | null;
   agents: number;
   aiming: boolean;
   ready: boolean;
@@ -43,10 +45,11 @@ export interface HudState {
 
 /** Aggiorna l'interfaccia di gioco: usata sia contro i bot sia online. */
 export function paintHud(hud: Hud, input: Input, s: HudState, force = false): void {
-  const t = fmtTime(s.left);
+  const storm = s.flock != null;
+  const t = storm ? `⚡ ${s.flock}` : fmtTime(s.left);
   if (force || hud.timer.textContent !== t) {
     hud.timer.textContent = t;
-    hud.timer.classList.toggle('low', s.left < 30);
+    hud.timer.classList.toggle('low', storm || s.left < 30);
   }
   const agents = String(s.agents);
   if (hud.agents.textContent !== agents) hud.agents.textContent = agents;

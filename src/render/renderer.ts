@@ -41,6 +41,7 @@ export class GameRenderer {
   readonly rig: CameraRig;
   readonly fx = new Fx();
   private readonly hemi: THREE.HemisphereLight;
+  private readonly sun: THREE.DirectionalLight;
   env: Environment;
   sheep: SheepRenderer;
   private pixelRatio: number;
@@ -60,7 +61,7 @@ export class GameRenderer {
 
     const sky = 0xf6c98a;
     this.scene.background = new THREE.Color(0x9cc9e8);
-    this.scene.fog = new THREE.Fog(0xcfe0e6, 70, 230);
+    this.scene.fog = new THREE.Fog(this.fogClear.getHex(), 70, 230);
     this.addSky(sky);
 
     const hemi = new THREE.HemisphereLight(0xfff1d6, 0x6b8f3a, 1.15);
@@ -68,6 +69,7 @@ export class GameRenderer {
     this.scene.add(hemi);
     const sun = new THREE.DirectionalLight(0xffd9a0, 1.6);
     sun.position.set(-40, 60, 30);
+    this.sun = sun;
     this.scene.add(sun);
     this.scene.add(new THREE.AmbientLight(0xffffff, 0.15));
 
@@ -91,6 +93,7 @@ export class GameRenderer {
   /** Nuova partita: pecore nuove e pascolo com'è in `world`, danni compresi. */
   resetMatch(count: number, world: World): void {
     this.world = world;
+    this.stormy = false;
     this.env.breakables.reset(world);
     this.scene.remove(this.sheep.group);
     const show = this.sheep.showAgents;
@@ -160,9 +163,33 @@ export class GameRenderer {
       cols.set([c.r, c.g, c.b], i * 3);
     }
     geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-    const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
+    this.sky = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false });
+    const mesh = new THREE.Mesh(geo, this.sky);
     mesh.renderOrder = -10;
     this.scene.add(mesh);
+  }
+
+  /** Un fulmine cade in (x, z). La luce generale la dà il tuono, una volta per ondata: lampi troppo fitti danno fastidio. */
+  lightning(x: number, z: number): void {
+    this.fx.lightning(x, z);
+    for (let i = 0; i < 5; i++) this.fx.smoke(x, z, SMOKE);
+    if (Math.hypot(x - this.camera.position.x, z - this.camera.position.z) < 18) this.rig.addShake(0.08);
+  }
+
+  /** Cielo scuro mentre cadono i fulmini. */
+  stormy = false;
+  private gloom = 0;
+  private sky!: THREE.MeshBasicMaterial;
+  private readonly fogClear = new THREE.Color(0xcfe0e6);
+  private readonly fogStorm = new THREE.Color(0x56616f);
+
+  private updateSky(dt: number): void {
+    const want = this.stormy ? 1 : 0;
+    if (this.gloom === want) return;
+    this.gloom = want > this.gloom ? Math.min(1, this.gloom + dt / 2) : Math.max(0, this.gloom - dt / 2);
+    this.sky.color.setRGB(1, 1, 1).lerp(this.fogStorm, this.gloom);
+    this.scene.fog!.color.copy(this.fogClear).lerp(this.fogStorm, this.gloom);
+    this.sun.intensity = 1.6 - this.gloom * 1.1;
   }
 
   /** Lampo del tuono. */
@@ -204,15 +231,17 @@ export class GameRenderer {
   }
 
   private draw(dt: number, wallTime: number, x: number, z: number): void {
+    this.updateSky(dt);
     this.env.update(wallTime, this.camera.position, x, z);
     this.env.breakables.update(dt);
     this.smoke(dt);
     this.fx.update(dt);
+    const base = 1.15 - this.gloom * 0.35;
     if (this.flashT > 0) {
       this.flashT = Math.max(0, this.flashT - dt * 2.5);
       const k = this.flashT > 0.6 || (this.flashT > 0.25 && this.flashT < 0.4) ? this.flashT : 0;
-      this.hemi.intensity = 1.15 + k * 2.5;
-    } else this.hemi.intensity = 1.15;
+      this.hemi.intensity = base + k * 2.5;
+    } else this.hemi.intensity = base;
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -225,6 +254,7 @@ export class GameRenderer {
       this.camera.fov = 60;
       this.camera.updateProjectionMatrix();
     }
+    this.updateSky(dt);
     this.env.update(wallTime, null, 0, 0);
     this.fx.update(dt);
     this.renderer.render(this.scene, this.camera);

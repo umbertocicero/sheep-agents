@@ -516,7 +516,7 @@ export class Simulation {
     }
     a.revealedUntil = Math.max(a.revealedUntil, now + ac.revealAfterShot);
     if (best) {
-      this.eliminate(best, s, now);
+      this.eliminate(best, s.id, now);
       if (best.role === 'normal') {
         a.revealedUntil = Math.max(a.revealedUntil, now + ac.revealAfterShot + ac.wrongTargetExtraReveal);
         a.innocentHits++;
@@ -528,17 +528,28 @@ export class Simulation {
     this.triggerPanic('shot', s.x, s.z, s.id);
   }
 
-  private eliminate(o: Sheep, by: Sheep, now: number): void {
+  /** Un fulmine abbatte una pecora: nessun agente ne ha colpa. */
+  strike(s: Sheep): void {
+    this.events.push({ type: 'lightning', x: s.x, z: s.z });
+    this.eliminate(s, -1, this.time);
+  }
+
+  /** Aggiunge un evento a quelli del tick in corso (usato dalle modalità). */
+  emit(e: SimEvent): void {
+    this.events.push(e);
+  }
+
+  private eliminate(o: Sheep, by: number, now: number): void {
     o.alive = false;
     o.deathTime = now;
-    o.killedBy = by.id;
+    o.killedBy = by;
     o.vx = 0;
     o.vz = 0;
     if (o.agent) {
       o.agent.aimT = 0;
       o.agent.aiming = false;
     }
-    this.events.push({ type: 'eliminated', id: o.id, by: by.id, wasAgent: !!o.agent, x: o.x, z: o.z });
+    this.events.push({ type: 'eliminated', id: o.id, by, wasAgent: !!o.agent, x: o.x, z: o.z });
   }
 
   private integrate(alive: Sheep[], dt: number): void {

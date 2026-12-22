@@ -32,7 +32,8 @@ Gratis e senza registrazione. Su iPhone apri il link in Safari e tieni il telefo
   Circa il 5% delle pecore è "tonta" e reagisce tardi o per niente: chi sbaglia è sospetto, ma mai con certezza.
 - **Mira e spara.** *Mira* fa spuntare occhiali da sole e pistola dalla lana (0,6 s): da quel momento sei **visibile**. I colpi sono infiniti, ma chi spara resta rivelato 3 s; colpire una pecora vera costa altri 5 s allo scoperto.
 - **Se vieni eliminato** finisci a zampe all'aria e resti nel pascolo, ma la partita continua: la guardi con una telecamera libera (joystick per spostarti, trascina per girare, pizzica per lo zoom). Solo tu vedi una freccia sopra gli agenti rimasti, che online ha il colore del giocatore. Da soli puoi anche andare subito ai risultati.
-- **Vittoria.** Vince l'ultimo agente vivo; a tempo scaduto, tra i vivi, chi ha più punti: **+3** per ogni agente eliminato, **−1** per ogni pecora vera colpita. A pari punti conta chi ha eliminato più agenti; se sono pari anche quelli è pareggio. A fine partita vedi cosa ti ha tradito.
+- **Fulmini (solo online).** Allo scadere dei 4 minuti la partita non finisce: ogni 8 secondi un'ondata di fulmini abbatte 5 pecore vere, mai gli agenti, che restano sempre più scoperti. Al posto del tempo vedi quante pecore vere rimangono. Quando finiscono, gli agenti hanno 30 secondi per lo scontro finale.
+- **Vittoria.** Vince l'ultimo agente vivo; a tempo scaduto (online: alla fine dello scontro finale), tra i vivi, chi ha più punti: **+3** per ogni agente eliminato, **−1** per ogni pecora vera colpita. A pari punti conta chi ha eliminato più agenti; se sono pari anche quelli è pareggio. A fine partita vedi cosa ti ha tradito.
 
 ### Comandi
 

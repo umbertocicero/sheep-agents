@@ -151,6 +151,18 @@ export const CONFIG = {
     /** Tolti per ogni pecora vera colpita. */
     innocent: 1,
   },
+  /** Fulmini a tempo scaduto (solo online): colpiscono le pecore vere, mai gli agenti. */
+  storm: {
+    /** Dall'avviso alla prima ondata (s). */
+    warning: 3,
+    /** Pecore vere abbattute a ogni ondata. */
+    perWave: 5,
+    waveEvery: 8,
+    /** Pausa tra due fulmini della stessa ondata (s): mai più di 3 lampi al secondo. */
+    boltEvery: 0.4,
+    /** Rimasti solo gli agenti, dopo questo tempo decidono i punti (s). */
+    finalTime: 30,
+  },
   /** Colpi necessari per distruggere ogni oggetto. Al primo gli alberi perdono la cima. */
   breaking: {
     bale: 2,
