@@ -1,0 +1,15 @@
+{
+  // Sito + server delle stanze su Cloudflare. Vedi AVVIO.md, §6.
+  "name": "sheep-agents",
+  "main": "server/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*", "/r/*"]
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "ROOMS", "class_name": "RoomObject" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomObject"] }]
+}

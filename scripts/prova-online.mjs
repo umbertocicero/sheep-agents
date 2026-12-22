@@ -1,0 +1,109 @@
+// Prova completa con tre browser nella stessa stanza.
+// Uso: node scripts/prova-online.mjs [http://localhost:8787] (richiede playwright)
+import { mkdirSync } from 'node:fs';
+import { chromium } from 'playwright';
+
+const base = process.argv[2] ?? 'http://localhost:8787';
+const out = 'prova';
+mkdirSync(out, { recursive: true });
+const errors = [];
+const check = (ok, what) => {
+  console.log(`${ok ? 'ok ' : 'NO '} ${what}`);
+  if (!ok) errors.push(what);
+};
+
+const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+async function phone(name, url = base) {
+  const ctx = await browser.newContext({ viewport: { width: 667, height: 331 }, hasTouch: true, isMobile: true });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
+  await page.goto(url);
+  return { page, name, ctx };
+}
+const text = (p, id) => p.page.locator(`#${id}`).innerText();
+const visible = (p, id) => p.page.locator(`#${id}`).isVisible();
+const wait = (p, id, state = 'visible', timeout = 30000) => p.page.locator(`#${id}`).waitFor({ state, timeout });
+const lobbyHas = (p, t) => p.page.waitForFunction((x) => document.getElementById('lobby-players').innerText.includes(x), t, { timeout: 15000 });
+
+try {
+  const anna = await phone('Anna');
+  await anna.page.click('#open-multi');
+  await wait(anna, 'mp-create');
+  await anna.page.screenshot({ path: `${out}/1-ingresso.png` });
+  await anna.page.fill('#mp-name', 'Anna');
+  await anna.page.click('#mp-create');
+  await wait(anna, 'lobby');
+  const code = await text(anna, 'lobby-code');
+  check(/^[A-Z2-9]{5}$/.test(code), `stanza creata: ${code}`);
+  check(await anna.page.locator('#lobby-start').isDisabled(), 'da soli Start è spento');
+
+  // Bruno arriva dal QR.
+  const bruno = await phone('Bruno', `${base}/r/${code}`);
+  await wait(bruno, 'mp-enter');
+  await bruno.page.fill('#mp-name', '<b>Bruno</b>');
+  await bruno.page.click('#mp-enter');
+  await lobbyHas(anna, '<b>Bruno</b>');
+  check(!(await visible(bruno, 'lobby-start')), 'chi non è host non vede Start');
+  await anna.page.screenshot({ path: `${out}/2-stanza.png` });
+
+  await anna.page.click('#lobby-start');
+  await bruno.page.waitForFunction(() => document.getElementById('lobby-status').innerText.includes('Si parte'), null, { timeout: 5000 });
+  check(true, 'conto alla rovescia visibile a tutti');
+  await Promise.all([wait(anna, 'hud'), wait(bruno, 'hud')]);
+  await anna.page.waitForFunction(() => /^3:5/.test(document.getElementById('timer').innerText), null, { timeout: 15000 });
+  check(true, 'partita iniziata');
+  await bruno.page.keyboard.down('KeyW');
+  await bruno.page.waitForTimeout(1500);
+  await bruno.page.keyboard.up('KeyW');
+  await anna.page.screenshot({ path: `${out}/3-partita.png` });
+
+  // Carla arriva tardi.
+  const carla = await phone('Carla', `${base}/r/${code}`);
+  await wait(carla, 'mp-enter');
+  await carla.page.click('#mp-enter');
+  await wait(carla, 'hud');
+  check(!(await visible(carla, 'buttons')), 'chi arriva tardi guarda soltanto');
+
+  // Bruno ricarica la pagina e riprende la sua pecora.
+  await bruno.page.reload();
+  await wait(bruno, 'mp-enter');
+  await bruno.page.click('#mp-enter');
+  await wait(bruno, 'hud');
+  await bruno.page.waitForTimeout(1500);
+  check(await visible(bruno, 'buttons'), 'dopo la ricarica si riprende la stessa pecora');
+
+  // Anna e Bruno escono: la partita si chiude e Carla diventa host.
+  for (const p of [anna, bruno]) {
+    await p.page.keyboard.press('KeyP');
+    await wait(p, 'online-menu');
+    await p.page.click('#online-leave');
+    await wait(p, 'menu');
+  }
+  await wait(carla, 'results');
+  await carla.page.screenshot({ path: `${out}/4-risultati.png` });
+  check((await carla.page.locator('#results-agents li').count()) === 6, 'risultati con 6 agenti');
+  await carla.page.click('#results-room');
+  await wait(carla, 'lobby');
+  check(await visible(carla, 'lobby-start'), 'il ruolo di host è passato');
+
+  // Da soli si gioca ancora.
+  await anna.page.click('#play');
+  await wait(anna, 'tutorial');
+  await anna.page.click('#tut-skip');
+  await wait(anna, 'hud');
+  check(await visible(anna, 'buttons'), 'giocatore singolo funziona dopo una partita online');
+
+  const ghost = await phone('Fantasma', `${base}/r/ZZZZZ`);
+  await wait(ghost, 'mp-enter');
+  await ghost.page.click('#mp-enter');
+  await ghost.page.waitForFunction(() => document.getElementById('mp-error').innerText.length > 0, null, { timeout: 10000 });
+  check((await text(ghost, 'mp-error')).includes('non esiste'), 'stanza inesistente spiegata');
+} catch (e) {
+  errors.push(String(e));
+}
+await browser.close();
+if (errors.length) {
+  console.error('\nProblemi:\n' + errors.join('\n'));
+  process.exit(1);
+}
+console.log('\nTutto a posto.');

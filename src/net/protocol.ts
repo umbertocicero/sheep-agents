@@ -1,0 +1,183 @@
+import type { Difficulty } from '../config';
+import type { EndReason, PublicSheep, SimEvent } from '../sim/types';
+
+/** Protocollo tra client e stanza. Il client non riceve mai ruoli, seed o l'abbinamento nome-pecora prima della fine. */
+
+export const NET = {
+  maxPlayers: 8,
+  minPlayers: 2,
+  /** Agenti totali: i bot riempiono fino a questo numero. */
+  agents: 6,
+  countdown: 5,
+  snapshotEvery: 2,
+  nameMax: 16,
+  /** Senza messaggi per questo tempo, in partita la pecora bruca da sola (s). */
+  silentNeutral: 3,
+  /** In partita, dopo questo tempo scollegato la pecora passa a un bot (s). */
+  matchGrace: 30,
+  /** Fuori partita un telefono muto per questo tempo risulta scollegato (s). */
+  lobbySilent: 45,
+  /** L'host scollegato per questo tempo cede il ruolo (s): deve poter uscire a mandare il link. */
+  hostGrace: 120,
+  /** Dopo questo tempo scollegato si esce dalla stanza (s). */
+  roomGrace: 300,
+  /** Stanza eliminata dopo questo tempo senza attività (s). */
+  roomIdle: 1800,
+  maxRewind: 0.4,
+} as const;
+
+export const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+export const CODE_LENGTH = 5;
+export const CODE_RE = new RegExp(`^[${CODE_ALPHABET}]{${CODE_LENGTH}}$`);
+
+export const FLAG = { run: 1, graze: 2, aim: 4, bleat: 8, fire: 16 } as const;
+
+export interface NetCommand {
+  t: 'cmd';
+  /** Numero del tick locale da cui vale il comando. */
+  s: number;
+  x: number;
+  z: number;
+  f: number;
+  /** Yaw e pitch dello sguardo, yaw del colpo. */
+  y: number;
+  p: number;
+  a: number;
+  /** Istante di simulazione che il giocatore sta vedendo (compensazione della latenza). */
+  r: number;
+}
+
+export type ClientMessage =
+  | { t: 'hello'; name: string; token?: string }
+  | { t: 'start' }
+  | { t: 'cancel' }
+  | { t: 'difficulty'; d: Difficulty }
+  | { t: 'leave' }
+  | { t: 'ping' }
+  | NetCommand;
+
+export type RoomPhase = 'lobby' | 'countdown' | 'playing';
+
+export interface RoomPlayer {
+  id: number;
+  name: string;
+  online: boolean;
+  host: boolean;
+  /** Entrato a partita iniziata: gioca la prossima. */
+  waiting: boolean;
+}
+
+export interface RoomInfo {
+  t: 'room';
+  code: string;
+  phase: RoomPhase;
+  you: number;
+  players: RoomPlayer[];
+  difficulty: Difficulty;
+  /** Secondi mancanti alla partenza. */
+  countdown: number;
+}
+
+export interface EndAgent {
+  sheep: number;
+  name: string;
+  bot: boolean;
+  you: boolean;
+  alive: boolean;
+  kills: number;
+  innocent: number;
+  winner: boolean;
+}
+
+export type ErrorCode = 'full' | 'missing' | 'replaced' | 'bad';
+
+export type ServerMessage =
+  | { t: 'joined'; token: string }
+  | RoomInfo
+  | { t: 'match'; sheep: number | null; count: number; duration: number }
+  | { t: 'ev'; time: number; e: SimEvent[] }
+  | { t: 'end'; reason: EndReason; draw: boolean; agents: EndAgent[] }
+  | { t: 'error'; code: ErrorCode }
+  | { t: 'pong' };
+
+// ------------------------------------------------------------ istantanee binarie
+
+const HEADER = 16;
+const STRIDE = 10;
+
+export interface SnapSheep {
+  x: number;
+  z: number;
+  yaw: number;
+  headYaw: number;
+  headPitch: number;
+  grazing: boolean;
+  bleating: boolean;
+  alive: boolean;
+  revealed: boolean;
+  /** Vero solo da morto: si scopre che era un agente. */
+  deadAgent: boolean;
+  aim: number;
+}
+
+export interface Snapshot {
+  time: number;
+  /** Tick locale del client a cui corrisponde questo stato. */
+  ack: number;
+  agentsAlive: number;
+  shots: number;
+  sheep: SnapSheep[];
+}
+
+/** Parte comune a tutti: si codifica una volta sola per tick. */
+export function encodeSnapshot(time: number, agentsAlive: number, sheep: readonly PublicSheep[], deadAgent: (id: number) => boolean): ArrayBuffer {
+  const buf = new ArrayBuffer(HEADER + sheep.length * STRIDE);
+  const v = new DataView(buf);
+  v.setUint8(0, 1);
+  v.setUint8(1, agentsAlive);
+  v.setUint8(3, sheep.length);
+  v.setFloat32(4, time, true);
+  let o = HEADER;
+  for (const s of sheep) {
+    v.setInt16(o, Math.round(s.x * 100), true);
+    v.setInt16(o + 2, Math.round(s.z * 100), true);
+    v.setInt16(o + 4, Math.round(s.yaw * 10000), true);
+    v.setInt8(o + 6, Math.round(s.headYaw * 50));
+    v.setInt8(o + 7, Math.round(s.headPitch * 50));
+    v.setUint8(o + 8,
+      (s.grazing ? 1 : 0) | (s.bleating ? 2 : 0) | (s.alive ? 4 : 0) | (s.revealed ? 8 : 0) | (!s.alive && deadAgent(s.id) ? 16 : 0));
+    v.setUint8(o + 9, Math.round(s.aimProgress * 255));
+    o += STRIDE;
+  }
+  return buf;
+}
+
+/** Aggiunge i dati personali su una copia. */
+export function personalize(base: ArrayBuffer, shots: number, ack: number): ArrayBuffer {
+  const buf = base.slice(0);
+  const v = new DataView(buf);
+  v.setUint8(2, shots);
+  v.setInt32(8, ack, true);
+  return buf;
+}
+
+export function decodeSnapshot(buf: ArrayBuffer): Snapshot | null {
+  if (buf.byteLength < HEADER) return null;
+  const v = new DataView(buf);
+  const n = v.getUint8(3);
+  if (v.getUint8(0) !== 1 || buf.byteLength !== HEADER + n * STRIDE) return null;
+  const sheep: SnapSheep[] = [];
+  for (let i = 0, o = HEADER; i < n; i++, o += STRIDE) {
+    const f = v.getUint8(o + 8);
+    sheep.push({
+      x: v.getInt16(o, true) / 100,
+      z: v.getInt16(o + 2, true) / 100,
+      yaw: v.getInt16(o + 4, true) / 10000,
+      headYaw: v.getInt8(o + 6) / 50,
+      headPitch: v.getInt8(o + 7) / 50,
+      grazing: !!(f & 1), bleating: !!(f & 2), alive: !!(f & 4), revealed: !!(f & 8), deadAgent: !!(f & 16),
+      aim: v.getUint8(o + 9) / 255,
+    });
+  }
+  return { agentsAlive: v.getUint8(1), shots: v.getUint8(2), time: v.getFloat32(4, true), ack: v.getInt32(8, true), sheep };
+}

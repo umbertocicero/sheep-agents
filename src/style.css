@@ -413,6 +413,153 @@ h3 {
   text-shadow: none;
 }
 
+#multi-form,
+#mp-choose {
+  display: grid;
+  gap: 10px;
+}
+
+input[type='text'] {
+  font: inherit;
+  font-size: 18px;
+  font-weight: 700;
+  padding: 8px 12px;
+  border: 3px solid var(--wood);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--wood);
+  width: 100%;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.join {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+}
+
+#mp-code {
+  text-transform: uppercase;
+  letter-spacing: 4px;
+}
+
+#mp-code::placeholder {
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+#mp-error {
+  margin: 0;
+  font-weight: 700;
+  color: #b3301a;
+}
+
+#mp-error:empty {
+  display: none;
+}
+
+.card.lobby {
+  max-width: 680px;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 18px;
+}
+
+.invite,
+.people {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.invite {
+  justify-content: center;
+}
+
+#lobby-qr {
+  width: min(210px, 48vh);
+  height: auto;
+  border-radius: 10px;
+}
+
+#lobby-code {
+  font-size: 28px;
+  letter-spacing: 5px;
+}
+
+#lobby-players,
+#results-agents {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  text-align: left;
+  font-weight: 700;
+}
+
+#lobby-players {
+  flex: 1 1 auto;
+  min-height: 48px;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-content: start;
+  gap: 2px 12px;
+}
+
+#lobby-players li {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#lobby-players li.off {
+  opacity: 0.45;
+}
+
+#lobby-players small {
+  font-weight: 600;
+}
+
+#lobby-status {
+  margin: 0;
+  font-weight: 700;
+}
+
+.card button:disabled {
+  opacity: 0.45;
+}
+
+#results-reason {
+  margin: 0;
+}
+
+#results-agents li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 1px 0;
+}
+
+#results-agents li.me {
+  color: #a8510c;
+}
+
+#link-lost {
+  position: fixed;
+  z-index: 40;
+  top: calc(10px + var(--st));
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--red);
+  color: #fff;
+  font-weight: 800;
+  padding: 6px 14px;
+  border-radius: 10px;
+}
+
 .row {
   display: flex;
   gap: 8px;

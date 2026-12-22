@@ -4,7 +4,7 @@
 
 ▶️ **Gioca subito (iPhone/Safari, in orizzontale):** https://umbertocicero.github.io/sheep-agents/
 
-> Prototipo per verificare il divertimento del ciclo base: 1 giocatore contro bot, partite da 4 minuti, niente online.
+> Prototipo: contro i bot, oppure con gli amici in una stanza online (da 2 a 8, via QR o link, senza registrazione). Le stanze richiedono la pubblicazione su Cloudflare: vedi [AVVIO.md](./AVVIO.md), §6.
 
 ---
 
@@ -41,9 +41,9 @@ Pannello debug nascosto: **tocca 3 volte il timer** (oppure tasto `` ` `` / F2, 
 
 ## Caratteristiche tecniche
 
-- **TypeScript + Three.js + Vite**, nessun backend: è un sito statico pubblicato su GitHub Pages.
+- **TypeScript + Three.js + Vite**. Da solo è un sito statico; le stanze online girano su Cloudflare (Workers + Durable Objects).
 - **Simulazione separata dal rendering**, a passo fisso 30 Hz, con **seed riproducibile** (impostabile da *Impostazioni*).
-- **Giocatore e bot inviano gli stessi `Command`** alla simulazione: pronta per un futuro server autorevole online.
+- **Giocatore e bot inviano gli stessi `Command`** alla simulazione: la stessa simulazione gira sul telefono (da soli) e sul server (online).
 - **Bot senza informazioni privilegiate**: ricevono solo ciò che vedono (campo visivo, ostacoli) e sentono; accumulano sospetto da indizi osservabili (reazioni tardive, corse a gregge calmo, sguardo fisso, isolamento, camminate innaturali) e commettono errori umani. Tre difficoltà.
 - **Gregge fisico**: coesione/allineamento/separazione + vincoli di posizione; le pecore si spingono, si incastrano al cancello e trascinano chi è in mezzo, con un meccanismo anti-blocco.
 - **Prestazioni**: 50 pecore in 7 `InstancedMesh` (≈7 draw call), scenario statico fuso in un'unica mesh, qualità adattiva automatica se gli fps calano.
@@ -61,9 +61,12 @@ src/
 ├─ bots/botBrain.ts     ← percezione, sospetto, errori umani, decisione di sparo
 ├─ game/                ← partita (loop, eventi, HUD) e coach degli errori
 ├─ render/              ← Three.js: ambiente, pecore istanziate, effetti, telecamera
+├─ net/                 ← online: protocollo, stanza, interpolazione, previsione, QR
 ├─ input/input.ts       ← touch, tastiera, mouse
 └─ audio/sfx.ts         ← suoni procedurali Web Audio
-tests/                  ← Vitest: reazioni, colpi, penalità, vittoria, calca al cancello
+server/                 ← stanze: room.ts (logica pura) e worker.ts (Cloudflare)
+scripts/                ← prova con più browser, misura del bilanciamento
+tests/                  ← Vitest: regole, calca al cancello, stanze e rete
 ```
 
 Istruzioni per avviare, testare e pubblicare: vedi **[AVVIO.md](./AVVIO.md)**.
@@ -84,4 +87,4 @@ Nessun asset di terze parti, nessun font esterno. Nomi, grafica e interfaccia so
 
 ## Fuori ambito (per ora)
 
-Cane e contadino come personaggi attivi, missioni, "ruba la bandiera", online, account, negozio. Il gioco sarà gratuito; altre modalità arriveranno in futuro tramite l'interfaccia `GameMode`.
+Cane e contadino come personaggi attivi, missioni, "ruba la bandiera", account, negozio. Il gioco sarà gratuito; altre modalità arriveranno in futuro tramite l'interfaccia `GameMode`.

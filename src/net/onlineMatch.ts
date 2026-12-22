@@ -1,0 +1,295 @@
+import type { Sfx } from '../audio/sfx';
+import { cloneConfig, type Config } from '../config';
+import { paintHud, playPanic, type Hud } from '../game/hud';
+import type { Input } from '../input/input';
+import type { GameRenderer } from '../render/renderer';
+import { approach, clamp, wrapAngle, yawOf } from '../sim/math';
+import type { SimEvent } from '../sim/types';
+import { World } from '../sim/world';
+import { NetWorld } from './netWorld';
+import { predictStep, type Body, type LocalInput } from './predict';
+import { FLAG, type NetCommand, type Snapshot } from './protocol';
+
+const HISTORY = 90;
+/** I movimenti continui del joystick partono al massimo ogni 3 tick (10 al secondo). */
+const SEND_EVERY = 3;
+const KEEPALIVE = 30;
+
+/** Partita online vista da questo telefono: disegna ciò che dice il server e anticipa solo il proprio movimento. */
+export class OnlineMatch {
+  readonly cfg: Config = cloneConfig();
+  private readonly view: NetWorld;
+  private readonly world: World;
+  private readonly me: Body = { x: 0, z: 0, vx: 0, vz: 0, yaw: 0 };
+  private prev = { x: 0, z: 0, yaw: 0 };
+  private headYaw = 0;
+  private headPitch = 0;
+  private aimT = 0;
+  /** Scarto visivo che si riassorbe dopo una correzione del server. */
+  private offX = 0;
+  private offZ = 0;
+  private placed = false;
+  private tick = 0;
+  private readonly hist: { x: number; z: number }[] = [];
+  private acc = 0;
+  private wall = 0;
+  private sent: NetCommand | null = null;
+  private bleat = false;
+  private fire = false;
+  private events: { time: number; e: SimEvent }[] = [];
+  private toastUntil = 0;
+  private aimProbe: { x: number; z: number; sheepId: number | null } = { x: 0, z: 0, sheepId: null };
+  private deadFor = 0;
+  private watchYaw = 0;
+  private frames = 0;
+  private fpsT = 0;
+  showFps = false;
+
+  constructor(
+    readonly sheepId: number | null,
+    count: number,
+    private readonly duration: number,
+    private readonly renderer: GameRenderer,
+    private readonly input: Input,
+    private readonly sfx: Sfx,
+    private readonly hud: Hud,
+    private readonly send: (c: NetCommand) => void,
+  ) {
+    this.view = new NetWorld(this.cfg, count);
+    this.world = new World(this.cfg);
+    renderer.resetSheep(count);
+    renderer.sheep.showAgents = false;
+    renderer.rig.pitch = this.cfg.camera.pitch;
+    if (sheepId === null) this.toast('Partita in corso: giochi la prossima', 4);
+  }
+
+  /** Guida davvero una pecora viva. */
+  get playing(): boolean {
+    return this.sheepId !== null && this.view.ready && this.view.sheep[this.sheepId].alive;
+  }
+
+  snapshot(s: Snapshot): void {
+    this.view.push(s);
+    if (this.sheepId === null) return;
+    const srv = s.sheep[this.sheepId];
+    if (!this.placed) {
+      this.placed = true;
+      Object.assign(this.me, { x: srv.x, z: srv.z, yaw: srv.yaw });
+      this.prev = { x: srv.x, z: srv.z, yaw: srv.yaw };
+      this.renderer.rig.yaw = srv.yaw;
+      return;
+    }
+    if (s.ack < 0) return;
+    // Confronta con dove pensavo di essere in quel tick.
+    const past = s.ack >= this.tick ? this.me : this.hist[s.ack % HISTORY];
+    if (!past || this.tick - s.ack >= HISTORY) return;
+    const ex = srv.x - past.x;
+    const ez = srv.z - past.z;
+    const err = Math.hypot(ex, ez);
+    if (err < 0.03) return;
+    this.me.x += ex;
+    this.me.z += ez;
+    this.prev.x += ex;
+    this.prev.z += ez;
+    for (const h of this.hist) {
+      h.x += ex;
+      h.z += ez;
+    }
+    if (err < 2.5) {
+      this.offX -= ex;
+      this.offZ -= ez;
+    } else this.offX = this.offZ = 0;
+  }
+
+  queue(time: number, events: SimEvent[]): void {
+    for (const e of events) this.events.push({ time, e });
+  }
+
+  /** Dopo una riconnessione il server non ricorda l'ultimo comando. */
+  resend(): void {
+    this.sent = null;
+  }
+
+  private step(): void {
+    const id = this.sheepId!;
+    const rig = this.renderer.rig;
+    const mv = this.input.getMove();
+    const fx = Math.sin(rig.yaw);
+    const fz = Math.cos(rig.yaw);
+    const edges = this.input.consumeEdges();
+    const shots = this.view.latest!.shots;
+    if (shots <= 0) this.input.aimToggle = false;
+    const aiming = this.input.aiming && shots > 0;
+    const aimYaw = yawOf(this.aimProbe.x - this.me.x, this.aimProbe.z - this.me.z);
+    const c: LocalInput = {
+      moveX: -fz * mv.x + fx * mv.y, moveZ: fx * mv.x + fz * mv.y, run: mv.run, aiming, lookYaw: aiming ? aimYaw : rig.yaw,
+    };
+    const lookPitch = clamp((this.cfg.camera.pitch - rig.pitch) * 0.8, -0.5, 0.4);
+    const ac = this.cfg.agent;
+    this.aimT = aiming ? Math.min(ac.drawTime, this.aimT + 1 / 30) : Math.max(0, this.aimT - (1 / 30) * (ac.drawTime / ac.holsterTime));
+    if (edges.bleat) this.bleat = true;
+    if (edges.fire && aiming && this.aimT >= ac.drawTime - 1e-6) this.fire = true;
+
+    this.hist[this.tick % HISTORY] = { x: this.me.x, z: this.me.z };
+    this.transmit(c, lookPitch, aimYaw);
+    this.prev = { x: this.me.x, z: this.me.z, yaw: this.me.yaw };
+    const others = this.view.sheep.filter((s) => s.id !== id && s.alive);
+    predictStep(this.me, c, others, this.world, this.cfg, 1 / 30);
+    this.tick++;
+
+    const f = this.cfg.flock;
+    const grazing = this.input.grazeToggle && !aiming && Math.hypot(this.me.vx, this.me.vz) < 0.4;
+    this.headYaw = approach(this.headYaw, clamp(wrapAngle(c.lookYaw - this.me.yaw), -f.headYawLimit, f.headYawLimit), f.headTurnRate / 30);
+    this.headPitch = approach(this.headPitch, grazing ? -1 : lookPitch, 0.1);
+  }
+
+  /** Manda un comando solo se è cambiato qualcosa (o ogni secondo). */
+  private transmit(c: LocalInput, pitch: number, aimYaw: number): void {
+    const flags = (c.run ? FLAG.run : 0) | (this.input.grazeToggle ? FLAG.graze : 0) | (c.aiming ? FLAG.aim : 0);
+    const last = this.sent;
+    const age = last ? this.tick - last.s : Infinity;
+    const stopped = !!last && !c.moveX && !c.moveZ && (last.x !== 0 || last.z !== 0);
+    const urgent = !last || this.bleat || this.fire || stopped || flags !== (last.f & 7);
+    const changed = !!last && (
+      Math.hypot(c.moveX - last.x, c.moveZ - last.z) > 0.06 || Math.abs(wrapAngle(c.lookYaw - last.y)) > 0.03 || Math.abs(pitch - last.p) > 0.06);
+    if (!urgent && !(changed && age >= SEND_EVERY) && age < KEEPALIVE) return;
+    const r = (v: number): number => Math.round(v * 1000) / 1000;
+    const cmd: NetCommand = {
+      t: 'cmd', s: this.tick, x: r(c.moveX), z: r(c.moveZ), f: flags | (this.bleat ? FLAG.bleat : 0) | (this.fire ? FLAG.fire : 0),
+      y: r(wrapAngle(c.lookYaw)), p: r(pitch), a: r(aimYaw), r: r(this.view.time),
+    };
+    this.bleat = false;
+    this.fire = false;
+    this.sent = cmd;
+    this.send(cmd);
+  }
+
+  frame(dt: number, inputOn: boolean): void {
+    this.wall += dt;
+    this.frames++;
+    this.fpsT += dt;
+    if (this.fpsT >= 0.5) {
+      this.hud.fps.textContent = this.showFps ? `${(this.frames / this.fpsT).toFixed(0)} fps` : '';
+      this.frames = 0;
+      this.fpsT = 0;
+    }
+    if (!this.view.ready) {
+      this.renderer.renderFree(this.view, 1, dt, this.wall, -20, 14, 26, -20, 0, 0);
+      return;
+    }
+    this.view.update(dt);
+    const look = this.input.consumeLook();
+    if (inputOn) {
+      const sens = this.cfg.camera.lookSensitivity * (this.input.aiming ? 0.55 : 1);
+      this.renderer.rig.look(look.dx * sens, look.dy * sens);
+      if (look.zoom) this.renderer.rig.zoom(look.zoom);
+      this.watchYaw -= look.dx * sens;
+    }
+
+    const id = this.sheepId;
+    const latest = this.view.latest!;
+    const mine = id === null ? null : this.view.sheep[id];
+    // La propria morte si vede subito, senza il ritardo di interpolazione.
+    const alive = mine !== null && latest.sheep[id!].alive && mine.alive;
+    if (alive) {
+      this.aimProbe = this.renderer.aimProbe(this.view, id!);
+      this.acc += Math.min(dt, 0.25);
+      while (this.acc >= 1 / 30) {
+        this.acc -= 1 / 30;
+        this.step();
+      }
+      const k = Math.exp(-dt * 10);
+      this.offX *= k;
+      this.offZ *= k;
+      const a = this.acc * 30;
+      mine.px = mine.x = this.prev.x + (this.me.x - this.prev.x) * a + this.offX;
+      mine.pz = mine.z = this.prev.z + (this.me.z - this.prev.z) * a + this.offZ;
+      mine.pyaw = mine.yaw = this.prev.yaw + wrapAngle(this.me.yaw - this.prev.yaw) * a;
+      mine.vx = this.me.vx;
+      mine.vz = this.me.vz;
+      mine.headYaw = this.headYaw;
+      mine.headPitch = this.headPitch;
+      if (this.aimT > 0) {
+        this.view.reveal(id!);
+        mine.agent ??= { aimT: 0 };
+      }
+      if (mine.agent) mine.agent.aimT = this.aimT;
+    }
+    this.playEvents();
+
+    const revealed = alive && (latest.sheep[id!].revealed || this.aimT > 0);
+    if (mine && (alive || this.deadFor < 2.5)) {
+      if (!alive) this.deadFor += dt;
+      this.renderer.render(this.view, 1, dt, id!, alive && this.aimT > 0, this.wall);
+      this.sfx.setListener(mine.x, mine.z, this.renderer.rig.yaw);
+    } else this.watch(dt);
+    this.sfx.tick(this.wall);
+
+    paintHud(this.hud, this.input, {
+      left: Math.max(0, this.duration - latest.time), agents: latest.agentsAlive, shots: latest.shots, totalShots: this.cfg.agent.shots,
+      revealed, aiming: alive && this.aimT > 0, ready: this.aimT >= this.cfg.agent.drawTime - 1e-6, alive, onTarget: this.aimProbe.sheepId !== null,
+    });
+    this.hud.fire.parentElement?.classList.toggle('hidden', !alive);
+    if (this.toastUntil && this.wall > this.toastUntil) {
+      this.hud.toast.classList.remove('on');
+      this.toastUntil = 0;
+    }
+  }
+
+  /** Spettatore: telecamera alta che gira attorno al gregge. */
+  private watch(dt: number): void {
+    this.watchYaw += dt * 0.04;
+    let cx = 0;
+    let cz = 0;
+    let n = 0;
+    for (const s of this.view.sheep) {
+      if (!s.alive) continue;
+      cx += s.x;
+      cz += s.z;
+      n++;
+    }
+    cx /= n || 1;
+    cz /= n || 1;
+    const d = 20;
+    this.renderer.renderFree(this.view, 1, dt, this.wall, cx - Math.sin(this.watchYaw) * d, 11, cz - Math.cos(this.watchYaw) * d, cx, 0.5, cz);
+    this.sfx.setListener(cx, cz, this.watchYaw);
+  }
+
+  private playEvents(): void {
+    const fx = this.renderer.fx;
+    while (this.events.length && this.events[0].time <= this.view.time) {
+      const { e } = this.events.shift()!;
+      switch (e.type) {
+        case 'panic':
+          playPanic(this.sfx, this.renderer, e.kind, e.x, e.z, e.fromAgent);
+          break;
+        case 'bleat':
+          this.sfx.bleat(e.x, e.z, e.id * 7 + 3);
+          break;
+        case 'draw': {
+          const s = this.view.sheep[e.id];
+          this.sfx.draw(s.x, s.z);
+          fx.woolPuff(s.x, s.z, 6, 1.1, 0.4);
+          break;
+        }
+        case 'shot':
+          fx.shot(e.x, e.z, e.tx, e.tz);
+          this.sfx.shot(e.x, e.z);
+          break;
+        case 'eliminated':
+          fx.woolPuff(e.x, e.z, 26, 0.9, 1.2);
+          this.sfx.poof(e.x, e.z);
+          if (e.id === this.sheepId) this.toast('Sei stato eliminato! Ora guardi la partita', 4);
+          else if (e.wasAgent) this.toast(e.by === this.sheepId ? 'Agente eliminato!' : 'Un agente è caduto!', 2.2);
+          else if (e.by === this.sheepId) this.toast('Era una pecora vera! −1 colpo extra', 2.6);
+          break;
+      }
+    }
+  }
+
+  toast(msg: string, secs: number): void {
+    this.hud.toast.textContent = msg;
+    this.hud.toast.classList.add('on');
+    this.toastUntil = this.wall + secs;
+  }
+}

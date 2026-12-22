@@ -1,0 +1,472 @@
+import { BotBrain } from '../src/bots/botBrain';
+import { cloneConfig, type Difficulty } from '../src/config';
+import {
+  FLAG, NET, encodeSnapshot, personalize,
+  type EndAgent, type ErrorCode, type NetCommand, type RoomPhase, type ServerMessage,
+} from '../src/net/protocol';
+import { clamp } from '../src/sim/math';
+import { OnlineMode } from '../src/sim/modes/online';
+import { Rng, deriveSeed } from '../src/sim/rng';
+import { Simulation } from '../src/sim/simulation';
+import { emptyCommand, type Command } from '../src/sim/types';
+
+/** Un collegamento aperto (WebSocket o finto, nei test). */
+export interface Conn {
+  send(data: string | ArrayBuffer): void;
+  close(code: number, reason: string): void;
+}
+
+interface Player {
+  id: number;
+  token: string;
+  name: string;
+  conn: Conn | null;
+  /** Ultimo messaggio ricevuto (ms). */
+  heardAt: number;
+  /** Quando si è scollegato (ms). */
+  offlineSince: number;
+  waiting: boolean;
+  // Partita in corso
+  sheep: number | null;
+  cmd: NetCommand | null;
+  cmdTick: number;
+  bleat: boolean;
+  fireUntil: number;
+  firedBefore: number;
+  // Limite di messaggi
+  windowAt: number;
+  windowCount: number;
+}
+
+export interface RoomDeps {
+  /** Numero casuale imprevedibile a 32 bit. */
+  random32(): number;
+  token(): string;
+  /** Chiamata quando cambia qualcosa da conservare. */
+  changed?(): void;
+}
+
+/** Stato minimo da conservare se il server viene spento tra una partita e l'altra. */
+export interface SavedRoom {
+  code: string;
+  difficulty: Difficulty;
+  hostId: number;
+  nextId: number;
+  players: { id: number; token: string; name: string }[];
+  /** Ultima attività (ms). */
+  activeAt: number;
+}
+
+const DIFFICULTIES: readonly string[] = ['easy', 'medium', 'hard'];
+const MAX_MESSAGE = 512;
+const SOFT_RATE = 45;
+const HARD_RATE = 250;
+
+export function cleanName(raw: unknown): string {
+  const s = typeof raw === 'string' ? raw : '';
+  const name = [...s.normalize('NFC').replace(/[\p{C}\p{Z}\s]+/gu, ' ').trim()].slice(0, NET.nameMax).join('').trim();
+  return name || 'Pecora';
+}
+
+const num = (v: unknown, min: number, max: number): number => (typeof v === 'number' && Number.isFinite(v) ? clamp(v, min, max) : 0);
+
+/** Una stanza: lobby, partita autorevole e giocatori. Non dipende da Cloudflare. */
+export class Room {
+  phase: RoomPhase = 'lobby';
+  difficulty: Difficulty = 'medium';
+  private players: Player[] = [];
+  private readonly byConn = new Map<Conn, Player>();
+  private hostId = -1;
+  private nextId = 1;
+  private startAt = 0;
+  private lastCountdown = 0;
+  private lastActivity: number;
+  private lastStep = 0;
+  private acc = 0;
+  private sim: Simulation | null = null;
+  private mode: OnlineMode | null = null;
+  private bots: BotBrain[] = [];
+
+  constructor(readonly code: string, private readonly deps: RoomDeps, now: number, saved?: SavedRoom) {
+    this.lastActivity = now;
+    if (saved) {
+      this.lastActivity = saved.activeAt;
+      this.difficulty = saved.difficulty;
+      this.hostId = saved.hostId;
+      this.nextId = saved.nextId;
+      this.players = saved.players.map((p) => this.newPlayer(p.id, p.token, p.name, now));
+    }
+  }
+
+  private newPlayer(id: number, token: string, name: string, now: number): Player {
+    return {
+      id, token, name, conn: null, heardAt: now, offlineSince: now, waiting: false, sheep: null, cmd: null, cmdTick: 0,
+      bleat: false, fireUntil: -1, firedBefore: 0, windowAt: now, windowCount: 0,
+    };
+  }
+
+  save(): SavedRoom {
+    return {
+      code: this.code, difficulty: this.difficulty, hostId: this.hostId, nextId: this.nextId, activeAt: this.lastActivity,
+      players: this.players.map(({ id, token, name }) => ({ id, token, name })),
+    };
+  }
+
+  /** Serve un ciclo veloce (partita o conto alla rovescia)? */
+  get busy(): boolean {
+    return this.phase !== 'lobby';
+  }
+
+  expired(now: number): boolean {
+    return now - this.lastActivity > NET.roomIdle * 1000;
+  }
+
+  private online(): Player[] {
+    return this.players.filter((p) => p.conn);
+  }
+
+  // ------------------------------------------------------------ messaggi
+
+  receive(conn: Conn, raw: unknown, now: number): void {
+    if (typeof raw !== 'string' || raw.length > MAX_MESSAGE) return;
+    let m: Record<string, unknown>;
+    try {
+      const v: unknown = JSON.parse(raw);
+      if (typeof v !== 'object' || v === null) return;
+      m = v as Record<string, unknown>;
+    } catch {
+      return;
+    }
+    const p = this.byConn.get(conn);
+    if (!p) {
+      if (m.t === 'hello') this.hello(conn, m, now);
+      return;
+    }
+    if (now - p.windowAt >= 1000) {
+      p.windowAt = now;
+      p.windowCount = 0;
+    }
+    p.windowCount++;
+    if (p.windowCount > HARD_RATE) {
+      this.detach(conn, now);
+      conn.close(4002, 'troppi messaggi');
+      return;
+    }
+    if (p.windowCount > SOFT_RATE) return;
+    p.heardAt = now;
+    this.lastActivity = now;
+    const isHost = p.id === this.hostId;
+    switch (m.t) {
+      case 'cmd':
+        this.command(p, m);
+        break;
+      case 'ping':
+        this.send(p, { t: 'pong' });
+        break;
+      case 'start':
+        if (isHost && this.phase === 'lobby' && this.online().length >= NET.minPlayers) {
+          this.phase = 'countdown';
+          this.startAt = now + NET.countdown * 1000;
+          this.lastCountdown = NET.countdown;
+          this.broadcastRoom();
+        }
+        break;
+      case 'cancel':
+        if (isHost && this.phase === 'countdown') {
+          this.phase = 'lobby';
+          this.broadcastRoom();
+        }
+        break;
+      case 'difficulty':
+        if (isHost && this.phase === 'lobby' && DIFFICULTIES.includes(m.d as string)) {
+          this.difficulty = m.d as Difficulty;
+          this.broadcastRoom();
+          this.deps.changed?.();
+        }
+        break;
+      case 'leave':
+        this.detach(conn, now);
+        this.remove(p);
+        conn.close(1000, 'uscito');
+        break;
+    }
+  }
+
+  private hello(conn: Conn, m: Record<string, unknown>, now: number): void {
+    const token = typeof m.token === 'string' ? m.token : '';
+    let p = token ? this.players.find((x) => x.token === token) : undefined;
+    if (p) {
+      const old = p.conn;
+      if (old) {
+        this.byConn.delete(old);
+        this.sendTo(old, { t: 'error', code: 'replaced' });
+        old.close(4001, 'aperto altrove');
+      }
+      p.name = cleanName(m.name);
+    } else {
+      if (this.players.length >= NET.maxPlayers) this.dropOneOffline();
+      if (this.players.length >= NET.maxPlayers) {
+        this.refuse(conn, 'full');
+        return;
+      }
+      p = this.newPlayer(this.nextId++, this.deps.token(), cleanName(m.name), now);
+      p.waiting = this.phase === 'playing';
+      this.players.push(p);
+      if (this.hostId < 0) this.hostId = p.id;
+    }
+    p.conn = conn;
+    p.heardAt = now;
+    this.lastActivity = now;
+    this.byConn.set(conn, p);
+    this.send(p, { t: 'joined', token: p.token });
+    this.broadcastRoom();
+    if (this.sim) this.sendMatch(p);
+    this.deps.changed?.();
+  }
+
+  private refuse(conn: Conn, code: ErrorCode): void {
+    this.sendTo(conn, { t: 'error', code });
+    conn.close(4000, code);
+  }
+
+  /** Stanza piena: libera il posto di chi è scollegato e non sta giocando. */
+  private dropOneOffline(): void {
+    const p = this.players.find((x) => !x.conn && x.sheep === null && x.id !== this.hostId);
+    if (p) this.players.splice(this.players.indexOf(p), 1);
+  }
+
+  private command(p: Player, m: Record<string, unknown>): void {
+    if (!this.sim || p.sheep === null) return;
+    const f = num(m.f, 0, 31) | 0;
+    p.cmd = {
+      t: 'cmd', s: num(m.s, 0, 2 ** 30) | 0, x: num(m.x, -1, 1), z: num(m.z, -1, 1), f,
+      y: num(m.y, -1000, 1000), p: num(m.p, -2, 2), a: num(m.a, -1000, 1000), r: num(m.r, 0, 1e6),
+    };
+    p.cmdTick = this.sim.tick;
+    if (f & FLAG.bleat) p.bleat = true;
+    if (f & FLAG.fire) {
+      // La pistola può essere pronta sul telefono un attimo prima che qui.
+      p.fireUntil = this.sim.time + 0.3;
+      p.firedBefore = this.sim.sheep[p.sheep].agent!.shotsFired;
+    }
+  }
+
+  /** Il collegamento si è chiuso. */
+  detach(conn: Conn, now: number): void {
+    const p = this.byConn.get(conn);
+    if (!p) return;
+    this.byConn.delete(conn);
+    p.conn = null;
+    p.offlineSince = now;
+    if (this.phase === 'countdown' && this.online().length < NET.minPlayers) this.phase = 'lobby';
+    this.broadcastRoom();
+  }
+
+  private remove(p: Player): void {
+    const i = this.players.indexOf(p);
+    if (i < 0) return;
+    this.players.splice(i, 1);
+    this.giveToBot(p);
+    if (p.id === this.hostId) this.passHost();
+    this.broadcastRoom();
+    this.deps.changed?.();
+  }
+
+  /** L'host diventa chi è entrato per primo tra i presenti. */
+  private passHost(): void {
+    const next = this.online().find((x) => x.id !== this.hostId) ?? this.players.find((x) => x.id !== this.hostId);
+    this.hostId = next ? next.id : -1;
+  }
+
+  private giveToBot(p: Player): void {
+    if (p.sheep === null || !this.sim || !this.mode) return;
+    const id = p.sheep;
+    p.sheep = null;
+    this.mode.controlled.delete(id);
+    if (this.sim.sheep[id].alive) this.addBot(id);
+  }
+
+  private addBot(id: number): void {
+    const sim = this.sim!;
+    const rng = new Rng(deriveSeed(sim.seed, 1000 + id));
+    this.bots.push(new BotBrain(id, sim.cfg.bots.difficulty[this.difficulty], rng, sim.cfg, sim.world));
+  }
+
+  // ------------------------------------------------------------ tempo
+
+  update(now: number): void {
+    for (const p of [...this.players]) {
+      const silent = (now - p.heardAt) / 1000;
+      const limit = this.phase === 'playing' && p.sheep !== null ? NET.matchGrace : NET.lobbySilent;
+      if (p.conn && silent > limit) {
+        const c = p.conn;
+        this.detach(c, now);
+        // Il telefono è muto da "silent" secondi, non da adesso.
+        p.offlineSince = p.heardAt;
+        c.close(4003, 'nessuna risposta');
+      }
+      if (!p.conn) {
+        const off = (now - p.offlineSince) / 1000;
+        if (off > NET.matchGrace) this.giveToBot(p);
+        if (off > NET.roomGrace) this.remove(p);
+        else if (off > NET.hostGrace && p.id === this.hostId && this.online().length > 0) {
+          this.passHost();
+          this.broadcastRoom();
+          this.deps.changed?.();
+        }
+      }
+    }
+    if (this.phase === 'countdown') {
+      const left = Math.ceil((this.startAt - now) / 1000);
+      if (left <= 0) this.begin(now);
+      else if (left !== this.lastCountdown) {
+        this.lastCountdown = left;
+        this.broadcastRoom();
+      }
+    } else if (this.phase === 'playing') this.advance(now);
+  }
+
+  private begin(now: number): void {
+    const humans = this.online();
+    if (humans.length < NET.minPlayers) {
+      this.phase = 'lobby';
+      this.broadcastRoom();
+      return;
+    }
+    const cfg = cloneConfig();
+    const mode = new OnlineMode(cfg.sim.matchDuration, humans.length, Math.max(0, NET.agents - humans.length));
+    const sim = new Simulation({ seed: this.deps.random32(), config: cfg, mode, historySeconds: NET.maxRewind });
+    this.sim = sim;
+    this.mode = mode;
+    this.bots = [];
+    for (const p of this.players) {
+      p.sheep = null;
+      p.waiting = !p.conn;
+    }
+    humans.forEach((p, i) => {
+      p.sheep = mode.humanIds[i];
+      p.cmd = null;
+      p.bleat = false;
+      p.fireUntil = -1;
+      p.heardAt = now;
+    });
+    for (const id of sim.agentIds) if (!mode.controlled.has(id)) this.addBot(id);
+    this.phase = 'playing';
+    this.lastStep = now;
+    this.acc = 0;
+    this.broadcastRoom();
+    for (const p of humans) this.sendMatch(p);
+  }
+
+  private sendMatch(p: Player): void {
+    this.send(p, { t: 'match', sheep: p.sheep, count: this.sim!.sheep.length, duration: this.sim!.mode.duration });
+  }
+
+  private toCommand(p: Player, id: number, now: number): Command {
+    const sim = this.sim!;
+    const c = p.cmd;
+    const s = sim.sheep[id];
+    if (!c || !p.conn || now - p.heardAt > NET.silentNeutral * 1000) {
+      return { ...emptyCommand(id, s.agent!.lookYaw), graze: true };
+    }
+    const fire = sim.time <= p.fireUntil && s.agent!.shotsFired === p.firedBefore;
+    const cmd: Command = {
+      id, moveX: c.x, moveZ: c.z, run: !!(c.f & FLAG.run), graze: !!(c.f & FLAG.graze), bleat: p.bleat,
+      aim: !!(c.f & FLAG.aim), fire, lookYaw: c.y, lookPitch: c.p, aimYaw: c.a,
+      rewind: clamp(sim.time - c.r, 0, NET.maxRewind),
+    };
+    p.bleat = false;
+    return cmd;
+  }
+
+  private advance(now: number): void {
+    const sim = this.sim!;
+    this.acc += Math.min(0.25, Math.max(0, (now - this.lastStep) / 1000));
+    this.lastStep = now;
+    while (this.acc >= sim.dt - 1e-6) {
+      this.acc -= sim.dt;
+      const cmds: Command[] = [];
+      for (const p of this.players) if (p.sheep !== null && sim.sheep[p.sheep].alive) cmds.push(this.toCommand(p, p.sheep, now));
+      for (const b of this.bots) if (sim.sheep[b.id].alive) cmds.push(b.think(sim.botView(b.id), sim.dt));
+      const events = sim.step(cmds);
+      if (events.length) {
+        for (const p of this.online()) {
+          const mine = events.filter((e) => e.type !== 'end' && (e.type !== 'penalty' || e.id === p.sheep));
+          if (mine.length) this.send(p, { t: 'ev', time: sim.time, e: mine });
+        }
+      }
+      if (sim.tick % NET.snapshotEvery === 0 || sim.result) this.broadcastSnapshot();
+      if (sim.result) {
+        this.finish();
+        return;
+      }
+    }
+  }
+
+  private broadcastSnapshot(): void {
+    const sim = this.sim!;
+    const base = encodeSnapshot(sim.time, sim.aliveAgents().length, sim.sheep.map((s) => sim.toPublic(s)), (id) => !!sim.sheep[id].agent);
+    for (const p of this.online()) {
+      const shots = p.sheep === null ? 0 : sim.sheep[p.sheep].agent!.shots;
+      const ack = p.cmd && p.sheep !== null ? p.cmd.s + sim.tick - p.cmdTick : -1;
+      this.sendRaw(p.conn!, personalize(base, shots, ack));
+    }
+  }
+
+  private finish(): void {
+    const sim = this.sim!;
+    const r = sim.result!;
+    let bot = 0;
+    const rows = sim.agentIds.map((id) => {
+      const s = sim.sheep[id];
+      const p = this.players.find((x) => x.sheep === id);
+      const row: EndAgent = {
+        sheep: id, name: p ? p.name : `Bot ${++bot}`, bot: !p, you: false, alive: s.alive,
+        kills: s.agent!.kills, innocent: s.agent!.innocentHits, winner: r.winnerId === id,
+      };
+      return { row, owner: p };
+    });
+    for (const p of this.online()) {
+      this.send(p, { t: 'end', reason: r.reason, draw: r.draw, agents: rows.map((x) => ({ ...x.row, you: x.owner === p })) });
+    }
+    this.sim = null;
+    this.mode = null;
+    this.bots = [];
+    for (const p of this.players) {
+      p.sheep = null;
+      p.cmd = null;
+      p.waiting = false;
+    }
+    this.phase = 'lobby';
+    this.broadcastRoom();
+    this.deps.changed?.();
+  }
+
+  // ------------------------------------------------------------ invio
+
+  private broadcastRoom(): void {
+    const players = this.players.map((p) => ({ id: p.id, name: p.name, online: !!p.conn, host: p.id === this.hostId, waiting: p.waiting }));
+    for (const p of this.online()) {
+      this.send(p, {
+        t: 'room', code: this.code, phase: this.phase, you: p.id, players, difficulty: this.difficulty,
+        countdown: this.phase === 'countdown' ? this.lastCountdown : 0,
+      });
+    }
+  }
+
+  private send(p: Player, m: ServerMessage): void {
+    if (p.conn) this.sendTo(p.conn, m);
+  }
+
+  private sendTo(conn: Conn, m: ServerMessage): void {
+    this.sendRaw(conn, JSON.stringify(m));
+  }
+
+  private sendRaw(conn: Conn, data: string | ArrayBuffer): void {
+    try {
+      conn.send(data);
+    } catch {
+      /* collegamento già chiuso: arriverà l'evento di chiusura */
+    }
+  }
+}

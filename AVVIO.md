@@ -56,3 +56,24 @@ Lo stato dei deploy è visibile nella scheda *Actions* del repository.
 - Tutti i parametri (velocità, tempi di reazione, durata del panico, colpi, penalità, soglie dei bot per difficoltà, telecamera) sono in **`src/config.ts`**.
 - Pannello debug nascosto in partita: **tocca 3 volte il timer** (oppure `` ` `` / F2 da tastiera). Funzioni: forza ciascun evento di panico, mostra gli agenti (blu = tu, rosso = bot), mostra fps, sospetto di ogni bot verso di te.
 - Se il telefono fatica, *Impostazioni → Grafica leggera*; il gioco la attiva da solo se gli fps medi scendono sotto 40.
+
+## 6. Multigiocatore su Cloudflare
+
+Su GitHub Pages funziona solo il giocatore singolo: le stanze hanno bisogno di un server. Cloudflare ospita insieme sito e stanze, anche con repository privato.
+
+1. Crea un account su **dash.cloudflare.com** (piano Free).
+2. *Workers & Pages → Create → Import a repository* e scegli `sheep-agents`.
+3. Comando di build: `npm run build`. Comando di deploy: `npx wrangler deploy`.
+4. A fine pubblicazione apri l'indirizzo `https://sheep-agents.<nome>.workers.dev`.
+
+Il resto della configurazione è in `wrangler.jsonc`. In locale: `npm run online` → http://localhost:8787
+
+**Come funziona**
+
+- Una stanza = un Durable Object. La partita gira sul server a 30 Hz, i telefoni inviano solo comandi.
+- I client non ricevono mai ruoli, seed o l'abbinamento nome-pecora prima della fine.
+- L'host scollegato resta host per 2 minuti (il tempo di mandare il link), poi il ruolo passa.
+- In partita chi si scollega ha 30 secondi per tornare; poi la pecora la guida un bot.
+- Una stanza inattiva si cancella dopo circa 30 minuti.
+
+**Prova automatica:** `npm run online` in un terminale, poi `npm i --no-save playwright && npx playwright install chromium && node scripts/prova-online.mjs`. Su GitHub la esegue il workflow *Verifica*.

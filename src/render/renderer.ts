@@ -1,11 +1,10 @@
 import * as THREE from 'three';
 import type { Config } from '../config';
-import type { Simulation } from '../sim/simulation';
 import type { World } from '../sim/world';
 import { CameraRig } from './cameraRig';
 import { buildEnvironment, type Environment } from './environment';
 import { Fx } from './fx';
-import { SheepRenderer } from './sheepRenderer';
+import { SheepRenderer, type SimView } from './sheepRenderer';
 
 export class GameRenderer {
   readonly renderer: THREE.WebGLRenderer;
@@ -100,7 +99,7 @@ export class GameRenderer {
     this.camera.updateProjectionMatrix();
   }
 
-  render(sim: Simulation, alpha: number, dt: number, playerId: number, aiming: boolean, wallTime: number): void {
+  render(sim: SimView, alpha: number, dt: number, playerId: number, aiming: boolean, wallTime: number): void {
     this.sheep.update(sim, alpha, dt, -1);
     const p = this.sheep.position(playerId);
     this.rig.update(p.x, p.z, aiming, this.env.cameraColliders, dt);
@@ -115,7 +114,7 @@ export class GameRenderer {
   }
 
   /** Rendering con telecamera libera (sfondo del menu). */
-  renderFree(sim: Simulation, alpha: number, dt: number, wallTime: number, cx: number, cy: number, cz: number, tx: number, ty: number, tz: number): void {
+  renderFree(sim: SimView, alpha: number, dt: number, wallTime: number, cx: number, cy: number, cz: number, tx: number, ty: number, tz: number): void {
     this.sheep.update(sim, alpha, dt, -1);
     this.camera.position.set(cx, cy, cz);
     this.camera.lookAt(tx, ty, tz);
@@ -132,7 +131,7 @@ export class GameRenderer {
    * Raggio dal centro dello schermo: restituisce il punto mirato e l'eventuale
    * pecora sotto il mirino (escluso il giocatore).
    */
-  aimProbe(sim: Simulation, selfId: number): { x: number; z: number; sheepId: number | null } {
+  aimProbe(sim: SimView, selfId: number): { x: number; z: number; sheepId: number | null } {
     this.raycaster.setFromCamera(this.ndc, this.camera);
     const ray = this.raycaster.ray;
     let best = Infinity;

@@ -1,6 +1,23 @@
 import type { GameMode } from './gameMode';
-import type { Simulation } from '../simulation';
+import type { Sheep, Simulation } from '../simulation';
 import type { MatchResult } from '../types';
+
+/** A tempo scaduto vince chi ha più eliminazioni; a pari merito è pareggio. */
+export function timeoutResult(alive: readonly Sheep[], endedAt: number): MatchResult {
+  let best = -1;
+  let bestId: number | null = null;
+  let tie = false;
+  for (const a of alive) {
+    const k = a.agent!.kills;
+    if (k > best) {
+      best = k;
+      bestId = a.id;
+      tie = false;
+    } else if (k === best) tie = true;
+  }
+  if (tie || best <= 0) return { winnerId: null, draw: true, reason: 'timeout-draw', endedAt };
+  return { winnerId: bestId, draw: false, reason: 'timeout-kills', endedAt };
+}
 
 /**
  * "Ultimo agente": 1 giocatore + N bot nascosti nel gregge.
@@ -29,21 +46,6 @@ export class ClassicMode implements GameMode {
     }
     if (alive.length === 1) return { winnerId: alive[0].id, draw: false, reason: 'last-standing', endedAt };
     if (alive.length === 0) return { winnerId: null, draw: true, reason: 'all-dead', endedAt };
-    if (sim.time >= this.duration - 1e-9) {
-      let best = -1;
-      let bestId: number | null = null;
-      let tie = false;
-      for (const a of alive) {
-        const k = a.agent!.kills;
-        if (k > best) {
-          best = k;
-          bestId = a.id;
-          tie = false;
-        } else if (k === best) tie = true;
-      }
-      if (tie || best <= 0) return { winnerId: null, draw: true, reason: 'timeout-draw', endedAt };
-      return { winnerId: bestId, draw: false, reason: 'timeout-kills', endedAt };
-    }
-    return null;
+    return sim.time >= this.duration - 1e-9 ? timeoutResult(alive, endedAt) : null;
   }
 }

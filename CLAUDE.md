@@ -1,0 +1,46 @@
+# Sheep Agents
+
+Gioco 3D nel browser (TypeScript, Three.js, Vite): agenti segreti travestiti da pecore in un gregge di 50. Si gioca da soli contro bot o in stanze online da 2 a 8 persone. Gratis, senza login. Titolo provvisorio.
+
+**Rispondi in italiano.** Testi del gioco, commenti, commit e documenti sono in italiano; i nomi nel codice in inglese.
+
+## Comandi
+
+- `npm ci` · `npm run dev` · `npm test` · `npm run build` (include il controllo dei tipi)
+- `npm run online`: build e server locale delle stanze su http://localhost:8787
+- `node scripts/prova-online.mjs`: tre browser nella stessa stanza (richiede `playwright`)
+- `npm run bilancia -- 100`: misura quante pecore vere uccidono i bot e quanto si sopravvive
+
+Prima di un commit: `npm test && npm run build`.
+
+## Struttura
+
+- `src/sim/`: simulazione pura a 30 Hz, deterministica con seed. Mai importare Three.js, DOM o `Math.random` qui.
+- `src/bots/`: i bot ricevono solo `BotView`, cioè ciò che vedono e sentono. Mai dare loro i ruoli.
+- `src/render/`: disegna una `SimView`, fornita dalla simulazione locale o da `src/net/netWorld.ts`.
+- `src/net/`: protocollo, collegamento, interpolazione, previsione del proprio movimento, schermate online.
+- `server/room.ts`: logica delle stanze, senza Cloudflare e quindi testabile. `server/worker.ts` è solo l'involucro.
+- `src/config.ts`: tutti i parametri di bilanciamento.
+
+## Regole da non rompere
+
+- Il client non deve mai ricevere ruoli, seed o l'abbinamento nome-pecora prima della fine della partita. C'è un test.
+- Agenti mimetizzati e pecore vere devono essere indistinguibili a vista.
+- Il client invia solo comandi; il server valida tutto. I nomi dei giocatori si mostrano con `textContent`.
+- Se cambi il movimento in `simulation.ts`, aggiorna `src/net/predict.ts`: un test confronta i due.
+- Si gioca soprattutto da iPhone in orizzontale: verifica le schermate a 667×331.
+- Stile e nomi originali: non imitare Pigeon Agents o altri giochi.
+
+## Pubblicazione
+
+- Ogni push su `main` pubblica su GitHub Pages (solo giocatore singolo). Lavora su un ramo e apri una PR.
+- Il multigiocatore richiede Cloudflare: AVVIO.md, §6.
+
+## Fuori ambito per ora
+
+Pubblicità, pagamenti, account, chat, missioni, cane e contadino attivi, ruba la bandiera.
+
+## Prossimi passi
+
+1. Bot: a "Normale" uccidono troppe pecore vere (obiettivo: meno di 1,5 a partita).
+2. Chi resta immobile a brucare durante il panico deve diventare sospetto anche da lontano, senza essere una prova certa.

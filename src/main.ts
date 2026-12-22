@@ -1,9 +1,11 @@
 import './style.css';
 import { Sfx } from './audio/sfx';
 import { cloneConfig, type Difficulty } from './config';
-import { Match, fmtTime, type Hud, type MatchSummary } from './game/match';
+import { fmtTime, type Hud } from './game/hud';
+import { Match, type MatchSummary } from './game/match';
 import { CUE_LABEL } from './game/coach';
 import { Input, type ButtonAction } from './input/input';
+import { OnlineUi } from './net/onlineUi';
 import { GameRenderer } from './render/renderer';
 import type { GameMode } from './sim/modes/gameMode';
 import { randomSeed } from './sim/rng';
@@ -60,7 +62,7 @@ for (const el of Array.from(document.querySelectorAll<HTMLElement>('#buttons .ac
 input.onAction = () => sfx.unlock();
 
 let match: Match | null = null;
-let state: 'menu' | 'tutorial' | 'playing' | 'paused' | 'end' = 'menu';
+let state: 'menu' | 'tutorial' | 'playing' | 'paused' | 'end' | 'online' = 'menu';
 let showAgents = false;
 let showFps = false;
 
@@ -112,30 +114,30 @@ function goMenu(): void {
   input.reset();
   input.releasePointerLock();
   sfx.stopAmbient();
-  for (const id of ['hud', 'tutorial', 'pausemenu', 'end', 'settings', 'credits', 'multi']) show(id, false);
+  for (const id of ['hud', 'tutorial', 'pausemenu', 'end', 'settings', 'credits', 'multi', 'lobby', 'results', 'online-menu', 'link-lost']) show(id, false);
   show('menu', true);
   demo = new Simulation({ seed: randomSeed(), mode: flockOnly });
   renderer.resetSheep(demo.sheep.length);
 }
 
+const online = new OnlineUi({
+  renderer, input, sfx, hud, show,
+  enter: () => {
+    state = 'online';
+    match = null;
+    show('debug', false);
+  },
+  showFps: () => showFps,
+  exit: goMenu,
+});
+
 function playSolo(): void {
   sfx.unlock();
   sfx.ui();
-  show('multi', false);
   if (!settings.tutorialSeen) startTutorial(true);
   else startMatch();
 }
 $('play').addEventListener('click', playSolo);
-$('multi-solo').addEventListener('click', playSolo);
-$('open-multi').addEventListener('click', () => {
-  sfx.unlock();
-  sfx.ui();
-  show('multi', true);
-});
-$('close-multi').addEventListener('click', () => {
-  sfx.ui();
-  show('multi', false);
-});
 $('open-tutorial').addEventListener('click', () => {
   sfx.unlock();
   startTutorial(false);
@@ -247,6 +249,7 @@ function startMatch(): void {
 }
 
 function pause(): void {
+  if (state === 'online') online.openMenu();
   if (state !== 'playing' || !match) return;
   state = 'paused';
   match.paused = true;
@@ -265,7 +268,7 @@ function resume(): void {
   show('pausemenu', false);
 }
 
-input.onPause = () => (state === 'playing' ? pause() : resume());
+input.onPause = () => (state === 'paused' ? resume() : pause());
 $('pause').addEventListener('pointerdown', (e) => {
   e.stopPropagation();
   pause();
@@ -274,12 +277,15 @@ $('resume').addEventListener('click', resume);
 $('quit').addEventListener('click', goMenu);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
-    pause();
+    if (state === 'playing') pause();
     sfx.suspend();
-  } else sfx.resume();
+  } else {
+    sfx.resume();
+    online.wake();
+  }
 });
 document.addEventListener('pointerlockchange', () => {
-  if (!document.pointerLockElement && state === 'playing' && matchMedia('(pointer: fine)').matches) {
+  if (!document.pointerLockElement && (state === 'playing' || (state === 'online' && input.enabled)) && matchMedia('(pointer: fine)').matches) {
     // Esc in pointer lock: il browser rilascia il puntatore, noi mettiamo in pausa.
     pause();
   }
@@ -335,6 +341,8 @@ $('to-menu').addEventListener('click', goMenu);
 // ------------------------------------------------------------ debug nascosto
 let timerTaps: number[] = [];
 function toggleDebug(): void {
+  // Online il pannello non esiste: niente aiuti.
+  if (state === 'online') return;
   $('debug').classList.toggle('hidden');
 }
 input.onDebug = toggleDebug;
@@ -369,6 +377,7 @@ for (const el of Array.from(document.querySelectorAll<HTMLElement>('#debug, #deb
   el.addEventListener('pointerdown', (e) => e.stopPropagation());
 }
 if (new URLSearchParams(location.search).has('debug')) toggleDebug();
+online.openFromLink();
 
 // ------------------------------------------------------------ loop
 window.addEventListener('resize', () => renderer.resize());
@@ -382,7 +391,8 @@ function loop(t: number): void {
   last = t;
   const wall = t / 1000;
   if (state === 'tutorial') updateTutorial(wall);
-  if (match && (state === 'playing' || state === 'paused' || state === 'end')) match.frame(dt);
+  if (state === 'online' && online.active) online.frame(dt);
+  else if (match && (state === 'playing' || state === 'paused' || state === 'end')) match.frame(dt);
   else renderDemo(dt, wall);
   if (!$('debug').classList.contains('hidden') && wall > dbgNext) {
     dbgNext = wall + 0.25;

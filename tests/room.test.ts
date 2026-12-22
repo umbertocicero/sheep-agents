@@ -1,0 +1,367 @@
+import { describe, expect, it } from 'vitest';
+import { Room, cleanName, type Conn } from '../server/room';
+import { FLAG, NET, decodeSnapshot, type RoomInfo, type ServerMessage, type Snapshot } from '../src/net/protocol';
+import { NetWorld } from '../src/net/netWorld';
+import { predictStep, type Body } from '../src/net/predict';
+import { qrMatrix } from '../src/net/qr';
+import { cloneConfig } from '../src/config';
+import { OnlineMode } from '../src/sim/modes/online';
+import { Simulation } from '../src/sim/simulation';
+import { emptyCommand } from '../src/sim/types';
+
+class Phone implements Conn {
+  messages: ServerMessage[] = [];
+  snaps: Snapshot[] = [];
+  raw: string[] = [];
+  closed: number | null = null;
+
+  constructor(readonly bed: Bed, name: string, token?: string) {
+    this.tell({ t: 'hello', name, token });
+  }
+
+  tell(m: object): void {
+    this.bed.room.receive(this, JSON.stringify(m), this.bed.now);
+  }
+
+  send(d: string | ArrayBuffer): void {
+    if (typeof d === 'string') {
+      this.raw.push(d);
+      this.messages.push(JSON.parse(d) as ServerMessage);
+    } else this.snaps.push(decodeSnapshot(d)!);
+  }
+
+  close(code: number): void {
+    this.closed = code;
+  }
+
+  drop(): void {
+    this.bed.room.detach(this, this.bed.now);
+  }
+
+  last<T extends ServerMessage['t']>(t: T): Extract<ServerMessage, { t: T }> | undefined {
+    return this.messages.filter((m) => m.t === t).pop() as Extract<ServerMessage, { t: T }> | undefined;
+  }
+
+  get room(): RoomInfo {
+    return this.last('room')!;
+  }
+
+  get token(): string {
+    return this.last('joined')!.token;
+  }
+
+  get host(): boolean {
+    return this.room.players.find((p) => p.id === this.room.you)!.host;
+  }
+}
+
+class Bed {
+  now = 1_000_000;
+  private n = 0;
+  readonly room: Room;
+  alive = new Set<Phone>();
+
+  constructor(seed = 77) {
+    this.room = new Room('ABCDE', { random32: () => seed, token: () => `segreto-${++this.n}` }, this.now);
+  }
+
+  join(name: string, token?: string): Phone {
+    const p = new Phone(this, name, token);
+    this.alive.add(p);
+    return p;
+  }
+
+  /** Fa scorrere il tempo; i telefoni "vivi" mandano un segnale ogni secondo. */
+  run(seconds: number, each?: () => void): void {
+    const steps = Math.round(seconds * 30);
+    for (let i = 0; i < steps; i++) {
+      this.now += 1000 / 30;
+      if (i % 30 === 0) for (const p of this.alive) p.tell({ t: 'ping' });
+      each?.();
+      this.room.update(this.now);
+    }
+  }
+
+  start(host: Phone): void {
+    host.tell({ t: 'start' });
+    this.run(NET.countdown + 0.2);
+  }
+}
+
+const still = (s: number, f = 0) => ({ t: 'cmd', s, x: 0, z: 0, f, y: 0, p: 0, a: 0, r: 0 });
+
+describe('stanza', () => {
+  it('chi crea è host e solo lui può far partire, con almeno 2 giocatori', () => {
+    const bed = new Bed();
+    const a = bed.join('Anna');
+    expect(a.host).toBe(true);
+    a.tell({ t: 'start' });
+    expect(a.room.phase).toBe('lobby');
+    const b = bed.join('Bruno');
+    expect(b.host).toBe(false);
+    b.tell({ t: 'start' });
+    expect(a.room.phase).toBe('lobby');
+    a.tell({ t: 'start' });
+    expect(b.room.phase).toBe('countdown');
+    expect(b.room.countdown).toBe(NET.countdown);
+  });
+
+  it('il conto alla rovescia si annulla, o si ferma se si resta soli', () => {
+    const bed = new Bed();
+    const a = bed.join('Anna');
+    const b = bed.join('Bruno');
+    a.tell({ t: 'start' });
+    bed.run(2);
+    b.tell({ t: 'cancel' });
+    expect(a.room.phase).toBe('countdown');
+    a.tell({ t: 'cancel' });
+    expect(a.room.phase).toBe('lobby');
+    a.tell({ t: 'start' });
+    b.drop();
+    expect(a.room.phase).toBe('lobby');
+    bed.run(6);
+    expect(a.last('match')).toBe(undefined);
+  });
+
+  it("se l'host esce, il ruolo passa a chi è entrato per primo", () => {
+    const bed = new Bed();
+    const a = bed.join('Anna');
+    const b = bed.join('Bruno');
+    const c = bed.join('Carla');
+    bed.alive.delete(a);
+    a.tell({ t: 'leave' });
+    expect(b.host).toBe(true);
+    expect(c.host).toBe(false);
+    expect(b.room.players.length).toBe(2);
+  });
+
+  it("l'host può uscire dall'app per mandare il link senza perdere il ruolo", () => {
+    const bed = new Bed();
+    const a = bed.join('Anna');
+    const b = bed.join('Bruno');
+    bed.alive.delete(a);
+    a.drop();
+    bed.run(90);
+    expect(b.host).toBe(false);
+    const a2 = bed.join('Anna', a.token);
+    expect(a2.host).toBe(true);
+    bed.alive.delete(a2);
+    a2.drop();
+    bed.run(NET.hostGrace + 2);
+    expect(b.host).toBe(true);
+  });
+
+  it('accetta al massimo 8 giocatori', () => {
+    const bed = new Bed();
+    for (let i = 0; i < NET.maxPlayers; i++) bed.join(`G${i}`);
+    const extra = bed.join('Di troppo');
+    expect(extra.last('error')?.code).toBe('full');
+    expect(extra.closed).toBe(4000);
+  });
+
+  it('ripulisce i nomi e ignora i messaggi malformati', () => {
+    expect(cleanName('  <b>Zoe</b>\n\u0000 con nome lunghissimo ')).toBe('<b>Zoe</b> con n');
+    expect(cleanName('   ')).toBe('Pecora');
+    const bed = new Bed();
+    const a = bed.join('Anna');
+    const b = bed.join('Bruno');
+    for (const bad of ['', '{', 'null', '[]', '{"t":"cmd","x":"a"}', 'x'.repeat(5000)]) bed.room.receive(a, bad, bed.now);
+    bed.start(a);
+    a.tell({ t: 'cmd', s: 1e99, x: 1e9, z: null, f: -5, y: 'NaN', p: {}, a: [], r: -1 });
+    bed.run(1);
+    expect(b.snaps.length).toBeGreaterThan(10);
+    expect(b.snaps.at(-1)!.sheep.every((s) => Number.isFinite(s.x) && Math.abs(s.x) <= 40)).toBe(true);
+  });
+
+  it('sopravvive a uno spegnimento del server tra una partita e l’altra', () => {
+    const bed = new Bed();
+    const a = bed.join('Anna');
+    bed.join('Bruno');
+    const saved = JSON.parse(JSON.stringify(bed.room.save()));
+    const again = new Bed();
+    (again as { room: Room }).room = new Room('ABCDE', { random32: () => 1, token: () => 'nuovo' }, again.now, saved);
+    const a2 = again.join('Anna', a.token);
+    expect(a2.host).toBe(true);
+    expect(a2.room.players.map((p) => p.name)).toEqual(['Anna', 'Bruno']);
+  });
+});
+
+describe('partita online', () => {
+  function playing(seed = 77) {
+    const bed = new Bed(seed);
+    const a = bed.join('Anna');
+    const b = bed.join('Bruno');
+    bed.start(a);
+    return { bed, a, b, sa: a.last('match')!.sheep!, sb: b.last('match')!.sheep! };
+  }
+
+  it('ognuno conosce solo la propria pecora; nessun ruolo, seed o abbinamento esce prima della fine', () => {
+    const { bed, a, b, sa, sb } = playing();
+    expect(sa).not.toBe(sb);
+    bed.run(40);
+    for (const p of [a, b]) {
+      const text = p.raw.join('\n');
+      for (const secret of ['role', 'seed', 'bot"', 'human', 'player"', 'agentIds']) expect(text.includes(secret)).toBe(false);
+      expect(p.messages.filter((m) => m.t === 'match').length).toBe(1);
+      expect(p.messages.some((m) => m.t === 'end')).toBe(false);
+      for (const r of p.messages) if (r.t === 'room') for (const q of r.players) expect('sheep' in q).toBe(false);
+      // Da vivi, nessun segno che distingua un agente.
+      for (const s of p.snaps) for (const q of s.sheep) if (q.alive) expect(q.deadAgent).toBe(false);
+    }
+    expect(a.raw.some((r) => r.includes(b.token))).toBe(false);
+  });
+
+  it('chi arriva tardi guarda e gioca la successiva', () => {
+    const { bed, a, b } = playing();
+    const c = bed.join('Carla');
+    expect(c.last('match')!.sheep).toBe(null);
+    expect(c.room.players.find((p) => p.name === 'Carla')!.waiting).toBe(true);
+    bed.run(1);
+    expect(c.snaps.length).toBeGreaterThan(5);
+    c.tell({ ...still(1), x: 1 });
+    bed.run(245);
+    expect(c.last('end')!.agents.some((x) => x.you)).toBe(false);
+    expect(b.room.phase).toBe('lobby');
+    bed.start(a);
+    expect(typeof c.last('match')!.sheep).toBe('number');
+  });
+
+  it('riconnessione: si riprende la stessa pecora entro 30 s, poi la guida un bot', () => {
+    const { bed, a, b, sb } = playing();
+    b.drop();
+    bed.alive.delete(b);
+    bed.run(5);
+    const b2 = bed.join('Bruno', b.token);
+    expect(b2.last('match')!.sheep).toBe(sb);
+    b2.drop();
+    bed.alive.delete(b2);
+    bed.run(NET.matchGrace + 2);
+    const b3 = bed.join('Bruno', b.token);
+    if (a.room.phase === 'playing') expect(b3.last('match')!.sheep).toBe(null);
+  });
+
+  it('se tutte le persone se ne vanno la partita finisce', () => {
+    const { bed, a, b } = playing();
+    for (const p of [a, b]) {
+      bed.alive.delete(p);
+      p.tell({ t: 'leave' });
+    }
+    bed.run(1);
+    expect(bed.room.phase).toBe('lobby');
+  });
+
+  it('la morte di una persona non chiude la partita; alla fine si scoprono i nomi', () => {
+    const { bed, a, b, sa, sb } = playing(5);
+    const sim = (bed.room as unknown as { sim: Simulation }).sim;
+    const kill = (id: number, by: number) => {
+      sim.sheep[id].alive = false;
+      sim.sheep[id].deathTime = sim.time;
+      sim.sheep[by].agent!.kills++;
+    };
+    kill(sb, sa);
+    bed.run(0.5);
+    expect(a.room.phase).toBe('playing');
+    for (const id of sim.agentIds) if (id !== sa && sim.sheep[id].alive) kill(id, sa);
+    bed.run(0.5);
+    const end = b.last('end')!;
+    expect(end.reason).toBe('last-standing');
+    expect(end.agents.length).toBe(NET.agents);
+    expect(end.agents.find((x) => x.winner)!.name).toBe('Anna');
+    expect(end.agents.find((x) => x.you)!.name).toBe('Bruno');
+    expect(end.agents.filter((x) => x.bot).length).toBe(NET.agents - 2);
+    expect(a.room.phase).toBe('lobby');
+  });
+
+  it('mirare e sparare funziona anche se lo sparo arriva un attimo prima della pistola pronta', () => {
+    const { bed, a } = playing();
+    a.tell(still(1, FLAG.aim));
+    bed.run(0.5);
+    a.tell(still(16, FLAG.aim | FLAG.fire));
+    bed.run(0.5);
+    expect(a.snaps.at(-1)!.shots).toBeLessThan(3);
+    const left = a.snaps.at(-1)!.shots;
+    bed.run(1.5);
+    expect(a.snaps.at(-1)!.shots).toBe(left);
+  });
+
+  it('chi manda troppi messaggi viene scollegato', () => {
+    const { bed, a } = playing();
+    for (let i = 0; i < 400; i++) a.tell(still(i));
+    expect(a.closed).toBe(4002);
+    expect(bed.room.phase).toBe('playing');
+  });
+});
+
+describe('rete e previsione', () => {
+  it('lo sparo tiene conto di dove si vedeva il bersaglio', () => {
+    const shoot = (rewind: number): boolean => {
+      const cfg = cloneConfig();
+      const mode = new OnlineMode(240, 2, 0);
+      const sim = new Simulation({ seed: 3, config: cfg, mode, scheduledEvents: false, historySeconds: NET.maxRewind });
+      const [me, other] = mode.humanIds;
+      for (const s of sim.sheep) if (s.id !== me && s.id !== other) s.alive = false;
+      Object.assign(sim.sheep[me], { x: -20, z: -5 });
+      Object.assign(sim.sheep[other], { x: -24, z: 3 });
+      const run = { ...emptyCommand(other), moveX: 1, run: true };
+      const aim = { ...emptyCommand(me), aim: true };
+      const seen: { x: number; z: number }[] = [];
+      for (let i = 0; i < 30; i++) {
+        sim.step([aim, run]);
+        seen.push({ x: sim.sheep[other].x, z: sim.sheep[other].z });
+      }
+      const past = seen[seen.length - 1 - 9];
+      const yaw = Math.atan2(past.x - sim.sheep[me].x, past.z - sim.sheep[me].z);
+      sim.step([{ ...aim, fire: true, aimYaw: yaw, rewind }, run]);
+      return !sim.sheep[other].alive;
+    };
+    expect(shoot(0.3)).toBe(true);
+    expect(shoot(0)).toBe(false);
+  });
+
+  it('il movimento previsto coincide con quello del server', () => {
+    const cfg = cloneConfig();
+    const mode = new OnlineMode(240, 2, 0);
+    const sim = new Simulation({ seed: 8, config: cfg, mode, scheduledEvents: false });
+    const me = mode.humanIds[0];
+    for (const s of sim.sheep) if (s.id !== me) Object.assign(s, { x: 30, z: 15 + (s.id % 8) });
+    const s = sim.sheep[me];
+    Object.assign(s, { x: -20, z: 0, vx: 0, vz: 0 });
+    const b: Body = { x: s.x, z: s.z, vx: 0, vz: 0, yaw: s.yaw };
+    let worst = 0;
+    for (let i = 0; i < 300; i++) {
+      const moveX = Math.sin(i / 25);
+      const moveZ = Math.cos(i / 40);
+      const run = i % 90 < 40;
+      sim.step([{ ...emptyCommand(me, 0.5), moveX, moveZ, run }]);
+      predictStep(b, { moveX, moveZ, run, aiming: false, lookYaw: 0.5 }, [], sim.world, cfg, sim.dt);
+      worst = Math.max(worst, Math.hypot(b.x - s.x, b.z - s.z));
+    }
+    expect(worst).toBeLessThan(0.01);
+    expect(Math.abs(b.yaw - s.yaw)).toBeLessThan(0.01);
+  });
+
+  it('le istantanee si interpolano senza salti', () => {
+    const bed = new Bed();
+    const a = bed.join('Anna');
+    bed.join('Bruno');
+    bed.start(a);
+    bed.run(20);
+    const w = new NetWorld(cloneConfig(), 50);
+    let i = 0;
+    let worst = 0;
+    let before: { x: number; z: number }[] | null = null;
+    for (let f = 0; f < 60 * 15; f++) {
+      if (f % 4 === 0) w.push(a.snaps[i++]);
+      w.update(1 / 60);
+      const now = w.sheep.map((s) => ({ x: s.x, z: s.z }));
+      if (before && f > 30) now.forEach((p, k) => (worst = Math.max(worst, Math.hypot(p.x - before![k].x, p.z - before![k].z))));
+      before = now;
+    }
+    expect(worst).toBeLessThan(0.25);
+  });
+
+  it('il QR contiene link lunghi e rifiuta quelli troppo lunghi', () => {
+    expect(qrMatrix('https://sheep-agents.example.workers.dev/r/ABCDE').length).toBe(33);
+    expect(() => qrMatrix('x'.repeat(200))).toThrow();
+  });
+});

@@ -1,7 +1,36 @@
 import * as THREE from 'three';
-import type { Simulation } from '../sim/simulation';
+import type { Config } from '../config';
+import type { Role } from '../sim/types';
 import { lerp, wrapAngle } from '../sim/math';
 import { flatMat, glassesGeometry, gunGeometry, sheepBodyGeometry, sheepHeadGeometry, sheepLegGeometry, shadowGeometry } from './geometry';
+
+/** Ciò che serve per disegnare una pecora: lo forniscono la simulazione locale e il client online. */
+export interface SheepView {
+  id: number;
+  role: Role;
+  x: number;
+  z: number;
+  px: number;
+  pz: number;
+  yaw: number;
+  pyaw: number;
+  vx: number;
+  vz: number;
+  headYaw: number;
+  headPitch: number;
+  grazing: boolean;
+  alive: boolean;
+  deathTime: number;
+  bleatUntil: number;
+  agent: { aimT: number } | null;
+}
+
+export interface SimView {
+  readonly time: number;
+  readonly sheep: readonly SheepView[];
+  readonly cfg: Config;
+  isRevealed(s: SheepView): boolean;
+}
 
 interface Anim {
   phase: number;
@@ -79,7 +108,7 @@ export class SheepRenderer {
     this.markers.visible = false;
   }
 
-  update(sim: Simulation, alpha: number, dt: number, hideId: number): void {
+  update(sim: SimView, alpha: number, dt: number, hideId: number): void {
     const now = sim.time;
     const markerColor = new THREE.Color();
     for (let i = 0; i < this.n; i++) {

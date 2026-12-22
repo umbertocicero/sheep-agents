@@ -9,5 +9,7 @@ export default defineConfig({
   },
   test: {
     include: ['tests/**/*.test.ts'],
+    // Alcuni test simulano partite intere.
+    testTimeout: 60000,
   },
 });

@@ -69,6 +69,8 @@ export interface SimOptions {
   config?: Config;
   /** Disattiva gli eventi casuali (test). */
   scheduledEvents?: boolean;
+  /** Secondi di posizioni passate da conservare per compensare la latenza (online). */
+  historySeconds?: number;
 }
 
 export interface ReactionRoll {
@@ -106,6 +108,9 @@ export class Simulation {
   private panicSerial = 0;
   private lastKind: PanicKind | null = null;
   private events: SimEvent[] = [];
+  /** Posizioni [x, z, x, z…] a fine tick, dalla più vecchia. */
+  private history: Float32Array[] = [];
+  private readonly historyTicks: number;
   private sounds: (HeardSound & { source: number | null })[] = [];
   private prevSounds: (HeardSound & { source: number | null })[] = [];
 
@@ -116,6 +121,7 @@ export class Simulation {
     this.world = new World(this.cfg);
     this.mode = opts.mode;
     this.dt = 1 / this.cfg.sim.tickRate;
+    this.historyTicks = Math.ceil((opts.historySeconds ?? 0) / this.dt);
     this.scheduledEvents = opts.scheduledEvents ?? true;
     this.nextEventAt = this.rng.range(this.cfg.panic.firstEventMin, this.cfg.panic.firstEventMax);
     this.spawn();
@@ -281,10 +287,29 @@ export class Simulation {
 
     this.integrate(alive, dt);
     this.updateOrientation(alive, dt);
+    this.recordHistory();
 
     this.result = this.mode.evaluate(this);
     if (this.result) this.events.push({ type: 'end' });
     return this.events;
+  }
+
+  private recordHistory(): void {
+    if (this.historyTicks === 0) return;
+    const h = this.history.length > this.historyTicks ? this.history.shift()! : new Float32Array(this.sheep.length * 2);
+    for (const s of this.sheep) {
+      h[s.id * 2] = s.x;
+      h[s.id * 2 + 1] = s.z;
+    }
+    this.history.push(h);
+  }
+
+  /** Posizione di una pecora `rewind` secondi fa (o attuale, senza storico). */
+  private positionAgo(s: Sheep, rewind: number): { x: number; z: number } {
+    const back = Math.min(this.history.length - 1, Math.round(rewind / this.dt));
+    if (!(back > 0)) return s;
+    const h = this.history[this.history.length - 1 - back];
+    return { x: h[s.id * 2], z: h[s.id * 2 + 1] };
   }
 
   private neighborsOf(s: Sheep, alive: Sheep[], radius: number): NeighborLike[] {
@@ -401,7 +426,7 @@ export class Simulation {
     }
 
     if (cmd.fire && a.aiming && a.aimT >= ac.drawTime - 1e-6 && a.shots > 0 && now - a.lastFireAt >= ac.fireCooldown) {
-      this.fire(s, Number.isFinite(cmd.aimYaw) ? cmd.aimYaw : a.lookYaw, now);
+      this.fire(s, Number.isFinite(cmd.aimYaw) ? cmd.aimYaw : a.lookYaw, now, cmd.rewind ?? 0);
     }
 
     let mx = Number.isFinite(cmd.moveX) ? cmd.moveX : 0;
@@ -421,7 +446,7 @@ export class Simulation {
     s.targetHeadPitch = s.grazing ? -1.0 : clamp(a.lookPitch, -0.5, 0.4);
   }
 
-  private fire(s: Sheep, aimYaw: number, now: number): void {
+  private fire(s: Sheep, aimYaw: number, now: number, rewind = 0): void {
     const a = s.agent!;
     const ac = this.cfg.agent;
     a.shots -= 1;
@@ -433,8 +458,9 @@ export class Simulation {
     let bestT = ac.range;
     for (const o of this.sheep) {
       if (o === s || !o.alive) continue;
-      const rx = o.x - s.x;
-      const rz = o.z - s.z;
+      const at = this.positionAgo(o, rewind);
+      const rx = at.x - s.x;
+      const rz = at.z - s.z;
       const t = rx * dx + rz * dz;
       if (t < 0.2 || t > bestT) continue;
       const perp = Math.abs(rx * dz - rz * dx);

@@ -1,0 +1,38 @@
+name: Verifica
+
+on:
+  push:
+    branches-ignore: [main, master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verifica:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Prova del pacchetto Cloudflare
+        run: npx --yes wrangler@4 deploy --dry-run
+      - name: Tre browser nella stessa stanza
+        run: |
+          npm i --no-save playwright@1.63.0
+          npx playwright install --with-deps chromium
+          npx --yes wrangler@4 dev --port 8787 > wrangler.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://localhost:8787/api/health && break; sleep 1; done
+          node scripts/prova-online.mjs http://localhost:8787 || { cat wrangler.log; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: schermate
+          path: prova
+          if-no-files-found: ignore

@@ -1,0 +1,393 @@
+import type { Sfx } from '../audio/sfx';
+import type { Difficulty } from '../config';
+import type { Hud } from '../game/hud';
+import type { Input } from '../input/input';
+import type { GameRenderer } from '../render/renderer';
+import type { EndReason } from '../sim/types';
+import { RoomClient, createRoom, roomsAvailable } from './client';
+import { OnlineMatch } from './onlineMatch';
+import { CODE_RE, NET, type EndAgent, type ErrorCode, type RoomInfo, type ServerMessage } from './protocol';
+import { drawQr } from './qr';
+
+export interface OnlineDeps {
+  renderer: GameRenderer;
+  input: Input;
+  sfx: Sfx;
+  hud: Hud;
+  show(id: string, on: boolean): void;
+  /** Inizia la partita online: il gioco smette di gestire la partita locale. */
+  enter(): void;
+  showFps(): boolean;
+  /** Torna al menu principale. */
+  exit(): void;
+}
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
+const NAME_KEY = 'sheep-agents-name';
+const NICKS = ['Dolly', 'Batuffolo', 'Lanetta', 'Bianchina', 'Riccioluta', 'Nuvola', 'Fiocco', 'Cardata'];
+
+const ERRORS: Record<ErrorCode, string> = {
+  full: `La stanza è piena (massimo ${NET.maxPlayers}).`,
+  missing: 'Questa stanza non esiste più. Chiedi un nuovo link o creane una.',
+  replaced: 'Hai aperto la stanza in un’altra scheda.',
+  bad: 'Collegamento rifiutato.',
+};
+
+const REASONS: Partial<Record<EndReason, string>> = {
+  'last-standing': 'Ultimo agente rimasto nel pascolo.',
+  'timeout-kills': 'Tempo scaduto: vince chi ha più eliminazioni.',
+  'timeout-draw': 'Tempo scaduto a pari eliminazioni.',
+  'all-dead': 'Non è rimasto nessun agente.',
+  'bots-win': 'Nessuna persona è rimasta in gioco.',
+};
+
+function load(): string {
+  try {
+    return localStorage.getItem(NAME_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+/** Schermate del multigiocatore: ingresso, stanza, risultati. */
+export class OnlineUi {
+  private client: RoomClient | null = null;
+  private room: RoomInfo | null = null;
+  private match: OnlineMatch | null = null;
+  /** Codice arrivato dal link o dal QR. */
+  private invited: string | null = null;
+  private busy = false;
+  private menuOpen = false;
+  private qrFor = '';
+  private endTimer: ReturnType<typeof setTimeout> | undefined;
+  private shareTimer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(private readonly d: OnlineDeps) {
+    $<HTMLInputElement>('mp-name').value = load() || NICKS[Math.floor(Math.random() * NICKS.length)];
+    this.click('open-multi', () => void this.open(null));
+    this.click('close-multi', () => {
+      this.clearLink();
+      d.show('multi', false);
+    });
+    this.click('mp-create', () => void this.create());
+    this.click('mp-join', () => this.join($<HTMLInputElement>('mp-code').value));
+    this.click('mp-enter', () => this.join(this.invited ?? ''));
+    $('mp-code').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') this.join($<HTMLInputElement>('mp-code').value);
+    });
+    this.click('lobby-start', () => this.client?.send({ t: this.room?.phase === 'countdown' ? 'cancel' : 'start' }));
+    this.click('lobby-leave', () => this.leave());
+    this.click('lobby-share', () => void this.share());
+    this.click('results-again', () => this.client?.send({ t: 'start' }));
+    this.click('results-room', () => {
+      d.show('results', false);
+      this.paintRoom();
+    });
+    this.click('online-resume', () => this.closeMenu());
+    this.click('online-leave', () => this.leave());
+    for (const b of Array.from(document.querySelectorAll<HTMLElement>('#lobby-difficulty button'))) {
+      b.addEventListener('click', () => this.client?.send({ t: 'difficulty', d: b.dataset.d as Difficulty }));
+    }
+  }
+
+  private click(id: string, fn: () => void): void {
+    $(id).addEventListener('click', () => {
+      this.d.sfx.unlock();
+      this.d.sfx.ui();
+      fn();
+    });
+  }
+
+  /** C'è una partita online da disegnare? */
+  get active(): boolean {
+    return this.match !== null;
+  }
+
+  openFromLink(): void {
+    const code = (new URLSearchParams(location.search).get('r') ?? '').toUpperCase();
+    if (CODE_RE.test(code)) void this.open(code);
+  }
+
+  private async open(code: string | null): Promise<void> {
+    this.invited = code;
+    $('multi-title').textContent = code ? `Stanza ${code}` : 'Multigiocatore';
+    this.d.show('mp-choose', !code);
+    this.d.show('mp-enter', !!code);
+    this.error('');
+    this.d.show('multi', true);
+    const ok = await roomsAvailable();
+    this.d.show('multi-soon', !ok);
+    this.d.show('multi-form', ok);
+  }
+
+  private clearLink(): void {
+    this.invited = null;
+    if (new URLSearchParams(location.search).has('r')) history.replaceState(null, '', location.pathname);
+  }
+
+  private error(msg: string): void {
+    $('mp-error').textContent = msg;
+  }
+
+  private name(): string {
+    const n = $<HTMLInputElement>('mp-name').value.trim() || 'Pecora';
+    try {
+      localStorage.setItem(NAME_KEY, n);
+    } catch {
+      /* non conservato */
+    }
+    return n;
+  }
+
+  private async create(): Promise<void> {
+    if (this.busy) return;
+    this.busy = true;
+    this.error('');
+    try {
+      this.connect(await createRoom());
+    } catch {
+      this.error('Non riesco a creare la stanza. Riprova tra poco.');
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private join(raw: string): void {
+    const code = raw.trim().toUpperCase();
+    if (!CODE_RE.test(code)) this.error('Il codice ha 5 caratteri, senza O, 0, I, 1 e L.');
+    else this.connect(code);
+  }
+
+  private connect(code: string): void {
+    (document.activeElement as HTMLElement | null)?.blur();
+    this.client?.leave();
+    this.client = new RoomClient(code, this.name(), {
+      message: (m) => this.message(m),
+      snapshot: (s) => this.match?.snapshot(s),
+      link: (up) => {
+        this.d.show('link-lost', !up);
+        if (up) this.match?.resend();
+      },
+    });
+  }
+
+  private message(m: ServerMessage): void {
+    switch (m.t) {
+      case 'room':
+        this.roomChanged(m);
+        break;
+      case 'match':
+        // Dopo una riconnessione si riprende la stessa partita.
+        if (this.match && this.match.sheepId === m.sheep) this.match.resend();
+        else this.begin(m.sheep, m.count, m.duration);
+        break;
+      case 'ev':
+        this.match?.queue(m.time, m.e);
+        break;
+      case 'end':
+        this.ended(m.reason, m.draw, m.agents);
+        break;
+      case 'error': {
+        this.client = null;
+        this.room = null;
+        this.stopMatch();
+        this.d.exit();
+        void this.open(null).then(() => this.error(ERRORS[m.code]));
+        this.clearLink();
+        break;
+      }
+    }
+  }
+
+  // ------------------------------------------------------------ stanza
+
+  private get isHost(): boolean {
+    return !!this.room?.players.some((p) => p.host && p.id === this.room!.you);
+  }
+
+  private roomChanged(r: RoomInfo): void {
+    const before = this.room;
+    this.room = r;
+    if (!before || before.code !== r.code) {
+      history.replaceState(null, '', `${location.pathname}?r=${r.code}`);
+      this.d.show('multi', false);
+      this.d.show('menu', false);
+    }
+    // Partita finita mentre ero scollegato: il server non rimanda i risultati.
+    if (r.phase !== 'playing' && this.match && !this.endTimer) this.stopMatch();
+    if (r.phase === 'countdown') {
+      this.stopMatch();
+      this.d.show('results', false);
+      if (before?.countdown !== r.countdown) this.d.sfx.ui();
+    }
+    this.paintRoom();
+  }
+
+  private get link(): string {
+    return `${location.origin}/r/${this.room?.code ?? ''}`;
+  }
+
+  private paintRoom(): void {
+    const r = this.room;
+    if (!r) return;
+    const resultsOpen = !$('results').classList.contains('hidden');
+    this.d.show('lobby', !this.match && !resultsOpen);
+    if (this.qrFor !== r.code) {
+      this.qrFor = r.code;
+      drawQr($<HTMLCanvasElement>('lobby-qr'), this.link);
+    }
+    $('lobby-code').textContent = r.code;
+    const online = r.players.filter((p) => p.online).length;
+    $('lobby-title').textContent = online === 1 ? '1 agente pronto' : `${online} agenti pronti`;
+    $('lobby-players').replaceChildren(...r.players.map((p) => {
+      const li = document.createElement('li');
+      li.textContent = p.name;
+      const notes = [p.host ? 'host' : '', p.id === r.you ? 'tu' : '', p.online ? '' : 'scollegato'].filter(Boolean);
+      if (notes.length) {
+        const small = document.createElement('small');
+        small.textContent = ` (${notes.join(', ')})`;
+        li.append(small);
+      }
+      li.classList.toggle('off', !p.online);
+      return li;
+    }));
+    const host = r.players.find((p) => p.host);
+    const enough = online >= NET.minPlayers;
+    const counting = r.phase === 'countdown';
+    for (const b of Array.from(document.querySelectorAll<HTMLButtonElement>('#lobby-difficulty button'))) {
+      b.classList.toggle('sel', b.dataset.d === r.difficulty);
+      b.disabled = !this.isHost || counting;
+    }
+    const bots = Math.max(0, NET.agents - online);
+    $('lobby-status').textContent = counting
+      ? `Si parte tra ${r.countdown}…`
+      : !enough
+        ? 'Serve almeno un altro giocatore.'
+        : this.isHost
+          ? `Con voi ${bots === 1 ? 'giocherà 1 bot' : `giocheranno ${bots} bot`}.`
+          : `In attesa che ${host?.name ?? 'l’host'} prema Start.`;
+    const start = $<HTMLButtonElement>('lobby-start');
+    start.textContent = counting ? 'Annulla' : 'Start';
+    start.disabled = !counting && !enough;
+    this.d.show('lobby-start', this.isHost);
+    const again = $<HTMLButtonElement>('results-again');
+    again.disabled = !enough;
+    this.d.show('results-again', this.isHost);
+  }
+
+  private async share(): Promise<void> {
+    const url = this.link;
+    const label = (t: string): void => {
+      $('lobby-share').textContent = t;
+      clearTimeout(this.shareTimer);
+      this.shareTimer = setTimeout(() => ($('lobby-share').textContent = 'Invia il link'), 2000);
+    };
+    try {
+      if (navigator.share) await navigator.share({ title: 'Sheep Agents', text: 'Entra nel gregge:', url });
+      else {
+        await navigator.clipboard.writeText(url);
+        label('Link copiato');
+      }
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') label('Detta il codice');
+    }
+  }
+
+  private leave(): void {
+    this.client?.leave();
+    this.client = null;
+    this.room = null;
+    this.stopMatch();
+    this.d.show('link-lost', false);
+    this.clearLink();
+    this.d.exit();
+  }
+
+  // ------------------------------------------------------------ partita
+
+  private begin(sheep: number | null, count: number, duration: number): void {
+    this.stopMatch();
+    const { renderer, input, sfx, hud, show } = this.d;
+    this.d.enter();
+    input.reset();
+    input.enabled = sheep !== null;
+    this.menuOpen = false;
+    this.match = new OnlineMatch(sheep, count, duration, renderer, input, sfx, hud, (c) => this.client?.send(c));
+    this.match.showFps = this.d.showFps();
+    for (const id of ['menu', 'multi', 'lobby', 'results', 'online-menu']) show(id, false);
+    show('hud', true);
+    show('buttons', sheep !== null);
+    sfx.unlock();
+    sfx.startAmbient();
+  }
+
+  frame(dt: number): void {
+    this.match?.frame(dt, !this.menuOpen);
+  }
+
+  /** Il tasto pausa: online la partita non si ferma. */
+  openMenu(): void {
+    if (!this.match || this.menuOpen) return;
+    this.menuOpen = true;
+    this.d.input.enabled = false;
+    this.d.input.reset();
+    this.d.input.releasePointerLock();
+    this.d.show('online-menu', true);
+  }
+
+  private closeMenu(): void {
+    this.menuOpen = false;
+    this.d.input.enabled = this.match?.sheepId !== null;
+    this.d.show('online-menu', false);
+  }
+
+  private stopMatch(): void {
+    clearTimeout(this.endTimer);
+    this.endTimer = undefined;
+    if (!this.match) return;
+    this.match = null;
+    this.d.input.enabled = false;
+    this.d.input.reset();
+    this.d.input.releasePointerLock();
+    this.d.sfx.stopAmbient();
+    this.d.exit();
+    this.d.show('menu', this.room === null);
+    this.d.show('buttons', true);
+  }
+
+  private ended(reason: EndReason, draw: boolean, agents: EndAgent[]): void {
+    const me = agents.find((a) => a.you);
+    const winner = agents.find((a) => a.winner);
+    const title = $('results-title');
+    title.textContent = me?.winner ? 'Vittoria!' : draw ? 'Pareggio' : winner ? `Vince ${winner.name}` : 'Vincono i bot';
+    title.className = me?.winner ? 'win' : '';
+    $('results-reason').textContent = REASONS[reason] ?? '';
+    const sorted = [...agents].sort((a, b) => Number(b.winner) - Number(a.winner) || b.kills - a.kills || Number(b.alive) - Number(a.alive));
+    $('results-agents').replaceChildren(...sorted.map((a) => {
+      const li = document.createElement('li');
+      const who = document.createElement('span');
+      who.textContent = a.you ? `${a.name} (tu)` : a.name;
+      const what = document.createElement('span');
+      const parts = [a.kills === 1 ? '1 agente' : `${a.kills} agenti`];
+      if (a.innocent) parts.push(a.innocent === 1 ? '1 pecora vera' : `${a.innocent} pecore vere`);
+      parts.push(a.alive ? 'vivo' : 'eliminato');
+      what.textContent = parts.join(' · ');
+      li.append(who, what);
+      li.classList.toggle('me', a.you);
+      return li;
+    }));
+    // Lascia vedere l'ultimo colpo prima dei risultati.
+    this.d.input.enabled = false;
+    clearTimeout(this.endTimer);
+    this.endTimer = setTimeout(() => {
+      this.stopMatch();
+      this.d.show('results', true);
+      this.paintRoom();
+    }, 1800);
+  }
+
+  /** L'app torna in primo piano. */
+  wake(): void {
+    this.client?.check();
+  }
+}

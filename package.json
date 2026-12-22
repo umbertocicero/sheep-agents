@@ -14,7 +14,9 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "online": "npm run build && npx wrangler@4 dev",
+    "bilancia": "npx tsx@4 scripts/bilancia.ts"
   },
   "dependencies": {
     "three": "^0.188.0"

@@ -23,6 +23,8 @@ export interface Command {
   lookPitch: number;
   /** Yaw assoluto del colpo. */
   aimYaw: number;
+  /** Online: di quanti secondi era nel passato ciò che vedeva chi spara. */
+  rewind?: number;
 }
 
 export function emptyCommand(id: number, lookYaw = 0): Command {
@@ -75,7 +77,7 @@ export type SimEvent =
   | { type: 'penalty'; id: number }
   | { type: 'end' };
 
-export type EndReason = 'last-standing' | 'timeout-kills' | 'timeout-draw' | 'player-eliminated' | 'all-dead';
+export type EndReason = 'last-standing' | 'timeout-kills' | 'timeout-draw' | 'player-eliminated' | 'all-dead' | 'bots-win';
 
 export interface MatchResult {
   winnerId: number | null;

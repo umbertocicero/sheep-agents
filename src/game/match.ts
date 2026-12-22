@@ -9,20 +9,7 @@ import { Rng, deriveSeed } from '../sim/rng';
 import { Simulation } from '../sim/simulation';
 import type { Command, MatchResult, PanicKind, SimEvent } from '../sim/types';
 import { Coach } from './coach';
-
-export interface Hud {
-  timer: HTMLElement;
-  agents: HTMLElement;
-  shots: HTMLElement;
-  revealed: HTMLElement;
-  toast: HTMLElement;
-  crosshair: HTMLElement;
-  fire: HTMLElement;
-  aim: HTMLElement;
-  run: HTMLElement;
-  graze: HTMLElement;
-  fps: HTMLElement;
-}
+import { fmtTime, paintHud, playPanic, type Hud } from './hud';
 
 export interface MatchSummary {
   result: MatchResult;
@@ -57,7 +44,6 @@ export class Match {
   private fpsTime = 0;
   fps = 0;
   showFps = false;
-  private lastShotsHtml = '';
   private perfCheckDone = false;
   private perfSamples: number[] = [];
   onEnd: ((s: MatchSummary) => void) | null = null;
@@ -183,7 +169,7 @@ export class Match {
       switch (e.type) {
         case 'panic':
           this.coach.onPanic(this.sim.panic!);
-          this.playPanic(e.kind, e.x, e.z, e.fromAgent);
+          playPanic(this.sfx, this.renderer, e.kind, e.x, e.z, e.fromAgent);
           break;
         case 'bleat':
           this.sfx.bleat(e.x, e.z, e.id * 7 + 3);
@@ -218,28 +204,6 @@ export class Match {
     }
   }
 
-  private playPanic(kind: PanicKind, x: number, z: number, fromAgent: number | null): void {
-    switch (kind) {
-      case 'bark':
-        this.sfx.bark(x, z);
-        break;
-      case 'thunder':
-        this.sfx.thunder();
-        this.renderer.flash();
-        break;
-      case 'bucket':
-        this.sfx.bucket(x, z);
-        break;
-      case 'gate':
-        this.sfx.gateSlam(x, z);
-        this.renderer.env.slamGate(x);
-        break;
-      case 'shot':
-        if (fromAgent === null) this.sfx.shot(x, z);
-        break;
-    }
-  }
-
   private toast(msg: string, secs: number): void {
     this.hud.toast.textContent = msg;
     this.hud.toast.classList.add('on');
@@ -249,37 +213,12 @@ export class Match {
   private updateHud(force: boolean): void {
     const sim = this.sim;
     const p = sim.player!;
-    const left = Math.max(0, sim.mode.duration - sim.time);
-    const m = Math.floor(left / 60);
-    const s = Math.floor(left % 60);
-    const t = `${m}:${s.toString().padStart(2, '0')}`;
-    if (force || this.hud.timer.textContent !== t) {
-      this.hud.timer.textContent = t;
-      this.hud.timer.classList.toggle('low', left < 30);
-    }
-    const agents = String(sim.aliveAgents().length);
-    if (this.hud.agents.textContent !== agents) this.hud.agents.textContent = agents;
     const a = p.agent!;
-    const total = this.cfg.agent.shots;
-    let html = '';
-    for (let i = 0; i < total; i++) html += i < a.shots ? '<i></i>' : '<i class="used"></i>';
-    if (html !== this.lastShotsHtml) {
-      this.hud.shots.innerHTML = html;
-      this.lastShotsHtml = html;
-    }
-    const revealed = sim.isRevealed(p);
-    this.hud.revealed.classList.toggle('on', revealed);
-    const aiming = a.aimT > 0;
-    const ready = a.aimT >= this.cfg.agent.drawTime - 1e-6;
-    this.hud.crosshair.classList.toggle('on', aiming && p.alive);
-    this.hud.crosshair.classList.toggle('ready', ready);
-    this.hud.crosshair.classList.toggle('target', ready && this.aimProbe.sheepId !== null);
-    this.hud.fire.classList.toggle('ready', ready && a.shots > 0);
-    this.hud.fire.classList.toggle('disabled', !aiming || a.shots <= 0);
-    this.hud.aim.classList.toggle('on', this.input.aiming && a.shots > 0);
-    this.hud.aim.classList.toggle('disabled', a.shots <= 0);
-    this.hud.run.classList.toggle('on', this.input.runToggle);
-    this.hud.graze.classList.toggle('on', this.input.grazeToggle);
+    paintHud(this.hud, this.input, {
+      left: Math.max(0, sim.mode.duration - sim.time), agents: sim.aliveAgents().length, shots: a.shots,
+      totalShots: this.cfg.agent.shots, revealed: sim.isRevealed(p), aiming: a.aimT > 0,
+      ready: a.aimT >= this.cfg.agent.drawTime - 1e-6, alive: p.alive, onTarget: this.aimProbe.sheepId !== null,
+    }, force);
     if (this.toastUntil && this.wall > this.toastUntil) {
       this.hud.toast.classList.remove('on');
       this.toastUntil = 0;
@@ -313,7 +252,7 @@ export class Match {
   forcePanic(kind: PanicKind): void {
     this.sim.triggerPanic(kind);
     this.coach.onPanic(this.sim.panic!);
-    this.playPanic(kind, this.sim.panic!.x, this.sim.panic!.z, null);
+    playPanic(this.sfx, this.renderer, kind, this.sim.panic!.x, this.sim.panic!.z, null);
   }
 
   debugInfo(): string {
@@ -326,10 +265,4 @@ export class Match {
     }
     return lines.join('\n');
   }
-}
-
-export function fmtTime(t: number): string {
-  const m = Math.floor(t / 60);
-  const s = Math.floor(t % 60);
-  return `${m}:${s.toString().padStart(2, '0')}`;
 }
