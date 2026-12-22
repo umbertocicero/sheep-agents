@@ -2,6 +2,10 @@ import * as THREE from 'three';
 import type { Config } from '../config';
 import { clamp, lerp } from '../sim/math';
 
+/** Sotto questa altezza un oggetto si scavalca con lo sguardo (m). */
+const LOW = 2.8;
+const MAX_LIFTED = 1.25;
+
 /**
  * Telecamera in terza persona alle spalle: orbita libera, distanza regolabile,
  * spalla destra in mira e collisione con gli oggetti.
@@ -19,6 +23,8 @@ export class CameraRig {
   private readonly dir = new THREE.Vector3();
   private readonly right = new THREE.Vector3();
   private shake = 0;
+  /** Quanto la telecamera si alza per guardare oltre un oggetto basso alle spalle. */
+  private lift = 0;
 
   constructor(readonly camera: THREE.PerspectiveCamera, private readonly cfg: Config['camera']) {
     this.pitch = cfg.pitch;
@@ -46,13 +52,28 @@ export class CameraRig {
     const fz = Math.cos(this.yaw);
     this.right.set(-fz, 0, fx);
     this.target.set(px, eyeHeight + this.aimBlend * 0.35, pz).addScaledVector(this.right, this.cfg.aimShoulder * this.aimBlend);
-    const cp = Math.cos(this.pitch);
-    this.dir.set(-fx * cp, Math.sin(this.pitch), -fz * cp).normalize();
+    const point = (pitch: number) => {
+      const cp = Math.cos(pitch);
+      this.dir.set(-fx * cp, Math.sin(pitch), -fz * cp).normalize();
+      this.ray.set(this.target, this.dir);
+    };
+    const blockedByLow = () => colliders.some((b) => b.max.y < LOW && this.ray.intersectBox(b, this.hit) && this.hit.distanceTo(this.target) < dist);
+
+    // Oggetto basso alle spalle (balla, siepe, trattore): si guarda da sopra invece di avvicinarsi.
+    let lift = 0;
+    point(this.pitch);
+    while (!aiming && this.pitch + lift < MAX_LIFTED && blockedByLow()) {
+      lift += 0.06;
+      point(this.pitch + lift);
+    }
+    this.lift = lerp(this.lift, lift, Math.min(1, dt * 8));
+    point(this.pitch + this.lift);
 
     // Collisione: accorcia il braccio se un oggetto è in mezzo.
     let allowed = dist;
-    this.ray.set(this.target, this.dir);
     for (const b of colliders) {
+      // Mentre si alza, gli oggetti bassi si lasciano attraversare per un attimo.
+      if (b.max.y < LOW && lift > this.lift + 0.02) continue;
       if (this.ray.intersectBox(b, this.hit)) {
         const d = this.hit.distanceTo(this.target);
         if (d < allowed) allowed = Math.max(0.6, d - 0.3);

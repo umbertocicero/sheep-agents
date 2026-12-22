@@ -21,7 +21,7 @@ export class GameRenderer {
   private readonly tmpV = new THREE.Vector3();
   private readonly ndc = new THREE.Vector2(0, 0);
 
-  constructor(canvas: HTMLCanvasElement, world: World, private readonly cfg: Config, sheepCount: number) {
+  constructor(canvas: HTMLCanvasElement, private readonly world: World, private readonly cfg: Config, sheepCount: number) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: window.devicePixelRatio < 2, powerPreference: 'high-performance' });
     this.pixelRatio = Math.min(window.devicePixelRatio || 1, cfg.render.maxPixelRatio);
     this.renderer.setPixelRatio(this.pixelRatio);
@@ -103,7 +103,7 @@ export class GameRenderer {
     this.sheep.update(sim, alpha, dt, -1);
     const p = this.sheep.position(playerId);
     this.rig.update(p.x, p.z, aiming, this.env.cameraColliders, dt);
-    this.env.update(wallTime);
+    this.env.update(wallTime, this.camera.position, p.x, p.z);
     this.fx.update(dt);
     if (this.flashT > 0) {
       this.flashT = Math.max(0, this.flashT - dt * 2.5);
@@ -122,20 +122,23 @@ export class GameRenderer {
       this.camera.fov = 60;
       this.camera.updateProjectionMatrix();
     }
-    this.env.update(wallTime);
+    this.env.update(wallTime, null, 0, 0);
     this.fx.update(dt);
     this.renderer.render(this.scene, this.camera);
   }
 
   /**
    * Raggio dal centro dello schermo: restituisce il punto mirato e l'eventuale
-   * pecora sotto il mirino (escluso il giocatore).
+   * pecora sotto il mirino (escluso il giocatore). Una pecora coperta da un
+   * ostacolo o dal granturco non viene segnalata: il mirino non deve tradirla.
    */
   aimProbe(sim: SimView, selfId: number): { x: number; z: number; sheepId: number | null } {
     this.raycaster.setFromCamera(this.ndc, this.camera);
     const ray = this.raycaster.ray;
     let best = Infinity;
     let bestId: number | null = null;
+    const { x: mx, z: mz } = this.sheep.position(selfId);
+    const near = sim.cfg.bots.nearSenseRange;
     for (const s of sim.sheep) {
       if (s.id === selfId || !s.alive) continue;
       const p = this.sheep.position(s.id);
@@ -143,7 +146,9 @@ export class GameRenderer {
       this.sphere.radius = 0.62;
       if (ray.intersectSphere(this.sphere, this.tmpV)) {
         const d = this.tmpV.distanceTo(ray.origin);
-        if (d < best && d < sim.cfg.agent.range + 6) {
+        const close = Math.hypot(p.x - mx, p.z - mz) < near && this.world.rayBlock(mx, mz, p.x, p.z) > 0.999;
+        const seen = close || this.world.canSee(mx, mz, p.x, p.z);
+        if (seen && d < best && d < sim.cfg.agent.range + 6) {
           best = d;
           bestId = s.id;
         }
