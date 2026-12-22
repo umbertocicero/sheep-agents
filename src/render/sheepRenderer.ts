@@ -3,6 +3,7 @@ import type { Config } from '../config';
 import type { Role } from '../sim/types';
 import { lerpPhase } from '../sim/jump';
 import { lerp, wrapAngle } from '../sim/math';
+import { Dust } from './dust';
 import {
   EYE, MOUTH, eyeballGeometry, eyelidGeometry, flatMat, glassesGeometry, gunGeometry, mouthGeometry, mouthfulGeometry, pupilGeometry,
   sheepBodyGeometry, sheepCapGeometry, sheepHeadGeometry, sheepLegGeometry, sheepNeckGeometry, shadowGeometry, softMat,
@@ -110,6 +111,7 @@ export class SheepRenderer {
   private readonly markers: THREE.InstancedMesh;
   private readonly meshes: THREE.InstancedMesh[];
   private readonly anim: Anim[] = [];
+  private readonly dust: Dust;
   private readonly n: number;
   showAgents = false;
 
@@ -164,6 +166,8 @@ export class SheepRenderer {
       this.group.add(m);
     }
     this.shadow.renderOrder = -1;
+    this.dust = new Dust(count);
+    this.group.add(this.dust.mesh);
     const c = new THREE.Color();
     for (let i = 0; i < count; i++) {
       // Variazione di colore legata all'id: aiuta a seguire una pecora, non rivela il ruolo.
@@ -219,6 +223,7 @@ export class SheepRenderer {
       let flip = 0;
       let tuck = 0;
       const jump = sh.alive ? lerpPhase(sh.pjump, sh.jump, alpha) : 0;
+      this.dust.track(i, x, z, simYaw, a.speed, sh.alive && jump === 0);
       if (jump > 0) legSwingK = 0;
       if (jump > 0 && jump <= 1) {
         // In aria: muso su allo stacco, giù prima di toccare terra; zampe distese.
@@ -394,6 +399,7 @@ export class SheepRenderer {
       m.instanceMatrix.needsUpdate = true;
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
     }
+    this.dust.update(dt);
     this.markers.visible = this.showAgents;
   }
 
@@ -404,6 +410,7 @@ export class SheepRenderer {
       (m.material as THREE.Material).dispose();
       m.dispose();
     }
+    this.dust.dispose();
   }
 
   /** Posizione interpolata (per telecamera e mira). */
