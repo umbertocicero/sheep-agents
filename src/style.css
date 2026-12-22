@@ -325,6 +325,47 @@ button {
 #b-bleat { right: 104px; bottom: 100px; }
 #b-jump { right: 196px; bottom: 122px; }
 
+/* Chi guarda: una striscia in basso, il centro resta libero. */
+#spectator {
+  position: absolute;
+  left: 50%;
+  bottom: calc(12px + var(--sb));
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 8px 6px 16px;
+  background: rgba(255, 246, 228, 0.92);
+  border: 3px solid var(--wood);
+  border-radius: 16px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+#spectator b {
+  display: block;
+  font-size: 15px;
+}
+
+#spec-end {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 3px solid var(--wood);
+  border-radius: 12px;
+  background: var(--orange);
+  color: #fff;
+  font-weight: 800;
+  pointer-events: auto;
+}
+
+/* Con il puntatore catturato il pulsante non si può cliccare. */
+@media (pointer: fine) {
+  #spec-end::after {
+    content: ' (Invio)';
+  }
+}
+
 #joy {
   position: absolute;
   width: 124px;

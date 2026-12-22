@@ -104,7 +104,20 @@ export class GameRenderer {
     this.sheep.update(sim, alpha, dt, -1);
     const p = this.sheep.position(playerId);
     this.rig.update(p.x, p.z, aiming, this.env.cameraColliders, dt);
-    this.env.update(wallTime, this.camera.position, p.x, p.z);
+    this.draw(dt, wallTime, p.x, p.z);
+  }
+
+  /** Come render, ma guarda un punto qualsiasi del pascolo invece della propria pecora. */
+  renderWatch(sim: SimView, alpha: number, dt: number, wallTime: number, at: { x: number; z: number; distance: number }): void {
+    this.sheep.update(sim, alpha, dt, -1);
+    // Il punto guardato può finire dentro un oggetto: quello non deve accorciare la telecamera.
+    const colliders = this.env.cameraColliders.filter((b) => at.x < b.min.x || at.x > b.max.x || at.z < b.min.z || at.z > b.max.z);
+    this.rig.update(at.x, at.z, false, colliders, dt, at.distance);
+    this.draw(dt, wallTime, at.x, at.z);
+  }
+
+  private draw(dt: number, wallTime: number, x: number, z: number): void {
+    this.env.update(wallTime, this.camera.position, x, z);
     this.fx.update(dt);
     if (this.flashT > 0) {
       this.flashT = Math.max(0, this.flashT - dt * 2.5);

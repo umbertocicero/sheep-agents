@@ -172,13 +172,18 @@ describe('condizioni di vittoria', () => {
     expect(sim.result?.reason).toBe('last-standing');
   });
 
-  it('se il giocatore viene eliminato perde', () => {
+  it("se il giocatore viene eliminato i bot continuano fino all'ultimo", () => {
     const sim = makeSim(22);
-    const bot = sim.agentIds.find((id) => id !== sim.playerId)!;
-    killAgent(sim, sim.playerId, bot);
+    const bots = sim.agentIds.filter((id) => id !== sim.playerId);
+    killAgent(sim, sim.playerId, bots[0]);
+    for (let i = 0; i < 90; i++) sim.step([]);
+    expect(sim.result).toBeNull();
+    const body = sim.player!;
+    expect([body.x, body.z]).toEqual([body.px, body.pz]);
+    for (const id of bots.slice(1)) killAgent(sim, id, bots[0]);
     sim.step([]);
-    expect(sim.result?.reason).toBe('player-eliminated');
-    expect(sim.result?.winnerId).not.toBe(sim.playerId);
+    expect(sim.result?.reason).toBe('last-standing');
+    expect(sim.result?.winnerId).toBe(bots[0]);
   });
 
   it('a tempo scaduto vince chi ha più eliminazioni', () => {

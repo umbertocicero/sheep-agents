@@ -24,6 +24,7 @@
 
   Circa il 5% delle pecore è "tonta" e reagisce tardi o per niente: chi sbaglia è sospetto, ma mai con certezza.
 - **Mira e spara.** *Mira* fa spuntare occhiali da sole e pistola dalla lana (0,6 s): da quel momento sei **visibile**. I colpi sono infiniti, ma chi spara resta rivelato 3 s; colpire una pecora vera costa altri 5 s allo scoperto.
+- **Se vieni eliminato** finisci a zampe all'aria e resti nel pascolo, ma la partita continua: la guardi con una telecamera libera (joystick per spostarti, trascina per girare, pizzica per lo zoom). Da soli puoi anche andare subito ai risultati.
 - **Vittoria.** Vince l'ultimo agente vivo; a tempo scaduto chi ha più eliminazioni; altrimenti pareggio. A fine partita vedi cosa ti ha tradito.
 
 ### Comandi

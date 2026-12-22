@@ -22,7 +22,7 @@ export function timeoutResult(alive: readonly Sheep[], endedAt: number): MatchRe
 /**
  * "Ultimo agente": 1 giocatore + N bot nascosti nel gregge.
  * Vince l'ultimo agente vivo; a tempo scaduto chi ha più eliminazioni;
- * altrimenti pareggio. Se il giocatore viene eliminato la partita finisce.
+ * altrimenti pareggio. Se il giocatore viene eliminato i bot continuano e lui guarda.
  */
 export class ClassicMode implements GameMode {
   readonly id = 'classic';
@@ -40,10 +40,6 @@ export class ClassicMode implements GameMode {
     const agents = sim.sheep.filter((s) => s.agent);
     const alive = agents.filter((s) => s.alive);
     const endedAt = sim.time;
-    const player = sim.sheep[sim.playerId];
-    if (player && !player.alive) {
-      return { winnerId: alive.length === 1 ? alive[0].id : null, draw: false, reason: 'player-eliminated', endedAt };
-    }
     if (alive.length === 1) return { winnerId: alive[0].id, draw: false, reason: 'last-standing', endedAt };
     if (alive.length === 0) return { winnerId: null, draw: true, reason: 'all-dead', endedAt };
     return sim.time >= this.duration - 1e-9 ? timeoutResult(alive, endedAt) : null;
