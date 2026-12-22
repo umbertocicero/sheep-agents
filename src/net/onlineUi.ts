@@ -6,7 +6,8 @@ import { compareTally, points, pointsLabel } from '../sim/score';
 import type { EndReason } from '../sim/types';
 import { RoomClient, createRoom, roomsAvailable } from './client';
 import { OnlineMatch } from './onlineMatch';
-import { CODE_RE, NET, type EndAgent, type ErrorCode, type RoomInfo, type ServerMessage } from './protocol';
+import { PlayerStrip, sheepHead } from './playerHeads';
+import { CODE_RE, NET, cleanName, type EndAgent, type ErrorCode, type RoomInfo, type ServerMessage } from './protocol';
 import { drawQr } from './qr';
 
 export interface OnlineDeps {
@@ -24,12 +25,12 @@ export interface OnlineDeps {
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 const NAME_KEY = 'sheep-agents-name';
-const NICKS = ['Dolly', 'Batuffolo', 'Lanetta', 'Bianchina', 'Riccioluta', 'Nuvola', 'Fiocco', 'Cardata'];
 
 const ERRORS: Record<ErrorCode, string> = {
   full: `La stanza è piena (massimo ${NET.maxPlayers}).`,
   missing: 'Questa stanza non esiste più. Chiedi un nuovo link o creane una.',
   replaced: 'Hai aperto la stanza in un’altra scheda.',
+  name: 'Scrivi il tuo nome per entrare.',
   bad: 'Collegamento rifiutato.',
 };
 
@@ -55,6 +56,7 @@ export class OnlineUi {
   private match: OnlineMatch | null = null;
   /** Codice arrivato dal link o dal QR. */
   private invited: string | null = null;
+  private readonly strip = new PlayerStrip($('players'));
   private busy = false;
   private menuOpen = false;
   private qrFor = '';
@@ -62,7 +64,8 @@ export class OnlineUi {
   private shareTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(private readonly d: OnlineDeps) {
-    $<HTMLInputElement>('mp-name').value = load() || NICKS[Math.floor(Math.random() * NICKS.length)];
+    $<HTMLInputElement>('mp-name').value = load();
+    $('mp-name').addEventListener('input', () => this.error(''));
     this.click('open-multi', () => void this.open(null));
     this.click('close-multi', () => {
       this.clearLink();
@@ -123,10 +126,19 @@ export class OnlineUi {
 
   private error(msg: string): void {
     $('mp-error').textContent = msg;
+    $('mp-name').removeAttribute('aria-invalid');
   }
 
-  private name(): string {
-    const n = $<HTMLInputElement>('mp-name').value.trim() || 'Pecora';
+  /** Il nome scritto, oppure null dopo averlo chiesto: senza nome non si entra. */
+  private name(): string | null {
+    const input = $<HTMLInputElement>('mp-name');
+    const n = cleanName(input.value);
+    if (!n) {
+      this.error(ERRORS.name);
+      input.setAttribute('aria-invalid', 'true');
+      input.focus();
+      return null;
+    }
     try {
       localStorage.setItem(NAME_KEY, n);
     } catch {
@@ -136,7 +148,7 @@ export class OnlineUi {
   }
 
   private async create(): Promise<void> {
-    if (this.busy) return;
+    if (this.busy || !this.name()) return;
     this.busy = true;
     this.error('');
     try {
@@ -155,9 +167,11 @@ export class OnlineUi {
   }
 
   private connect(code: string): void {
+    const name = this.name();
+    if (!name) return;
     (document.activeElement as HTMLElement | null)?.blur();
     this.client?.leave();
-    this.client = new RoomClient(code, this.name(), {
+    this.client = new RoomClient(code, name, {
       message: (m) => this.message(m),
       snapshot: (s) => this.match?.snapshot(s),
       link: (up) => {
@@ -216,6 +230,7 @@ export class OnlineUi {
       this.d.show('results', false);
       if (before?.countdown !== r.countdown) this.d.sfx.ui();
     }
+    if (this.match && r.phase === 'playing') this.strip.sync(r);
     this.paintRoom();
   }
 
@@ -236,12 +251,14 @@ export class OnlineUi {
     const online = r.players.filter((p) => p.online).length;
     $('lobby-players').replaceChildren(...r.players.map((p) => {
       const li = document.createElement('li');
-      li.textContent = p.name;
+      const name = document.createElement('span');
+      name.textContent = p.name;
+      li.append(sheepHead(p.color), name);
       const notes = [p.host ? 'host' : '', p.id === r.you ? 'tu' : '', p.online ? '' : 'scollegato'].filter(Boolean);
       if (notes.length) {
         const small = document.createElement('small');
         small.textContent = ` (${notes.join(', ')})`;
-        li.append(small);
+        name.append(small);
       }
       li.classList.toggle('off', !p.online);
       li.classList.toggle('me', p.id === r.you);
@@ -312,6 +329,7 @@ export class OnlineUi {
     input.enabled = true;
     this.menuOpen = false;
     this.match = new OnlineMatch(sheep, count, voices, duration, renderer, input, sfx, hud, (c) => this.client?.send(c));
+    if (this.room) this.strip.sync(this.room);
     this.match.showFps = this.d.showFps();
     for (const id of ['menu', 'multi', 'lobby', 'results', 'online-menu']) show(id, false);
     show('hud', true);
@@ -346,6 +364,7 @@ export class OnlineUi {
     this.endTimer = undefined;
     if (!this.match) return;
     this.match = null;
+    this.strip.clear();
     this.d.input.enabled = false;
     this.d.input.reset();
     this.d.input.releasePointerLock();
@@ -366,7 +385,10 @@ export class OnlineUi {
     $('results-agents').replaceChildren(...sorted.map((a) => {
       const li = document.createElement('li');
       const who = document.createElement('span');
-      who.textContent = a.you ? `${a.name} (tu)` : a.name;
+      who.className = 'who';
+      const name = document.createElement('span');
+      name.textContent = a.you ? `${a.name} (tu)` : a.name;
+      who.append(sheepHead(a.color, !a.alive), name);
       const what = document.createElement('span');
       const parts = [pointsLabel(points(a))];
       if (a.kills) parts.push(a.kills === 1 ? '1 agente' : `${a.kills} agenti`);
