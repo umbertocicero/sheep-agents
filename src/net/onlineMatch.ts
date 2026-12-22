@@ -2,7 +2,8 @@ import { bleatVoices } from '../audio/bleats';
 import type { Sfx } from '../audio/sfx';
 import { CONFIG, cloneConfig, type Config } from '../config';
 import { HeadLook } from '../game/headLook';
-import { paintHud, playDamage, playLanding, playPanic, type Hud } from '../game/hud';
+import { paintHud, playDamage, playLanding, playPanic, playShot, type Hud } from '../game/hud';
+import { ShotHints } from '../game/shotHint';
 import { Spectator } from '../game/spectator';
 import { Trigger } from '../game/trigger';
 import type { Input } from '../input/input';
@@ -51,6 +52,7 @@ export class OnlineMatch {
   private toastUntil = 0;
   private aimProbe: AimProbe = { x: 0, z: 0, sheepId: null, hitId: null, blocked: false, slope: 0 };
   private readonly trigger = new Trigger();
+  private readonly hints: ShotHints;
   private readonly spectator: Spectator;
   private frames = 0;
   private fpsT = 0;
@@ -74,6 +76,7 @@ export class OnlineMatch {
     private readonly send: (c: NetCommand) => void,
   ) {
     this.view = new NetWorld(this.cfg, count);
+    this.hints = new ShotHints(hud.shots);
     this.world = new World(this.cfg);
     this.voices = bleatVoices(count, voices);
     damage.forEach((hits, prop) => this.world.setHits(prop, hits));
@@ -274,6 +277,8 @@ export class OnlineMatch {
       this.renderer.renderWatch(this.view, 1, dt, this.wall, this.spectator);
       this.sfx.setListener(this.spectator.x, this.spectator.z, this.renderer.rig.yaw);
     }
+    const eye = alive ? mine : this.spectator;
+    this.hints.tick(dt, eye.x, eye.z, this.renderer.rig.yaw);
     this.sfx.tick(this.wall);
     this.sfx.dances(this.view.sheep);
 
@@ -314,8 +319,7 @@ export class OnlineMatch {
           break;
         }
         case 'shot':
-          fx.shot(e.x, e.z, e.tx, e.ty, e.tz);
-          this.sfx.shot(e.x, e.z);
+          playShot(this.sfx, this.renderer, this.hints, e, this.sheepId);
           break;
         case 'damage':
           this.world.setHits(e.prop, e.hits);

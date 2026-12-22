@@ -147,7 +147,8 @@ export class Fx {
     });
   }
 
-  shot(x: number, z: number, tx: number, ty: number, tz: number): void {
+  /** `smoke`: resta un po' di fumo dove è partito il colpo. Non per i propri: coprirebbe la mira. */
+  shot(x: number, z: number, tx: number, ty: number, tz: number, smoke = false): void {
     const dx = tx - x;
     const dz = tz - z;
     const d = Math.hypot(dx, dz) || 1;
@@ -165,6 +166,16 @@ export class Fx {
     flash.position.set(mx, my, mz);
     this.group.add(line, flash);
     this.tracers.push({ line, flash, t: 0 });
+    if (!smoke) return;
+    for (let i = 0; i < 6; i++) {
+      if (this.puffs.length >= this.max) this.puffs.shift();
+      const drift = () => (Math.random() - 0.5) * 0.7;
+      this.puffs.push({
+        x: mx + drift() * 0.4, y: my + drift() * 0.3, z: mz + drift() * 0.4,
+        vx: (dx / d) * 0.8 + drift(), vy: 0.5 + Math.random() * 0.7, vz: (dz / d) * 0.8 + drift(),
+        t: 0, life: 1.2 + Math.random() * 0.7, size: 1.5 + Math.random() * 1.1, color: 0xf3efe6, gravity: 0,
+      });
+    }
   }
 
   update(dt: number): void {
