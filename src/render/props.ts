@@ -219,7 +219,7 @@ export function brokenTreeGeometries({ x, z, r, kind, scale: s }: Tree, R: Rand)
     }
   };
   const jag: Parts = [];
-  const top = kind === 'pine' ? 4.5 : 3.9;
+  const top = kind === 'pine' ? 4.5 : 4.4;
   jag.push(paint(at(new THREE.CylinderGeometry(r * 0.4, r * 0.62, (top - 2.6) * s, 7), x, ((top + 2.6) / 2) * s, z), bark, 0.06, 3));
   splinters(jag, top * s, r * 0.4, 0.5 * s);
   const stump: Parts = [];

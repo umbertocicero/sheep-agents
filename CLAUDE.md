@@ -21,6 +21,7 @@ Prima di un commit: `npm test && npm run build`.
 - `src/net/`: protocollo, collegamento, interpolazione, previsione del proprio movimento, schermate online.
 - `server/room.ts`: logica delle stanze, senza Cloudflare e quindi testabile. `server/worker.ts` è solo l'involucro.
 - `src/sim/world.ts`: mappa (oggetti, alberi), collisioni, `rayBlock` per vista e colpi, `avoid` per aggirare gli ostacoli. I modelli sono in `src/render/props.ts`.
+- Oggetti distruttibili: `World.props` e `setHits` tengono i danni (colpi necessari in `CONFIG.breaking`), `src/render/breakables.ts` li mostra. Online arrivano come evento `damage`, e per intero a chi entra dopo. Il `World` del renderer è quello della partita (`resetMatch`).
 - `src/audio/bleats.ts`: assegna a ogni pecora un belato registrato, fisso per la partita e indipendente dal ruolo. Online il server manda lo stesso numero casuale a tutti.
 - `src/config.ts`: tutti i parametri di bilanciamento.
 
@@ -28,6 +29,7 @@ Prima di un commit: `npm test && npm run build`.
 
 - Il client non deve mai ricevere ruoli, seed o l'abbinamento nome-pecora prima della fine della partita. C'è un test.
 - Agenti mimetizzati e pecore vere devono essere indistinguibili a vista, testa compresa: lo sguardo del giocatore passa da `src/game/headLook.ts`. Eccezione voluta: il salto è un'abilità dei soli agenti e li tradisce.
+- Il recinto si rompe solo alla vista: `resolveCircle` tiene tutte le pecore dentro comunque. C'è un test.
 - Il client invia solo comandi; il server valida tutto. I nomi dei giocatori si mostrano con `textContent`.
 - Se cambi il movimento in `simulation.ts`, aggiorna `src/net/predict.ts`: un test confronta i due. Il salto sta in `src/sim/jump.ts`, usato da entrambi.
 - Si gioca soprattutto da iPhone in orizzontale: verifica le schermate a 844×390 e a 844×280 (Safari con le barre visibili).

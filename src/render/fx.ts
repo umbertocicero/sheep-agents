@@ -12,6 +12,8 @@ interface Puff {
   life: number;
   size: number;
   color: number;
+  /** Il fumo sale, la lana ricade. */
+  gravity: number;
 }
 
 /** Scheggia, asse, filo di fieno o foglia che vola via. */
@@ -129,9 +131,19 @@ export class Fx {
       this.puffs.push({
         x, y, z,
         vx: Math.cos(a) * sp, vy: 1 + up * 3 * power, vz: Math.sin(a) * sp,
-        t: 0, life: 0.7 + Math.random() * 0.6, size: 0.6 + Math.random() * 0.9, color,
+        t: 0, life: 0.7 + Math.random() * 0.6, size: 0.6 + Math.random() * 0.9, color, gravity: 2.5,
       });
     }
+  }
+
+  /** Uno sbuffo di fumo che sale piano. */
+  smoke(x: number, z: number, color: number): void {
+    if (this.puffs.length >= this.max) this.puffs.shift();
+    const drift = () => (Math.random() - 0.5) * 0.6;
+    this.puffs.push({
+      x: x + drift(), y: 0.9, z: z + drift(), vx: drift(), vy: 1.1 + Math.random() * 0.4, vz: drift(),
+      t: 0, life: 1.8 + Math.random() * 0.8, size: 1 + Math.random() * 0.7, color, gravity: 0,
+    });
   }
 
   shot(x: number, z: number, tx: number, tz: number): void {
@@ -162,7 +174,7 @@ export class Fx {
       }
       p.vx *= 1 - dt * 3;
       p.vz *= 1 - dt * 3;
-      p.vy -= dt * 2.5;
+      p.vy -= dt * p.gravity;
       p.x += p.vx * dt;
       p.y = Math.max(0.1, p.y + p.vy * dt);
       p.z += p.vz * dt;

@@ -129,7 +129,7 @@ export class GameRenderer {
     this.smokeT = 0.35;
     for (const p of this.world.props) {
       if (p.kind !== 'tractor' || this.world.stage(p) < 2) continue;
-      this.fx.woolPuff((p.box!.minX + p.box!.maxX) / 2, (p.box!.minZ + p.box!.maxZ) / 2, 1, 1, 0.25, SMOKE);
+      this.fx.smoke((p.box!.minX + p.box!.maxX) / 2, (p.box!.minZ + p.box!.maxZ) / 2, SMOKE);
     }
   }
 
@@ -226,8 +226,12 @@ export class GameRenderer {
   aimProbe(sim: SimView, selfId: number): AimProbe {
     const at = this.aimPoint(sim, selfId);
     const me = sim.sheep[selfId];
-    const { hitId } = traceShot(me, yawOf(at.x - me.x, at.z - me.z), sim.sheep, this.world, sim.cfg);
-    return { ...at, hitId };
+    const victim = (p: { x: number; z: number }) => traceShot(me, yawOf(p.x - me.x, p.z - me.z), sim.sheep, this.world, sim.cfg).hitId;
+    const hitId = victim(at);
+    if (at.sheepId !== null || hitId !== null) return { ...at, hitId };
+    // Nessuna pecora in gioco: si mira all'oggetto inquadrato, se il colpo ci arriva.
+    const thing = this.aimedObject(selfId);
+    return thing && victim(thing) === null ? { ...thing, sheepId: null, hitId } : { ...at, hitId };
   }
 
   private aimPoint(sim: SimView, selfId: number): Omit<AimProbe, 'hitId'> {
@@ -254,12 +258,10 @@ export class GameRenderer {
       const p = this.sheep.position(bestId);
       return { x: p.x, z: p.z, sheepId: bestId };
     }
-    // Nessuna pecora: l'oggetto inquadrato, il punto a terra o lontano lungo il raggio.
-    const t = ray.direction.y < -0.01 ? (0.8 - ray.origin.y) / ray.direction.y : Infinity;
-    const thing = this.aimedObject(ray, mx, mz, t);
-    if (thing) return { ...thing, sheepId: null };
+    // Nessuna pecora: punto a terra o lontano lungo il raggio.
     const far = ray.origin.clone().addScaledVector(ray.direction, 40);
     if (ray.direction.y < -0.01) {
+      const t = (0.8 - ray.origin.y) / ray.direction.y;
       if (t > 0 && t < 40) {
         const g = ray.origin.clone().addScaledVector(ray.direction, t);
         return { x: g.x, z: g.z, sheepId: null };
@@ -269,27 +271,29 @@ export class GameRenderer {
   }
 
   /**
-   * Punto dell'oggetto sotto il mirino, prima che il raggio tocchi terra (a distanza `ground`).
-   * La telecamera è di lato: senza, il colpo partirebbe dalla pecora verso un punto oltre l'oggetto e lo mancherebbe.
+   * Punto del primo oggetto davanti al mirino, o dell'albero di cui si inquadra la cima.
+   * La telecamera è di lato: mirando a terra più vicino, il colpo partirebbe storto e lo mancherebbe.
    */
-  private aimedObject(ray: THREE.Ray, mx: number, mz: number, ground: number): { x: number; z: number } | null {
+  private aimedObject(selfId: number): { x: number; z: number } | null {
+    const ray = this.raycaster.ray;
     const flat = Math.hypot(ray.direction.x, ray.direction.z);
     if (flat < 1e-3) return null;
     const dx = ray.direction.x / flat;
     const dz = ray.direction.z / flat;
     // Si parte dall'altezza della propria pecora: ciò che sta tra lei e la telecamera non conta.
-    const start = Math.max(0, (mx - ray.origin.x) * dx + (mz - ray.origin.z) * dz);
+    const me = this.sheep.position(selfId);
+    const start = Math.max(0, (me.x - ray.origin.x) * dx + (me.z - ray.origin.z) * dz);
     const sx = ray.origin.x + dx * start;
     const sz = ray.origin.z + dz * start;
-    const { dist, prop } = this.world.shotHit(sx, sz, dx, dz, this.cfg.agent.range);
-    const t = (start + dist) / flat;
-    if (prop && dist > 1 && t < ground) {
-      const y = ray.origin.y + ray.direction.y * t;
-      const top = prop.box?.height ?? (prop.panel ? 1.3 : 2.6 * prop.tree!.scale);
-      if (y < top) return { x: sx + dx * dist, z: sz + dz * dist };
+    const { range } = this.cfg.agent;
+    const { dist, prop } = this.world.shotHit(sx, sz, dx, dz, range);
+    const y = ray.origin.y + (ray.direction.y / flat) * (start + dist);
+    const top = prop?.box?.height ?? (prop?.tree ? 2 * prop.tree.scale : 1.3);
+    if (y > top) {
+      // Sopra gli oggetti bassi: mirare alla cima di un albero vale come mirare al tronco.
+      const tree = this.env.breakables.crownUnder(ray, range + 6)?.tree;
+      if (tree) return { x: tree.x, z: tree.z };
     }
-    // Mirare alla cima vale come mirare al tronco.
-    const tree = this.env.breakables.crownUnder(ray, Math.min(ground, this.cfg.agent.range + 6))?.tree;
-    return tree ? { x: tree.x, z: tree.z } : null;
+    return prop && dist > 1 ? { x: sx + dx * dist, z: sz + dz * dist } : null;
   }
 }

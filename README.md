@@ -18,7 +18,7 @@ Gratis e senza registrazione. Su iPhone apri il link in Safari e tieni il telefo
 ## Come si gioca
 
 - **Mimetizzati.** Le pecore vere brucano, camminano, si fermano, si guardano intorno, belano e bevono. Fai lo stesso.
-- **Copriti.** Balle, cataste, trattori e tronchi coprono dalla vista e fermano i colpi.
+- **Copriti.** Balle, cataste, trattori e tronchi coprono dalla vista e fermano i colpi, finché qualcuno non li fa a pezzi: 2 o 3 colpi e il riparo non c'è più. Gli alberi perdono prima la cima, poi cadono. Si rompono anche staccionate e cancelli, ma dal recinto non esce nessuno.
 - **Imita il panico.** Ogni 20–40 secondi succede qualcosa e il gregge reagisce (con 0,2–0,9 s di ritardo). Il gioco **non** ti muove da solo:
 
   | Suono | Reazione del gregge |
