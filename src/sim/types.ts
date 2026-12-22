@@ -25,8 +25,8 @@ export interface Command {
   lookPitch: number;
   /** Yaw assoluto del colpo. */
   aimYaw: number;
-  /** Se si mira a terra, dove finisce il colpo (m). Senza, arriva a fondo gittata. */
-  aimDist?: number;
+  /** Di quanto sale il colpo per ogni metro percorso (0 = orizzontale). */
+  aimSlope?: number;
   /** Online: di quanti secondi era nel passato ciò che vedeva chi spara. */
   rewind?: number;
 }
@@ -80,9 +80,9 @@ export type SimEvent =
   | { type: 'jump'; id: number; x: number; z: number }
   | { type: 'land'; id: number; x: number; z: number; roll: boolean }
   | { type: 'draw'; id: number }
-  | { type: 'shot'; id: number; x: number; z: number; tx: number; tz: number; hitId: number | null; /** Il colpo è finito a terra. */ ground?: boolean }
+  | { type: 'shot'; id: number; x: number; z: number; tx: number; ty: number; tz: number; hitId: number | null }
   /** Un colpo ha raggiunto un oggetto in (x,z), con direzione (dx,dz): `hits` sono i colpi presi in tutto. */
-  | { type: 'damage'; prop: number; hits: number; x: number; z: number; dx: number; dz: number }
+  | { type: 'damage'; prop: number; hits: number; x: number; y: number; z: number; dx: number; dz: number }
   | { type: 'eliminated'; id: number; by: number; wasAgent: boolean; x: number; z: number }
   | { type: 'penalty'; id: number }
   | { type: 'end' };

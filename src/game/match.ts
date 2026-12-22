@@ -51,7 +51,7 @@ export class Match {
   finished = false;
   private toastUntil = 0;
   private wall = 0;
-  private aimProbe: AimProbe = { x: 0, z: 0, sheepId: null, hitId: null };
+  private aimProbe: AimProbe = { x: 0, z: 0, sheepId: null, hitId: null, blocked: false, slope: 0 };
   private readonly trigger = new Trigger();
   private fpsFrames = 0;
   private fpsTime = 0;
@@ -122,7 +122,7 @@ export class Match {
       lookYaw: aiming ? aimYaw : gaze.yaw,
       lookPitch: aiming ? clamp((this.cfg.camera.pitch - rig.pitch) * 0.8, -0.5, 0.4) : gaze.pitch,
       aimYaw,
-      aimDist: this.aimProbe.reach,
+      aimSlope: this.aimProbe.slope,
     };
   }
 
@@ -217,7 +217,7 @@ export class Match {
           break;
         }
         case 'shot': {
-          fx.shot(e.x, e.z, e.tx, e.tz, e.ground);
+          fx.shot(e.x, e.z, e.tx, e.ty, e.tz);
           this.sfx.shot(e.x, e.z);
           const ear = this.spectator.active ? this.spectator : p;
           const d = Math.hypot(e.x - ear.x, e.z - ear.z);
@@ -278,7 +278,7 @@ export class Match {
       aiming: a.aimT > 0,
       ready: a.aimT >= this.cfg.agent.drawTime - 1e-6, alive: p.alive,
       onTarget: this.aimProbe.hitId !== null && this.aimProbe.hitId === this.aimProbe.sheepId,
-      wrongTarget: this.aimProbe.hitId !== null && this.aimProbe.hitId !== this.aimProbe.sheepId, queued: this.trigger.queued,
+      wrongTarget: this.aimProbe.blocked || (this.aimProbe.hitId !== null && this.aimProbe.hitId !== this.aimProbe.sheepId), queued: this.trigger.queued,
       watching: !p.alive,
     }, force);
     if (this.toastUntil && this.wall > this.toastUntil) {

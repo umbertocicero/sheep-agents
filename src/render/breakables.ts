@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import type { Panel, Prop, PropStage, World } from '../sim/world';
+import { TREETOP, type Panel, type Prop, type PropStage, type World } from '../sim/world';
 import { at, flatMat, merge, paint } from './geometry';
-import { TREETOP, brokenTreeGeometries, coverGeometries, treeGeometries } from './props';
+import { brokenTreeGeometries, coverGeometries, treeGeometries } from './props';
 
 type Rand = () => number;
 
@@ -252,22 +252,6 @@ export class Breakables {
       } else if (p.tree && stage < 2) out.push(crownBox(p.tree, stage));
     }
     return out;
-  }
-
-  /** L'albero la cui chioma è inquadrata dal raggio, entro `max` metri. */
-  crownUnder(ray: THREE.Ray, max: number): Prop | null {
-    let best: Prop | null = null;
-    const hit = new THREE.Vector3();
-    for (const p of this.world.props) {
-      if (!p.tree || this.stages[p.id] === 2) continue;
-      if (!ray.intersectBox(crownBox(p.tree, this.stages[p.id]), hit)) continue;
-      const d = hit.distanceTo(ray.origin);
-      if (d < max) {
-        max = d;
-        best = p;
-      }
-    }
-    return best;
   }
 }
 

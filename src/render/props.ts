@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Box, PropStage, Tree } from '../sim/world';
+import { CROWNS, type Box, type PropStage, type Tree } from '../sim/world';
 import { at, flatMat, paint } from './geometry';
 
 type Parts = THREE.BufferGeometry[];
@@ -228,9 +228,6 @@ export function brokenTreeGeometries({ x, z, r, kind, scale: s }: Tree, R: Rand)
   return { jag, stump };
 }
 
-/** Pezzi della chioma (indici di `crown`) che cadono con la cima. */
-export const TREETOP = { pine: [2, 3], round: [0, 4] } as const;
-
 /** Un albero grande: chioma alta, così la telecamera passa sotto. `r` è il raggio del tronco; in `trunk` il fusto viene prima delle radici. */
 export function treeGeometries(t: Pick<Tree, 'x' | 'z' | 'r' | 'kind' | 'scale'>, R: Rand, detail = 1): { trunk: Parts; crown: Parts } {
   const { x, z, r, kind, scale: s } = t;
@@ -243,12 +240,12 @@ export function treeGeometries(t: Pick<Tree, 'x' | 'z' | 'r' | 'kind' | 'scale'>
     trunk.push(paint(at(new THREE.ConeGeometry(r * 0.3, r * 1.3, 5), x + Math.sin(a) * r * 0.85, r * 0.35, z + Math.cos(a) * r * 0.85, 0, R() * 3), bark, 0.06, i + 1));
   }
   if (kind === 'pine') {
-    for (let i = 0; i < 4; i++) {
-      crown.push(paint(at(new THREE.ConeGeometry((1.75 - i * 0.38) * s, 1.7 * s, 9), x, (2.75 + i * 0.95) * s, z, 0, R() * 3), i % 2 ? 0x37783f : 0x2f6b3a, 0.08, i + 60));
-    }
+    const h = CROWNS.coneHeight;
+    CROWNS.pine.forEach(([base, rad], i) => {
+      crown.push(paint(at(new THREE.ConeGeometry(rad * s, h * s, 9), x, (base + h / 2) * s, z, 0, R() * 3), i % 2 ? 0x37783f : 0x2f6b3a, 0.08, i + 60));
+    });
   } else {
-    const puffs = [[0, 3.7, 0, 1.45], [0.95, 3.2, 0.35, 1.0], [-0.85, 3.35, 0.5, 1.05], [0.1, 3.25, -0.95, 1.0], [0.2, 4.5, 0.1, 0.95]];
-    puffs.forEach(([dx, y, dz, pr], i) => {
+    CROWNS.round.forEach(([dx, y, dz, pr], i) => {
       crown.push(paint(at(new THREE.IcosahedronGeometry(pr * s, detail), x + dx * s, y * s, z + dz * s, R(), R()), i % 2 ? 0x6aa843 : 0x5c9a3a, 0.1, 70 + i));
     });
   }

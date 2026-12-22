@@ -46,7 +46,7 @@ export class OnlineMatch {
   private jump = false;
   private events: { time: number; e: SimEvent }[] = [];
   private toastUntil = 0;
-  private aimProbe: AimProbe = { x: 0, z: 0, sheepId: null, hitId: null };
+  private aimProbe: AimProbe = { x: 0, z: 0, sheepId: null, hitId: null, blocked: false, slope: 0 };
   private readonly trigger = new Trigger();
   private readonly spectator: Spectator;
   private frames = 0;
@@ -186,7 +186,7 @@ export class OnlineMatch {
     const cmd: NetCommand = {
       t: 'cmd', s: this.tick, x: r(c.moveX), z: r(c.moveZ), f: flags | (this.bleat ? FLAG.bleat : 0) | (this.fire ? FLAG.fire : 0) | (this.jump ? FLAG.jump : 0),
       y: r(wrapAngle(c.lookYaw)), p: r(pitch), a: r(aimYaw), r: r(this.view.time),
-      d: this.aimProbe.reach === undefined ? undefined : r(this.aimProbe.reach),
+      h: r(this.aimProbe.slope),
     };
     this.bleat = false;
     this.fire = false;
@@ -269,7 +269,7 @@ export class OnlineMatch {
       left: Math.max(0, this.duration - latest.time), agents: latest.agentsAlive,
       aiming: alive && this.aimT > 0, ready: this.aimT >= this.cfg.agent.drawTime - 1e-6, alive,
       onTarget: this.aimProbe.hitId !== null && this.aimProbe.hitId === this.aimProbe.sheepId,
-      wrongTarget: this.aimProbe.hitId !== null && this.aimProbe.hitId !== this.aimProbe.sheepId, queued: this.trigger.queued,
+      wrongTarget: this.aimProbe.blocked || (this.aimProbe.hitId !== null && this.aimProbe.hitId !== this.aimProbe.sheepId), queued: this.trigger.queued,
       watching: !alive,
     });
     if (this.toastUntil && this.wall > this.toastUntil) {
@@ -302,7 +302,7 @@ export class OnlineMatch {
           break;
         }
         case 'shot':
-          fx.shot(e.x, e.z, e.tx, e.tz, e.ground);
+          fx.shot(e.x, e.z, e.tx, e.ty, e.tz);
           this.sfx.shot(e.x, e.z);
           break;
         case 'damage':
