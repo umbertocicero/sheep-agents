@@ -33,7 +33,7 @@ npm run dev          # server di sviluppo con hot reload → http://localhost:51
 | Comando | Cosa fa |
 |---|---|
 | `npm run dev` | server di sviluppo |
-| `npm test` | test automatici (Vitest): ritardi di reazione, colpi, penalità, condizioni di vittoria, determinismo, calca al cancello |
+| `npm test` | test automatici (Vitest): ritardi di reazione, colpi, penalità, condizioni di vittoria, determinismo, calca al fienile |
 | `npm run typecheck` | controllo dei tipi TypeScript |
 | `npm run build` | typecheck + build di produzione in `dist/` |
 | `npm run preview` | serve la build di `dist/` → http://localhost:4173 |

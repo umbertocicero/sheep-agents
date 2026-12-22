@@ -313,8 +313,8 @@ describe('rete e previsione', () => {
       const sim = new Simulation({ seed: 3, config: cfg, mode, scheduledEvents: false, historySeconds: NET.maxRewind });
       const [me, other] = mode.humanIds;
       for (const s of sim.sheep) if (s.id !== me && s.id !== other) s.alive = false;
-      Object.assign(sim.sheep[me], { x: -20, z: -5 });
-      Object.assign(sim.sheep[other], { x: -24, z: 3 });
+      Object.assign(sim.sheep[me], { x: -16, z: -8 });
+      Object.assign(sim.sheep[other], { x: -20, z: 0 });
       const run = { ...emptyCommand(other), moveX: 1, run: true };
       const aim = { ...emptyCommand(me), aim: true };
       const seen: { x: number; z: number }[] = [];
@@ -336,7 +336,7 @@ describe('rete e previsione', () => {
     const mode = new OnlineMode(240, 2, 0);
     const sim = new Simulation({ seed: 8, config: cfg, mode, scheduledEvents: false });
     const me = mode.humanIds[0];
-    for (const s of sim.sheep) if (s.id !== me) Object.assign(s, { x: 30, z: 15 + (s.id % 8) });
+    for (const s of sim.sheep) if (s.id !== me) Object.assign(s, { x: 26, z: 9 + (s.id % 8) });
     const s = sim.sheep[me];
     Object.assign(s, { x: -20, z: 0, vx: 0, vz: 0 });
     const b: Body = { x: s.x, z: s.z, vx: 0, vz: 0, yaw: s.yaw, ...newJump() };

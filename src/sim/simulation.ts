@@ -136,12 +136,13 @@ export class Simulation {
   private spawn(): void {
     const n = this.cfg.flock.total;
     const r = this.cfg.flock.radius;
+    const start = this.world.flockStart;
     const pts: { x: number; z: number }[] = [];
     let guard = 0;
     while (pts.length < n && guard++ < 20000) {
       const a = this.rng.range(0, Math.PI * 2);
       const d = Math.sqrt(this.rng.next()) * 12;
-      const p = { x: -20 + Math.sin(a) * d, z: Math.cos(a) * d * 0.9 };
+      const p = { x: start.x + Math.sin(a) * d, z: start.z + Math.cos(a) * d * 0.9 };
       const q = { ...p };
       if (this.world.resolveCircle(q, r + 0.3)) continue;
       if (pts.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < r * 2.4)) continue;
@@ -149,7 +150,7 @@ export class Simulation {
     }
     const nonDumb: number[] = [];
     for (let i = 0; i < n; i++) {
-      const p = pts[i] ?? { x: -20 + (i % 10), z: Math.floor(i / 10) * 1.5 };
+      const p = pts[i] ?? { x: start.x + (i % 10), z: start.z + Math.floor(i / 10) * 1.5 };
       const yaw = this.rng.range(-Math.PI, Math.PI);
       const s: Sheep = {
         id: i, role: 'normal', x: p.x, z: p.z, vx: 0, vz: 0, px: p.x, pz: p.z, pyaw: yaw, yaw,

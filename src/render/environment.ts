@@ -8,7 +8,6 @@ export interface Environment {
   /** Box usati dalla telecamera per non attraversare gli oggetti. */
   cameraColliders: THREE.Box3[];
   outerGates: THREE.Group[];
-  innerGate: THREE.Group;
   /** `camera` nulla: nessuna propria pecora da tenere in vista. */
   update(t: number, camera: THREE.Vector3 | null, x: number, z: number): void;
   slamGate(x: number): void;
@@ -36,9 +35,14 @@ export function buildEnvironment(world: World): Environment {
   const ground = new THREE.PlaneGeometry(groundSize, groundSize, seg, seg);
   ground.rotateX(-Math.PI / 2);
   const pos = ground.getAttribute('position') as THREE.BufferAttribute;
+  // La riga della griglia più vicina al recinto ci si allinea, così il prato finisce sotto la staccionata.
+  const cell = groundSize / seg;
+  const snap = (v: number, half: number) => (Math.round(Math.abs(v) / cell) === Math.round(half / cell) ? Math.sign(v) * half : v);
   for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const z = pos.getZ(i);
+    const x = snap(pos.getX(i), W);
+    const z = snap(pos.getZ(i), D);
+    pos.setX(i, x);
+    pos.setZ(i, z);
     const ox = Math.max(0, Math.abs(x) - (W + 6));
     const oz = Math.max(0, Math.abs(z) - (D + 6));
     const out = Math.hypot(ox, oz);
@@ -50,20 +54,20 @@ export function buildEnvironment(world: World): Environment {
   groundGeo.computeVertexNormals();
   const gpos = groundGeo.getAttribute('position') as THREE.BufferAttribute;
   const gcol = new Float32Array(gpos.count * 3);
-  const grassA = new THREE.Color(0x8fbf4f);
-  const grassB = new THREE.Color(0xa9c95a);
+  const grassIn = new THREE.Color(0x9cc455);
   const grassOut = new THREE.Color(0x7aa549);
   const rock = new THREE.Color(0x9a8f7f);
   const tmp = new THREE.Color();
+  const drink = world.troughSpots[Math.floor(world.troughSpots.length / 2)];
   for (let i = 0; i < gpos.count; i += 3) {
     const cx = (gpos.getX(i) + gpos.getX(i + 1) + gpos.getX(i + 2)) / 3;
     const cz = (gpos.getZ(i) + gpos.getZ(i + 1) + gpos.getZ(i + 2)) / 3;
     const cy = (gpos.getY(i) + gpos.getY(i + 1) + gpos.getY(i + 2)) / 3;
     const inside = Math.abs(cx) < W && Math.abs(cz) < D;
-    if (inside) tmp.copy(cx < 0 ? grassA : grassB).lerp(grassOut, R() * 0.35);
+    if (inside) tmp.copy(grassIn).lerp(grassOut, R() * 0.35);
     else tmp.copy(grassOut).lerp(rock, Math.min(1, cy / 25) * 0.8 + R() * 0.1);
-    // Zona calpestata vicino al cancello e all'abbeveratoio
-    const mud = Math.max(0, 1 - Math.hypot(cx, cz) / 5) + Math.max(0, 1 - Math.hypot(cx + 22.7, cz - 14) / 5);
+    // Zona calpestata davanti al fienile e all'abbeveratoio
+    const mud = Math.max(0, 1 - Math.hypot(cx - world.barnFront.x, cz - world.barnFront.z) / 5) + Math.max(0, 1 - Math.hypot(cx - drink.x, cz - drink.z) / 5);
     if (mud > 0) tmp.lerp(new THREE.Color(0xa58a5c), Math.min(0.7, mud));
     for (let k = 0; k < 3; k++) gcol.set([tmp.r, tmp.g, tmp.b], (i + k) * 3);
   }
@@ -77,7 +81,6 @@ export function buildEnvironment(world: World): Environment {
   const fenceSegs: [number, number, number, number][] = [
     [-W, -D, W, -D], [-W, D, W, D],
     [-W, -D, -W, -2.2], [-W, 2.2, -W, D], [W, -D, W, -2.2], [W, 2.2, W, D],
-    [0, -D, 0, -world.gateHalf], [0, world.gateHalf, 0, D],
   ];
   for (const [ax, az, bx, bz] of fenceSegs) {
     const len = Math.hypot(bx - ax, bz - az);
@@ -98,20 +101,6 @@ export function buildEnvironment(world: World): Environment {
     const maxZ = Math.max(az, bz) + 0.1;
     colliders.push(new THREE.Box3(new THREE.Vector3(minX, 0, minZ), new THREE.Vector3(maxX, 1.3, maxZ)));
   }
-
-  // Cancello stretto tra i prati: ante aperte e appoggiate alla recinzione.
-  const innerGate = new THREE.Group();
-  for (const s of [-1, 1]) {
-    const leaf = gateLeaf(world.gateHalf, 0xc98d4f);
-    leaf.position.set(0.18, 0, s * world.gateHalf);
-    leaf.rotation.y = s > 0 ? 0 : Math.PI;
-    innerGate.add(leaf);
-  }
-  // Arco sopra il cancello
-  statics.push(paint(at(new THREE.BoxGeometry(0.22, 2.1, 0.22), 0, 1.05, -world.gateHalf - 0.05), wood, 0.05, 1));
-  statics.push(paint(at(new THREE.BoxGeometry(0.22, 2.1, 0.22), 0, 1.05, world.gateHalf + 0.05), wood, 0.05, 2));
-  statics.push(paint(at(new THREE.BoxGeometry(0.2, 0.2, world.gateHalf * 2 + 0.6), 0, 2.15, 0), woodLight, 0.05, 3));
-  root.add(innerGate);
 
   // Cancelli perimetrali (chiusi) che possono sbattere.
   const outerGates: THREE.Group[] = [];
@@ -206,7 +195,7 @@ export function buildEnvironment(world: World): Environment {
   for (const t of world.trees) addTree(t.x, t.z, t.kind, t.scale, true, t.r);
   for (let i = 0; i < 70; i++) {
     const a = R() * Math.PI * 2;
-    const rr = 55 + R() * 60;
+    const rr = D + 20 + R() * 65;
     const x = Math.cos(a) * rr * 1.2;
     const z = Math.sin(a) * rr;
     const ox = Math.max(0, Math.abs(x) - (W + 6));
@@ -244,7 +233,7 @@ export function buildEnvironment(world: World): Environment {
   // ---------------- fiori, ciuffi e sassi
   const flowerColors = [0xffffff, 0xf7d046, 0xe86fa8, 0x9b7be0, 0xf08a3c];
   const covered = (x: number, z: number) => world.boxes.some((b) => x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ);
-  for (let i = 0; i < 420; i++) {
+  for (let i = 0; i < 240; i++) {
     const x = (R() * 2 - 1) * (W - 1);
     const z = (R() * 2 - 1) * (D - 1);
     if (covered(x, z)) continue;
@@ -254,10 +243,10 @@ export function buildEnvironment(world: World): Environment {
       statics.push(paint(at(new THREE.OctahedronGeometry(0.07, 0), x, 0.12, z), flowerColors[i % flowerColors.length], 0, i));
     }
   }
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; i < 10; i++) {
     const x = (R() * 2 - 1) * (W - 3);
     const z = (R() * 2 - 1) * (D - 3);
-    if (Math.abs(x) < 3 || covered(x, z)) continue;
+    if (covered(x, z)) continue;
     statics.push(paint(at(new THREE.DodecahedronGeometry(0.25 + R() * 0.25, 0), x, 0.08, z, R(), R()), 0x9d978b, 0.08, i));
   }
 
@@ -285,7 +274,6 @@ export function buildEnvironment(world: World): Environment {
     root,
     cameraColliders: colliders,
     outerGates,
-    innerGate,
     update(t, camera, x, z) {
       lastT = t;
       see.update(camera, x, z);

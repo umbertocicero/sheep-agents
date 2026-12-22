@@ -146,12 +146,10 @@ export class CalmBrain {
     let graze = false;
 
     if (this.state === 'walk' || (this.state === 'drink' && !this.drinking)) {
-      const wp = world.navTarget(self.x, self.z, this.tx, this.tz);
-      const dx = wp.x - self.x;
-      const dz = wp.z - self.z;
+      const dx = this.tx - self.x;
+      const dz = this.tz - self.z;
       const d = Math.hypot(dx, dz);
-      const arrive = Math.hypot(this.tx - self.x, this.tz - self.z);
-      if (arrive < 0.45 || now > this.until) {
+      if (d < 0.45 || now > this.until) {
         if (this.state === 'drink') {
           this.drinking = true;
           this.until = now + this.rng.range(b.drinkMin, b.drinkMax);
@@ -160,8 +158,8 @@ export class CalmBrain {
           this.until = now + this.rng.range(b.idleMin, b.idleMax);
         }
       } else if (d > 1e-4) {
-        const sp = f.walkSpeed * this.speedF * clamp(arrive / 0.8, 0.35, 1);
-        const [ox, oz] = world.avoid(self.x, self.z, (dx / d) * sp, (dz / d) * sp, wp.x, wp.z);
+        const sp = f.walkSpeed * this.speedF * clamp(d / 0.8, 0.35, 1);
+        const [ox, oz] = world.avoid(self.x, self.z, (dx / d) * sp, (dz / d) * sp, this.tx, this.tz);
         vx = ox + sepX * f.separationWeight * 0.6 + (this.straight ? 0 : ax * f.alignmentWeight * 0.3);
         vz = oz + sepZ * f.separationWeight * 0.6 + (this.straight ? 0 : az * f.alignmentWeight * 0.3);
         const l = Math.hypot(vx, vz);
@@ -235,12 +233,6 @@ export class CalmBrain {
         tz = (tz + cz) / 2;
       }
     }
-    const side = world.side(self.x);
-    if (!isolated) {
-      // Le passeggiate tranquille restano nel proprio prato.
-      if (side < 0) tx = Math.min(tx, -1.5);
-      else tx = Math.max(tx, 1.5);
-    }
     const c = world.clampInside(tx, tz, 1.5);
     this.tx = c.x;
     this.tz = c.z;
@@ -292,12 +284,11 @@ export function panicDesire(
   const f = cfg.flock;
   const p = cfg.panic;
   const toward = (tx: number, tz: number, speed: number): [number, number] => {
-    const wp = world.navTarget(self.x, self.z, tx, tz);
-    const dx = wp.x - self.x;
-    const dz = wp.z - self.z;
+    const dx = tx - self.x;
+    const dz = tz - self.z;
     const d = Math.hypot(dx, dz);
     if (d < 1e-4) return [0, 0];
-    return world.avoid(self.x, self.z, (dx / d) * speed, (dz / d) * speed, wp.x, wp.z);
+    return world.avoid(self.x, self.z, (dx / d) * speed, (dz / d) * speed, tx, tz);
   };
 
   /** Fuga senza una meta precisa: scivola lungo i recinti e aggira gli ostacoli. */
@@ -322,7 +313,7 @@ export function panicDesire(
       const tx = bf.x - 1.5 + mem.targetX * 1.5;
       const tz = bf.z + mem.targetZ * 4;
       const d = Math.hypot(tx - self.x, tz - self.z);
-      if (d < p.barnHuddleRadius && world.side(self.x) > 0) {
+      if (d < p.barnHuddleRadius) {
         const [vx, vz] = toward(tx, tz, Math.min(f.trotSpeed, d * 0.6));
         return { vx, vz, run: d > 3, look: null };
       }

@@ -263,10 +263,9 @@ export class BotBrain {
       }
       const kindStart = p ? (p.kind === 'bucket' ? c.panicWindowStart + this.cfg.panic.bucketFreeze : c.panicWindowStart) : 0;
       const inPanicWindow = p !== null && sincePanic > kindStart && sincePanic < c.panicWindowEnd;
-      // Le pecore ferme per motivi "legittimi" (calca al cancello, già al fienile) non sono indizi.
-      const jammed = Math.hypot(v.x, v.z) < 5;
+      // Le pecore ferme per motivi "legittimi" (già al fienile) non sono indizi.
       const arrived = p !== null && p.kind === 'thunder' && Math.hypot(v.x - this.world.barnFront.x, v.z - this.world.barnFront.z) < this.cfg.panic.barnHuddleRadius + 2;
-      if (inPanicWindow && p.kind !== 'bark' && !jammed && !arrived) {
+      if (inPanicWindow && p.kind !== 'bark' && !arrived) {
         if (sp < 0.8) add(rec, 'late', c.lateReaction);
         else if (p.kind !== 'shot' && meanSpeed > 1.2) {
           const cos = (v.vx * mx + v.vz * mz) / (sp * meanSpeed);
