@@ -1,7 +1,7 @@
 import type { Config } from '../config';
 import { clamp, lerp } from './math';
 
-/** Stato del salto: identico per pecore vere, bot e giocatori, e per la previsione online. */
+/** Stato del salto, abilità dei soli agenti: stesse regole per giocatori, bot e previsione online. */
 export interface Jumper {
   vx: number;
   vz: number;

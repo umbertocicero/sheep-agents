@@ -80,9 +80,8 @@ export const CONFIG = {
     rollSpeed: 0.85,
     /** Pausa minima dopo l'atterraggio (s). */
     cooldown: 0.3,
-    /** Saltano anche le pecore vere (e i bot): da calme ogni tanto, più spesso in fuga. */
-    calmPerSecond: 0.006,
-    panicPerSecond: 0.06,
+    /** Solo gli agenti saltano. I bot lo fanno in fuga quando sono già rivelati (probabilità al secondo). */
+    botPerSecond: 0.5,
   },
   behavior: {
     grazeMin: 3,
@@ -162,6 +161,8 @@ export const CONFIG = {
       stareTime: 2.5,
       stareAngleDeg: 12,
       stareRange: 16,
+      /** Salto: solo gli agenti lo fanno. Una rotolata intera vale quasi una condanna. */
+      jumping: 60,
       isolation: 3,
       isolationDist: 7.5,
       nonstopMove: 2.5,

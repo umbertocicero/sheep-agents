@@ -184,7 +184,7 @@ const TUTORIAL = [
   },
   {
     t: 'Comandi',
-    p: ['Joystick a sinistra · trascina a destra per guardare (pizzica = zoom).', 'BRUCA, BELA, CORRI, SALTA: in corsa atterri rotolando. Quando muovi la visuale la testa la segue: non fissare nessuno.'],
+    p: ['Joystick a sinistra · trascina a destra per guardare (pizzica = zoom).', 'BRUCA, BELA, CORRI. SALTA: in corsa rotoli, ma saltano solo gli agenti! Quando muovi la visuale la testa la segue: non fissare nessuno.'],
   },
   {
     t: 'Mira e spara',

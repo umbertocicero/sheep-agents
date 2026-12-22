@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { BotBrain } from '../src/bots/botBrain';
 import { cloneConfig } from '../src/config';
 import { lerpPhase } from '../src/sim/jump';
 import { ClassicMode } from '../src/sim/modes/classic';
+import { Rng } from '../src/sim/rng';
 import { Simulation } from '../src/sim/simulation';
 import { emptyCommand, type Command, type SimEvent } from '../src/sim/types';
 
@@ -65,24 +67,27 @@ describe('salto', () => {
     expect(p.agent!.aimT).toBe(0);
   });
 
-  it('saltano anche le pecore vere: da calme restano in piedi, nel panico qualcuna rotola', () => {
-    const count = (panic: boolean) => {
-      const sim = new Simulation({ seed: 9, mode: { id: 't', name: 't', duration: 1e9, assignRoles: () => undefined, evaluate: () => null }, scheduledEvents: false });
-      let jumps = 0;
-      let rolls = 0;
-      for (let i = 0; i < 30 * 60; i++) {
-        if (panic && i % 450 === 0) sim.triggerPanic('gate');
-        for (const e of sim.step([])) {
-          if (e.type === 'jump') jumps++;
-          if (e.type === 'land' && e.roll) rolls++;
-        }
+  it('le pecore vere non saltano mai, nemmeno nel panico', () => {
+    const sim = new Simulation({ seed: 9, mode: { id: 't', name: 't', duration: 1e9, assignRoles: () => undefined, evaluate: () => null }, scheduledEvents: false });
+    for (let i = 0; i < 30 * 60; i++) {
+      if (i % 450 === 0) sim.triggerPanic('gate');
+      expect(sim.step([]).some((e) => e.type === 'jump')).toBe(false);
+    }
+  });
+
+  it('un bot che vede saltare qualcuno si insospettisce', () => {
+    const { cfg, sim, p } = setup();
+    const w = sim.sheep.find((s) => s !== p)!;
+    Object.assign(w, { alive: true, x: -20, z: 0, yaw: -Math.PI / 2 });
+    const suspicion = (jump: boolean): number => {
+      const bot = new BotBrain(w.id, cfg.bots.difficulty.medium, new Rng(1), cfg, sim.world);
+      for (let i = 0; i < 30; i++) {
+        bot.think(sim.botView(w.id), sim.dt);
+        sim.step([{ ...emptyCommand(p.id), jump: jump && i === 2, graze: true }]);
       }
-      return { jumps, rolls };
+      return bot.suspicionOf(p.id);
     };
-    const calm = count(false);
-    expect(calm.jumps).toBeGreaterThan(2);
-    expect(calm.rolls).toBe(0);
-    expect(count(true).rolls).toBeGreaterThan(5);
+    expect(suspicion(true)).toBeGreaterThan(suspicion(false) + 10);
   });
 
   it('la fase interpolata arriva in fondo al salto invece di tornare indietro', () => {

@@ -1,5 +1,5 @@
 import { cloneConfig, type Config } from '../config';
-import { CalmBrain, newPanicMemory, panicDesire, panicJump, type NeighborLike, type PanicMemory } from './behavior';
+import { CalmBrain, newPanicMemory, panicDesire, type NeighborLike, type PanicMemory } from './behavior';
 import { isJumping, jumpPhase, newJump, stepJump, type Jumper } from './jump';
 import { approach, approachAngle, clamp, wrapAngle, yawOf } from './math';
 import type { GameMode } from './modes/gameMode';
@@ -48,7 +48,7 @@ export interface Sheep extends Jumper {
   killedBy: number;
   grazing: boolean;
   bleatUntil: number;
-  /** Vuole saltare in questo tick. */
+  /** Vuole saltare in questo tick (solo agenti). */
   wantsJump: boolean;
   /** Fase del salto da disegnare, a fine e a inizio tick. */
   jump: number;
@@ -322,7 +322,7 @@ export class Simulation {
     return { x: h[s.id * 2], z: h[s.id * 2 + 1] };
   }
 
-  /** Durante il salto comanda lo slancio: stessa regola per tutte le pecore. */
+  /** Durante il salto comanda lo slancio. */
   private updateJump(s: Sheep, dt: number): void {
     const before = s.jumpT;
     const push = stepJump(s, s.wantsJump, this.cfg, dt);
@@ -387,7 +387,6 @@ export class Simulation {
       } else s.targetHeadYaw = 0;
       s.targetHeadPitch = this.cfg.panic.headPitch;
       this.applyStuckWiggle(s, now, dt);
-      s.wantsJump = panicJump(this.rng, this.cfg, s, dt);
       return;
     }
 
@@ -405,7 +404,6 @@ export class Simulation {
     s.grazing = intent.graze && Math.hypot(s.vx, s.vz) < 0.4;
     s.targetHeadYaw = intent.headYawRel;
     s.targetHeadPitch = intent.headPitch;
-    s.wantsJump = intent.jump;
     if (intent.bleat) this.bleat(s, now);
   }
 
