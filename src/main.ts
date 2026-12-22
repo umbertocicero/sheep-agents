@@ -58,6 +58,7 @@ const hud: Hud = {
   timer: $('timer'), agents: $('agents'), toast: $('toast'),
   crosshair: $('crosshair'), fire: $('b-fire'), aim: $('b-aim'), run: $('b-run'), graze: $('b-graze'), jump: $('b-jump'), dance: $('b-dance'), buttons: $('buttons'), spectator: $('spectator'), fps: $('fps'),
 };
+renderer.sight = hud.crosshair;
 for (const el of Array.from(document.querySelectorAll<HTMLElement>('#buttons .act'))) {
   if (el === hud.fire) input.bindFire(el);
   else input.bindButton(el, el.dataset.a as ButtonAction);
@@ -403,8 +404,8 @@ if (new URLSearchParams(location.search).has('debug')) toggleDebug();
 online.openFromLink();
 
 // ------------------------------------------------------------ loop
-window.addEventListener('resize', () => renderer.resize());
-window.addEventListener('orientationchange', () => setTimeout(() => renderer.resize(), 300));
+// Anche quando le barre di Safari compaiono o spariscono.
+new ResizeObserver(() => renderer.resize()).observe(canvas);
 
 let last = performance.now();
 let dbgNext = 0;
