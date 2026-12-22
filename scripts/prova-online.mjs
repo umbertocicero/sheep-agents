@@ -78,24 +78,23 @@ try {
   await wait(bruno, 'mp-enter');
   await bruno.page.click('#mp-enter');
   await wait(bruno, 'hud');
-  // Non si guardano i pulsanti: nel frattempo un bot può averlo eliminato.
   check(bruno.sheep.length === 2 && bruno.sheep[0] !== null && bruno.sheep[0] === bruno.sheep[1], 'dopo la ricarica si riprende la stessa pecora');
 
-  // Anna e Bruno escono: la partita si chiude e Carla diventa host.
-  // Se i bot li hanno già eliminati la partita finisce prima, e si esce dai risultati.
-  for (const p of [anna, bruno]) {
-    await p.page.keyboard.press('KeyP');
-    await p.page.locator('#online-menu:not(.hidden), #results:not(.hidden)').first().waitFor({ timeout: 30000 });
-    if (await visible(p, 'results')) {
-      await p.page.click('#results-room');
-      await wait(p, 'lobby');
-      await p.page.click('#lobby-leave');
-    } else await p.page.click('#online-leave');
-    await wait(p, 'menu');
-  }
+  // Anna esce: senza bot resta solo Bruno, che vince. Poi esce anche lui e Carla diventa host.
+  await anna.page.keyboard.press('KeyP');
+  await wait(anna, 'online-menu');
+  await anna.page.click('#online-leave');
+  await wait(anna, 'menu');
+  await wait(bruno, 'results');
+  check((await text(bruno, 'results-title')) === 'Vittoria!', 'chi resta da solo vince');
   await wait(carla, 'results');
   await carla.page.screenshot({ path: `${out}/4-risultati.png` });
-  check((await carla.page.locator('#results-agents li').count()) === 6, 'risultati con 6 agenti');
+  check((await carla.page.locator('#results-agents li').count()) === 2, 'risultati con le sole 2 persone, niente bot');
+  check((await text(carla, 'results-agents')).includes('uscito'), 'chi ha abbandonato risulta uscito');
+  await bruno.page.click('#results-room');
+  await wait(bruno, 'lobby');
+  await bruno.page.click('#lobby-leave');
+  await wait(bruno, 'menu');
   await carla.page.click('#results-room');
   await wait(carla, 'lobby');
   check(await visible(carla, 'lobby-start'), 'il ruolo di host è passato');

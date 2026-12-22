@@ -86,7 +86,7 @@ export type SimEvent =
   | { type: 'end' };
 
 /** 'player-eliminated': da soli, dopo l'eliminazione si è scelto di non guardare fino in fondo. */
-export type EndReason = 'last-standing' | 'timeout-kills' | 'timeout-draw' | 'player-eliminated' | 'all-dead' | 'bots-win';
+export type EndReason = 'last-standing' | 'timeout-kills' | 'timeout-draw' | 'player-eliminated' | 'all-dead';
 
 export interface MatchResult {
   winnerId: number | null;

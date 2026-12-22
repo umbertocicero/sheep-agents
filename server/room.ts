@@ -1,12 +1,10 @@
-import { BotBrain } from '../src/bots/botBrain';
-import { cloneConfig, type Difficulty } from '../src/config';
+import { cloneConfig } from '../src/config';
 import {
   FLAG, NET, encodeSnapshot, personalize,
   type EndAgent, type ErrorCode, type NetCommand, type RoomPhase, type ServerMessage,
 } from '../src/net/protocol';
 import { clamp } from '../src/sim/math';
 import { OnlineMode } from '../src/sim/modes/online';
-import { Rng, deriveSeed } from '../src/sim/rng';
 import { Simulation } from '../src/sim/simulation';
 import { emptyCommand, type Command } from '../src/sim/types';
 
@@ -39,6 +37,14 @@ interface Player {
   windowCount: number;
 }
 
+/** Chi ha iniziato la partita in corso, anche se poi è uscito. */
+interface Entrant {
+  player: Player;
+  sheep: number;
+  /** Punteggio di chi è uscito da vivo: la sua pecora non è più un agente. */
+  left: { kills: number; innocent: number } | null;
+}
+
 export interface RoomDeps {
   /** Numero casuale imprevedibile a 32 bit. */
   random32(): number;
@@ -50,7 +56,6 @@ export interface RoomDeps {
 /** Stato minimo da conservare se il server viene spento tra una partita e l'altra. */
 export interface SavedRoom {
   code: string;
-  difficulty: Difficulty;
   hostId: number;
   nextId: number;
   players: { id: number; token: string; name: string }[];
@@ -58,7 +63,6 @@ export interface SavedRoom {
   activeAt: number;
 }
 
-const DIFFICULTIES: readonly string[] = ['easy', 'medium', 'hard'];
 const MAX_MESSAGE = 512;
 const SOFT_RATE = 45;
 const HARD_RATE = 250;
@@ -74,7 +78,6 @@ const num = (v: unknown, min: number, max: number): number => (typeof v === 'num
 /** Una stanza: lobby, partita autorevole e giocatori. Non dipende da Cloudflare. */
 export class Room {
   phase: RoomPhase = 'lobby';
-  difficulty: Difficulty = 'medium';
   private players: Player[] = [];
   private readonly byConn = new Map<Conn, Player>();
   private hostId = -1;
@@ -85,15 +88,13 @@ export class Room {
   private lastStep = 0;
   private acc = 0;
   private sim: Simulation | null = null;
-  private mode: OnlineMode | null = null;
-  private bots: BotBrain[] = [];
+  private entrants: Entrant[] = [];
   private voices = 0;
 
   constructor(readonly code: string, private readonly deps: RoomDeps, now: number, saved?: SavedRoom) {
     this.lastActivity = now;
     if (saved) {
       this.lastActivity = saved.activeAt;
-      this.difficulty = saved.difficulty;
       this.hostId = saved.hostId;
       this.nextId = saved.nextId;
       this.players = saved.players.map((p) => this.newPlayer(p.id, p.token, p.name, now));
@@ -109,7 +110,7 @@ export class Room {
 
   save(): SavedRoom {
     return {
-      code: this.code, difficulty: this.difficulty, hostId: this.hostId, nextId: this.nextId, activeAt: this.lastActivity,
+      code: this.code, hostId: this.hostId, nextId: this.nextId, activeAt: this.lastActivity,
       players: this.players.map(({ id, token, name }) => ({ id, token, name })),
     };
   }
@@ -177,13 +178,6 @@ export class Room {
         if (isHost && this.phase === 'countdown') {
           this.phase = 'lobby';
           this.broadcastRoom();
-        }
-        break;
-      case 'difficulty':
-        if (isHost && this.phase === 'lobby' && DIFFICULTIES.includes(m.d as string)) {
-          this.difficulty = m.d as Difficulty;
-          this.broadcastRoom();
-          this.deps.changed?.();
         }
         break;
       case 'leave':
@@ -270,7 +264,7 @@ export class Room {
     const i = this.players.indexOf(p);
     if (i < 0) return;
     this.players.splice(i, 1);
-    this.giveToBot(p);
+    this.quitMatch(p);
     if (p.id === this.hostId) this.passHost();
     this.broadcastRoom();
     this.deps.changed?.();
@@ -282,18 +276,15 @@ export class Room {
     this.hostId = next ? next.id : -1;
   }
 
-  private giveToBot(p: Player): void {
-    if (p.sheep === null || !this.sim || !this.mode) return;
+  /** Chi abbandona non viene sostituito: se era vivo, la sua pecora torna una pecora vera. */
+  private quitMatch(p: Player): void {
+    if (p.sheep === null || !this.sim) return;
     const id = p.sheep;
     p.sheep = null;
-    this.mode.controlled.delete(id);
-    if (this.sim.sheep[id].alive) this.addBot(id);
-  }
-
-  private addBot(id: number): void {
-    const sim = this.sim!;
-    const rng = new Rng(deriveSeed(sim.seed, 1000 + id));
-    this.bots.push(new BotBrain(id, sim.cfg.bots.difficulty[this.difficulty], rng, sim.cfg, sim.world));
+    const { alive, agent } = this.sim.sheep[id];
+    if (!alive) return;
+    this.entrants.find((e) => e.sheep === id)!.left = { kills: agent!.kills, innocent: agent!.innocentHits };
+    this.sim.releaseAgent(id);
   }
 
   // ------------------------------------------------------------ tempo
@@ -311,7 +302,7 @@ export class Room {
       }
       if (!p.conn) {
         const off = (now - p.offlineSince) / 1000;
-        if (off > NET.matchGrace) this.giveToBot(p);
+        if (off > NET.matchGrace) this.quitMatch(p);
         if (off > NET.roomGrace) this.remove(p);
         else if (off > NET.hostGrace && p.id === this.hostId && this.online().length > 0) {
           this.passHost();
@@ -338,25 +329,23 @@ export class Room {
       return;
     }
     const cfg = cloneConfig();
-    const mode = new OnlineMode(cfg.sim.matchDuration, humans.length, Math.max(0, NET.agents - humans.length));
+    const mode = new OnlineMode(cfg.sim.matchDuration, humans.length);
     const sim = new Simulation({ seed: this.deps.random32(), config: cfg, mode, historySeconds: NET.maxRewind });
     this.sim = sim;
     this.voices = this.deps.random32();
-    this.mode = mode;
-    this.bots = [];
     for (const p of this.players) {
       p.sheep = null;
       p.waiting = !p.conn;
     }
-    humans.forEach((p, i) => {
-      p.sheep = mode.humanIds[i];
+    this.entrants = humans.map((player, i) => ({ player, sheep: mode.humanIds[i], left: null }));
+    for (const { player: p, sheep } of this.entrants) {
+      p.sheep = sheep;
       p.cmd = null;
       p.bleat = false;
       p.jumpUntil = -1;
       p.fireUntil = -1;
       p.heardAt = now;
-    });
-    for (const id of sim.agentIds) if (!mode.controlled.has(id)) this.addBot(id);
+    }
     this.phase = 'playing';
     this.lastStep = now;
     this.acc = 0;
@@ -394,7 +383,6 @@ export class Room {
       this.acc -= sim.dt;
       const cmds: Command[] = [];
       for (const p of this.players) if (p.sheep !== null && sim.sheep[p.sheep].alive) cmds.push(this.toCommand(p, p.sheep, now));
-      for (const b of this.bots) if (sim.sheep[b.id].alive) cmds.push(b.think(sim.botView(b.id), sim.dt));
       const events = sim.step(cmds);
       for (const p of this.players) if (p.sheep !== null && sim.sheep[p.sheep].jumpT === 0) p.jumpUntil = -1;
       if (events.length) {
@@ -423,22 +411,20 @@ export class Room {
   private finish(): void {
     const sim = this.sim!;
     const r = sim.result!;
-    let bot = 0;
-    const rows = sim.agentIds.map((id) => {
-      const s = sim.sheep[id];
-      const p = this.players.find((x) => x.sheep === id);
+    const rows = this.entrants.map(({ player, sheep, left }) => {
+      const s = sim.sheep[sheep];
       const row: EndAgent = {
-        sheep: id, name: p ? p.name : `Bot ${++bot}`, bot: !p, you: false, alive: s.alive,
-        kills: s.agent!.kills, innocent: s.agent!.innocentHits, winner: r.winnerId === id,
+        sheep, name: player.name, left: !!left, you: false, alive: !left && s.alive,
+        kills: left ? left.kills : s.agent!.kills, innocent: left ? left.innocent : s.agent!.innocentHits,
+        winner: r.winnerId === sheep,
       };
-      return { row, owner: p };
+      return { row, owner: player };
     });
     for (const p of this.online()) {
       this.send(p, { t: 'end', reason: r.reason, draw: r.draw, agents: rows.map((x) => ({ ...x.row, you: x.owner === p })) });
     }
     this.sim = null;
-    this.mode = null;
-    this.bots = [];
+    this.entrants = [];
     for (const p of this.players) {
       p.sheep = null;
       p.cmd = null;
@@ -455,7 +441,7 @@ export class Room {
     const players = this.players.map((p) => ({ id: p.id, name: p.name, online: !!p.conn, host: p.id === this.hostId, waiting: p.waiting }));
     for (const p of this.online()) {
       this.send(p, {
-        t: 'room', code: this.code, phase: this.phase, you: p.id, players, difficulty: this.difficulty,
+        t: 'room', code: this.code, phase: this.phase, you: p.id, players,
         countdown: this.phase === 'countdown' ? this.lastCountdown : 0,
       });
     }

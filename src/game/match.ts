@@ -3,7 +3,7 @@ import type { Sfx } from '../audio/sfx';
 import { BotBrain } from '../bots/botBrain';
 import { cloneConfig, type Config, type Difficulty } from '../config';
 import type { Input } from '../input/input';
-import type { GameRenderer } from '../render/renderer';
+import type { AimProbe, GameRenderer } from '../render/renderer';
 import { isJumping } from '../sim/jump';
 import { clamp, yawOf } from '../sim/math';
 import { ClassicMode } from '../sim/modes/classic';
@@ -13,6 +13,7 @@ import type { Command, MatchResult, PanicKind, SimEvent } from '../sim/types';
 import { Coach } from './coach';
 import { HeadLook } from './headLook';
 import { Spectator } from './spectator';
+import { Trigger } from './trigger';
 import { fmtTime, paintHud, playDamage, playLanding, playPanic, type Hud } from './hud';
 
 export interface MatchSummary {
@@ -49,7 +50,8 @@ export class Match {
   finished = false;
   private toastUntil = 0;
   private wall = 0;
-  private aimProbe: { x: number; z: number; sheepId: number | null } = { x: 0, z: 0, sheepId: null };
+  private aimProbe: AimProbe = { x: 0, z: 0, sheepId: null, hitId: null };
+  private readonly trigger = new Trigger();
   private fpsFrames = 0;
   private fpsTime = 0;
   fps = 0;
@@ -100,6 +102,7 @@ export class Match {
     const rz = fx;
     const edges = firstSub ? this.input.consumeEdges() : { bleat: false, fire: false, jump: false };
     const aiming = this.input.aiming && !isJumping(p, this.cfg);
+    const fire = this.trigger.tick(edges.fire, this.input.aiming, aiming && p.agent!.aimT >= this.cfg.agent.drawTime - 1e-6);
     const aimYaw = yawOf(this.aimProbe.x - p.x, this.aimProbe.z - p.z);
     const gaze = this.head.tick({
       bodyYaw: p.yaw, cameraYaw: rig.yaw, cameraPitch: rig.pitch, moving: Math.hypot(mv.x, mv.y) > 0.05, running: mv.run,
@@ -114,7 +117,7 @@ export class Match {
       bleat: edges.bleat,
       jump: edges.jump,
       aim: aiming,
-      fire: edges.fire && aiming,
+      fire,
       lookYaw: aiming ? aimYaw : gaze.yaw,
       lookPitch: aiming ? clamp((this.cfg.camera.pitch - rig.pitch) * 0.8, -0.5, 0.4) : gaze.pitch,
       aimYaw,
@@ -271,7 +274,9 @@ export class Match {
     paintHud(this.hud, this.input, {
       left: Math.max(0, sim.mode.duration - sim.time), agents: sim.aliveAgents().length,
       revealed: sim.isRevealed(p), aiming: a.aimT > 0,
-      ready: a.aimT >= this.cfg.agent.drawTime - 1e-6, alive: p.alive, onTarget: this.aimProbe.sheepId !== null,
+      ready: a.aimT >= this.cfg.agent.drawTime - 1e-6, alive: p.alive,
+      onTarget: this.aimProbe.hitId !== null && this.aimProbe.hitId === this.aimProbe.sheepId,
+      wrongTarget: this.aimProbe.hitId !== null && this.aimProbe.hitId !== this.aimProbe.sheepId, queued: this.trigger.queued,
       watching: !p.alive,
     }, force);
     if (this.toastUntil && this.wall > this.toastUntil) {

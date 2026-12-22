@@ -4,6 +4,7 @@ import { isJumping, jumpPhase, newJump, stepJump, type Jumper } from './jump';
 import { approach, approachAngle, clamp, wrapAngle, yawOf } from './math';
 import type { GameMode } from './modes/gameMode';
 import { Rng } from './rng';
+import { traceShot } from './shot';
 import {
   PANIC_KINDS, emptyCommand,
   type BotView, type Command, type HeardSound, type MatchResult, type PanicEvent, type PanicKind,
@@ -183,6 +184,18 @@ export class Simulation {
     this.ensureDumbSheep();
   }
 
+  /** L'agente lascia la partita (online): la sua pecora torna una pecora vera del gregge. */
+  releaseAgent(id: number): void {
+    const s = this.sheep[id];
+    if (!s.agent || !s.alive) return;
+    s.role = 'normal';
+    s.agent = null;
+    s.brain = new CalmBrain(this.rng, this.cfg);
+    s.brain.reset(this.time, 'idle');
+    this.agentIds = this.agentIds.filter((x) => x !== id);
+    if (this.panic && this.time < this.panic.end) this.startle(s, this.panic);
+  }
+
   /** Garantisce almeno una pecora "tonta" tra le normali. */
   private ensureDumbSheep(): void {
     const normals = this.sheep.filter((s) => s.role === 'normal');
@@ -223,16 +236,21 @@ export class Simulation {
 
     for (const s of this.sheep) {
       if (s.role !== 'normal' || !s.alive) continue;
-      const roll = rollReaction(this.rng, s.dumb, this.cfg);
-      s.panicSerial = ev.serial;
-      s.panicIgnore = roll.ignore;
-      s.panicReactAt = roll.ignore ? null : now + roll.delay;
-      s.panicTail = this.rng.range(0, p.tailMax);
-      s.panicMem = newPanicMemory(this.rng, this.cfg);
+      this.startle(s, ev);
     }
     this.events.push({ type: 'panic', kind, x, z, fromAgent });
     this.sounds.push({ kind, x, z, time: now, fromSelf: false, source: fromAgent });
     return ev;
+  }
+
+  /** Decide come una pecora vera reagirà al panico in corso. */
+  private startle(s: Sheep, ev: PanicEvent): void {
+    const roll = rollReaction(this.rng, s.dumb, this.cfg);
+    s.panicSerial = ev.serial;
+    s.panicIgnore = roll.ignore;
+    s.panicReactAt = roll.ignore ? null : this.time + roll.delay;
+    s.panicTail = this.rng.range(0, this.cfg.panic.tailMax);
+    s.panicMem = newPanicMemory(this.rng, this.cfg);
   }
 
   private defaultPanicPos(kind: PanicKind): { x: number; z: number } {
@@ -317,7 +335,7 @@ export class Simulation {
   /** Posizione di una pecora `rewind` secondi fa (o attuale, senza storico). */
   private positionAgo(s: Sheep, rewind: number): { x: number; z: number } {
     const back = Math.min(this.history.length - 1, Math.round(rewind / this.dt));
-    if (!(back > 0)) return s;
+    if (!(back > 0)) return { x: s.x, z: s.z };
     const h = this.history[this.history.length - 1 - back];
     return { x: h[s.id * 2], z: h[s.id * 2 + 1] };
   }
@@ -479,27 +497,14 @@ export class Simulation {
     a.lastFireAt = now;
     const dx = Math.sin(aimYaw);
     const dz = Math.cos(aimYaw);
-    let best: Sheep | null = null;
-    let bestT = ac.range;
-    for (const o of this.sheep) {
-      if (o === s || !o.alive) continue;
-      const at = this.positionAgo(o, rewind);
-      const rx = at.x - s.x;
-      const rz = at.z - s.z;
-      const t = rx * dx + rz * dz;
-      if (t < 0.2 || t > bestT) continue;
-      const perp = Math.abs(rx * dz - rz * dx);
-      if (perp < ac.hitRadius) {
-        best = o;
-        bestT = t;
-      }
-    }
-    const blockT = this.world.rayBlock(s.x, s.z, s.x + dx * ac.range, s.z + dz * ac.range) * ac.range;
-    if (best && blockT < bestT) best = null;
-    const stop = this.world.shotHit(s.x, s.z, dx, dz, ac.range);
-    const endT = best ? bestT : stop.dist;
-    this.events.push({ type: 'shot', id: s.id, x: s.x, z: s.z, tx: s.x + dx * endT, tz: s.z + dz * endT, hitId: best?.id ?? null });
-    if (!best && stop.prop) {
+    const past = this.sheep.map((o) => ({ id: o.id, alive: o.alive, ...this.positionAgo(o, rewind) }));
+    const { hitId, dist } = traceShot(s, aimYaw, past, this.world, this.cfg);
+    const best = hitId === null ? null : this.sheep[hitId];
+    // A vuoto, il colpo arriva fino al primo oggetto o al recinto.
+    const stop = best ? null : this.world.shotHit(s.x, s.z, dx, dz, ac.range);
+    const endT = stop?.dist ?? dist;
+    this.events.push({ type: 'shot', id: s.id, x: s.x, z: s.z, tx: s.x + dx * endT, tz: s.z + dz * endT, hitId });
+    if (stop?.prop) {
       this.world.setHits(stop.prop.id, stop.prop.hits + 1);
       this.events.push({ type: 'damage', prop: stop.prop.id, hits: stop.prop.hits, x: s.x + dx * endT, z: s.z + dz * endT, dx, dz });
     }

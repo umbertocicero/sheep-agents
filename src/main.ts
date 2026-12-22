@@ -58,7 +58,8 @@ const hud: Hud = {
   crosshair: $('crosshair'), fire: $('b-fire'), aim: $('b-aim'), run: $('b-run'), graze: $('b-graze'), jump: $('b-jump'), buttons: $('buttons'), spectator: $('spectator'), fps: $('fps'),
 };
 for (const el of Array.from(document.querySelectorAll<HTMLElement>('#buttons .act'))) {
-  input.bindButton(el, el.dataset.a as ButtonAction);
+  if (el === hud.fire) input.bindFire(el);
+  else input.bindButton(el, el.dataset.a as ButtonAction);
 }
 input.onAction = () => sfx.unlock();
 
@@ -189,7 +190,7 @@ const TUTORIAL = [
   },
   {
     t: 'Mira e spara',
-    p: ['MIRA estrae occhiali e pistola (0,6 s): da quel momento sei visibile!', 'Colpi infiniti, ma ogni sparo ti rivela per 3 s, e colpire una pecora vera costa 5 s in più. I colpi a vuoto rompono alberi, balle, trattori e staccionate: occhio ai nascondigli.', "Vince l'ultimo agente in piedi."],
+    p: ['MIRA estrae la pistola (0,6 s) e ti rende visibile. Tieni SPARA, trascina per correggere e lascia per sparare.', "Mirino rosso: colpirai lei. Sbarrato: un'altra pecora è in mezzo.", 'Ogni sparo ti rivela per 3 s, 5 in più se colpisci una pecora vera. A vuoto rompe alberi, trattori e staccionate.', "Vince l'ultimo agente in piedi."],
   },
 ];
 let tutStart = 0;

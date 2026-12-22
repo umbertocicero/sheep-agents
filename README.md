@@ -9,7 +9,7 @@
 | **[sheep-agents.ucicero.workers.dev](https://sheep-agents.ucicero.workers.dev)** (Cloudflare) | ✅ | ✅ |
 | [umbertocicero.github.io/sheep-agents](https://umbertocicero.github.io/sheep-agents/) (GitHub Pages) | ✅ | ❌ |
 
-Gratis e senza registrazione. Su iPhone apri il link in Safari e tieni il telefono in orizzontale. Nelle stanze online si entra con un QR o un link.
+Gratis e senza registrazione. Su iPhone apri il link in Safari e tieni il telefono in orizzontale. Nelle stanze online si entra con un QR o un link, e gli agenti sono solo le persone collegate: niente bot.
 
 > È un prototipo. Per pubblicare una tua copia con le stanze online: [AVVIO.md](./AVVIO.md), §6.
 
@@ -41,9 +41,11 @@ Gratis e senza registrazione. Su iPhone apri il link in Safari e tieni il telefo
 | Joystick a sinistra (appare dove appoggi il pollice) | WASD / frecce |
 | Trascina a destra per guardare · pizzica per lo zoom | Mouse (click per catturare il puntatore) · rotella |
 | **CORRI** · **SALTA** · **BRUCA** · **BELA** | Shift · Spazio · G · E |
-| **MIRA** · **SPARA** | R o tasto destro · F o click sinistro |
+| **MIRA** · **SPARA** (tieni e trascina per correggere, spara al rilascio) | R o tasto destro · F o click sinistro |
 | ❚❚ pausa | Esc / P |
 | ⛶ schermo intero (su iPhone: istruzioni per la schermata Home) | ⛶ nel menu o in pausa |
+
+Il mirino diventa rosso solo se il colpo prenderà davvero la pecora che stai guardando. Se è sbarrato, ne colpiresti un'altra più vicina.
 
 Pannello debug nascosto: **tocca 3 volte il timer** (oppure tasto `` ` `` / F2, oppure aggiungi `?debug` all'URL). Permette di forzare gli eventi, mostrare gli agenti e gli fps.
 
