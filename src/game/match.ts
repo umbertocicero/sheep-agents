@@ -36,6 +36,9 @@ export interface MatchSummary {
   difficulty: Difficulty;
 }
 
+/** Freccia sugli agenti rimasti, per chi guarda. */
+const AGENT_MARK = '#ff7f6e';
+
 /** Una partita: collega simulazione, bot, input, rendering, audio e HUD. */
 export class Match {
   readonly sim: Simulation;
@@ -252,6 +255,7 @@ export class Match {
     this.lastOpinion = this.coach.botOpinions(this.bots);
     this.input.reset();
     this.spectator.begin(p);
+    this.renderer.sheep.marks = new Map(this.bots.map((b) => [b.id, AGENT_MARK]));
     this.toast('Sei stato eliminato!', 3);
   }
 
@@ -281,7 +285,7 @@ export class Match {
       ready: a.aimT >= this.cfg.agent.drawTime - 1e-6, alive: p.alive, dancing: p.dance > 0,
       onTarget: this.aimProbe.hitId !== null && this.aimProbe.hitId === this.aimProbe.sheepId,
       wrongTarget: this.aimProbe.blocked || (this.aimProbe.hitId !== null && this.aimProbe.hitId !== this.aimProbe.sheepId), queued: this.trigger.queued,
-      watching: !p.alive,
+      watching: !p.alive, marked: !p.alive,
     }, force);
     if (this.toastUntil && this.wall > this.toastUntil) {
       this.hud.toast.classList.remove('on');

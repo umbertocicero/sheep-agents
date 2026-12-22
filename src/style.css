@@ -470,6 +470,15 @@ button {
   font-size: 15px;
 }
 
+#spectator i {
+  font-style: normal;
+}
+
+#spectator.marked i:first-of-type,
+#spectator:not(.marked) i:last-of-type {
+  display: none;
+}
+
 #spec-end {
   min-height: 44px;
   padding: 0 14px;

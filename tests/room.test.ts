@@ -361,6 +361,30 @@ describe('partita online', () => {
     expect(a.room.players.some((q) => q.out)).toBe(false);
   });
 
+  it('solo chi è stato eliminato riceve gli agenti rimasti, anche se si ricollega', () => {
+    const bed = new Bed(5);
+    const [a, b, c, d] = ['Anna', 'Bruno', 'Carla', 'Dario'].map((n) => bed.join(n));
+    bed.start(a);
+    const late = bed.join('Tardi');
+    const [sa, sb, sc, sd] = [a, b, c, d].map((p) => p.last('match')!.sheep!);
+    const color = (n: string) => a.room.players.find((p) => p.name === n)!.color;
+    const sim = (bed.room as unknown as { sim: Simulation }).sim;
+    bed.run(0.5);
+    for (const p of [a, b, c, d, late]) expect(p.last('agents')).toBeUndefined();
+    sim.sheep[sb].alive = false;
+    bed.run(0.5);
+    const left = [{ sheep: sa, color: color('Anna') }, { sheep: sc, color: color('Carla') }, { sheep: sd, color: color('Dario') }];
+    expect(b.last('agents')!.agents).toEqual(left);
+    b.drop();
+    const b2 = bed.join('Bruno', b.token);
+    expect(b2.last('agents')!.agents).toEqual(left);
+    // Chi abbandona non è più un agente.
+    d.tell({ t: 'leave' });
+    expect(b2.last('agents')!.agents).toEqual(left.slice(0, 2));
+    bed.run(0.5);
+    for (const p of [a, c, late]) expect(p.raw.some((r) => r.includes('"agents"'))).toBe(false);
+  });
+
   it('in due fino allo scadere: chi ha colpito una pecora vera perde', () => {
     const { bed, a, sa } = playing();
     const sim = (bed.room as unknown as { sim: Simulation }).sim;

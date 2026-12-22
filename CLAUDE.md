@@ -31,13 +31,13 @@ Prima di un commit: `npm test && npm run build`.
 
 ## Regole da non rompere
 
-- Il client non deve mai ricevere ruoli, seed o l'abbinamento nome-pecora prima della fine della partita. C'è un test. Unica eccezione: quando una persona viene eliminata, l'elenco dei giocatori la sbarra subito (`out`), senza dire quale pecora fosse.
+- Il client non deve mai ricevere ruoli, seed o l'abbinamento nome-pecora prima della fine della partita. C'è un test. Due eccezioni: quando una persona viene eliminata, l'elenco dei giocatori la sbarra subito (`out`), senza dire quale pecora fosse; e chi è stato eliminato riceve il messaggio `agents` con le pecore degli agenti rimasti e il colore del giocatore. Mai a chi gioca ancora o a chi è arrivato tardi.
 - Agenti mimetizzati e pecore vere devono essere indistinguibili a vista, testa compresa: lo sguardo del giocatore passa da `src/game/headLook.ts`. Eccezioni volute: salto e balletto (`src/sim/dance.ts`, passi in `src/render/dancePose.ts`) sono abilità dei soli agenti e li tradiscono.
 - Il recinto si rompe solo alla vista: `resolveCircle` tiene tutte le pecore dentro comunque. C'è un test.
 - Il client invia solo comandi; il server valida tutto. I nomi dei giocatori si mostrano con `textContent`.
 - Se cambi il movimento in `simulation.ts`, aggiorna `src/net/predict.ts`: un test confronta i due. Il salto sta in `src/sim/jump.ts`, usato da entrambi.
 - Si gioca soprattutto da iPhone in orizzontale: verifica le schermate a 844×390 e a 844×280 (Safari con le barre visibili).
-- Chi è eliminato o arriva tardi guarda con `src/game/spectator.ts`: telecamera libera che non segue né segnala gli agenti ancora travestiti, perché chi guarda può parlare con chi gioca.
+- Chi è eliminato o arriva tardi guarda con `src/game/spectator.ts`: telecamera libera. Solo chi è stato eliminato vede le frecce sugli agenti rimasti (`marks` in `sheepRenderer.ts`), scelta voluta.
 - Online gli agenti sono solo le persone collegate, mai bot. Chi abbandona non viene sostituito: la sua pecora torna una pecora vera.
 - Stile e nomi originali: non imitare Pigeon Agents o altri giochi.
 
