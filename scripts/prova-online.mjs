@@ -107,6 +107,8 @@ try {
   await wait(anna, 'hud');
   check(await visible(anna, 'buttons'), 'giocatore singolo funziona dopo una partita online');
 
+  // Gli altri non servono più: se restano aperti disegnano in 3D e rallentano l'ultimo.
+  for (const p of [anna, bruno, carla]) await p.ctx.close();
   const ghost = await phone('Fantasma', `${base}/r/ZZZZZ`);
   await wait(ghost, 'mp-enter');
   await ghost.page.click('#mp-enter');
