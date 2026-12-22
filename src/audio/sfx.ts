@@ -1,5 +1,10 @@
+import { BLEAT_URLS } from './bleats';
+
+/** Porta le registrazioni al volume del vecchio belato procedurale. */
+const BLEAT_GAIN = 0.35;
+
 /**
- * Suoni interamente procedurali (Web Audio API): nessun file esterno.
+ * Suoni procedurali (Web Audio API), tranne i belati che sono registrazioni vere.
  * Ogni suono è spazializzato in modo semplice rispetto al giocatore.
  */
 export class Sfx {
@@ -11,6 +16,8 @@ export class Sfx {
   private volume = 0.8;
   private listener = { x: 0, z: 0, yaw: 0 };
   private nextBird = 0;
+  /** Belati registrati; null finché non sono pronti o se non si caricano. */
+  private readonly bleats: (AudioBuffer | null)[] = BLEAT_URLS.map(() => null);
 
   /** Da chiamare in un gestore di tocco/click (sblocco audio su iOS). */
   unlock(): void {
@@ -29,8 +36,20 @@ export class Sfx {
       s.buffer = b;
       s.connect(this.ctx.destination);
       s.start(0);
+      this.loadBleats(this.ctx);
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume();
+  }
+
+  private loadBleats(ctx: AudioContext): void {
+    BLEAT_URLS.forEach(async (url, i) => {
+      try {
+        const res = await fetch(url);
+        if (res.ok) this.bleats[i] = await ctx.decodeAudioData(await res.arrayBuffer());
+      } catch {
+        // Resta il belato procedurale.
+      }
+    });
   }
 
   setVolume(v: number): void {
@@ -101,7 +120,23 @@ export class Sfx {
     return s;
   }
 
-  bleat(x: number, z: number, voice: number): void {
+  /** `voice`: quale belato registrato usa questa pecora (vedi `bleatVoices`). */
+  bleat(x: number, z: number, id: number, voice: number): void {
+    const buf = this.bleats[voice];
+    if (!buf) {
+      this.synthBleat(x, z, id * 7 + 3);
+      return;
+    }
+    const out = this.out(x, z, BLEAT_GAIN, 6);
+    if (!out) return;
+    const src = this.ctx!.createBufferSource();
+    src.buffer = buf;
+    src.connect(out);
+    src.start();
+  }
+
+  /** Riserva se la registrazione non è disponibile. */
+  private synthBleat(x: number, z: number, voice: number): void {
     const out = this.out(x, z, 0.35, 6);
     if (!out) return;
     const ctx = this.ctx!;

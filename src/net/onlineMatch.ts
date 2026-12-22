@@ -1,3 +1,4 @@
+import { bleatVoices } from '../audio/bleats';
 import type { Sfx } from '../audio/sfx';
 import { cloneConfig, type Config } from '../config';
 import { HeadLook } from '../game/headLook';
@@ -48,10 +49,13 @@ export class OnlineMatch {
   private frames = 0;
   private fpsT = 0;
   showFps = false;
+  /** Il belato di ogni pecora, uguale per tutti i giocatori. */
+  private readonly voices: number[];
 
   constructor(
     readonly sheepId: number | null,
     count: number,
+    voices: number,
     private readonly duration: number,
     private readonly renderer: GameRenderer,
     private readonly input: Input,
@@ -61,6 +65,7 @@ export class OnlineMatch {
   ) {
     this.view = new NetWorld(this.cfg, count);
     this.world = new World(this.cfg);
+    this.voices = bleatVoices(count, voices);
     renderer.resetSheep(count);
     renderer.sheep.showAgents = false;
     renderer.rig.pitch = this.cfg.camera.pitch;
@@ -268,7 +273,7 @@ export class OnlineMatch {
           playPanic(this.sfx, this.renderer, e.kind, e.x, e.z, e.fromAgent);
           break;
         case 'bleat':
-          this.sfx.bleat(e.x, e.z, e.id * 7 + 3);
+          this.sfx.bleat(e.x, e.z, e.id, this.voices[e.id]);
           break;
         case 'jump':
           if (e.id !== this.sheepId) this.sfx.jump(e.x, e.z);

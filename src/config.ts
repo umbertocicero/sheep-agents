@@ -95,7 +95,7 @@ export const CONFIG = {
     weightWalk: 0.3,
     bleatOnChange: 0.1,
     bleatPerSecond: 0.012,
-    bleatDuration: 0.9,
+    bleatDuration: 1.2,
     drinkChance: 0.12,
     drinkRange: 16,
     drinkMin: 3,

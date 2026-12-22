@@ -73,7 +73,7 @@ src/
 ├─ render/              ← Three.js: ambiente, pecore istanziate, effetti, telecamera
 ├─ net/                 ← online: protocollo, stanza, interpolazione, previsione, QR
 ├─ input/input.ts       ← touch, tastiera, mouse
-└─ audio/sfx.ts         ← suoni procedurali Web Audio
+└─ audio/sfx.ts         ← suoni procedurali Web Audio e belati registrati (bleats.ts)
 server/                 ← stanze: room.ts (logica pura) e worker.ts (Cloudflare)
 scripts/                ← prova con più browser, misura del bilanciamento
 tests/                  ← Vitest: regole, calca al cancello, stanze e rete
@@ -89,11 +89,12 @@ Istruzioni per avviare, testare e pubblicare: vedi **[AVVIO.md](./AVVIO.md)**.
 |---|---|---|
 | Codice del gioco | questo repository | MIT |
 | Modelli 3D (pecore, fienile, trattore, alberi, montagne…) | generati via codice (procedurali) | MIT (originali) |
-| Suoni (belati, abbaio, tuono, secchio, cancello, sparo, ambiente) | sintetizzati in tempo reale con Web Audio | MIT (originali) |
+| Belati (`src/assets/belati/`) | registrazioni di pecore vere: [Sheyvan](https://freesound.org/people/Sheyvan/sounds/471162/) (1), [Garuda1982](https://freesound.org/people/Garuda1982/sounds/428103/) (2 e 5), [Yuval](https://freesound.org/people/Yuval/sounds/210511/) (3 e 4), ritagliate e convertite | CC0 |
+| Altri suoni (abbaio, tuono, secchio, cancello, sparo, ambiente) | sintetizzati in tempo reale con Web Audio | MIT (originali) |
 | [Three.js](https://github.com/mrdoob/three.js) | dipendenza runtime | MIT |
 | Vite, TypeScript, Vitest | solo sviluppo | MIT / Apache-2.0 |
 
-Nessun asset di terze parti, nessun font esterno. Nomi, grafica e interfaccia sono originali.
+Nessun altro asset di terze parti, nessun font esterno. Nomi, grafica e interfaccia sono originali.
 
 ## Fuori ambito (per ora)
 

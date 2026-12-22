@@ -87,6 +87,7 @@ export class Room {
   private sim: Simulation | null = null;
   private mode: OnlineMode | null = null;
   private bots: BotBrain[] = [];
+  private voices = 0;
 
   constructor(readonly code: string, private readonly deps: RoomDeps, now: number, saved?: SavedRoom) {
     this.lastActivity = now;
@@ -340,6 +341,7 @@ export class Room {
     const mode = new OnlineMode(cfg.sim.matchDuration, humans.length, Math.max(0, NET.agents - humans.length));
     const sim = new Simulation({ seed: this.deps.random32(), config: cfg, mode, historySeconds: NET.maxRewind });
     this.sim = sim;
+    this.voices = this.deps.random32();
     this.mode = mode;
     this.bots = [];
     for (const p of this.players) {
@@ -363,7 +365,7 @@ export class Room {
   }
 
   private sendMatch(p: Player): void {
-    this.send(p, { t: 'match', sheep: p.sheep, count: this.sim!.sheep.length, duration: this.sim!.mode.duration });
+    this.send(p, { t: 'match', sheep: p.sheep, count: this.sim!.sheep.length, duration: this.sim!.mode.duration, voices: this.voices });
   }
 
   private toCommand(p: Player, id: number, now: number): Command {
