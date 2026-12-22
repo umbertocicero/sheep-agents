@@ -55,6 +55,7 @@ export class GameRenderer {
   resetSheep(count: number): void {
     this.scene.remove(this.sheep.group);
     const show = this.sheep.showAgents;
+    this.sheep.dispose();
     this.sheep = new SheepRenderer(count);
     this.sheep.showAgents = show;
     this.scene.add(this.sheep.group);
