@@ -28,7 +28,12 @@ export interface HudState {
   aiming: boolean;
   ready: boolean;
   alive: boolean;
+  /** Il colpo prenderà la pecora sotto il mirino. */
   onTarget: boolean;
+  /** Il colpo prenderà un'altra pecora, più vicina. */
+  wrongTarget: boolean;
+  /** SPARA toccato durante l'estrazione: il colpo partirà appena pronto. */
+  queued: boolean;
   /** Eliminato o arrivato tardi: guarda la partita. */
   watching: boolean;
 }
@@ -48,7 +53,9 @@ export function paintHud(hud: Hud, input: Input, s: HudState, force = false): vo
   hud.crosshair.classList.toggle('on', s.aiming && s.alive);
   hud.crosshair.classList.toggle('ready', s.ready);
   hud.crosshair.classList.toggle('target', s.ready && s.onTarget);
+  hud.crosshair.classList.toggle('wrong', s.wrongTarget);
   hud.fire.classList.toggle('ready', s.ready);
+  hud.fire.classList.toggle('queued', s.queued);
   hud.fire.classList.toggle('disabled', !s.aiming);
   hud.aim.classList.toggle('on', input.aiming);
   hud.jump.classList.toggle('disabled', input.aiming);
