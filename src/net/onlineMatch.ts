@@ -7,6 +7,7 @@ import { Spectator } from '../game/spectator';
 import { Trigger } from '../game/trigger';
 import type { Input } from '../input/input';
 import type { AimProbe, GameRenderer } from '../render/renderer';
+import { dancePhase, lerpDance, stepDance } from '../sim/dance';
 import { isJumping, jumpPhase, lerpPhase, newJump } from '../sim/jump';
 import { approach, clamp, wrapAngle, yawOf } from '../sim/math';
 import { pointsLabel } from '../sim/score';
@@ -27,7 +28,8 @@ export class OnlineMatch {
   private readonly view: NetWorld;
   private readonly world: World;
   private readonly me: Body = { x: 0, z: 0, vx: 0, vz: 0, yaw: 0, ...newJump() };
-  private prev = { x: 0, z: 0, yaw: 0, jump: 0 };
+  private readonly dancer = { danceT: -1 };
+  private prev = { x: 0, z: 0, yaw: 0, jump: 0, dance: 0 };
   private readonly head = new HeadLook(this.cfg);
   private headYaw = 0;
   private headPitch = 0;
@@ -44,6 +46,7 @@ export class OnlineMatch {
   private bleat = false;
   private fire = false;
   private jump = false;
+  private dance = false;
   private events: { time: number; e: SimEvent }[] = [];
   private toastUntil = 0;
   private aimProbe: AimProbe = { x: 0, z: 0, sheepId: null, hitId: null, blocked: false, slope: 0 };
@@ -91,7 +94,7 @@ export class OnlineMatch {
     if (!this.placed) {
       this.placed = true;
       Object.assign(this.me, { x: srv.x, z: srv.z, yaw: srv.yaw });
-      this.prev = { x: srv.x, z: srv.z, yaw: srv.yaw, jump: 0 };
+      this.prev = { x: srv.x, z: srv.z, yaw: srv.yaw, jump: 0, dance: 0 };
       this.renderer.rig.yaw = srv.yaw;
       return;
     }
@@ -153,11 +156,14 @@ export class OnlineMatch {
     this.aimT = aiming ? Math.min(ac.drawTime, this.aimT + 1 / 30) : Math.max(0, this.aimT - (1 / 30) * (ac.drawTime / ac.holsterTime));
     if (edges.bleat) this.bleat = true;
     if (edges.jump && !aiming) this.jump = true;
+    if (edges.dance) this.dance = true;
     if (this.trigger.tick(edges.fire, this.input.aiming, aiming && this.aimT >= ac.drawTime - 1e-6)) this.fire = true;
 
     this.hist[this.tick % HISTORY] = { x: this.me.x, z: this.me.z };
     this.transmit(c, lookPitch, aimYaw);
-    this.prev = { x: this.me.x, z: this.me.z, yaw: this.me.yaw, jump: jumpPhase(this.me, this.cfg) };
+    this.prev = { x: this.me.x, z: this.me.z, yaw: this.me.yaw, jump: jumpPhase(this.me, this.cfg), dance: dancePhase(this.dancer, this.cfg) };
+    // Stesse condizioni di Simulation.updateAgent.
+    stepDance(this.dancer, edges.dance, aiming || edges.jump || mv.run || this.input.grazeToggle || isJumping(this.me, this.cfg), this.cfg, 1 / 30);
     const landing = this.me.jumpT < this.cfg.jump.airTime;
     const others = this.view.sheep.filter((s) => s.id !== id && s.alive);
     predictStep(this.me, c, others, this.world, this.cfg, 1 / 30);
@@ -178,19 +184,20 @@ export class OnlineMatch {
     const last = this.sent;
     const age = last ? this.tick - last.s : Infinity;
     const stopped = !!last && !c.moveX && !c.moveZ && (last.x !== 0 || last.z !== 0);
-    const urgent = !last || this.bleat || this.fire || this.jump || stopped || flags !== (last.f & 7);
+    const urgent = !last || this.bleat || this.fire || this.jump || this.dance || stopped || flags !== (last.f & 7);
     const changed = !!last && (
       Math.hypot(c.moveX - last.x, c.moveZ - last.z) > 0.06 || Math.abs(wrapAngle(c.lookYaw - last.y)) > 0.03 || Math.abs(pitch - last.p) > 0.06);
     if (!urgent && !(changed && age >= SEND_EVERY) && age < KEEPALIVE) return;
     const r = (v: number): number => Math.round(v * 1000) / 1000;
     const cmd: NetCommand = {
-      t: 'cmd', s: this.tick, x: r(c.moveX), z: r(c.moveZ), f: flags | (this.bleat ? FLAG.bleat : 0) | (this.fire ? FLAG.fire : 0) | (this.jump ? FLAG.jump : 0),
+      t: 'cmd', s: this.tick, x: r(c.moveX), z: r(c.moveZ), f: flags | (this.bleat ? FLAG.bleat : 0) | (this.fire ? FLAG.fire : 0) | (this.jump ? FLAG.jump : 0) | (this.dance ? FLAG.dance : 0),
       y: r(wrapAngle(c.lookYaw)), p: r(pitch), a: r(aimYaw), r: r(this.view.time),
       h: r(this.aimProbe.slope),
     };
     this.bleat = false;
     this.fire = false;
     this.jump = false;
+    this.dance = false;
     this.sent = cmd;
     this.send(cmd);
   }
@@ -237,6 +244,7 @@ export class OnlineMatch {
       mine.pz = mine.z = this.prev.z + (this.me.z - this.prev.z) * a + this.offZ;
       mine.pyaw = mine.yaw = this.prev.yaw + wrapAngle(this.me.yaw - this.prev.yaw) * a;
       mine.jump = mine.pjump = lerpPhase(this.prev.jump, jumpPhase(this.me, this.cfg), a);
+      mine.dance = mine.pdance = lerpDance(this.prev.dance, dancePhase(this.dancer, this.cfg), a);
       mine.vx = this.me.vx;
       mine.vz = this.me.vz;
       mine.headYaw = this.headYaw;
@@ -264,10 +272,11 @@ export class OnlineMatch {
       this.sfx.setListener(this.spectator.x, this.spectator.z, this.renderer.rig.yaw);
     }
     this.sfx.tick(this.wall);
+    this.sfx.dances(this.view.sheep);
 
     paintHud(this.hud, this.input, {
       left: Math.max(0, this.duration - latest.time), agents: latest.agentsAlive,
-      aiming: alive && this.aimT > 0, ready: this.aimT >= this.cfg.agent.drawTime - 1e-6, alive,
+      aiming: alive && this.aimT > 0, ready: this.aimT >= this.cfg.agent.drawTime - 1e-6, alive, dancing: this.dancer.danceT >= 0,
       onTarget: this.aimProbe.hitId !== null && this.aimProbe.hitId === this.aimProbe.sheepId,
       wrongTarget: this.aimProbe.blocked || (this.aimProbe.hitId !== null && this.aimProbe.hitId !== this.aimProbe.sheepId), queued: this.trigger.queued,
       watching: !alive,

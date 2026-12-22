@@ -14,6 +14,7 @@ export interface Hud {
   run: HTMLElement;
   graze: HTMLElement;
   jump: HTMLElement;
+  dance: HTMLElement;
   /** I pulsanti dell'agente e, al loro posto, i comandi di chi guarda. */
   buttons: HTMLElement;
   spectator: HTMLElement;
@@ -27,6 +28,7 @@ export interface HudState {
   aiming: boolean;
   ready: boolean;
   alive: boolean;
+  dancing: boolean;
   /** Il colpo prenderà la pecora sotto il mirino. */
   onTarget: boolean;
   /** Il colpo prenderà un'altra pecora o un oggetto, più vicini. */
@@ -57,6 +59,8 @@ export function paintHud(hud: Hud, input: Input, s: HudState, force = false): vo
   hud.fire.classList.toggle('disabled', !s.aiming);
   hud.aim.classList.toggle('on', input.aiming);
   hud.jump.classList.toggle('disabled', input.aiming);
+  hud.dance.classList.toggle('disabled', input.aiming);
+  hud.dance.classList.toggle('on', s.dancing);
   hud.run.classList.toggle('on', input.runToggle);
   hud.graze.classList.toggle('on', input.grazeToggle);
 }

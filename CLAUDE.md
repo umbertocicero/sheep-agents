@@ -32,7 +32,7 @@ Prima di un commit: `npm test && npm run build`.
 ## Regole da non rompere
 
 - Il client non deve mai ricevere ruoli, seed o l'abbinamento nome-pecora prima della fine della partita. C'è un test. Unica eccezione: quando una persona viene eliminata, l'elenco dei giocatori la sbarra subito (`out`), senza dire quale pecora fosse.
-- Agenti mimetizzati e pecore vere devono essere indistinguibili a vista, testa compresa: lo sguardo del giocatore passa da `src/game/headLook.ts`. Eccezione voluta: il salto è un'abilità dei soli agenti e li tradisce.
+- Agenti mimetizzati e pecore vere devono essere indistinguibili a vista, testa compresa: lo sguardo del giocatore passa da `src/game/headLook.ts`. Eccezioni volute: salto e balletto (`src/sim/dance.ts`, passi in `src/render/dancePose.ts`) sono abilità dei soli agenti e li tradiscono.
 - Il recinto si rompe solo alla vista: `resolveCircle` tiene tutte le pecore dentro comunque. C'è un test.
 - Il client invia solo comandi; il server valida tutto. I nomi dei giocatori si mostrano con `textContent`.
 - Se cambi il movimento in `simulation.ts`, aggiorna `src/net/predict.ts`: un test confronta i due. Il salto sta in `src/sim/jump.ts`, usato da entrambi.

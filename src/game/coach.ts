@@ -20,6 +20,7 @@ export const CUE_LABEL: Record<CueName, string> = {
   isolated: 'eri lontano dal gregge',
   nonstop: 'hai camminato troppo senza fermarti',
   jump: 'ti hanno visto saltare, e lo fanno solo gli agenti',
+  dance: 'ti hanno visto ballare, e lo fanno solo gli agenti',
 };
 
 export interface Mistake {

@@ -1,5 +1,6 @@
 import { cloneConfig, type Config } from '../config';
 import { CalmBrain, newPanicMemory, panicDesire, type NeighborLike, type PanicMemory } from './behavior';
+import { dancePhase, stepDance, type Dancer } from './dance';
 import { isJumping, jumpPhase, newJump, stepJump, type Jumper } from './jump';
 import { approach, approachAngle, clamp, wrapAngle, yawOf } from './math';
 import type { GameMode } from './modes/gameMode';
@@ -24,7 +25,7 @@ export interface AgentState {
   lookPitch: number;
 }
 
-export interface Sheep extends Jumper {
+export interface Sheep extends Jumper, Dancer {
   id: number;
   role: Role;
   x: number;
@@ -53,6 +54,9 @@ export interface Sheep extends Jumper {
   /** Fase del salto da disegnare, a fine e a inizio tick. */
   jump: number;
   pjump: number;
+  /** Fase del balletto da disegnare, a fine e a inizio tick. */
+  dance: number;
+  pdance: number;
   // Pecore normali
   brain: CalmBrain | null;
   dumb: boolean;
@@ -157,7 +161,7 @@ export class Simulation {
         id: i, role: 'normal', x: p.x, z: p.z, vx: 0, vz: 0, px: p.x, pz: p.z, pyaw: yaw, yaw,
         headYaw: 0, headPitch: 0, targetHeadYaw: 0, targetHeadPitch: 0, dvx: 0, dvz: 0,
         accel: this.cfg.flock.accel, alive: true, deathTime: -1, killedBy: -1, grazing: false, bleatUntil: 0,
-        ...newJump(), wantsJump: false, jump: 0, pjump: 0,
+        ...newJump(), wantsJump: false, jump: 0, pjump: 0, danceT: -1, dance: 0, pdance: 0,
         brain: new CalmBrain(this.rng, this.cfg), dumb: this.rng.chance(this.cfg.panic.dumbFraction),
         panicSerial: -1, panicReactAt: null, panicIgnore: false, panicTail: 0,
         panicMem: newPanicMemory(this.rng, this.cfg), inPanic: false, stuckT: 0, wiggleUntil: 0, wiggleSign: 1,
@@ -305,6 +309,7 @@ export class Simulation {
       s.pz = s.z;
       s.pyaw = s.yaw;
       s.pjump = s.jump;
+      s.pdance = s.dance;
       s.wantsJump = false;
     }
     for (const s of alive) {
@@ -460,6 +465,8 @@ export class Simulation {
 
     const wantsAim = cmd.aim && !isJumping(s, this.cfg);
     s.wantsJump = cmd.jump && !wantsAim;
+    stepDance(s, cmd.dance, wantsAim || cmd.jump || cmd.run || cmd.graze || isJumping(s, this.cfg), this.cfg, dt);
+    s.dance = dancePhase(s, this.cfg);
     if (wantsAim) {
       if (a.aimT === 0) this.events.push({ type: 'draw', id: s.id });
       a.aimT = Math.min(ac.drawTime, a.aimT + dt);
@@ -633,7 +640,7 @@ export class Simulation {
     return {
       id: s.id, x: s.x, z: s.z, vx: s.vx, vz: s.vz, yaw: s.yaw, headYaw: s.headYaw, headPitch: s.headPitch,
       grazing: s.grazing, bleating: this.time < s.bleatUntil, alive: s.alive, deathTime: s.deathTime,
-      revealed: this.isRevealed(s), aimProgress: a ? a.aimT / this.cfg.agent.drawTime : 0, jump: s.jump,
+      revealed: this.isRevealed(s), aimProgress: a ? a.aimT / this.cfg.agent.drawTime : 0, jump: s.jump, dance: s.dance,
     };
   }
 

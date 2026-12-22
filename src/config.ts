@@ -79,6 +79,10 @@ export const CONFIG = {
     /** Solo gli agenti saltano. I bot lo fanno in fuga quando sono già rivelati (probabilità al secondo). */
     botPerSecond: 0.5,
   },
+  dance: {
+    /** Durata del balletto (s): otto battute. */
+    duration: 3.2,
+  },
   behavior: {
     grazeMin: 3,
     grazeMax: 11,
@@ -173,6 +177,8 @@ export const CONFIG = {
       stareRange: 16,
       /** Salto: solo gli agenti lo fanno. Una rotolata intera vale quasi una condanna. */
       jumping: 60,
+      /** Balletto: anche questo solo degli agenti. Guardarlo tutto vale una condanna. */
+      dancing: 25,
       isolation: 3,
       isolationDist: 7.5,
       nonstopMove: 2.5,
