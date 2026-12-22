@@ -4,6 +4,7 @@ import type { Input } from '../input/input';
 import type { GameRenderer } from '../render/renderer';
 import type { EndReason } from '../sim/types';
 import { RoomClient, createRoom, roomsAvailable } from './client';
+import { Countdown } from './countdown';
 import { OnlineMatch } from './onlineMatch';
 import { PlayerStrip, sheepHead } from './playerHeads';
 import { CODE_RE, NET, cleanName, type EndAgent, type ErrorCode, type RoomInfo, type ServerMessage } from './protocol';
@@ -56,6 +57,7 @@ export class OnlineUi {
   /** Codice arrivato dal link o dal QR. */
   private invited: string | null = null;
   private readonly strip = new PlayerStrip($('players'));
+  private readonly countdown: Countdown;
   private busy = false;
   private menuOpen = false;
   private qrFor = '';
@@ -63,6 +65,7 @@ export class OnlineUi {
   private shareTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(private readonly d: OnlineDeps) {
+    this.countdown = new Countdown(d.sfx);
     $<HTMLInputElement>('mp-name').value = load();
     $('mp-name').addEventListener('input', () => this.error(''));
     this.click('open-multi', () => void this.open(null));
@@ -77,6 +80,7 @@ export class OnlineUi {
       if (e.key === 'Enter') this.join($<HTMLInputElement>('mp-code').value);
     });
     this.click('lobby-start', () => this.client?.send({ t: this.room?.phase === 'countdown' ? 'cancel' : 'start' }));
+    this.click('countdown-cancel', () => this.client?.send({ t: 'cancel' }));
     this.click('lobby-leave', () => this.leave());
     this.click('lobby-share', () => void this.share());
     this.click('results-again', () => this.client?.send({ t: 'start' }));
@@ -201,6 +205,7 @@ export class OnlineUi {
       case 'error': {
         this.client = null;
         this.room = null;
+        this.countdown.hide();
         this.stopMatch();
         this.d.exit();
         void this.open(null).then(() => this.error(ERRORS[m.code]));
@@ -229,8 +234,9 @@ export class OnlineUi {
     if (r.phase === 'countdown') {
       this.stopMatch();
       this.d.show('results', false);
-      if (before?.countdown !== r.countdown) this.d.sfx.ui();
-    }
+      this.countdown.show(r.countdown, this.isHost);
+    } else if (r.phase === 'lobby') this.countdown.hide();
+    // Con «playing» resta visibile fino al messaggio «match»: niente lampo della stanza.
     if (this.match && r.phase === 'playing') this.strip.sync(r);
     this.paintRoom();
   }
@@ -314,6 +320,7 @@ export class OnlineUi {
     this.client?.leave();
     this.client = null;
     this.room = null;
+    this.countdown.hide();
     this.stopMatch();
     this.d.show('link-lost', false);
     this.clearLink();
@@ -338,6 +345,7 @@ export class OnlineUi {
     show('spectator', sheep === null);
     sfx.unlock();
     sfx.startAmbient();
+    this.countdown.go();
   }
 
   frame(dt: number): void {

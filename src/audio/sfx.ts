@@ -513,6 +513,15 @@ export class Sfx {
     this.click(this.ctx!.currentTime, out);
   }
 
+  /** Conto alla rovescia: un rintocco a numero, più acuto e lungo al via. */
+  count(go: boolean): void {
+    const out = this.out(null, null, 0.5);
+    if (!out) return;
+    const t = this.ctx!.currentTime;
+    if (go) for (const f of [784, 988, 1175]) this.ring(out, t, f, 0.3, 0.8);
+    else this.ring(out, t, 523, 0.6, 0.3);
+  }
+
   /** Sottofondo: vento leggero + qualche uccellino. */
   startAmbient(): void {
     if (!this.ctx || this.ambient) return;
