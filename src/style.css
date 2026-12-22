@@ -811,6 +811,122 @@ input[type='text'] {
   color: #a8510c;
 }
 
+/* Conto alla rovescia: copre tutto, un colore da semaforo e un numero alto più di metà schermo. */
+#countdown {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2dvh;
+  padding: var(--st) var(--sr) var(--sb) var(--sl);
+  color: #fff;
+  font-weight: 900;
+  transition: background 0.25s;
+}
+
+#countdown.red {
+  background: var(--red);
+}
+
+#countdown.yellow {
+  background: var(--orange);
+}
+
+#countdown-title {
+  margin: 0;
+  font-size: min(13dvh, 9vw);
+  line-height: 1;
+  text-shadow: 0 0.07em 0 var(--wood);
+}
+
+#countdown-number {
+  font-size: min(62dvh, 50vw);
+  line-height: 0.95;
+}
+
+#countdown-number b {
+  display: block;
+  -webkit-text-stroke: 0.05em var(--wood);
+  paint-order: stroke fill;
+  text-shadow: 0 0.05em 0 var(--wood);
+  animation: count-in 0.45s cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+
+@keyframes count-in {
+  from {
+    transform: scale(1.5);
+  }
+}
+
+#countdown-dots {
+  display: flex;
+  gap: 2.5dvh;
+}
+
+#countdown-dots i {
+  width: 6dvh;
+  height: 6dvh;
+  border: 3px solid var(--wood);
+  border-radius: 50%;
+  background: rgba(58, 42, 30, 0.35);
+}
+
+#countdown-dots i.on {
+  background: #fff;
+}
+
+#countdown-cancel {
+  position: absolute;
+  right: calc(14px + var(--sr));
+  bottom: calc(14px + var(--sb));
+  min-height: 44px;
+  padding: 0 16px;
+  border: 3px solid var(--wood);
+  border-radius: 14px;
+  background: var(--cream);
+  color: var(--wood);
+  font-weight: 800;
+}
+
+/* Al via si gioca già: resta solo la scritta, che non ferma i tocchi. */
+#countdown.go {
+  pointer-events: none;
+  transition: none;
+}
+
+#countdown.go > :not(#countdown-number) {
+  display: none;
+}
+
+#countdown.go #countdown-number {
+  font-size: min(45dvh, 28vw);
+}
+
+#countdown.go b {
+  color: #8ee04a;
+  animation: count-go 0.9s ease-out both;
+}
+
+@keyframes count-go {
+  0% {
+    transform: scale(0.4);
+  }
+
+  25%,
+  65% {
+    transform: none;
+    opacity: 1;
+  }
+
+  100% {
+    transform: scale(1.4);
+    opacity: 0;
+  }
+}
+
 #link-lost {
   position: fixed;
   z-index: 40;

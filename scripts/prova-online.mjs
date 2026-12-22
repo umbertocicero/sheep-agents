@@ -14,7 +14,8 @@ const check = (ok, what) => {
 
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 async function phone(name, url = base) {
-  const ctx = await browser.newContext({ viewport: { width: 667, height: 331 }, hasTouch: true, isMobile: true });
+  // Senza scheda video tre partite in 3D saturano il processore: un quarto dei pixel basta.
+  const ctx = await browser.newContext({ viewport: { width: 667, height: 331 }, hasTouch: true, isMobile: true, deviceScaleFactor: 0.5 });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
   // La pecora assegnata dal server a ogni ingresso in partita.
@@ -57,9 +58,16 @@ try {
 
   await anna.page.click('#lobby-start');
   await bruno.page.waitForFunction(() => document.getElementById('lobby-status').innerText.includes('Si parte'), null, { timeout: 5000 });
-  check(true, 'conto alla rovescia visibile a tutti');
+  await Promise.all([wait(anna, 'countdown'), wait(bruno, 'countdown')]);
+  check(/^[1-5]$/.test(await text(bruno, 'countdown-number')), 'conto alla rovescia grande visibile a tutti');
+  check((await visible(anna, 'countdown-cancel')) && !(await visible(bruno, 'countdown-cancel')), 'solo l’host può annullare la partenza');
+  await anna.page.click('#countdown-cancel');
+  await Promise.all([wait(anna, 'countdown', 'hidden'), wait(bruno, 'countdown', 'hidden')]);
+  check(await visible(bruno, 'lobby'), 'annullando si torna alla stanza');
+  await anna.page.click('#lobby-start');
   await Promise.all([wait(anna, 'hud'), wait(bruno, 'hud')]);
   await anna.page.waitForFunction(() => /^3:5/.test(document.getElementById('timer').innerText), null, { timeout: 15000 });
+  await wait(bruno, 'countdown', 'hidden');
   check(true, 'partita iniziata');
   const strip = await anna.page.locator('#players li').evaluateAll((l) => l.map((x) => [x.innerText, getComputedStyle(x).backgroundColor]));
   check(strip.length === 2 && strip[1][0].includes('<b>Bruno</b>') && strip[0][1] !== strip[1][1], 'in partita si vedono i nomi, ognuno con il suo colore');
@@ -79,7 +87,7 @@ try {
   check(!(await visible(carla, 'spec-end')), 'online chi guarda non può chiudere la partita');
 
   // Bruno ricarica la pagina e riprende la sua pecora.
-  await bruno.page.reload();
+  await bruno.page.reload({ timeout: 60000 });
   await wait(bruno, 'mp-enter');
   await bruno.page.click('#mp-enter');
   await wait(bruno, 'hud');
