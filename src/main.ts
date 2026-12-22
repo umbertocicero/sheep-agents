@@ -119,7 +119,7 @@ function goMenu(): void {
   for (const id of ['hud', 'tutorial', 'pausemenu', 'end', 'settings', 'credits', 'multi', 'lobby', 'results', 'online-menu', 'link-lost']) show(id, false);
   show('menu', true);
   demo = new Simulation({ seed: randomSeed(), mode: flockOnly });
-  renderer.resetSheep(demo.sheep.length);
+  renderer.resetMatch(demo.sheep.length, demo.world);
 }
 
 const online = new OnlineUi({
@@ -190,7 +190,7 @@ const TUTORIAL = [
   },
   {
     t: 'Mira e spara',
-    p: ['MIRA estrae la pistola (0,6 s) e ti rende visibile. Tieni SPARA, trascina per correggere e lascia per sparare.', "Mirino rosso: colpirai lei. Sbarrato: un'altra pecora è in mezzo.", 'Ogni sparo ti rivela per 3 s, 5 in più se colpisci una pecora vera.', "Vince l'ultimo agente in piedi."],
+    p: ['MIRA estrae la pistola (0,6 s) e ti rende visibile. Tieni SPARA, trascina per correggere e lascia per sparare.', "Mirino rosso: colpirai lei. Sbarrato: un'altra pecora è in mezzo.", 'Ogni sparo ti rivela per 3 s, 5 in più se colpisci una pecora vera. A vuoto rompe alberi, trattori e staccionate.', "Vince l'ultimo agente in piedi."],
   },
 ];
 let tutStart = 0;

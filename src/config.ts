@@ -141,6 +141,16 @@ export const CONFIG = {
     fireCooldown: 0.4,
     aimWalkFactor: 0.6,
   },
+  /** Colpi necessari per distruggere ogni oggetto. Al primo gli alberi perdono la cima. */
+  breaking: {
+    bale: 2,
+    wood: 2,
+    trailer: 3,
+    tractor: 3,
+    tree: 3,
+    fence: 1,
+    gate: 1,
+  },
   bots: {
     viewRange: 30,
     fovDeg: 240,

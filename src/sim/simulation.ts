@@ -498,9 +498,16 @@ export class Simulation {
     const dx = Math.sin(aimYaw);
     const dz = Math.cos(aimYaw);
     const past = this.sheep.map((o) => ({ id: o.id, alive: o.alive, ...this.positionAgo(o, rewind) }));
-    const { hitId, dist: endT } = traceShot(s, aimYaw, past, this.world, this.cfg);
+    const { hitId, dist } = traceShot(s, aimYaw, past, this.world, this.cfg);
     const best = hitId === null ? null : this.sheep[hitId];
+    // A vuoto, il colpo arriva fino al primo oggetto o al recinto.
+    const stop = best ? null : this.world.shotHit(s.x, s.z, dx, dz, ac.range);
+    const endT = stop?.dist ?? dist;
     this.events.push({ type: 'shot', id: s.id, x: s.x, z: s.z, tx: s.x + dx * endT, tz: s.z + dz * endT, hitId });
+    if (stop?.prop) {
+      this.world.setHits(stop.prop.id, stop.prop.hits + 1);
+      this.events.push({ type: 'damage', prop: stop.prop.id, hits: stop.prop.hits, x: s.x + dx * endT, z: s.z + dz * endT, dx, dz });
+    }
     a.revealedUntil = Math.max(a.revealedUntil, now + ac.revealAfterShot);
     if (best) {
       this.eliminate(best, s, now);

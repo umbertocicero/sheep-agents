@@ -1,3 +1,4 @@
+import type { PropKind } from '../sim/world';
 import { BLEAT_URLS } from './bleats';
 
 /** Porta le registrazioni al volume del vecchio belato procedurale. */
@@ -360,6 +361,60 @@ export class Sfx {
     o.start(t);
     o.stop(t + 0.16);
     if (roll) this.whoosh(x, z, 0.2, 900, 250, 0.45);
+  }
+
+  /** Schianto di un oggetto colpito; più lungo e pesante se va distrutto. */
+  smash(x: number, z: number, kind: PropKind, gone: boolean): void {
+    const out = this.out(x, z, gone ? 1 : 0.6, 18);
+    if (!out) return;
+    const t = this.ctx!.currentTime + 0.03;
+    if (kind === 'tractor') {
+      for (const f of [310, 740, 1290, 2110]) this.ring(out, t, f * (0.95 + Math.random() * 0.1), 0.2, gone ? 0.7 : 0.3);
+      if (gone) for (let i = 1; i < 5; i++) this.ring(out, t + i * 0.13 + Math.random() * 0.05, 400 + Math.random() * 1500, 0.12, 0.35);
+      this.knock(out, t, 900, 0.8, gone ? 0.5 : 0.15);
+    } else if (kind === 'bale') {
+      this.knock(out, t, 420, 1.1, gone ? 0.5 : 0.22, 0.6);
+    } else {
+      // Legno: una serie di schiocchi secchi.
+      const n = gone ? 6 : 2;
+      for (let i = 0; i < n; i++) this.knock(out, t + i * 0.045 + Math.random() * 0.03, 700 + Math.random() * 1500, 1 / (1 + i * 0.4), 0.07, 3);
+      if (kind === 'trailer') this.knock(out, t, 420, 0.8, 0.4, 0.6);
+    }
+    if (kind === 'tree') {
+      // Scricchiola mentre cade, poi il tonfo.
+      for (let i = 0; i < (gone ? 7 : 3); i++) this.knock(out, t + 0.2 + i * 0.11 + Math.random() * 0.05, 300 + Math.random() * 500, 0.35, 0.06, 5);
+    }
+    if (gone && kind !== 'fence' && kind !== 'gate') this.knock(out, t + (kind === 'tree' ? 1.3 : 0.08), 110, 2.2, 0.45, 0.7);
+  }
+
+  /** Colpo di rumore filtrato attorno a `freq`. */
+  private knock(out: AudioNode, t: number, freq: number, gain: number, dur: number, q = 1): void {
+    const ctx = this.ctx!;
+    const n = this.noiseSrc();
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = freq;
+    bp.Q.value = q;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(gain, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    n.connect(bp).connect(g).connect(out);
+    n.start(t, Math.random() * 1.5);
+    n.stop(t + dur + 0.02);
+  }
+
+  /** Lamiera che risuona. */
+  private ring(out: AudioNode, t: number, freq: number, gain: number, dur: number): void {
+    const ctx = this.ctx!;
+    const o = ctx.createOscillator();
+    o.type = 'triangle';
+    o.frequency.value = freq;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(gain, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g).connect(out);
+    o.start(t);
+    o.stop(t + dur + 0.02);
   }
 
   private whoosh(x: number, z: number, gain: number, from: number, to: number, dur: number): void {
