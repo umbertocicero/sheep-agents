@@ -1,9 +1,10 @@
 import type { Sfx } from '../audio/sfx';
 import { cloneConfig, type Config } from '../config';
 import { HeadLook } from '../game/headLook';
-import { paintHud, playPanic, type Hud } from '../game/hud';
+import { paintHud, playLanding, playPanic, type Hud } from '../game/hud';
 import type { Input } from '../input/input';
 import type { GameRenderer } from '../render/renderer';
+import { isJumping, jumpPhase, lerpPhase, newJump } from '../sim/jump';
 import { approach, clamp, wrapAngle, yawOf } from '../sim/math';
 import type { SimEvent } from '../sim/types';
 import { World } from '../sim/world';
@@ -21,8 +22,8 @@ export class OnlineMatch {
   readonly cfg: Config = cloneConfig();
   private readonly view: NetWorld;
   private readonly world: World;
-  private readonly me: Body = { x: 0, z: 0, vx: 0, vz: 0, yaw: 0 };
-  private prev = { x: 0, z: 0, yaw: 0 };
+  private readonly me: Body = { x: 0, z: 0, vx: 0, vz: 0, yaw: 0, ...newJump() };
+  private prev = { x: 0, z: 0, yaw: 0, jump: 0 };
   private readonly head = new HeadLook(this.cfg);
   private headYaw = 0;
   private headPitch = 0;
@@ -38,6 +39,7 @@ export class OnlineMatch {
   private sent: NetCommand | null = null;
   private bleat = false;
   private fire = false;
+  private jump = false;
   private events: { time: number; e: SimEvent }[] = [];
   private toastUntil = 0;
   private aimProbe: { x: number; z: number; sheepId: number | null } = { x: 0, z: 0, sheepId: null };
@@ -77,7 +79,7 @@ export class OnlineMatch {
     if (!this.placed) {
       this.placed = true;
       Object.assign(this.me, { x: srv.x, z: srv.z, yaw: srv.yaw });
-      this.prev = { x: srv.x, z: srv.z, yaw: srv.yaw };
+      this.prev = { x: srv.x, z: srv.z, yaw: srv.yaw, jump: 0 };
       this.renderer.rig.yaw = srv.yaw;
       return;
     }
@@ -121,30 +123,35 @@ export class OnlineMatch {
     const edges = this.input.consumeEdges();
     const shots = this.view.latest!.shots;
     if (shots <= 0) this.input.aimToggle = false;
-    const aiming = this.input.aiming && shots > 0;
+    const aiming = this.input.aiming && shots > 0 && !isJumping(this.me, this.cfg);
     const aimYaw = yawOf(this.aimProbe.x - this.me.x, this.aimProbe.z - this.me.z);
     const gaze = this.head.tick({
       bodyYaw: this.me.yaw, cameraYaw: rig.yaw, cameraPitch: rig.pitch, moving: Math.hypot(mv.x, mv.y) > 0.05, running: mv.run,
       grazing: this.input.grazeToggle,
     }, 1 / 30);
     const c: LocalInput = {
-      moveX: -fz * mv.x + fx * mv.y, moveZ: fx * mv.x + fz * mv.y, run: mv.run, aiming, lookYaw: aiming ? aimYaw : gaze.yaw,
+      moveX: -fz * mv.x + fx * mv.y, moveZ: fx * mv.x + fz * mv.y, run: mv.run, jump: edges.jump, aiming, lookYaw: aiming ? aimYaw : gaze.yaw,
     };
     const lookPitch = aiming ? clamp((this.cfg.camera.pitch - rig.pitch) * 0.8, -0.5, 0.4) : gaze.pitch;
     const ac = this.cfg.agent;
     this.aimT = aiming ? Math.min(ac.drawTime, this.aimT + 1 / 30) : Math.max(0, this.aimT - (1 / 30) * (ac.drawTime / ac.holsterTime));
     if (edges.bleat) this.bleat = true;
+    if (edges.jump && !aiming) this.jump = true;
     if (edges.fire && aiming && this.aimT >= ac.drawTime - 1e-6) this.fire = true;
 
     this.hist[this.tick % HISTORY] = { x: this.me.x, z: this.me.z };
     this.transmit(c, lookPitch, aimYaw);
-    this.prev = { x: this.me.x, z: this.me.z, yaw: this.me.yaw };
+    this.prev = { x: this.me.x, z: this.me.z, yaw: this.me.yaw, jump: jumpPhase(this.me, this.cfg) };
+    const landing = this.me.jumpT < this.cfg.jump.airTime;
     const others = this.view.sheep.filter((s) => s.id !== id && s.alive);
     predictStep(this.me, c, others, this.world, this.cfg, 1 / 30);
     this.tick++;
+    // Il proprio salto si sente subito, senza aspettare il server.
+    if (this.me.jumpT === 0) this.sfx.jump(this.me.x, this.me.z);
+    else if (landing && this.me.jumpT >= this.cfg.jump.airTime) playLanding(this.sfx, this.renderer, this.me.x, this.me.z, this.me.jumpRoll);
 
     const f = this.cfg.flock;
-    const grazing = this.input.grazeToggle && !aiming && Math.hypot(this.me.vx, this.me.vz) < 0.4;
+    const grazing = this.input.grazeToggle && !aiming && !isJumping(this.me, this.cfg) && Math.hypot(this.me.vx, this.me.vz) < 0.4;
     this.headYaw = approach(this.headYaw, clamp(wrapAngle(c.lookYaw - this.me.yaw), -f.headYawLimit, f.headYawLimit), f.headTurnRate / 30);
     this.headPitch = approach(this.headPitch, grazing ? -1 : lookPitch, 0.1);
   }
@@ -155,17 +162,18 @@ export class OnlineMatch {
     const last = this.sent;
     const age = last ? this.tick - last.s : Infinity;
     const stopped = !!last && !c.moveX && !c.moveZ && (last.x !== 0 || last.z !== 0);
-    const urgent = !last || this.bleat || this.fire || stopped || flags !== (last.f & 7);
+    const urgent = !last || this.bleat || this.fire || this.jump || stopped || flags !== (last.f & 7);
     const changed = !!last && (
       Math.hypot(c.moveX - last.x, c.moveZ - last.z) > 0.06 || Math.abs(wrapAngle(c.lookYaw - last.y)) > 0.03 || Math.abs(pitch - last.p) > 0.06);
     if (!urgent && !(changed && age >= SEND_EVERY) && age < KEEPALIVE) return;
     const r = (v: number): number => Math.round(v * 1000) / 1000;
     const cmd: NetCommand = {
-      t: 'cmd', s: this.tick, x: r(c.moveX), z: r(c.moveZ), f: flags | (this.bleat ? FLAG.bleat : 0) | (this.fire ? FLAG.fire : 0),
+      t: 'cmd', s: this.tick, x: r(c.moveX), z: r(c.moveZ), f: flags | (this.bleat ? FLAG.bleat : 0) | (this.fire ? FLAG.fire : 0) | (this.jump ? FLAG.jump : 0),
       y: r(wrapAngle(c.lookYaw)), p: r(pitch), a: r(aimYaw), r: r(this.view.time),
     };
     this.bleat = false;
     this.fire = false;
+    this.jump = false;
     this.sent = cmd;
     this.send(cmd);
   }
@@ -212,6 +220,7 @@ export class OnlineMatch {
       mine.px = mine.x = this.prev.x + (this.me.x - this.prev.x) * a + this.offX;
       mine.pz = mine.z = this.prev.z + (this.me.z - this.prev.z) * a + this.offZ;
       mine.pyaw = mine.yaw = this.prev.yaw + wrapAngle(this.me.yaw - this.prev.yaw) * a;
+      mine.jump = mine.pjump = lerpPhase(this.prev.jump, jumpPhase(this.me, this.cfg), a);
       mine.vx = this.me.vx;
       mine.vz = this.me.vz;
       mine.headYaw = this.headYaw;
@@ -272,6 +281,12 @@ export class OnlineMatch {
           break;
         case 'bleat':
           this.sfx.bleat(e.x, e.z, e.id * 7 + 3);
+          break;
+        case 'jump':
+          if (e.id !== this.sheepId) this.sfx.jump(e.x, e.z);
+          break;
+        case 'land':
+          if (e.id !== this.sheepId) playLanding(this.sfx, this.renderer, e.x, e.z, e.roll);
           break;
         case 'draw': {
           const s = this.view.sheep[e.id];

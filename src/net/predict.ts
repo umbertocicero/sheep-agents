@@ -1,12 +1,11 @@
 import type { Config } from '../config';
+import { stepJump, type Jumper } from '../sim/jump';
 import { approachAngle, wrapAngle, yawOf } from '../sim/math';
 import type { World } from '../sim/world';
 
-export interface Body {
+export interface Body extends Jumper {
   x: number;
   z: number;
-  vx: number;
-  vz: number;
   yaw: number;
 }
 
@@ -14,13 +13,14 @@ export interface LocalInput {
   moveX: number;
   moveZ: number;
   run: boolean;
+  jump: boolean;
   aiming: boolean;
   lookYaw: number;
 }
 
 /**
  * Un tick di movimento della propria pecora, con le stesse regole di
- * Simulation (updateAgent, integrate, updateOrientation). Gli urti con le
+ * Simulation (updateAgent, updateJump, integrate, updateOrientation). Gli urti con le
  * altre pecore sono approssimati: il server corregge la differenza.
  */
 export function predictStep(b: Body, c: LocalInput, others: readonly { x: number; z: number }[], world: World, cfg: Config, dt: number): void {
@@ -34,9 +34,10 @@ export function predictStep(b: Body, c: LocalInput, others: readonly { x: number
   }
   const running = c.run && !c.aiming;
   const speed = running ? f.runSpeed : f.walkSpeed * (c.aiming ? cfg.agent.aimWalkFactor : 1);
-  const dvx = mx * speed;
-  const dvz = mz * speed;
-  const maxDv = (running ? f.panicAccel : f.accel * 1.5) * dt;
+  const push = stepJump(b, c.jump && !c.aiming, cfg, dt);
+  const dvx = push ? push.vx : mx * speed;
+  const dvz = push ? push.vz : mz * speed;
+  const maxDv = (running || push ? f.panicAccel : f.accel * 1.5) * dt;
   const ex = dvx - b.vx;
   const ez = dvz - b.vz;
   const e = Math.hypot(ex, ez);
