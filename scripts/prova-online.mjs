@@ -63,6 +63,8 @@ try {
   await carla.page.click('#mp-enter');
   await wait(carla, 'hud');
   check(!(await visible(carla, 'buttons')), 'chi arriva tardi guarda soltanto');
+  await wait(carla, 'spectator');
+  check(!(await visible(carla, 'spec-end')), 'online chi guarda non può chiudere la partita');
 
   // Bruno ricarica la pagina e riprende la sua pecora.
   await bruno.page.reload();

@@ -21,7 +21,8 @@ for (const style of ['imita', 'fermo'] as const) {
         const level = cfg.bots.difficulty[id === sim.playerId ? 'hard' : difficulty];
         return new BotBrain(id, level, new Rng(deriveSeed(1000 + g, 1000 + i)), cfg, sim.world);
       });
-      while (!sim.result) {
+      // Si misura finché il giocatore è vivo: dopo guarda soltanto.
+      while (!sim.result && sim.player!.alive) {
         const cmds = brains.filter((b) => sim.sheep[b.id].alive).map((b) => {
           const c = b.think(sim.botView(b.id), sim.dt);
           if (b.id !== sim.playerId) return c;

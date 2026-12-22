@@ -55,7 +55,7 @@ renderer.rig.distance = settings.dist;
 
 const hud: Hud = {
   timer: $('timer'), agents: $('agents'), revealed: $('revealed'), toast: $('toast'),
-  crosshair: $('crosshair'), fire: $('b-fire'), aim: $('b-aim'), run: $('b-run'), graze: $('b-graze'), jump: $('b-jump'), fps: $('fps'),
+  crosshair: $('crosshair'), fire: $('b-fire'), aim: $('b-aim'), run: $('b-run'), graze: $('b-graze'), jump: $('b-jump'), buttons: $('buttons'), spectator: $('spectator'), fps: $('fps'),
 };
 for (const el of Array.from(document.querySelectorAll<HTMLElement>('#buttons .act'))) {
   input.bindButton(el, el.dataset.a as ButtonAction);
@@ -127,6 +127,7 @@ const online = new OnlineUi({
     state = 'online';
     match = null;
     show('debug', false);
+    show('spec-end', false);
   },
   showFps: () => showFps,
   exit: goMenu,
@@ -247,6 +248,7 @@ function startMatch(): void {
   input.enabled = true;
   for (const id of ['menu', 'tutorial', 'pausemenu', 'end', 'settings', 'credits', 'multi']) show(id, false);
   show('hud', true);
+  show('spec-end', true);
   sfx.unlock();
   sfx.startAmbient();
 }
@@ -277,6 +279,14 @@ $('pause').addEventListener('pointerdown', (e) => {
   pause();
 });
 $('resume').addEventListener('click', resume);
+$('spec-end').addEventListener('click', () => {
+  sfx.ui();
+  match?.stopWatching();
+});
+window.addEventListener('keydown', (e) => {
+  // Invio serve anche a sparare: appena eliminati non deve saltare tutto.
+  if (e.code === 'Enter' && !e.repeat && state === 'playing' && match?.watchingFreely) match.stopWatching();
+});
 $('quit').addEventListener('click', goMenu);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
@@ -299,7 +309,6 @@ const REASON: Record<string, string> = {
   'last-standing': "Ultimo agente rimasto nel pascolo.",
   'timeout-kills': 'Tempo scaduto: vince chi ha più eliminazioni.',
   'timeout-draw': 'Tempo scaduto a pari eliminazioni.',
-  'player-eliminated': 'Sei finito a zampe all’aria.',
   'all-dead': 'Non è rimasto nessun agente.',
 };
 
@@ -314,6 +323,14 @@ function showEnd(s: MatchSummary): void {
   title.textContent = s.playerWon ? 'Vittoria!' : s.draw ? 'Pareggio' : 'Sconfitta';
   let reason = REASON[s.result.reason] ?? '';
   if (s.result.reason === 'timeout-kills' && !s.playerWon) reason = 'Tempo scaduto: un altro agente ha più eliminazioni.';
+  if (s.died) {
+    const after: Record<string, string> = {
+      'last-standing': ' Ha vinto l’ultimo agente rimasto.',
+      'timeout-kills': ' A tempo scaduto ha vinto chi aveva più eliminazioni.',
+      'timeout-draw': ' Gli altri hanno pareggiato.',
+    };
+    reason = `Sei finito a zampe all’aria.${after[s.result.reason] ?? ''}`;
+  }
   $('end-reason').textContent = reason;
   $('end-stats').innerHTML = [
     `Sopravvissuto ${fmtTime(s.survived)}`,
@@ -322,12 +339,12 @@ function showEnd(s: MatchSummary): void {
     `Pecore innocenti ${s.innocent}`,
   ].map((x) => `<span>${x}</span>`).join('');
   const items: string[] = [];
-  if (s.result.reason === 'player-eliminated' && s.opinion.topCue) {
+  if (s.died && s.opinion.topCue) {
     items.push(`<li><b>Indizio principale per i bot: ${CUE_LABEL[s.opinion.topCue]}</b></li>`);
   } else if (s.opinion.topCue && s.opinion.max > 20) {
     items.push(`<li><b>I bot ti tenevano d'occhio soprattutto perché ${CUE_LABEL[s.opinion.topCue]}</b></li>`);
   }
-  if (s.opinion.watchers > 0) items.push(`<li>${s.opinion.watchers === 1 ? '1 bot sospettava' : `${s.opinion.watchers} bot sospettavano`} di te a fine partita</li>`);
+  if (s.opinion.watchers > 0) items.push(`<li>${s.opinion.watchers === 1 ? '1 bot sospettava' : `${s.opinion.watchers} bot sospettavano`} di te ${s.died ? 'quando sei caduto' : 'a fine partita'}</li>`);
   for (const m of s.mistakes.slice(0, 12)) items.push(`<li>${m}</li>`);
   if (s.mistakes.length > 12) items.push(`<li>…e altri ${s.mistakes.length - 12}</li>`);
   if (items.length === 0) items.push('<li class="good">Mimetizzazione perfetta: nessun errore evidente!</li>');

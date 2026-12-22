@@ -207,6 +207,17 @@ export const CONFIG = {
     /** Per quanto la testa segue la telecamera dopo che si smette di muoverla (s). */
     headHold: 2,
   },
+  /** Telecamera di chi guarda la partita dopo essere stato eliminato. */
+  spectator: {
+    /** Per quanto si resta sul proprio corpo a zampe all'aria (s). */
+    bodyTime: 2.5,
+    distance: 13,
+    minDistance: 4,
+    maxDistance: 24,
+    pitch: 0.55,
+    /** Spostamento con il joystick (m/s). */
+    speed: 9,
+  },
   render: {
     maxPixelRatio: 1.5,
     lowPixelRatio: 1,
