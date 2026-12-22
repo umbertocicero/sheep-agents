@@ -2,9 +2,16 @@
 
 **Spie sotto la lana.** Prototipo di gioco 3D in terza persona di *stealth* e *deduzione sociale*: sei un agente segreto travestito da pecora, nascosto in un gregge di 50 animali insieme ad altri 5 agenti (bot). Confonditi, sopravvivi al panico e smaschera gli altri prima che smascherino te.
 
-▶️ **Gioca subito (iPhone/Safari, in orizzontale):** https://umbertocicero.github.io/sheep-agents/
+## ▶️ Gioca subito
 
-> Prototipo: contro i bot, oppure con gli amici in una stanza online (da 2 a 8, via QR o link, senza registrazione). Le stanze richiedono la pubblicazione su Cloudflare: vedi [AVVIO.md](./AVVIO.md), §6.
+| Link | Da solo contro i bot | Online con gli amici (2–8) |
+|---|---|---|
+| **[sheep-agents.ucicero.workers.dev](https://sheep-agents.ucicero.workers.dev)** (Cloudflare) | ✅ | ✅ |
+| [umbertocicero.github.io/sheep-agents](https://umbertocicero.github.io/sheep-agents/) (GitHub Pages) | ✅ | ❌ |
+
+Gratis e senza registrazione. Su iPhone apri il link in Safari e tieni il telefono in orizzontale. Nelle stanze online si entra con un QR o un link.
+
+> È un prototipo. Per pubblicare una tua copia con le stanze online: [AVVIO.md](./AVVIO.md), §6.
 
 ---
 

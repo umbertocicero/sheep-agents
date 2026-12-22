@@ -46,12 +46,21 @@ export const flatMat = (opts: THREE.MeshLambertMaterialParameters = {}) =>
 // ------------------------------------------------------------ pecora
 
 /** Appena fredda: la luce calda del tramonto la riporta al bianco panna. */
-const WOOL = 0xf6f8ff;
+const WOOL = 0xfbfcff;
 /** Lana in ombra: fessure tra i riccioli e pancia. */
-const WOOL_DEEP = 0x85797a;
-const FACE = 0x574a48;
-const MUZZLE = 0x8d7872;
-const HOOF = 0x2a2220;
+const WOOL_DEEP = 0x9c908c;
+const FACE = 0x5f5d63;
+const MUZZLE = 0x716c70;
+const LID = 0x4b494f;
+const HOOF = 0x35302f;
+const PINK = 0xb9777a;
+
+/** Inclinazione del muso verso il basso, già dentro la geometria della testa. */
+const SNOUT_TILT = 0.8;
+/** Centro dell'occhio sinistro nello spazio della testa (il destro è speculare in X) e raggio. */
+export const EYE = { x: 0.112, y: 0.1, z: 0.2, r: 0.1 };
+/** Bocca, nello spazio della testa. */
+export const MOUTH = { y: -0.325, z: 0.402, tilt: 0.55 };
 
 type ColorFn = (x: number, y: number, z: number) => THREE.Color;
 
@@ -68,6 +77,13 @@ function shade(geo: THREE.BufferGeometry, fn: ColorFn): THREE.BufferGeometry {
   for (let i = 0; i < pos.count; i++) fn(pos.getX(i), pos.getY(i), pos.getZ(i)).toArray(arr, i * 3);
   g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
   return g;
+}
+
+/** Riusa i vertici uguali: la scheda grafica ne calcola molti di meno. */
+function share(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const m = mergeVertices(g, 1e-4);
+  m.computeBoundingSphere();
+  return m;
 }
 
 function ball(color: number, x: number, y: number, z: number, rx: number, ry: number, rz: number, detail = 1): THREE.BufferGeometry {
@@ -162,98 +178,159 @@ const solid = (hex: number): ColorFn => {
   return () => c;
 };
 
-export function sheepBodyGeometry(): THREE.BufferGeometry {
-  const body = at(woolBlob(0.53, 0.48, 0.73, 50, 0.25, 8), 0, 0.84, -0.02);
-  const tail = at(woolBlob(0.1, 0.17, 0.1, 9, 0.2, 1), 0, 0.84, -0.71, 0.35);
-  return merge([body, tail]);
+/** Corpo tondo coperto di riccioli. `detail` più basso per le pecore lontane. */
+export function sheepBodyGeometry(detail: number): THREE.BufferGeometry {
+  const body = at(woolBlob(0.62, 0.58, 0.72, 66, 0.28, detail), 0, 0.82, -0.04);
+  const tail = at(woolBlob(0.13, 0.14, 0.13, 8, 0.3, 2), 0, 1.0, -0.72);
+  return share(merge([body, tail]));
 }
 
 /** Collo di lana: lungo 1 su Z, viene teso tra il petto e la testa. */
 export function sheepNeckGeometry(): THREE.BufferGeometry {
-  return at(woolBlob(0.26, 0.27, 0.74, 22, 0.22, 4), 0, 0, 0.42);
+  return share(at(woolBlob(0.27, 0.28, 0.72, 22, 0.24, 4), 0, 0, 0.42));
 }
 
 export function sheepHeadGeometry(): THREE.BufferGeometry {
-  // Pivot al collo: la testa sporge in avanti (+Z).
+  // Pivot alla nuca: il muso scende in avanti (+Z).
   const face = new THREE.Color(FACE);
   const muzzle = new THREE.Color(MUZZLE);
   const c = new THREE.Color();
-  const parts: THREE.BufferGeometry[] = [];
-  parts.push(loft([
-    [-0.06, 0.03, 0.07, 0.08], [0, 0.03, 0.135, 0.145], [0.1, 0.03, 0.165, 0.165], [0.19, 0.01, 0.15, 0.148],
-    [0.265, -0.02, 0.122, 0.12], [0.33, -0.042, 0.11, 0.1], [0.385, -0.05, 0.1, 0.086], [0.42, -0.052, 0.062, 0.054],
-  ], 12, (_x, _y, z) => c.copy(face).lerp(muzzle, THREE.MathUtils.smoothstep(z, 0.2, 0.36))));
-  // naso e narici
-  parts.push(ball(0xc98d86, 0, -0.012, 0.408, 0.054, 0.031, 0.026));
-  for (const sx of [-1, 1]) parts.push(ball(0x4a2f2e, sx * 0.025, -0.011, 0.43, 0.011, 0.012, 0.008, 0));
+  const snout: THREE.BufferGeometry[] = [];
+  snout.push(loft([
+    [-0.12, 0.0, 0.09, 0.09], [-0.06, 0.01, 0.165, 0.155], [0.03, 0.015, 0.2, 0.19], [0.14, 0.01, 0.195, 0.182], [0.25, 0, 0.172, 0.16],
+    [0.35, 0, 0.162, 0.148], [0.43, 0, 0.158, 0.142], [0.49, 0, 0.13, 0.118], [0.522, 0, 0.075, 0.07],
+  ], 16, (_x, _y, z) => c.copy(face).lerp(muzzle, THREE.MathUtils.smoothstep(z, 0.2, 0.4))));
+  // naso: triangolo rosa con le narici
+  snout.push(ball(PINK, 0, 0.122, 0.44, 0.052, 0.026, 0.03));
+  for (const sx of [-1, 1]) snout.push(ball(0x4a3536, sx * 0.024, 0.14, 0.45, 0.011, 0.01, 0.012, 0));
+  const parts = snout.map((g) => at(g, 0, 0, 0, SNOUT_TILT));
   for (const sx of [-1, 1]) {
-    // orecchie: orizzontali e un po' cadenti, rosa all'interno
-    const ear = loft([[0, 0, 0.03, 0.02], [0.07, 0, 0.062, 0.026], [0.15, 0, 0.058, 0.022], [0.22, 0, 0.03, 0.014], [0.245, 0, 0.008, 0.006]], 8, solid(FACE));
-    const inner = ball(0xc08c84, 0, 0.018, 0.12, 0.036, 0.012, 0.082, 0);
+    // orecchie: larghe, orizzontali, rosa all'interno
+    const ear = loft([[0, 0, 0.04, 0.026], [0.08, 0, 0.078, 0.03], [0.18, 0, 0.076, 0.026], [0.27, 0, 0.04, 0.017], [0.3, 0, 0.012, 0.008]], 8, solid(FACE));
+    const inner = ball(PINK, 0, 0.02, 0.15, 0.047, 0.014, 0.1);
     for (const g of [ear, inner]) {
-      at(g, 0, 0, 0, 0, 0, sx * -1.15); // l'interno guarda avanti
+      at(g, 0, 0, 0, 0, 0, sx * -1.1); // l'interno guarda avanti
       at(g, 0, 0, 0, 0, sx * Math.PI / 2, 0);
-      at(g, sx * 0.125, 0.085, 0.06, 0, sx * 0.25, sx * -0.38);
+      at(g, sx * 0.165, 0.09, 0.03, 0, sx * 0.3, sx * -0.24);
       parts.push(g);
     }
-    // occhi ambrati con la pupilla orizzontale, come le pecore vere
-    const eye = (geo: THREE.BufferGeometry) => parts.push(at(geo, sx * 0.108, 0.066, 0.2, 0, sx * 0.55, 0));
-    eye(ball(0xffedc4, 0, 0, 0, 0.06, 0.064, 0.044));
-    eye(ball(0x17110f, 0, -0.008, 0.035, 0.036, 0.024, 0.014));
-    eye(ball(0xffffff, 0.013, 0.004, 0.047, 0.01, 0.01, 0.006, 0));
-    // palpebra: sguardo placido
-    eye(at(ball(0x4b3f3d, 0, 0, 0, 0.064, 0.026, 0.046), 0, 0.056, -0.008, 0, 0, sx * -0.3));
   }
-  // ciuffo di lana
-  parts.push(at(woolBlob(0.18, 0.13, 0.17, 13, 0.27, 3), 0, 0.175, 0.03));
-  return merge(parts);
+  return share(merge(parts));
 }
 
-/** Mandibola: si apre belando e si muove brucando. Il pivot è la cerniera. */
-export function sheepJawGeometry(): THREE.BufferGeometry {
-  const lip = new THREE.Color(0x7c6862);
-  const tongue = new THREE.Color(0xc46a6a);
-  return loft([
-    [0, 0, 0.05, 0.03], [0.06, -0.012, 0.084, 0.036], [0.14, -0.012, 0.08, 0.032], [0.19, -0.008, 0.05, 0.02],
-  ], 10, (_x, y) => (y > 0.004 ? tongue : lip));
+/** Cuffia di riccioli sulla testa. */
+export function sheepCapGeometry(): THREE.BufferGeometry {
+  return share(at(woolBlob(0.25, 0.175, 0.225, 22, 0.33, 5), 0, 0.245, 0.03, 0.15));
+}
+
+/** Bulbo dell'occhio, centrato nell'origine. */
+export function eyeballGeometry(): THREE.BufferGeometry {
+  return share(ball(0xffffff, 0, 0, 0, EYE.r, EYE.r, EYE.r, 1));
+}
+
+/** Pupilla: sporge verso +Z dal centro dell'occhio, si orienta ruotandola. */
+export function pupilGeometry(): THREE.BufferGeometry {
+  return share(merge([
+    ball(0x0d0b0b, 0, 0, EYE.r * 0.93, 0.03, 0.034, 0.012),
+    ball(0xffffff, 0.01, 0.013, EYE.r * 1.04, 0.009, 0.009, 0.004, 0),
+  ]));
+}
+
+/** Palpebra: calotta sopra l'occhio. Ruotata in avanti lo chiude. */
+export function eyelidGeometry(): THREE.BufferGeometry {
+  const r = EYE.r * 1.07;
+  const g = new THREE.SphereGeometry(r, 12, 5, 0, Math.PI * 2, 0, Math.PI / 2);
+  return share(merge([shade(g, solid(LID)), shade(new THREE.TorusGeometry(r * 0.985, 0.007, 3, 12).rotateX(Math.PI / 2), solid(LID))]));
+}
+
+/** Bocca: alta 1 di scala quando è spalancata, una linea quando è chiusa. */
+export function mouthGeometry(): THREE.BufferGeometry {
+  return share(merge([
+    ball(0x3a1b1e, 0, 0, 0, 0.088, 0.07, 0.03, 1),
+    ball(0xd0696c, 0, -0.033, 0.014, 0.05, 0.024, 0.022),
+    paint(at(new THREE.BoxGeometry(0.108, 0.022, 0.014), 0, 0.037, 0.022), 0xfffaf0),
+  ]));
+}
+
+/** Guance piene e fili d'erba: si gonfiano brucando. */
+export function mouthfulGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  for (const sx of [-1, 1]) {
+    parts.push(ball(MUZZLE, sx * 0.125, 0.035, -0.085, 0.105, 0.105, 0.105, 2));
+    for (let i = 0; i < 4; i++) {
+      const blade = new THREE.ConeGeometry(0.013, 0.17 + (i % 2) * 0.05, 4).translate(0, 0.085, 0);
+      parts.push(paint(at(blade, sx * (0.03 + i * 0.013), 0, 0.02, 0.5, 0, sx * -(1.75 + i * 0.27)), i % 2 ? 0x6fb52e : 0x549a24));
+    }
+  }
+  return share(merge(parts));
 }
 
 export function sheepLegGeometry(): THREE.BufferGeometry {
   // Pivot in alto: la gamba scende verso -Y.
   const leg = loft([
-    [0.06, 0, 0.075, 0.085], [0.2, 0, 0.062, 0.068], [0.28, 0.006, 0.06, 0.064], [0.4, 0, 0.048, 0.05], [0.46, 0, 0.057, 0.06],
+    [0.06, 0, 0.082, 0.088], [0.25, 0, 0.076, 0.08], [0.4, 0, 0.07, 0.074], [0.46, 0, 0.074, 0.08],
   ], 8, solid(FACE)).rotateX(Math.PI / 2);
-  const parts = [leg, at(woolBlob(0.115, 0.17, 0.14, 12, 0.2, 1), 0, 0, 0)];
+  const parts = [leg];
   // zoccolo diviso in due
   for (const sx of [-1, 1]) {
-    parts.push(loft([[0.44, 0.005, 0.026, 0.05], [0.518, 0.012, 0.034, 0.068]], 7, solid(HOOF)).rotateX(Math.PI / 2).translate(sx * 0.03, 0, 0));
+    parts.push(loft([[0.425, 0.005, 0.036, 0.07], [0.518, 0.014, 0.043, 0.09]], 8, solid(HOOF)).rotateX(Math.PI / 2).translate(sx * 0.04, 0, 0));
   }
-  return merge(parts);
+  return share(merge(parts));
 }
 
-/** Occhiali da agente: lenti nere strette e squadrate, montatura sottile di metallo. */
+/** Travestimento svelato: occhiali neri spessi, sopracciglia e ghigno. */
 export function glassesGeometry(): THREE.BufferGeometry {
-  const LENS = 0x070b09;
-  const METAL = 0x8b939c;
-  // Profilo della lente, da interno a esterno: bordo alto dritto, angolo esterno affilato.
+  const FRAME = 0x17171b;
+  const top = new THREE.Color(0x0c0d11);
+  const low = new THREE.Color(0x59606e);
+  const c = new THREE.Color();
+  // Profilo da interno a esterno: più largo e alto verso la tempia.
   const outline: [number, number][] = [
-    [-0.09, 0.03], [-0.075, 0.05], [0.1, 0.06], [0.122, 0.042], [0.1, -0.02], [0.055, -0.045], [-0.05, -0.042], [-0.085, -0.014],
+    [-0.1, 0.03], [-0.085, 0.058], [0.1, 0.074], [0.128, 0.058], [0.112, -0.03], [0.078, -0.072], [-0.03, -0.076], [-0.082, -0.05],
   ];
   const parts: THREE.BufferGeometry[] = [];
   for (const sx of [-1, 1]) {
-    const place = (geo: THREE.BufferGeometry) => parts.push(at(geo, sx * 0.112, 0.068, 0.27, 0, sx * 0.4, 0));
-    const shape = new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x * sx, y)));
-    place(paint(new THREE.ExtrudeGeometry(shape, { depth: 0.018, bevelEnabled: false }), LENS));
-    // bordo superiore
-    place(paint(at(new THREE.BoxGeometry(0.2, 0.01, 0.026), sx * 0.014, 0.058, 0.009, 0, 0, sx * 0.055), METAL));
-    // riflesso obliquo
-    place(paint(at(new THREE.BoxGeometry(0.01, 0.055, 0.002), sx * 0.035, 0.01, 0.0195, 0, 0, -0.6), 0x6fae8e));
-    // guscio scuro: di lato l'occhio non si vede
-    parts.push(at(ball(LENS, 0, 0, 0, 0.068, 0.067, 0.052), sx * 0.108, 0.066, 0.2, 0, sx * 0.55, 0));
+    const place = (geo: THREE.BufferGeometry) => parts.push(at(geo, sx * 0.122, 0.09, 0.262, 0.1, sx * 0.3, 0));
+    // Angoli smussati: una curva attorno a ogni vertice del profilo.
+    const shape = (k: number) => {
+      const p = outline.map(([x, y]) => new THREE.Vector2(x * k * sx, y * k));
+      const sh = new THREE.Shape();
+      p.forEach((v, i) => {
+        const from = v.clone().lerp(p[(i + p.length - 1) % p.length], 0.35);
+        const to = v.clone().lerp(p[(i + 1) % p.length], 0.35);
+        if (i === 0) sh.moveTo(from.x, from.y);
+        else sh.lineTo(from.x, from.y);
+        sh.quadraticCurveTo(v.x, v.y, to.x, to.y);
+      });
+      return sh;
+    };
+    place(paint(new THREE.ExtrudeGeometry(shape(1), { depth: 0.034, bevelEnabled: false, curveSegments: 3 }), FRAME));
+    place(shade(new THREE.ExtrudeGeometry(shape(0.8), { depth: 0.038, bevelEnabled: false, curveSegments: 3 }), (_x, y) => c.copy(low).lerp(top, THREE.MathUtils.smoothstep(y, -0.06, 0.03))));
+    for (const [x, w] of [[-0.02, 0.016], [0.012, 0.007]]) {
+      place(paint(at(new THREE.BoxGeometry(w, 0.085, 0.002), x, 0, 0.0385, 0, 0, -0.45), 0x8b93a3));
+    }
     // stanghette
-    parts.push(paint(at(new THREE.BoxGeometry(0.01, 0.014, 0.26), sx * 0.2, 0.095, 0.1, 0, sx * 0.08), METAL));
+    parts.push(paint(at(new THREE.BoxGeometry(0.02, 0.034, 0.27), sx * 0.232, 0.125, 0.1, 0, sx * 0.08), FRAME));
+    // sopracciglia
+    parts.push(paint(at(new THREE.BoxGeometry(0.13, 0.024, 0.03), sx * 0.115, 0.19, 0.285, 0, sx * 0.3, sx * 0.22), 0x2c2626));
   }
-  parts.push(paint(at(new THREE.BoxGeometry(0.075, 0.01, 0.014), 0, 0.09, 0.318), METAL));
+  parts.push(paint(at(new THREE.BoxGeometry(0.07, 0.026, 0.03), 0, 0.115, 0.302), FRAME));
+  // ghigno storto
+  const smile = (w: number, up: number, down: number, z: number, color: number) => {
+    const sh = new THREE.Shape();
+    sh.moveTo(-w, up);
+    sh.quadraticCurveTo(0, -up * 0.9, w, up);
+    sh.quadraticCurveTo(0, -down, -w, up);
+    const g = paint(new THREE.ShapeGeometry(sh, 10), color);
+    // Si piega attorno al muso.
+    const pos = g.getAttribute('position');
+    for (let i = 0; i < pos.count; i++) pos.setZ(i, z - pos.getX(i) ** 2 * 2.4);
+    // Normali verso la luce: i denti restano bianchi anche sotto il muso.
+    const nor = g.getAttribute('normal');
+    for (let i = 0; i < nor.count; i++) nor.setXYZ(i, 0, 0.8, 0.6);
+    return at(g, 0, MOUTH.y - 0.005, MOUTH.z + 0.034, MOUTH.tilt, 0, 0.2);
+  };
+  parts.push(smile(0.12, 0.048, 0.135, 0.012, 0x2b1c1e), smile(0.098, 0.032, 0.102, 0.018, 0xfffaf0));
   return merge(parts);
 }
 
