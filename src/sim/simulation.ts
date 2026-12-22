@@ -620,7 +620,7 @@ export class Simulation {
       if (d > bc.nearSenseRange) {
         const ang = Math.abs(wrapAngle(yawOf(dx, dz) - headYaw));
         if (ang > halfFov) continue;
-        if (this.world.rayBlock(s.x, s.z, o.x, o.z) < 0.999) continue;
+        if (!this.world.canSee(s.x, s.z, o.x, o.z)) continue;
       }
       visible.push(this.toPublic(o));
     }

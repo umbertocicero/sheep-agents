@@ -11,6 +11,7 @@
 ## Come si gioca
 
 - **Mimetizzati.** Le pecore vere brucano, camminano, si fermano, si guardano intorno, belano e bevono. Fai lo stesso.
+- **Copriti.** Balle, siepi, cataste, trattori e tronchi coprono dalla vista e fermano i colpi. Il granturco nasconde chi ci entra, ma i colpi lo attraversano e da vicino ti si vede.
 - **Imita il panico.** Ogni 20–40 secondi succede qualcosa e il gregge reagisce (con 0,2–0,9 s di ritardo). Il gioco **non** ti muove da solo:
 
   | Suono | Reazione del gregge |
