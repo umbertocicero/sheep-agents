@@ -101,7 +101,7 @@ export class GameRenderer {
   }
 
   render(sim: SimView, alpha: number, dt: number, playerId: number, aiming: boolean, wallTime: number): void {
-    this.sheep.update(sim, alpha, dt, -1);
+    this.sheep.update(sim, alpha, dt, -1, this.camera.position);
     const p = this.sheep.position(playerId);
     this.rig.update(p.x, p.z, aiming, this.env.cameraColliders, dt);
     this.env.update(wallTime);
@@ -116,7 +116,7 @@ export class GameRenderer {
 
   /** Rendering con telecamera libera (sfondo del menu). */
   renderFree(sim: SimView, alpha: number, dt: number, wallTime: number, cx: number, cy: number, cz: number, tx: number, ty: number, tz: number): void {
-    this.sheep.update(sim, alpha, dt, -1);
+    this.sheep.update(sim, alpha, dt, -1, this.camera.position);
     this.camera.position.set(cx, cy, cz);
     this.camera.lookAt(tx, ty, tz);
     if (this.camera.fov !== 60) {
