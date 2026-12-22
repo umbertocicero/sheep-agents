@@ -55,6 +55,8 @@ export class OnlineMatch {
   private frames = 0;
   private fpsT = 0;
   showFps = false;
+  /** Pecora e colore degli agenti rimasti: il server li manda solo a chi è stato eliminato. */
+  agents: ReadonlyMap<number, string> | null = null;
   /** Il belato di ogni pecora, uguale per tutti i giocatori. */
   private readonly voices: number[];
 
@@ -265,6 +267,7 @@ export class OnlineMatch {
         this.input.reset();
         this.spectator.begin(mine);
       }
+      if (this.agents) this.renderer.sheep.marks = this.agents;
       const on = inputOn ? 1 : 0;
       this.spectator.tick(dt, this.view.sheep, inputOn ? this.input.getMove() : { x: 0, y: 0, run: false },
         { dx: look.dx * sens * on, dy: look.dy * sens * on, zoom: look.zoom * on });
@@ -279,7 +282,7 @@ export class OnlineMatch {
       aiming: alive && this.aimT > 0, ready: this.aimT >= this.cfg.agent.drawTime - 1e-6, alive, dancing: this.dancer.danceT >= 0,
       onTarget: this.aimProbe.hitId !== null && this.aimProbe.hitId === this.aimProbe.sheepId,
       wrongTarget: this.aimProbe.blocked || (this.aimProbe.hitId !== null && this.aimProbe.hitId !== this.aimProbe.sheepId), queued: this.trigger.queued,
-      watching: !alive,
+      watching: !alive, marked: this.agents !== null,
     });
     if (this.toastUntil && this.wall > this.toastUntil) {
       this.hud.toast.classList.remove('on');

@@ -121,11 +121,15 @@ export class SheepRenderer {
   private readonly gun: THREE.InstancedMesh;
   private readonly shadow: THREE.InstancedMesh;
   private readonly markers: THREE.InstancedMesh;
+  private readonly markerEdges: THREE.InstancedMesh;
   private readonly meshes: THREE.InstancedMesh[];
   private readonly anim: Anim[] = [];
   private readonly dust: Dust;
   private readonly n: number;
+  /** Pannello di debug: segna tutti gli agenti. */
   showAgents = false;
+  /** Pecore con una freccia sopra e il suo colore. Solo per chi è stato eliminato e guarda. */
+  marks: ReadonlyMap<number, string> = new Map();
 
   private readonly mBody = new THREE.Matrix4();
   private readonly mTmp = new THREE.Matrix4();
@@ -163,14 +167,21 @@ export class SheepRenderer {
       new THREE.MeshBasicMaterial({ color: 0x2a3a10, vertexColors: true, transparent: true, opacity: 0.5, depthWrite: false }),
       count,
     );
-    this.markers = new THREE.InstancedMesh(
-      new THREE.ConeGeometry(0.25, 0.5, 4).rotateX(Math.PI),
-      new THREE.MeshBasicMaterial({ color: 0xffffff }),
-      count,
-    );
+    // Le frecce si vedono anche attraverso chiome e oggetti; il bordo scuro le stacca dal prato.
+    const marker = (r: number, h: number, color: number, order: number): THREE.InstancedMesh => {
+      const m = new THREE.InstancedMesh(
+        new THREE.ConeGeometry(r, h, 12).rotateX(Math.PI),
+        new THREE.MeshBasicMaterial({ color, fog: false, depthTest: false, depthWrite: false, transparent: true }),
+        count,
+      );
+      m.renderOrder = order;
+      return m;
+    };
+    this.markerEdges = marker(0.4, 0.78, 0x3a2a1e, 10);
+    this.markers = marker(0.28, 0.54, 0xffffff, 11);
     this.meshes = [
       this.body, this.bodyFar, this.neck, this.head, this.cap, this.eyes, this.pupils, this.lids, this.mouth, this.mouthful, this.legs, this.glasses, this.gun,
-      this.shadow, this.markers,
+      this.shadow, this.markerEdges, this.markers,
     ];
     for (const m of this.meshes) {
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -188,7 +199,6 @@ export class SheepRenderer {
       c.setRGB(1, 1, 1).lerp(new THREE.Color(0xdccfba), r * 0.6);
       this.anim.push({ phase: r * 10, speed: 0, x: 0, z: 0, yaw: 0, chew: 0, scare: 0, danceK: 0, danceAt: 0, tint: c.clone(), face: FACES[Math.floor(r * 997) % FACES.length] });
     }
-    this.markers.visible = false;
   }
 
   /** Accoda una copia: si disegnano solo le parti che servono davvero. */
@@ -423,10 +433,15 @@ export class SheepRenderer {
       this.mPart.compose(this.v.set(x, 0.03, z), this.q, this.s.set(sScale, 1, sScale));
       if (!hidden) this.put(this.shadow, this.mPart);
 
-      // marcatori debug
-      if (this.showAgents && agent && sh.alive) {
-        this.mPart.compose(this.v.set(x, 2.1 + Math.sin(now * 4) * 0.1, z), this.q.identity(), this.s.set(1, 1, 1));
-        this.put(this.markers, this.mPart, markerColor.set(sh.role === 'player' ? 0x3fa9ff : 0xff3b3b));
+      // frecce sugli agenti: per chi guarda, o dal pannello di debug
+      const mark = this.marks.get(i) ?? (this.showAgents && agent ? (sh.role === 'player' ? '#3fa9ff' : '#ff3b3b') : undefined);
+      if (mark && sh.alive && !hidden) {
+        // Da lontano cresce, così resta leggibile sul telefono.
+        const size = camera ? Math.max(1, Math.hypot(camera.position.x - x, camera.position.y, camera.position.z - z) / 11) : 1;
+        const y = 1.75 + size * (0.45 + Math.sin(now * 4) * 0.1);
+        this.mPart.compose(this.v.set(x, y, z), this.q.identity(), this.s.setScalar(size));
+        this.put(this.markerEdges, this.mPart);
+        this.put(this.markers, this.mPart, markerColor.set(mark));
       }
     }
     for (const m of this.meshes) {
@@ -434,7 +449,6 @@ export class SheepRenderer {
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
     }
     this.dust.update(dt);
-    this.markers.visible = this.showAgents;
   }
 
   /** Libera la memoria grafica: a ogni partita se ne crea uno nuovo. */

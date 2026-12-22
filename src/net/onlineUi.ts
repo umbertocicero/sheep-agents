@@ -7,7 +7,7 @@ import type { EndReason } from '../sim/types';
 import { RoomClient, createRoom, roomsAvailable } from './client';
 import { Countdown } from './countdown';
 import { OnlineMatch } from './onlineMatch';
-import { PlayerStrip, sheepHead } from './playerHeads';
+import { PLAYER_COLORS, PlayerStrip, sheepHead } from './playerHeads';
 import { CODE_RE, NET, cleanName, type EndAgent, type ErrorCode, type RoomInfo, type ServerMessage } from './protocol';
 import { drawQr } from './qr';
 
@@ -199,6 +199,9 @@ export class OnlineUi {
         break;
       case 'ev':
         this.match?.queue(m.time, m.e);
+        break;
+      case 'agents':
+        if (this.match) this.match.agents = new Map(m.agents.map((a) => [a.sheep, PLAYER_COLORS[a.color % PLAYER_COLORS.length]]));
         break;
       case 'end':
         this.ended(m.reason, m.agents);

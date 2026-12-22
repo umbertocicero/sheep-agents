@@ -37,6 +37,8 @@ export interface HudState {
   queued: boolean;
   /** Eliminato o arrivato tardi: guarda la partita. */
   watching: boolean;
+  /** Chi guarda vede le frecce sugli agenti rimasti. */
+  marked: boolean;
 }
 
 /** Aggiorna l'interfaccia di gioco: usata sia contro i bot sia online. */
@@ -50,6 +52,7 @@ export function paintHud(hud: Hud, input: Input, s: HudState, force = false): vo
   if (hud.agents.textContent !== agents) hud.agents.textContent = agents;
   hud.buttons.classList.toggle('hidden', s.watching);
   hud.spectator.classList.toggle('hidden', !s.watching);
+  hud.spectator.classList.toggle('marked', s.marked);
   hud.crosshair.classList.toggle('on', s.aiming && s.alive);
   hud.crosshair.classList.toggle('ready', s.ready);
   hud.crosshair.classList.toggle('target', s.ready && s.onTarget);
