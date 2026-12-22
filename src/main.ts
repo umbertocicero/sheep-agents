@@ -55,7 +55,7 @@ renderer.rig.distance = settings.dist;
 
 const hud: Hud = {
   timer: $('timer'), agents: $('agents'), shots: $('shots'), revealed: $('revealed'), toast: $('toast'),
-  crosshair: $('crosshair'), fire: $('b-fire'), aim: $('b-aim'), run: $('b-run'), graze: $('b-graze'), fps: $('fps'),
+  crosshair: $('crosshair'), fire: $('b-fire'), aim: $('b-aim'), run: $('b-run'), graze: $('b-graze'), jump: $('b-jump'), fps: $('fps'),
 };
 for (const el of Array.from(document.querySelectorAll<HTMLElement>('#buttons .act'))) {
   input.bindButton(el, el.dataset.a as ButtonAction);
@@ -184,7 +184,7 @@ const TUTORIAL = [
   },
   {
     t: 'Comandi',
-    p: ['Joystick a sinistra · trascina a destra per guardare (pizzica = zoom).', 'BRUCA, BELA, CORRI. Quando muovi la visuale la testa la segue: non fissare nessuno.'],
+    p: ['Joystick a sinistra · trascina a destra per guardare (pizzica = zoom).', 'BRUCA, BELA, CORRI, SALTA: in corsa atterri rotolando. Quando muovi la visuale la testa la segue: non fissare nessuno.'],
   },
   {
     t: 'Mira e spara',

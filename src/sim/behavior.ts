@@ -16,6 +16,7 @@ export interface Intent {
   vz: number;
   graze: boolean;
   bleat: boolean;
+  jump: boolean;
   headYawRel: number;
   headPitch: number;
 }
@@ -141,6 +142,8 @@ export class CalmBrain {
 
     if (this.state !== 'graze' && this.state !== 'drink' && this.rng.chance(b.bleatPerSecond * dt)) bleat = true;
 
+    const jump = this.state !== 'graze' && !this.drinking && this.rng.chance(this.cfg.jump.calmPerSecond * dt);
+
     let vx = 0;
     let vz = 0;
     let graze = false;
@@ -195,7 +198,7 @@ export class CalmBrain {
       this.lookUntil = now + this.rng.range(b.lookMin, b.lookMax);
     }
 
-    return { vx, vz, graze, bleat, headYawRel: this.headYaw, headPitch: this.headPitch };
+    return { vx, vz, graze, bleat, jump, headYawRel: this.headYaw, headPitch: this.headPitch };
   }
 
   private chooseWalk(
@@ -246,6 +249,11 @@ export class CalmBrain {
     const travel = Math.hypot(this.tx - self.x, this.tz - self.z) / Math.max(0.3, this.cfg.flock.walkSpeed * this.speedF);
     this.until = now + Math.max(1.5, travel * 1.6 + 1);
   }
+}
+
+/** In fuga si salta (e si rotola) ogni tanto: stessa regola per pecore vere e bot. */
+export function panicJump(rng: Rng, cfg: Config, self: { vx: number; vz: number }, dt: number): boolean {
+  return Math.hypot(self.vx, self.vz) > cfg.jump.rollMinSpeed && rng.chance(cfg.jump.panicPerSecond * dt);
 }
 
 export interface PanicMemory {

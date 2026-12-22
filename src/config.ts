@@ -66,6 +66,20 @@ export const CONFIG = {
     wiggleTime: 0.6,
     wiggleStrength: 1.0,
   },
+  jump: {
+    airTime: 0.5,
+    height: 0.8,
+    rollTime: 0.5,
+    /** Sopra questa velocità si atterra rotolando. */
+    rollMinSpeed: 3,
+    /** Velocità durante la rotolata, rispetto allo stacco. */
+    rollSpeed: 0.85,
+    /** Pausa minima dopo l'atterraggio (s). */
+    cooldown: 0.3,
+    /** Saltano anche le pecore vere (e i bot): da calme ogni tanto, più spesso in fuga. */
+    calmPerSecond: 0.006,
+    panicPerSecond: 0.06,
+  },
   behavior: {
     grazeMin: 3,
     grazeMax: 11,

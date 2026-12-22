@@ -1,5 +1,5 @@
 import type { BotDifficulty, Config } from '../config';
-import { CalmBrain, newPanicMemory, panicDesire, type PanicMemory } from '../sim/behavior';
+import { CalmBrain, newPanicMemory, panicDesire, panicJump, type PanicMemory } from '../sim/behavior';
 import { clamp, wrapAngle, yawOf, type Vec2 } from '../sim/math';
 import { Rng } from '../sim/rng';
 import { PANIC_KINDS, emptyCommand, type BotView, type Command, type PanicKind, type PublicSheep } from '../sim/types';
@@ -125,6 +125,7 @@ export class BotBrain {
         this.applyVelocity(cmd, des.vx, des.vz);
         cmd.lookYaw = des.look ? yawOf(des.look.x - self.x, des.look.z - self.z) : self.yaw;
         cmd.lookPitch = this.cfg.panic.headPitch;
+        cmd.jump = panicJump(this.rng, this.cfg, self, dt);
         return cmd;
       }
     }
@@ -151,6 +152,7 @@ export class BotBrain {
     this.applyVelocity(cmd, intent.vx, intent.vz);
     cmd.graze = intent.graze;
     cmd.bleat = intent.bleat;
+    cmd.jump = intent.jump;
     cmd.lookPitch = intent.graze ? -1 : intent.headPitch;
     cmd.lookYaw = self.yaw + intent.headYawRel;
 

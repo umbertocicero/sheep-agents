@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Config } from '../config';
 import type { Role } from '../sim/types';
+import { lerpPhase } from '../sim/jump';
 import { lerp, wrapAngle } from '../sim/math';
 import { flatMat, glassesGeometry, gunGeometry, sheepBodyGeometry, sheepHeadGeometry, sheepLegGeometry, shadowGeometry } from './geometry';
 
@@ -22,6 +23,9 @@ export interface SheepView {
   alive: boolean;
   deathTime: number;
   bleatUntil: number;
+  /** Fase del salto a fine e a inizio tick: 0 = a terra, 0..1 = in aria, 1..2 = rotolata. */
+  jump: number;
+  pjump: number;
   agent: { aimT: number } | null;
 }
 
@@ -132,6 +136,23 @@ export class SheepRenderer {
       let drop = 0;
       let legSwingK = 0.55 * moving + 0.25 * running;
       let legUp = 0;
+      let flip = 0;
+      let tuck = 0;
+      const jump = sh.alive ? lerpPhase(sh.pjump, sh.jump, alpha) : 0;
+      if (jump > 0) legSwingK = 0;
+      if (jump > 0 && jump <= 1) {
+        // In aria: muso su allo stacco, giù prima di toccare terra; zampe distese.
+        bob = 4 * jump * (1 - jump) * sim.cfg.jump.height;
+        flip = -0.35 * Math.sin(jump * Math.PI * 2);
+        tuck = -0.7 * Math.sin(jump * Math.PI);
+      } else if (jump > 1) {
+        // Rotolata: capriola in avanti, raccolta e vicina a terra.
+        const k = jump - 1;
+        flip = Math.PI * 2 * k * (1.4 - 0.4 * k);
+        tuck = 1.5 * Math.min(1, Math.sin(k * Math.PI) * 2);
+        bob = 0;
+        drop = -0.12 * Math.sin(k * Math.PI);
+      }
       if (!sh.alive) {
         const t = Math.max(0, now - sh.deathTime);
         const k = Math.min(1, t / 0.45);
@@ -153,18 +174,28 @@ export class SheepRenderer {
         this.mTmp.makeTranslation(0, -0.75, 0);
         this.mBody.multiply(this.mTmp);
       }
+      if (flip !== 0) {
+        this.mTmp.makeTranslation(0, 0.72, 0);
+        this.mBody.multiply(this.mTmp);
+        this.mTmp.makeRotationX(flip);
+        this.mBody.multiply(this.mTmp);
+        this.mTmp.makeTranslation(0, -0.72, 0);
+        this.mBody.multiply(this.mTmp);
+      }
       if (hidden) {
         this.body.setMatrixAt(i, this.zero);
       } else this.body.setMatrixAt(i, this.mBody);
 
       // testa
-      const graze = Math.max(0, -sh.headPitch);
+      const curl = Math.max(0, tuck) / 1.5;
+      const headPitch = lerp(sh.headPitch, -1, curl);
+      const graze = Math.max(0, -headPitch);
       const bleatShake = sh.alive && now < sh.bleatUntil ? Math.sin(now * 40) * 0.08 : 0;
       const chew = sh.grazing ? Math.sin(now * 9 + i) * 0.05 : 0;
       this.mHead.copy(this.mBody);
       this.mTmp.makeTranslation(0, 0.92 - graze * 0.38, 0.52 + graze * 0.06);
       this.mHead.multiply(this.mTmp);
-      this.q.setFromEuler(this.e.set(-(sh.headPitch + (bleatShake ? 0.35 : 0)) + chew, sh.headYaw, bleatShake, 'YXZ'));
+      this.q.setFromEuler(this.e.set(-(headPitch + (bleatShake ? 0.35 : 0)) + chew, sh.headYaw * (1 - curl), bleatShake, 'YXZ'));
       this.mTmp.makeRotationFromQuaternion(this.q);
       this.mHead.multiply(this.mTmp);
       this.head.setMatrixAt(i, hidden ? this.zero : this.mHead);
@@ -173,7 +204,7 @@ export class SheepRenderer {
       for (let l = 0; l < 4; l++) {
         const [lx, lz] = LEGS[l];
         const sign = l === 0 || l === 3 ? 1 : -1;
-        const swing = Math.sin(a.phase) * legSwingK * sign + legUp * sign;
+        const swing = Math.sin(a.phase) * legSwingK * sign + legUp * sign + tuck * (lz > 0 ? 1 : -1);
         this.mPart.copy(this.mBody);
         this.mTmp.makeTranslation(lx, 0.52, lz);
         this.mPart.multiply(this.mTmp);

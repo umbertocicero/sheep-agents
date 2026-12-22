@@ -1,5 +1,6 @@
 import { cloneConfig, type Config } from '../config';
-import { CalmBrain, newPanicMemory, panicDesire, type NeighborLike, type PanicMemory } from './behavior';
+import { CalmBrain, newPanicMemory, panicDesire, panicJump, type NeighborLike, type PanicMemory } from './behavior';
+import { isJumping, jumpPhase, newJump, stepJump, type Jumper } from './jump';
 import { approach, approachAngle, clamp, wrapAngle, yawOf } from './math';
 import type { GameMode } from './modes/gameMode';
 import { Rng } from './rng';
@@ -23,7 +24,7 @@ export interface AgentState {
   lookPitch: number;
 }
 
-export interface Sheep {
+export interface Sheep extends Jumper {
   id: number;
   role: Role;
   x: number;
@@ -47,6 +48,11 @@ export interface Sheep {
   killedBy: number;
   grazing: boolean;
   bleatUntil: number;
+  /** Vuole saltare in questo tick. */
+  wantsJump: boolean;
+  /** Fase del salto da disegnare, a fine e a inizio tick. */
+  jump: number;
+  pjump: number;
   // Pecore normali
   brain: CalmBrain | null;
   dumb: boolean;
@@ -150,6 +156,7 @@ export class Simulation {
         id: i, role: 'normal', x: p.x, z: p.z, vx: 0, vz: 0, px: p.x, pz: p.z, pyaw: yaw, yaw,
         headYaw: 0, headPitch: 0, targetHeadYaw: 0, targetHeadPitch: 0, dvx: 0, dvz: 0,
         accel: this.cfg.flock.accel, alive: true, deathTime: -1, killedBy: -1, grazing: false, bleatUntil: 0,
+        ...newJump(), wantsJump: false, jump: 0, pjump: 0,
         brain: new CalmBrain(this.rng, this.cfg), dumb: this.rng.chance(this.cfg.panic.dumbFraction),
         panicSerial: -1, panicReactAt: null, panicIgnore: false, panicTail: 0,
         panicMem: newPanicMemory(this.rng, this.cfg), inPanic: false, stuckT: 0, wiggleUntil: 0, wiggleSign: 1,
@@ -279,10 +286,13 @@ export class Simulation {
       s.px = s.x;
       s.pz = s.z;
       s.pyaw = s.yaw;
+      s.pjump = s.jump;
+      s.wantsJump = false;
     }
     for (const s of alive) {
       if (s.role === 'normal') this.updateNormal(s, alive, now, dt);
       else this.updateAgent(s, cmds[s.id] ?? emptyCommand(s.id, s.agent!.lookYaw), now, dt);
+      this.updateJump(s, dt);
     }
 
     this.integrate(alive, dt);
@@ -310,6 +320,21 @@ export class Simulation {
     if (!(back > 0)) return s;
     const h = this.history[this.history.length - 1 - back];
     return { x: h[s.id * 2], z: h[s.id * 2 + 1] };
+  }
+
+  /** Durante il salto comanda lo slancio: stessa regola per tutte le pecore. */
+  private updateJump(s: Sheep, dt: number): void {
+    const before = s.jumpT;
+    const push = stepJump(s, s.wantsJump, this.cfg, dt);
+    const air = this.cfg.jump.airTime;
+    if (s.jumpT === 0) this.events.push({ type: 'jump', id: s.id, x: s.x, z: s.z });
+    else if (before < air && s.jumpT >= air) this.events.push({ type: 'land', id: s.id, x: s.x, z: s.z, roll: s.jumpRoll });
+    s.jump = jumpPhase(s, this.cfg);
+    if (!push) return;
+    s.dvx = push.vx;
+    s.dvz = push.vz;
+    s.accel = this.cfg.flock.panicAccel;
+    s.grazing = false;
   }
 
   private neighborsOf(s: Sheep, alive: Sheep[], radius: number): NeighborLike[] {
@@ -362,6 +387,7 @@ export class Simulation {
       } else s.targetHeadYaw = 0;
       s.targetHeadPitch = this.cfg.panic.headPitch;
       this.applyStuckWiggle(s, now, dt);
+      s.wantsJump = panicJump(this.rng, this.cfg, s, dt);
       return;
     }
 
@@ -379,6 +405,7 @@ export class Simulation {
     s.grazing = intent.graze && Math.hypot(s.vx, s.vz) < 0.4;
     s.targetHeadYaw = intent.headYawRel;
     s.targetHeadPitch = intent.headPitch;
+    s.wantsJump = intent.jump;
     if (intent.bleat) this.bleat(s, now);
   }
 
@@ -415,7 +442,8 @@ export class Simulation {
     a.lookYaw = Number.isFinite(cmd.lookYaw) ? cmd.lookYaw : a.lookYaw;
     a.lookPitch = Number.isFinite(cmd.lookPitch) ? cmd.lookPitch : 0;
 
-    const wantsAim = cmd.aim && a.shots > 0;
+    const wantsAim = cmd.aim && a.shots > 0 && !isJumping(s, this.cfg);
+    s.wantsJump = cmd.jump && !wantsAim;
     if (wantsAim) {
       if (a.aimT === 0) this.events.push({ type: 'draw', id: s.id });
       a.aimT = Math.min(ac.drawTime, a.aimT + dt);
@@ -600,7 +628,7 @@ export class Simulation {
     return {
       id: s.id, x: s.x, z: s.z, vx: s.vx, vz: s.vz, yaw: s.yaw, headYaw: s.headYaw, headPitch: s.headPitch,
       grazing: s.grazing, bleating: this.time < s.bleatUntil, alive: s.alive, deathTime: s.deathTime,
-      revealed: this.isRevealed(s), aimProgress: a ? a.aimT / this.cfg.agent.drawTime : 0,
+      revealed: this.isRevealed(s), aimProgress: a ? a.aimT / this.cfg.agent.drawTime : 0, jump: s.jump,
     };
   }
 

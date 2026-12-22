@@ -27,7 +27,7 @@ Prima di un commit: `npm test && npm run build`.
 - Il client non deve mai ricevere ruoli, seed o l'abbinamento nome-pecora prima della fine della partita. C'è un test.
 - Agenti mimetizzati e pecore vere devono essere indistinguibili a vista, testa compresa: lo sguardo del giocatore passa da `src/game/headLook.ts`.
 - Il client invia solo comandi; il server valida tutto. I nomi dei giocatori si mostrano con `textContent`.
-- Se cambi il movimento in `simulation.ts`, aggiorna `src/net/predict.ts`: un test confronta i due.
+- Se cambi il movimento in `simulation.ts`, aggiorna `src/net/predict.ts`: un test confronta i due. Il salto sta in `src/sim/jump.ts`, usato da entrambi.
 - Si gioca soprattutto da iPhone in orizzontale: verifica le schermate a 844×390 e a 844×280 (Safari con le barre visibili).
 - Stile e nomi originali: non imitare Pigeon Agents o altri giochi.
 
