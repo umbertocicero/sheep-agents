@@ -1,13 +1,14 @@
 import { bleatVoices } from '../audio/bleats';
 import type { Sfx } from '../audio/sfx';
 import { BotBrain } from '../bots/botBrain';
-import { cloneConfig, type Config, type Difficulty } from '../config';
+import { CONFIG, cloneConfig, type Config, type Difficulty } from '../config';
 import type { Input } from '../input/input';
 import type { AimProbe, GameRenderer } from '../render/renderer';
 import { isJumping } from '../sim/jump';
 import { clamp, yawOf } from '../sim/math';
 import { ClassicMode } from '../sim/modes/classic';
 import { Rng, deriveSeed } from '../sim/rng';
+import { pointsLabel } from '../sim/score';
 import { Simulation } from '../sim/simulation';
 import type { Command, MatchResult, PanicKind, SimEvent } from '../sim/types';
 import { Coach } from './coach';
@@ -229,8 +230,8 @@ export class Match {
           fx.woolPuff(e.x, e.z, 26, 0.9, 1.2);
           this.sfx.poof(e.x, e.z);
           if (e.id === p.id) this.playerDied();
-          else if (e.wasAgent) this.toast(e.by === p.id ? 'Agente eliminato!' : 'Un agente è caduto!', 2.2);
-          else if (e.by === p.id) this.toast('Era una pecora vera!', 2.2);
+          else if (e.wasAgent) this.toast(e.by === p.id ? `Agente eliminato! +${pointsLabel(CONFIG.score.agent)}` : 'Un agente è caduto!', 2.2);
+          else if (e.by === p.id) this.toast(`Era una pecora vera! ${pointsLabel(-CONFIG.score.innocent)}`, 2.2);
           break;
         case 'penalty':
           if (e.id === p.id) setTimeout(() => this.toast('Rivelato +5 s', 2.2), 900);

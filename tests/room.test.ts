@@ -361,6 +361,17 @@ describe('partita online', () => {
     expect(a.room.players.some((q) => q.out)).toBe(false);
   });
 
+  it('in due fino allo scadere: chi ha colpito una pecora vera perde', () => {
+    const { bed, a, sa } = playing();
+    const sim = (bed.room as unknown as { sim: Simulation }).sim;
+    sim.sheep[sa].agent!.innocentHits = 1;
+    bed.run(sim.mode.duration + 1);
+    const end = a.last('end')!;
+    expect(end.reason).toBe('timeout-points');
+    expect(end.draw).toBe(false);
+    expect(end.agents.find((x) => x.winner)!.sheep).not.toBe(sa);
+  });
+
   it('mirare e sparare funziona anche se lo sparo arriva un attimo prima della pistola pronta', () => {
     const { bed, a, sa } = playing();
     a.tell(still(1, FLAG.aim));

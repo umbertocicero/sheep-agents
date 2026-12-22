@@ -1,27 +1,19 @@
 import type { GameMode } from './gameMode';
+import { compareTally } from '../score';
 import type { Sheep, Simulation } from '../simulation';
 import type { MatchResult } from '../types';
 
-/** A tempo scaduto vince chi ha più eliminazioni; a pari merito è pareggio. */
+/** A tempo scaduto vince, tra i vivi, chi è primo in classifica; se i primi sono pari è pareggio. */
 export function timeoutResult(alive: readonly Sheep[], endedAt: number): MatchResult {
-  let best = -1;
-  let bestId: number | null = null;
-  let tie = false;
-  for (const a of alive) {
-    const k = a.agent!.kills;
-    if (k > best) {
-      best = k;
-      bestId = a.id;
-      tie = false;
-    } else if (k === best) tie = true;
-  }
-  if (tie || best <= 0) return { winnerId: null, draw: true, reason: 'timeout-draw', endedAt };
-  return { winnerId: bestId, draw: false, reason: 'timeout-kills', endedAt };
+  const tally = (s: Sheep) => ({ kills: s.agent!.kills, innocent: s.agent!.innocentHits });
+  const [first, second] = [...alive].sort((a, b) => compareTally(tally(a), tally(b)));
+  if (compareTally(tally(first), tally(second)) === 0) return { winnerId: null, draw: true, reason: 'timeout-draw', endedAt };
+  return { winnerId: first.id, draw: false, reason: 'timeout-points', endedAt };
 }
 
 /**
  * "Ultimo agente": 1 giocatore + N bot nascosti nel gregge.
- * Vince l'ultimo agente vivo; a tempo scaduto chi ha più eliminazioni;
+ * Vince l'ultimo agente vivo; a tempo scaduto chi ha più punti;
  * altrimenti pareggio. Se il giocatore viene eliminato i bot continuano e lui guarda.
  */
 export class ClassicMode implements GameMode {
