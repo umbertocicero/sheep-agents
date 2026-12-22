@@ -49,6 +49,11 @@ const LEGS: [number, number][] = [[0.2, 0.33], [-0.2, 0.33], [0.2, -0.36], [-0.2
 const NECK_Y = 0.86;
 const NECK_Z = 0.4;
 
+/** Zampa anteriore destra: è quella che impugna la pistola. */
+const GUN_LEG = 1;
+/** Angolo della zampa alzata per mirare (0 = a terra). */
+const AIM_LIFT = 1.72;
+
 function easeOutBack(t: number): number {
   const c1 = 1.70158;
   const c3 = c1 + 1;
@@ -76,6 +81,7 @@ export class SheepRenderer {
   private readonly mTmp = new THREE.Matrix4();
   private readonly mHead = new THREE.Matrix4();
   private readonly mPart = new THREE.Matrix4();
+  private readonly mArm = new THREE.Matrix4();
   private readonly q = new THREE.Quaternion();
   private readonly e = new THREE.Euler();
   private readonly v = new THREE.Vector3();
@@ -91,7 +97,7 @@ export class SheepRenderer {
     this.neck = new THREE.InstancedMesh(sheepNeckGeometry(), mat, count);
     this.jaw = new THREE.InstancedMesh(sheepJawGeometry(), mat, count);
     this.legs = new THREE.InstancedMesh(sheepLegGeometry(), mat, count * 4);
-    this.glasses = new THREE.InstancedMesh(glassesGeometry(), softMat(), count);
+    this.glasses = new THREE.InstancedMesh(glassesGeometry(), new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x5f8f78, shininess: 60 }), count);
     this.gun = new THREE.InstancedMesh(gunGeometry(), flatMat(), count);
     this.shadow = new THREE.InstancedMesh(
       shadowGeometry(),
@@ -131,13 +137,19 @@ export class SheepRenderer {
       const a = this.anim[i];
       const x = lerp(sh.px, sh.x, alpha);
       const z = lerp(sh.pz, sh.z, alpha);
-      const yaw = sh.pyaw + wrapAngle(sh.yaw - sh.pyaw) * alpha;
+      const simYaw = sh.pyaw + wrapAngle(sh.yaw - sh.pyaw) * alpha;
+      const agent = sh.agent;
+      const aimP = agent && sh.alive ? Math.min(1, agent.aimT / sim.cfg.agent.drawTime) : 0;
+      // Con la pistola in pugno tutto il corpo si gira verso il bersaglio.
+      const aim = THREE.MathUtils.smoothstep(aimP, 0, 1);
+      const yaw = simYaw + sh.headYaw * aim;
+      const headYaw = sh.headYaw * (1 - aim);
       const speed = Math.hypot(sh.vx, sh.vz);
       a.speed = lerp(a.speed, speed, Math.min(1, dt * 10));
       a.phase += dt * (4 + a.speed * 5.5) * Math.min(1, a.speed / 0.3);
       a.x = x;
       a.z = z;
-      a.yaw = yaw;
+      a.yaw = simYaw;
 
       const hidden = i === hideId;
       const moving = Math.min(1, a.speed / 1.2);
@@ -185,7 +197,7 @@ export class SheepRenderer {
       const headZ = 0.66 + graze * 0.12;
       this.mTmp.makeTranslation(0, headY, headZ);
       this.mHead.multiply(this.mTmp);
-      this.q.setFromEuler(this.e.set(-(sh.headPitch + (bleating ? 0.35 : 0)) + chew, sh.headYaw, bleatShake, 'YXZ'));
+      this.q.setFromEuler(this.e.set(-(sh.headPitch + (bleating ? 0.35 : 0)) + chew, headYaw, bleatShake, 'YXZ'));
       this.mTmp.makeRotationFromQuaternion(this.q);
       this.mHead.multiply(this.mTmp);
       this.head.setMatrixAt(i, hidden ? this.zero : this.mHead);
@@ -214,17 +226,23 @@ export class SheepRenderer {
         const sign = l === 0 || l === 3 ? 1 : -1;
         const swing = Math.sin(a.phase) * legSwingK * sign + legUp * sign;
         this.mPart.copy(this.mBody);
-        this.mTmp.makeTranslation(lx, 0.52, lz);
-        this.mPart.multiply(this.mTmp);
-        this.mTmp.makeRotationX(swing);
-        this.mPart.multiply(this.mTmp);
+        if (l === GUN_LEG && aim > 0) {
+          // La zampa si alza in avanti, un po' in fuori per non coprire il muso.
+          this.q.setFromEuler(this.e.set(lerp(swing, -AIM_LIFT - sh.headPitch * 0.6, aim), -0.12 * aim, 0, 'YXZ'));
+          this.mTmp.compose(this.v.set(lerp(lx, -0.33, aim), lerp(0.52, 0.72, aim), lerp(lz, 0.46, aim)), this.q, this.s.set(1, 1, 1));
+          this.mPart.multiply(this.mTmp);
+          this.mArm.copy(this.mPart);
+        } else {
+          this.mTmp.makeTranslation(lx, 0.52, lz);
+          this.mPart.multiply(this.mTmp);
+          this.mTmp.makeRotationX(swing);
+          this.mPart.multiply(this.mTmp);
+        }
         this.legs.setMatrixAt(i * 4 + l, hidden ? this.zero : this.mPart);
       }
 
       // occhiali e pistola (solo agenti rivelati)
-      const agent = sh.agent;
       const revealed = sim.isRevealed(sh);
-      const aimP = agent ? agent.aimT / sim.cfg.agent.drawTime : 0;
       let gS = 0;
       if (revealed) gS = aimP > 0 ? easeOutBack(Math.min(1, aimP * 1.6)) : 1;
       if (!sh.alive && agent) gS = 1; // da morto si scopre l'agente
@@ -236,10 +254,10 @@ export class SheepRenderer {
         this.glasses.setMatrixAt(i, this.mPart);
       } else this.glasses.setMatrixAt(i, this.zero);
       if (gunS > 0.001 && !hidden) {
-        this.mPart.copy(this.mHead);
-        this.mTmp.makeTranslation(0.2, -0.14 + (1 - gunS) * -0.3, 0.32);
-        this.mPart.multiply(this.mTmp);
-        this.mTmp.makeScale(gunS * 1.2, gunS * 1.2, gunS * 1.2);
+        // Stretta nello zoccolo: segue la zampa e resta parallela al terreno.
+        this.mPart.copy(this.mArm);
+        this.q.setFromEuler(this.e.set(AIM_LIFT, 0.12, 0, 'XYZ'));
+        this.mTmp.compose(this.v.set(0, -0.52, 0.01), this.q, this.s.setScalar(gunS * 1.15));
         this.mPart.multiply(this.mTmp);
         this.gun.setMatrixAt(i, this.mPart);
       } else this.gun.setMatrixAt(i, this.zero);

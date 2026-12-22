@@ -231,26 +231,43 @@ export function sheepLegGeometry(): THREE.BufferGeometry {
   return merge(parts);
 }
 
+/** Occhiali da agente: lenti nere strette e squadrate, montatura sottile di metallo. */
 export function glassesGeometry(): THREE.BufferGeometry {
-  const BLACK = 0x0c0c11;
+  const LENS = 0x070b09;
+  const METAL = 0x8b939c;
+  // Profilo della lente, da interno a esterno: bordo alto dritto, angolo esterno affilato.
+  const outline: [number, number][] = [
+    [-0.09, 0.03], [-0.075, 0.05], [0.1, 0.06], [0.122, 0.042], [0.1, -0.02], [0.055, -0.045], [-0.05, -0.042], [-0.085, -0.014],
+  ];
   const parts: THREE.BufferGeometry[] = [];
   for (const sx of [-1, 1]) {
-    const lens = (geo: THREE.BufferGeometry) => parts.push(at(geo, sx * 0.116, 0.066, 0.282, 0, sx * 0.42, 0));
-    lens(loft([[-0.014, 0, 0.098, 0.078], [0.014, 0, 0.098, 0.078]], 12, solid(BLACK)));
-    // riflesso
-    lens(paint(at(new THREE.BoxGeometry(0.06, 0.013, 0.004), -0.012, 0.022, 0.016, 0, 0, 0.5), 0x9fd2ff));
+    const place = (geo: THREE.BufferGeometry) => parts.push(at(geo, sx * 0.112, 0.068, 0.27, 0, sx * 0.4, 0));
+    const shape = new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x * sx, y)));
+    place(paint(new THREE.ExtrudeGeometry(shape, { depth: 0.018, bevelEnabled: false }), LENS));
+    // bordo superiore
+    place(paint(at(new THREE.BoxGeometry(0.2, 0.01, 0.026), sx * 0.014, 0.058, 0.009, 0, 0, sx * 0.055), METAL));
+    // riflesso obliquo
+    place(paint(at(new THREE.BoxGeometry(0.01, 0.055, 0.002), sx * 0.035, 0.01, 0.0195, 0, 0, -0.6), 0x6fae8e));
+    // guscio scuro: di lato l'occhio non si vede
+    parts.push(at(ball(LENS, 0, 0, 0, 0.068, 0.067, 0.052), sx * 0.108, 0.066, 0.2, 0, sx * 0.55, 0));
     // stanghette
-    parts.push(paint(at(new THREE.BoxGeometry(0.018, 0.022, 0.24), sx * 0.185, 0.085, 0.14, 0, sx * 0.05), BLACK));
+    parts.push(paint(at(new THREE.BoxGeometry(0.01, 0.014, 0.26), sx * 0.2, 0.095, 0.1, 0, sx * 0.08), METAL));
   }
-  parts.push(paint(at(new THREE.BoxGeometry(0.07, 0.022, 0.022), 0, 0.085, 0.312), BLACK));
+  parts.push(paint(at(new THREE.BoxGeometry(0.075, 0.01, 0.014), 0, 0.09, 0.318), METAL));
   return merge(parts);
 }
 
+/** Pistola: l'origine è l'impugnatura, la canna punta verso +Z. */
 export function gunGeometry(): THREE.BufferGeometry {
+  const STEEL = 0x6a717b;
+  const DARK = 0x23262b;
   const parts: THREE.BufferGeometry[] = [];
-  parts.push(paint(at(new THREE.BoxGeometry(0.08, 0.1, 0.32), 0, 0, 0.12), 0x2b2f36, 0.03, 1));
-  parts.push(paint(at(new THREE.BoxGeometry(0.07, 0.16, 0.08), 0, -0.1, 0.0, -0.3), 0x5a3b26, 0.03, 2));
-  parts.push(paint(at(new THREE.CylinderGeometry(0.025, 0.025, 0.2, 6), 0, 0.01, 0.36, Math.PI / 2), 0x1a1c20, 0, 3));
+  parts.push(paint(at(new THREE.BoxGeometry(0.066, 0.07, 0.4), 0, 0.105, 0.13), STEEL, 0.02, 1)); // carrello
+  parts.push(paint(at(new THREE.BoxGeometry(0.058, 0.04, 0.34), 0, 0.055, 0.12), DARK, 0.02, 2)); // fusto
+  parts.push(paint(at(new THREE.BoxGeometry(0.056, 0.2, 0.09), 0, -0.04, -0.01, 0.22), DARK, 0.02, 3)); // impugnatura
+  parts.push(paint(at(new THREE.TorusGeometry(0.036, 0.008, 4, 10), 0, 0.02, 0.085, 0, Math.PI / 2), DARK)); // ponticello
+  parts.push(paint(at(new THREE.CylinderGeometry(0.02, 0.02, 0.03, 8), 0, 0.105, 0.34, Math.PI / 2), 0x0b0c0e)); // volata
+  for (const z of [-0.05, 0.31]) parts.push(paint(at(new THREE.BoxGeometry(0.014, 0.018, 0.02), 0, 0.148, z), DARK)); // mire
   return merge(parts);
 }
 
