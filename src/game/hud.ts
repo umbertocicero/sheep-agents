@@ -31,7 +31,7 @@ export interface HudState {
   dancing: boolean;
   /** Il colpo prenderà la pecora sotto il mirino. */
   onTarget: boolean;
-  /** Il colpo prenderà un'altra pecora, più vicina. */
+  /** Il colpo prenderà un'altra pecora o un oggetto, più vicini. */
   wrongTarget: boolean;
   /** SPARA toccato durante l'estrazione: il colpo partirà appena pronto. */
   queued: boolean;

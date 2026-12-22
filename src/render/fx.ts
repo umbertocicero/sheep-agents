@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { MUZZLE } from '../sim/world';
 import { flatMat, paint } from './geometry';
 
 interface Puff {
@@ -146,7 +147,7 @@ export class Fx {
     });
   }
 
-  shot(x: number, z: number, tx: number, tz: number, ground = false): void {
+  shot(x: number, z: number, tx: number, ty: number, tz: number): void {
     const dx = tx - x;
     const dz = tz - z;
     const d = Math.hypot(dx, dz) || 1;
@@ -154,13 +155,14 @@ export class Fx {
     const ahead = Math.min(1.4, d * 0.6);
     const mx = x + (dx / d) * ahead - (dz / d) * 0.4;
     const mz = z + (dz / d) * ahead + (dx / d) * 0.4;
-    const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(mx, 0.92, mz), new THREE.Vector3(tx, ground ? 0.03 : 0.85, tz)]);
+    const my = MUZZLE + ((ty - MUZZLE) * ahead) / d;
+    const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(mx, my, mz), new THREE.Vector3(tx, Math.max(0.03, ty), tz)]);
     const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xfff3a0, transparent: true, opacity: 1 }));
     const flash = new THREE.Mesh(
       new THREE.IcosahedronGeometry(0.35, 0),
       new THREE.MeshBasicMaterial({ color: 0xffd24a, transparent: true, opacity: 1 }),
     );
-    flash.position.set(mx, 0.92, mz);
+    flash.position.set(mx, my, mz);
     this.group.add(line, flash);
     this.tracers.push({ line, flash, t: 0 });
   }

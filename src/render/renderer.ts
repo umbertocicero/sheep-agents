@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import type { Config } from '../config';
-import { lerp, yawOf } from '../sim/math';
+import { clamp, lerp, yawOf } from '../sim/math';
 import { traceShot } from '../sim/shot';
 import type { SimEvent } from '../sim/types';
-import type { World } from '../sim/world';
+import { MUZZLE, type World } from '../sim/world';
 import { CameraRig } from './cameraRig';
 import { buildEnvironment, type Environment } from './environment';
 import { Fx, type ShardStyle } from './fx';
@@ -15,6 +15,13 @@ const HAY: ShardStyle = { colors: [0xe2c25a, 0xcfa944, 0xf0da8a], size: [0.4, 0.
 const LEAVES: ShardStyle = { colors: [0x5c9a3a, 0x37783f, 0x6aa843], size: [0.26, 0.03, 0.2], gravity: 3.5 };
 const DUST = 0xdcc496;
 const SMOKE = 0x5a5550;
+/** Di lato una pecora è più lunga che larga: anche muso e coda contano come bersaglio (m). */
+const AIM_RADIUS = 0.75;
+/** Quanto lontano dal centro di una pecora può passare il colpo (m). */
+const AIM_EDGE = 0.5;
+/** Guardando oltre il recinto si mira a un punto così lontano (m). */
+const AIM_FAR = 60;
+
 /** Cosa c'è sotto il mirino e chi verrebbe colpito sparando adesso. */
 export interface AimProbe {
   x: number;
@@ -23,8 +30,10 @@ export interface AimProbe {
   sheepId: number | null;
   /** Quella che il colpo prenderebbe davvero: può essercene un'altra in mezzo. */
   hitId: number | null;
-  /** Mirando a terra il colpo finisce lì (m dalla propria pecora). */
-  reach?: number;
+  /** Un oggetto vicino ferma il colpo prima del punto mirato. */
+  blocked: boolean;
+  /** Di quanto sale il colpo per ogni metro. */
+  slope: number;
 }
 
 export class GameRenderer {
@@ -117,10 +126,10 @@ export class GameRenderer {
         fx.woolPuff(cx, cz, gone ? 18 : 5, 1.2, power * 0.8, SMOKE);
         break;
       case 'tree':
-        fx.burst(e.x - e.dx * 0.1, 0.9, e.z - e.dz * 0.1, n, WOOD, power, e.dx, e.dz);
+        fx.burst(e.x - e.dx * 0.1, e.y, e.z - e.dz * 0.1, n, WOOD, power, e.dx, e.dz);
         break;
       default:
-        fx.burst(cx, 0.9, cz, n, WOOD, power, e.dx, e.dz);
+        fx.burst(cx, e.y, cz, n, WOOD, power, e.dx, e.dz);
     }
   }
 
@@ -228,77 +237,46 @@ export class GameRenderer {
   aimProbe(sim: SimView, selfId: number): AimProbe {
     const at = this.aimPoint(sim, selfId);
     const me = sim.sheep[selfId];
-    const victim = (p: { x: number; z: number; reach?: number }) => traceShot(me, yawOf(p.x - me.x, p.z - me.z), sim.sheep, this.world, sim.cfg, p.reach).hitId;
-    const hitId = victim(at);
-    if (at.sheepId !== null || hitId !== null) return { ...at, hitId };
-    // Nessuna pecora in gioco: si mira all'oggetto inquadrato, se il colpo ci arriva.
-    const thing = this.aimedObject(selfId);
-    return thing && victim(thing) === null ? { ...thing, sheepId: null, hitId } : { ...at, hitId };
+    const far = Math.max(0.5, Math.hypot(at.x - me.x, at.z - me.z));
+    const slope = (at.y - MUZZLE) / far;
+    const { hitId, dist } = traceShot(me, yawOf(at.x - me.x, at.z - me.z), sim.sheep, this.world, sim.cfg, slope);
+    const blocked = hitId === null && dist < Math.min(sim.cfg.agent.range, far) - 0.8;
+    return { x: at.x, z: at.z, sheepId: at.sheepId, hitId, blocked, slope };
   }
 
-  private aimPoint(sim: SimView, selfId: number): Omit<AimProbe, 'hitId'> {
+  /** La prima cosa sotto il mirino: pecora, oggetto, erba, o un punto lontano se si guarda oltre tutto. */
+  private aimPoint(sim: SimView, selfId: number): { x: number; y: number; z: number; sheepId: number | null } {
     this.raycaster.setFromCamera(this.ndc, this.camera);
-    const ray = this.raycaster.ray;
-    let best = Infinity;
-    let bestId: number | null = null;
-    const { x: mx, z: mz } = this.sheep.position(selfId);
+    const { origin: o, direction: d } = this.raycaster.ray;
+    const flat = Math.max(1e-3, Math.hypot(d.x, d.z));
+    const dx = d.x / flat;
+    const dz = d.z / flat;
+    const slope = d.y / flat;
+    // Si parte dall'altezza della propria pecora: ciò che sta tra lei e la telecamera non conta.
+    const me = this.sheep.position(selfId);
+    const start = Math.max(0, (me.x - o.x) * dx + (me.z - o.z) * dz);
+    let reach = start + this.world.shotHit(o.x + dx * start, o.z + dz * start, dx, dz, AIM_FAR, Math.max(0.01, o.y + slope * start), slope).dist;
+    let sheepId: number | null = null;
     for (const s of sim.sheep) {
       if (s.id === selfId || !s.alive) continue;
       const p = this.sheep.position(s.id);
       this.sphere.center.set(p.x, 0.8, p.z);
-      this.sphere.radius = 0.62;
-      if (ray.intersectSphere(this.sphere, this.tmpV)) {
-        const d = this.tmpV.distanceTo(ray.origin);
-        const seen = this.world.rayBlock(mx, mz, p.x, p.z) > 0.999;
-        if (seen && d < best && d < sim.cfg.agent.range + 6) {
-          best = d;
-          bestId = s.id;
-        }
-      }
+      this.sphere.radius = AIM_RADIUS;
+      if (!this.raycaster.ray.intersectSphere(this.sphere, this.tmpV)) continue;
+      const near = Math.hypot(this.tmpV.x - o.x, this.tmpV.z - o.z);
+      if (near >= reach || near < start - AIM_RADIUS || near - start > sim.cfg.agent.range) continue;
+      if (this.world.rayBlock(me.x, me.z, p.x, p.z) <= 0.999) continue;
+      reach = near;
+      sheepId = s.id;
     }
-    if (bestId !== null) {
-      const p = this.sheep.position(bestId);
-      return { x: p.x, z: p.z, sheepId: bestId };
+    if (sheepId !== null) {
+      // Il punto del corpo sotto il mirino, non il centro: da vicino si noterebbe. Mai troppo di lato, o la mancherebbe.
+      const p = this.sheep.position(sheepId);
+      const at = this.raycaster.ray.closestPointToPoint(this.tmpV.set(p.x, 0.8, p.z), new THREE.Vector3());
+      const off = Math.hypot(at.x - p.x, at.z - p.z);
+      const k = Math.min(1, AIM_EDGE / Math.max(off, 1e-6));
+      return { x: p.x + (at.x - p.x) * k, y: clamp(at.y, 0.2, 1.3), z: p.z + (at.z - p.z) * k, sheepId };
     }
-    // Nessuna pecora: il punto a terra sotto il mirino, o lontano lungo il raggio.
-    // La telecamera è di lato: senza fermarsi lì, il colpo incrocerebbe il mirino e finirebbe più a destra.
-    const far = ray.origin.clone().addScaledVector(ray.direction, 40);
-    if (ray.direction.y < -0.01) {
-      const t = -ray.origin.y / ray.direction.y;
-      if (t > 0 && t < 40) {
-        const g = ray.origin.clone().addScaledVector(ray.direction, t);
-        return { x: g.x, z: g.z, sheepId: null, reach: Math.hypot(g.x - mx, g.z - mz) };
-      }
-    }
-    return { x: far.x, z: far.z, sheepId: null };
-  }
-
-  /**
-   * Punto del primo oggetto davanti al mirino, o dell'albero di cui si inquadra la cima.
-   * La telecamera è di lato: mirando a terra più vicino, il colpo partirebbe storto e lo mancherebbe.
-   */
-  private aimedObject(selfId: number): { x: number; z: number } | null {
-    const ray = this.raycaster.ray;
-    const flat = Math.hypot(ray.direction.x, ray.direction.z);
-    if (flat < 1e-3) return null;
-    const dx = ray.direction.x / flat;
-    const dz = ray.direction.z / flat;
-    // Si parte dall'altezza della propria pecora: ciò che sta tra lei e la telecamera non conta.
-    const me = this.sheep.position(selfId);
-    const start = Math.max(0, (me.x - ray.origin.x) * dx + (me.z - ray.origin.z) * dz);
-    const sx = ray.origin.x + dx * start;
-    const sz = ray.origin.z + dz * start;
-    const { range } = this.cfg.agent;
-    const { dist, prop } = this.world.shotHit(sx, sz, dx, dz, range);
-    const y = ray.origin.y + (ray.direction.y / flat) * (start + dist);
-    const top = prop?.box?.height ?? (prop?.tree ? 2 * prop.tree.scale : 1.3);
-    // Il mirino è sull'erba davanti all'oggetto.
-    if (y < 0) return null;
-    if (y > top) {
-      // Sopra gli oggetti bassi: mirare alla cima di un albero vale come mirare al tronco.
-      const tree = this.env.breakables.crownUnder(ray, range + 6)?.tree;
-      if (tree) return { x: tree.x, z: tree.z };
-    }
-    return prop && dist > 1 ? { x: sx + dx * dist, z: sz + dz * dist } : null;
+    return { x: o.x + dx * reach, y: o.y + slope * reach, z: o.z + dz * reach, sheepId };
   }
 }

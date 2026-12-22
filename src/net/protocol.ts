@@ -47,8 +47,8 @@ export interface NetCommand {
   y: number;
   p: number;
   a: number;
-  /** Se si mira a terra, dove finisce il colpo (m). */
-  d?: number;
+  /** Di quanto sale il colpo per ogni metro. */
+  h: number;
   /** Istante di simulazione che il giocatore sta vedendo (compensazione della latenza). */
   r: number;
 }

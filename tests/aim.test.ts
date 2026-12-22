@@ -5,7 +5,7 @@ import { ClassicMode } from '../src/sim/modes/classic';
 import { traceShot } from '../src/sim/shot';
 import { Simulation } from '../src/sim/simulation';
 import { emptyCommand } from '../src/sim/types';
-import { World } from '../src/sim/world';
+import { MUZZLE, World } from '../src/sim/world';
 
 const cfg = cloneConfig();
 const world = new World(cfg);
@@ -27,9 +27,10 @@ describe('chi viene colpito', () => {
       const sim = new Simulation({ seed: 100 + i, config: cloneConfig(), mode: new ClassicMode(240, 5), scheduledEvents: false });
       const p = sim.player!;
       const yaw = i * 0.7;
-      const aim = { ...emptyCommand(p.id, yaw), aim: true, aimYaw: yaw };
+      const aimSlope = ((i % 5) - 3) * 0.06;
+      const aim = { ...emptyCommand(p.id, yaw), aim: true, aimYaw: yaw, aimSlope };
       for (let k = 0; k < 20; k++) sim.step([aim]);
-      const expected = traceShot(p, yaw, sim.sheep, sim.world, sim.cfg).hitId;
+      const expected = traceShot(p, yaw, sim.sheep, sim.world, sim.cfg, aimSlope).hitId;
       const shot = sim.step([{ ...aim, fire: true }]).find((e) => e.type === 'shot');
       expect(shot).toMatchObject({ hitId: expected });
       if (expected !== null) hits++;
@@ -38,34 +39,54 @@ describe('chi viene colpito', () => {
   });
 });
 
-describe('mira a terra', () => {
-  const shoot = (aimDist?: number) => {
-    const sim = new Simulation({ seed: 4, config: cloneConfig(), mode: new ClassicMode(240, 0), scheduledEvents: false });
-    sim.mode.evaluate = () => null;
-    const p = sim.player!;
-    const other = sim.sheep.find((s) => s !== p)!;
-    for (const s of sim.sheep) if (s !== p && s !== other) s.alive = false;
-    const place = () => {
-      Object.assign(p, { x: -20, z: -5 });
-      Object.assign(other, { x: -20, z: 1 });
-    };
-    const aim = { ...emptyCommand(p.id, 0), aim: true, aimDist };
-    for (let k = 0; k < 20; k++) sim.step([aim]);
-    place();
-    const shot = sim.step([{ ...aim, fire: true }]).find((e) => e.type === 'shot') as { tz: number; hitId: number | null; ground?: boolean };
-    return { shot, other: other.id };
-  };
+describe('colpi in alto e in basso', () => {
+  const at = { id: 0, x: -20, z: -5, alive: true };
+  const sheep = { id: 1, x: -20, z: 1, alive: true };
+  const shot = (slope: number, targets = [at, sheep]) => traceShot(at, 0, targets, world, cfg, slope);
+  const free = new World(cfg);
 
-  it('il colpo si ferma dove punta il mirino e non prende chi sta dietro', () => {
-    const { shot } = shoot(3);
-    expect(shot).toMatchObject({ hitId: null, ground: true });
-    expect(shot.tz).toBeCloseTo(-2, 1);
+  it('mirando a terra il colpo si ferma lì e non prende chi sta dietro', () => {
+    const s = shot(-MUZZLE / 3);
+    expect(s).toMatchObject({ hitId: null, prop: null });
+    expect(s.dist).toBeCloseTo(3);
+    expect(s.y).toBeCloseTo(0);
   });
 
-  it('chi sta in mezzo viene colpito lo stesso', () => {
-    for (const d of [9, undefined]) {
-      const { shot, other } = shoot(d);
-      expect(shot).toMatchObject({ hitId: other, ground: false });
+  it('prende chi sta in mezzo, ma passa sopra se si mira in alto', () => {
+    expect(shot(0).hitId).toBe(1);
+    expect(shot(-MUZZLE / 9).hitId).toBe(1);
+    expect(shot(0.3).hitId).toBeNull();
+  });
+
+  it('sopra la staccionata esce dal prato, più in basso la rompe', () => {
+    const from = { id: 0, x: -6, z: 17, alive: true };
+    const fence = (slope: number) => traceShot({ ...from, x: 10 }, 0, [], free, cfg, slope);
+    expect(fence(0).prop?.kind).toBe('fence');
+    expect(fence(0.2)).toMatchObject({ prop: null, dist: cfg.agent.range });
+    expect(fence(-1)).toMatchObject({ prop: null });
+  });
+
+  it('ogni oggetto si prende alla sua altezza e si scavalca più in alto', () => {
+    for (const b of free.boxes) {
+      const z = (b.minZ + b.maxZ) / 2;
+      const hit = (y: number) => free.shotHit(b.minX - 1, z, 1, 0, 1.5, y).dist;
+      expect(hit(b.height - 0.1)).toBeCloseTo(1);
+      expect(hit(b.height + 0.1)).toBe(1.5);
+      // Dall'alto si colpisce il tetto.
+      expect(free.shotHit(b.minX - 1, z, 1, 0, 3, b.height + 1.2, -1).dist).toBeCloseTo(1.2);
+    }
+  });
+
+  it('di un albero si colpiscono tronco e chioma, non l\'aria attorno', () => {
+    const bare = new World(cfg);
+    bare.boxes.length = 0;
+    for (const t of bare.trees) {
+      const s = t.scale;
+      const prop = (y: number, aside = 0) => bare.shotHit(t.x - 5, t.z + aside, 1, 0, 9, y).prop?.tree;
+      expect(prop(1)).toBe(t);
+      expect(prop(3.3 * s)).toBe(t);
+      expect(prop(7 * s)).toBeUndefined();
+      expect(prop(1, 1.2 * s)).not.toBe(t);
     }
   });
 });

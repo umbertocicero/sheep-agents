@@ -64,6 +64,40 @@ export type PropStage = 0 | 1 | 2;
 /** Mezza larghezza dei cancelli sui lati corti (m). */
 const GATE_HALF = 2.2;
 
+/** Altezza da cui parte un colpo: la zampa con la pistola (m). */
+export const MUZZLE = 0.92;
+
+/** Altezza di staccionate e cancelli (m). */
+const FENCE_HEIGHT = 1.1;
+
+/**
+ * Forma delle chiome per un albero di scala 1, dal basso in alto: coni dei pini (base, raggio)
+ * e palle degli altri alberi (x, y, z, raggio). I modelli in `src/render/props.ts` partono da qui.
+ */
+export const CROWNS = {
+  pine: [[1.9, 1.75], [2.85, 1.37], [3.8, 0.99], [4.75, 0.61]],
+  coneHeight: 1.7,
+  round: [[0, 3.7, 0, 1.45], [0.95, 3.2, 0.35, 1.0], [-0.85, 3.35, 0.5, 1.05], [0.1, 3.25, -0.95, 1.0], [0.2, 4.5, 0.1, 0.95]],
+} as const;
+/** Pezzi della chioma (indici in CROWNS) che cadono con la cima. */
+export const TREETOP: Record<Tree['kind'], readonly number[]> = { pine: [2, 3], round: [0, 4] };
+/** Quanto sporge al massimo una chioma, e da che altezza comincia. */
+const CROWN_REACH = 2.05;
+const CROWN_BASE = 1.9;
+
+/** Il punto è dentro la chioma, o nella punta spezzata di un albero senza cima? */
+function inTree(t: Tree, topless: boolean, x: number, y: number, z: number): boolean {
+  const s = t.scale;
+  const px = (x - t.x) / s;
+  const py = y / s;
+  const pz = (z - t.z) / s;
+  const r = Math.hypot(px, pz);
+  if (topless && py < 4.5 && r < (t.r / s) * 0.6) return true;
+  const there = (_: unknown, i: number) => !topless || !TREETOP[t.kind].includes(i);
+  if (t.kind === 'pine') return CROWNS.pine.some(([base, rad], i) => there(0, i) && py >= base && r < rad * (1 - (py - base) / CROWNS.coneHeight));
+  return CROWNS.round.some(([cx, cy, cz, rad], i) => there(0, i) && Math.hypot(px - cx, py - cy, pz - cz) < rad);
+}
+
 /** Tolleranza: chi striscia già contro un lato non risulta bloccato (m). */
 const SKIN = 0.05;
 
@@ -247,33 +281,75 @@ export class World {
   }
 
   /**
-   * Dove finisce un colpo che parte da (x,z) in direzione (dx,dz), unitaria: distanza
-   * percorsa e oggetto colpito, se si può rompere. Dai buchi del recinto i colpi escono.
+   * Dove finisce un colpo che parte da (x,z) all'altezza `y`, in direzione (dx,dz) unitaria,
+   * salendo di `slope` metri ogni metro: distanza percorsa in pianta e oggetto colpito, se si
+   * può rompere. Passa sopra ciò che è più basso, si ferma a terra ed esce dai buchi del recinto.
    */
-  shotHit(x: number, z: number, dx: number, dz: number, range: number): { dist: number; prop: Prop | null } {
-    const bx = x + dx * range;
-    const bz = z + dz * range;
-    const blocked = this.rayBlock(x, z, bx, bz) * range;
+  shotHit(x: number, z: number, dx: number, dz: number, range: number, y = MUZZLE, slope = 0): { dist: number; prop: Prop | null } {
+    let dist = slope < 0 ? Math.min(range, y / -slope) : range;
+    let box: Box | null = null;
+    let tree: Tree | null = null;
+    for (const b of this.boxes) {
+      // L'abbeveratoio non copre la vista, ma un colpo verso il basso lo prende.
+      if (!b.blocksSight && b.kind !== 'trough') continue;
+      const span = raySpan(x, z, dx * range, dz * range, b, 0);
+      if (!span) continue;
+      let t = Math.max(0, span[0] * range);
+      const over = y + slope * t - b.height;
+      if (over > 0) {
+        // Entra da sopra, se scende abbastanza prima di averlo superato.
+        if (slope >= 0) continue;
+        t += over / -slope;
+        if (t > span[1] * range) continue;
+      }
+      if (t < dist) {
+        dist = t;
+        box = b;
+      }
+    }
+    for (const t of this.trees) {
+      const d = this.treeHit(t, x, z, dx, dz, dist, y, slope);
+      if (d < dist) {
+        dist = d;
+        tree = t;
+        box = null;
+      }
+    }
     const toX = Math.abs(dx) < 1e-9 ? Infinity : ((dx > 0 ? this.halfW : -this.halfW) - x) / dx;
     const toZ = Math.abs(dz) < 1e-9 ? Infinity : ((dz > 0 ? this.halfD : -this.halfD) - z) / dz;
     const edge = Math.max(0, Math.min(toX, toZ));
-    const dist = Math.min(blocked, edge, range);
-    if (dist >= range) return { dist: range, prop: null };
-    const px = x + dx * dist;
-    const pz = z + dz * dist;
-    const near = 0.02;
-    const prop = this.props.find((p) => {
-      if (this.stage(p) === 2) return false;
-      if (p.panel) {
-        const { ax, az, bx: cx, bz: cz } = p.panel;
-        return edge <= blocked && px > ax - near && px < cx + near && pz > az - near && pz < cz + near;
-      }
-      if (edge < blocked) return false;
-      if (p.tree) return Math.hypot(px - p.tree.x, pz - p.tree.z) < p.tree.sightR + near;
-      const b = p.box!;
-      return px > b.minX - near && px < b.maxX + near && pz > b.minZ - near && pz < b.maxZ + near;
-    }) ?? null;
-    return { dist: !prop && edge <= blocked ? range : dist, prop };
+    if (edge < dist && y + slope * edge <= FENCE_HEIGHT) {
+      const px = x + dx * edge;
+      const pz = z + dz * edge;
+      const near = 0.02;
+      const panel = this.props.find((p) => p.panel && this.stage(p) !== 2
+        && px > p.panel.ax - near && px < p.panel.bx + near && pz > p.panel.az - near && pz < p.panel.bz + near);
+      if (panel) return { dist: edge, prop: panel };
+    }
+    const prop = box || tree ? this.props.find((p) => (box ? p.box === box : p.tree === tree)) ?? null : null;
+    return { dist, prop };
+  }
+
+  /** Distanza a cui un colpo entra nel tronco o nella chioma, o Infinity. */
+  private treeHit(t: Tree, x: number, z: number, dx: number, dz: number, max: number, y: number, slope: number): number {
+    if (!t.blocksSight) return Infinity;
+    const along = (t.x - x) * dx + (t.z - z) * dz;
+    const aside = Math.abs((t.x - x) * dz - (t.z - z) * dx);
+    const s = t.scale;
+    const wide = CROWN_REACH * s;
+    if (aside > wide || along < -wide || along - wide > max) return Infinity;
+    const trunkTop = 2.6 * s;
+    if (aside < t.sightR) {
+      const d = along - Math.sqrt(t.sightR * t.sightR - aside * aside);
+      if (d >= 0 && y + slope * d <= trunkTop) return d;
+    }
+    const half = Math.sqrt(wide * wide - aside * aside);
+    if (Math.max(y + slope * (along - half), y + slope * (along + half)) < CROWN_BASE * s) return Infinity;
+    const topless = this.stage(this.props.find((p) => p.tree === t)!) === 1;
+    for (let d = Math.max(0, along - half); d <= Math.min(max, along + half); d += 0.15) {
+      if (inTree(t, topless, x + dx * d, y + slope * d, z + dz * d)) return d;
+    }
+    return Infinity;
   }
 
   /** Spinge un cerchio fuori da recinzioni e ostacoli. Restituisce true se è stato spostato. */

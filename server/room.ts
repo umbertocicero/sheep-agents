@@ -73,6 +73,8 @@ const MAX_MESSAGE = 512;
 const SOFT_RATE = 45;
 const HARD_RATE = 250;
 
+/** Pendenza massima di un colpo, su o giù. */
+const MAX_SLOPE = 10;
 const num = (v: unknown, min: number, max: number): number => (typeof v === 'number' && Number.isFinite(v) ? clamp(v, min, max) : 0);
 
 /** Una stanza: lobby, partita autorevole e giocatori. Non dipende da Cloudflare. */
@@ -248,7 +250,7 @@ export class Room {
     p.cmd = {
       t: 'cmd', s: num(m.s, 0, 2 ** 30) | 0, x: num(m.x, -1, 1), z: num(m.z, -1, 1), f,
       y: num(m.y, -1000, 1000), p: num(m.p, -2, 2), a: num(m.a, -1000, 1000), r: num(m.r, 0, 1e6),
-      d: m.d === undefined ? undefined : num(m.d, 0, 1000),
+      h: num(m.h, -MAX_SLOPE, MAX_SLOPE),
     };
     p.cmdTick = this.sim.tick;
     if (f & FLAG.bleat) p.bleat = true;
@@ -387,7 +389,7 @@ export class Room {
     const fire = sim.time <= p.fireUntil && s.agent!.shotsFired === p.firedBefore;
     const cmd: Command = {
       id, moveX: c.x, moveZ: c.z, run: !!(c.f & FLAG.run), graze: !!(c.f & FLAG.graze), bleat: p.bleat, jump: sim.time <= p.jumpUntil, dance: p.dance,
-      aim: !!(c.f & FLAG.aim), fire, lookYaw: c.y, lookPitch: c.p, aimYaw: c.a, aimDist: c.d,
+      aim: !!(c.f & FLAG.aim), fire, lookYaw: c.y, lookPitch: c.p, aimYaw: c.a, aimSlope: c.h,
       rewind: clamp(sim.time - c.r, 0, NET.maxRewind),
     };
     p.bleat = false;
