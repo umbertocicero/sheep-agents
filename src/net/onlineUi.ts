@@ -238,7 +238,6 @@ export class OnlineUi {
     }
     $('lobby-code').textContent = r.code;
     const online = r.players.filter((p) => p.online).length;
-    $('lobby-title').textContent = online === 1 ? '1 agente pronto' : `${online} agenti pronti`;
     $('lobby-players').replaceChildren(...r.players.map((p) => {
       const li = document.createElement('li');
       li.textContent = p.name;
@@ -249,8 +248,16 @@ export class OnlineUi {
         li.append(small);
       }
       li.classList.toggle('off', !p.online);
+      li.classList.toggle('me', p.id === r.you);
       return li;
     }));
+    // Un posto libero invita a far entrare qualcun altro.
+    if (r.players.length < NET.maxPlayers) {
+      const free = document.createElement('li');
+      free.className = 'free';
+      free.textContent = `Posti liberi: ${NET.maxPlayers - r.players.length}`;
+      $('lobby-players').append(free);
+    }
     const host = r.players.find((p) => p.host);
     const enough = online >= NET.minPlayers;
     const counting = r.phase === 'countdown';
@@ -262,14 +269,15 @@ export class OnlineUi {
     $('lobby-status').textContent = counting
       ? `Si parte tra ${r.countdown}…`
       : !enough
-        ? 'Serve almeno un altro giocatore.'
+        ? 'Manca almeno un amico.'
         : this.isHost
-          ? `Con voi ${bots === 1 ? 'giocherà 1 bot' : `giocheranno ${bots} bot`}.`
+          ? bots === 0 ? 'Siete abbastanza: niente bot.' : `Con voi ${bots === 1 ? 'giocherà 1 bot' : `giocheranno ${bots} bot`}.`
           : `In attesa che ${host?.name ?? 'l’host'} prema Start.`;
     const start = $<HTMLButtonElement>('lobby-start');
     start.textContent = counting ? 'Annulla' : 'Start';
     start.disabled = !counting && !enough;
     this.d.show('lobby-start', this.isHost);
+    $('lobby-leave').parentElement!.classList.toggle('guest', !this.isHost);
     const again = $<HTMLButtonElement>('results-again');
     again.disabled = !enough;
     this.d.show('results-again', this.isHost);

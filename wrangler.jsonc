@@ -2,6 +2,8 @@
   // Sito + server delle stanze su Cloudflare. Vedi AVVIO.md, §6.
   "name": "sheep-agents",
   "main": "server/worker.ts",
+  // Tiene acceso l'indirizzo gratuito workers.dev a ogni pubblicazione.
+  "workers_dev": true,
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./dist",
