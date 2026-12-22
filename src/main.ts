@@ -112,17 +112,29 @@ function goMenu(): void {
   input.reset();
   input.releasePointerLock();
   sfx.stopAmbient();
-  for (const id of ['hud', 'tutorial', 'pausemenu', 'end', 'settings', 'credits']) show(id, false);
+  for (const id of ['hud', 'tutorial', 'pausemenu', 'end', 'settings', 'credits', 'multi']) show(id, false);
   show('menu', true);
   demo = new Simulation({ seed: randomSeed(), mode: flockOnly });
   renderer.resetSheep(demo.sheep.length);
 }
 
-$('play').addEventListener('click', () => {
+function playSolo(): void {
   sfx.unlock();
   sfx.ui();
+  show('multi', false);
   if (!settings.tutorialSeen) startTutorial(true);
   else startMatch();
+}
+$('play').addEventListener('click', playSolo);
+$('multi-solo').addEventListener('click', playSolo);
+$('open-multi').addEventListener('click', () => {
+  sfx.unlock();
+  sfx.ui();
+  show('multi', true);
+});
+$('close-multi').addEventListener('click', () => {
+  sfx.ui();
+  show('multi', false);
 });
 $('open-tutorial').addEventListener('click', () => {
   sfx.unlock();
@@ -228,7 +240,7 @@ function startMatch(): void {
   };
   state = 'playing';
   input.enabled = true;
-  for (const id of ['menu', 'tutorial', 'pausemenu', 'end', 'settings', 'credits']) show(id, false);
+  for (const id of ['menu', 'tutorial', 'pausemenu', 'end', 'settings', 'credits', 'multi']) show(id, false);
   show('hud', true);
   sfx.unlock();
   sfx.startAmbient();

@@ -43,7 +43,10 @@
       <div class="card menu-card">
         <h1>Sheep&nbsp;Agents</h1>
         <p class="sub">Spie sotto la lana · prototipo</p>
-        <button class="primary" id="play">Gioca</button>
+        <div class="modes">
+          <button class="primary" id="play">Giocatore singolo<small>Tu contro i bot</small></button>
+          <button class="primary alt" id="open-multi">Multigiocatore<small>Con gli amici · in arrivo</small></button>
+        </div>
         <div class="row">
           <span class="label">Bot</span>
           <div class="seg" id="difficulty">
@@ -58,6 +61,16 @@
           <button id="open-credits">Licenze</button>
         </div>
         <p class="hint">Telefono in orizzontale · tastiera: WASD, Shift, G, E, R/tasto destro, F/click</p>
+      </div>
+    </div>
+
+    <div id="multi" class="screen hidden">
+      <div class="card">
+        <h2>Multigiocatore</h2>
+        <p>In arrivo: crei una stanza, gli amici inquadrano il QR o aprono il link, e tu premi Start quando ci siete tutti.</p>
+        <p>Senza registrazione.</p>
+        <button class="primary" id="multi-solo">Gioca da solo intanto</button>
+        <button id="close-multi">Indietro</button>
       </div>
     </div>
 

@@ -395,6 +395,24 @@ h3 {
   text-shadow: 0 2px 0 rgba(0, 0, 0, 0.25);
 }
 
+.modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.modes small {
+  display: block;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.card button.primary.alt {
+  background: #fff;
+  color: var(--wood);
+  text-shadow: none;
+}
+
 .row {
   display: flex;
   gap: 8px;
