@@ -59,7 +59,7 @@ export class CameraRig {
     };
     const blockedByLow = () => colliders.some((b) => b.max.y < LOW && this.ray.intersectBox(b, this.hit) && this.hit.distanceTo(this.target) < dist);
 
-    // Oggetto basso alle spalle (balla, siepe, trattore): si guarda da sopra invece di avvicinarsi.
+    // Oggetto basso alle spalle (balla, catasta, trattore): si guarda da sopra invece di avvicinarsi.
     let lift = 0;
     point(this.pitch);
     while (!aiming && this.pitch + lift < MAX_LIFTED && blockedByLow()) {

@@ -274,15 +274,15 @@ describe('partita online', () => {
   });
 
   it('mirare e sparare funziona anche se lo sparo arriva un attimo prima della pistola pronta', () => {
-    const { bed, a } = playing();
+    const { bed, a, sa } = playing();
     a.tell(still(1, FLAG.aim));
     bed.run(0.5);
     a.tell(still(16, FLAG.aim | FLAG.fire));
     bed.run(0.5);
-    expect(a.snaps.at(-1)!.shots).toBeLessThan(3);
-    const left = a.snaps.at(-1)!.shots;
+    const fired = () => a.messages.flatMap((m) => (m.t === 'ev' ? m.e : [])).filter((e) => e.type === 'shot' && e.id === sa).length;
+    expect(fired()).toBe(1);
     bed.run(1.5);
-    expect(a.snaps.at(-1)!.shots).toBe(left);
+    expect(fired()).toBe(1);
   });
 
   it('il salto premuto dal telefono parte una volta sola e lo vedono tutti', () => {

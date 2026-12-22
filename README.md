@@ -2,16 +2,23 @@
 
 **Spie sotto la lana.** Prototipo di gioco 3D in terza persona di *stealth* e *deduzione sociale*: sei un agente segreto travestito da pecora, nascosto in un gregge di 50 animali insieme ad altri 5 agenti (bot). Confonditi, sopravvivi al panico e smaschera gli altri prima che smascherino te.
 
-▶️ **Gioca subito (iPhone/Safari, in orizzontale):** https://umbertocicero.github.io/sheep-agents/
+## ▶️ Gioca subito
 
-> Prototipo: contro i bot, oppure con gli amici in una stanza online (da 2 a 8, via QR o link, senza registrazione). Le stanze richiedono la pubblicazione su Cloudflare: vedi [AVVIO.md](./AVVIO.md), §6.
+| Link | Da solo contro i bot | Online con gli amici (2–8) |
+|---|---|---|
+| **[sheep-agents.ucicero.workers.dev](https://sheep-agents.ucicero.workers.dev)** (Cloudflare) | ✅ | ✅ |
+| [umbertocicero.github.io/sheep-agents](https://umbertocicero.github.io/sheep-agents/) (GitHub Pages) | ✅ | ❌ |
+
+Gratis e senza registrazione. Su iPhone apri il link in Safari e tieni il telefono in orizzontale. Nelle stanze online si entra con un QR o un link.
+
+> È un prototipo. Per pubblicare una tua copia con le stanze online: [AVVIO.md](./AVVIO.md), §6.
 
 ---
 
 ## Come si gioca
 
 - **Mimetizzati.** Le pecore vere brucano, camminano, si fermano, si guardano intorno, belano e bevono. Fai lo stesso.
-- **Copriti.** Balle, siepi, cataste, trattori e tronchi coprono dalla vista e fermano i colpi. Il granturco nasconde chi ci entra, ma i colpi lo attraversano e da vicino ti si vede.
+- **Copriti.** Balle, cataste, trattori e tronchi coprono dalla vista e fermano i colpi.
 - **Imita il panico.** Ogni 20–40 secondi succede qualcosa e il gregge reagisce (con 0,2–0,9 s di ritardo). Il gioco **non** ti muove da solo:
 
   | Suono | Reazione del gregge |
@@ -23,7 +30,7 @@
   | 💥 Sparo | fuga caotica dal punto dello sparo |
 
   Circa il 5% delle pecore è "tonta" e reagisce tardi o per niente: chi sbaglia è sospetto, ma mai con certezza.
-- **Mira e spara.** *Mira* fa spuntare occhiali da sole e pistola dalla lana (0,6 s): da quel momento sei **visibile**. Hai 3 colpi. Chi spara resta rivelato 3 s; colpire una pecora vera costa un colpo extra e altri 5 s allo scoperto.
+- **Mira e spara.** *Mira* fa spuntare occhiali da sole e pistola dalla lana (0,6 s): da quel momento sei **visibile**. I colpi sono infiniti, ma chi spara resta rivelato 3 s; colpire una pecora vera costa altri 5 s allo scoperto.
 - **Vittoria.** Vince l'ultimo agente vivo; a tempo scaduto chi ha più eliminazioni; altrimenti pareggio. A fine partita vedi cosa ti ha tradito.
 
 ### Comandi

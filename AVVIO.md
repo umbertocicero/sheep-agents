@@ -53,7 +53,7 @@ Lo stato dei deploy è visibile nella scheda *Actions* del repository.
 
 ## 5. Bilanciamento e debug
 
-- Tutti i parametri (velocità, tempi di reazione, durata del panico, colpi, penalità, soglie dei bot per difficoltà, telecamera) sono in **`src/config.ts`**.
+- Tutti i parametri (velocità, tempi di reazione, durata del panico, penalità, soglie dei bot per difficoltà, telecamera) sono in **`src/config.ts`**.
 - Pannello debug nascosto in partita: **tocca 3 volte il timer** (oppure `` ` `` / F2 da tastiera). Funzioni: forza ciascun evento di panico, mostra gli agenti (blu = tu, rosso = bot), mostra fps, sospetto di ogni bot verso di te.
 - Se il telefono fatica, *Impostazioni → Grafica leggera*; il gioco la attiva da solo se gli fps medi scendono sotto 40.
 

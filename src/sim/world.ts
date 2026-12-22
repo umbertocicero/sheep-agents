@@ -1,7 +1,7 @@
 import type { Config } from '../config';
 import { clamp, type Vec2 } from './math';
 
-export type BoxKind = 'barn' | 'tractor' | 'trailer' | 'trough' | 'bale' | 'hedge' | 'wood';
+export type BoxKind = 'barn' | 'tractor' | 'trailer' | 'trough' | 'bale' | 'wood';
 
 export interface Box {
   kind: BoxKind;
@@ -14,8 +14,7 @@ export interface Box {
   blocksSight: boolean;
 }
 
-/** Zona rettangolare di granturco: ci si cammina dentro e nasconde alla vista, ma non ferma i colpi. */
-export interface CornPatch {
+interface Rect {
   minX: number;
   maxX: number;
   minZ: number;
@@ -39,8 +38,6 @@ export interface Segment {
   bx: number;
   bz: number;
 }
-
-type Rect = CornPatch;
 
 /** Tolleranza: chi striscia già contro un lato non risulta bloccato (m). */
 const SKIN = 0.05;
@@ -91,11 +88,9 @@ export class World {
   readonly gateHalf: number;
   readonly fenceHalfThick: number;
   readonly sheepRadius: number;
-  private readonly cornHideDepth: number;
   private readonly avoidLook: number;
   readonly boxes: Box[];
   readonly trees: Tree[];
-  readonly corn: CornPatch[];
   readonly segments: Segment[];
   /** Ingombri di ostacoli e tronchi, per aggirarli. */
   private readonly solids: Rect[];
@@ -112,7 +107,6 @@ export class World {
     this.gateHalf = cfg.world.gateHalfWidth;
     this.fenceHalfThick = cfg.world.fenceThickness / 2;
     this.sheepRadius = cfg.flock.radius;
-    this.cornHideDepth = cfg.world.cornHideDepth;
     this.avoidLook = cfg.world.avoidLook;
 
     const box = (kind: BoxKind, minX: number, minZ: number, w: number, d: number, height: number): Box => ({
@@ -135,10 +129,6 @@ export class World {
       box('bale', -21, -13, 1.8, 2, 1.8),
       box('bale', 11, 5.5, 1.8, 2, 1.8),
       box('bale', 25, 8, 2, 1.8, 1.8),
-      // Siepi
-      box('hedge', -34, 12, 5.5, 1.1, 1.7),
-      box('hedge', -6.5, 7, 1.1, 5.5, 1.7),
-      box('hedge', 23, -3, 5.5, 1.1, 1.7),
       // Cataste di legna
       box('wood', -23, -20, 3.4, 1.1, 1.6),
       box('wood', 16, 11, 3.4, 1.1, 1.6),
@@ -152,13 +142,6 @@ export class World {
       t(-8, 19, 'round', 2.1), t(-36, 6, 'pine', 1.8), t(-15, -6, 'round', 1.6),
       t(8, -19, 'pine', 2.1), t(18, 4, 'round', 1.8), t(33, 18, 'pine', 1.9),
       t(6, 9, 'round', 1.6), t(36, -4, 'pine', 1.7), t(-26, -12, 'round', 1.8),
-    ];
-
-    this.corn = [
-      { minX: -38.5, maxX: -32, minZ: -10, maxZ: -3 },
-      { minX: -9.5, maxX: -4, minZ: -11, maxZ: -5.5 },
-      { minX: 9, maxX: 15, minZ: -14, maxZ: -8 },
-      { minX: 20, maxX: 28, minZ: 17, maxZ: 23.5 },
     ];
 
     // Trattore e rimorchio agganciati si aggirano come un pezzo solo.
@@ -330,18 +313,6 @@ export class World {
       }
     }
     return best;
-  }
-
-  /** Vero se da A si vede B: nessun ostacolo pieno e non troppo granturco in mezzo. */
-  canSee(ax: number, az: number, bx: number, bz: number): boolean {
-    if (this.rayBlock(ax, az, bx, bz) < 0.999) return false;
-    const len = Math.hypot(bx - ax, bz - az);
-    let inside = 0;
-    for (const c of this.corn) {
-      const span = raySpan(ax, az, bx - ax, bz - az, c, 0);
-      if (span) inside += (Math.min(1, span[1]) - Math.max(0, span[0])) * len;
-    }
-    return inside < this.cornHideDepth;
   }
 
   /**

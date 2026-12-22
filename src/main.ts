@@ -54,7 +54,7 @@ input.sensitivity = settings.sens;
 renderer.rig.distance = settings.dist;
 
 const hud: Hud = {
-  timer: $('timer'), agents: $('agents'), shots: $('shots'), revealed: $('revealed'), toast: $('toast'),
+  timer: $('timer'), agents: $('agents'), revealed: $('revealed'), toast: $('toast'),
   crosshair: $('crosshair'), fire: $('b-fire'), aim: $('b-aim'), run: $('b-run'), graze: $('b-graze'), jump: $('b-jump'), fps: $('fps'),
 };
 for (const el of Array.from(document.querySelectorAll<HTMLElement>('#buttons .act'))) {
@@ -176,7 +176,7 @@ $('close-fs-help').addEventListener('click', () => show('fs-help', false));
 const TUTORIAL = [
   {
     t: 'Sei un agente sotto la lana',
-    p: ['Nel gregge di 50 pecore si nascondono 6 agenti. Tu sei uno di loro.', 'Confonditi: bruca, cammina piano, fermati, guardati intorno, bela.', 'Balle, siepi, trattori e granturco ti coprono: usali, ma non restarci da solo.'],
+    p: ['Nel gregge di 50 pecore si nascondono 6 agenti. Tu sei uno di loro.', 'Confonditi: bruca, cammina piano, fermati, guardati intorno, bela.', 'Balle, trattori e tronchi ti coprono: usali, ma non restarci da solo.'],
   },
   {
     t: 'Quando il gregge si spaventa, imitalo!',
@@ -188,7 +188,7 @@ const TUTORIAL = [
   },
   {
     t: 'Mira e spara',
-    p: ['MIRA estrae occhiali e pistola (0,6 s): da quel momento sei visibile!', '3 colpi. Colpire una pecora vera costa un colpo extra e 5 s allo scoperto.', "Vince l'ultimo agente in piedi."],
+    p: ['MIRA estrae occhiali e pistola (0,6 s): da quel momento sei visibile!', 'Colpi infiniti, ma ogni sparo ti rivela per 3 s. Colpire una pecora vera ti lascia allo scoperto 5 s in più.', "Vince l'ultimo agente in piedi."],
   },
 ];
 let tutStart = 0;

@@ -40,8 +40,6 @@ export const CONFIG = {
     halfDepth: 25,
     gateHalfWidth: 1.35,
     fenceThickness: 0.14,
-    /** Metri di granturco tra due pecore oltre i quali non si vedono più. */
-    cornHideDepth: 1.5,
     /** Quanto avanti pecore e bot guardano per aggirare un ostacolo (m). */
     avoidLook: 3,
   },
@@ -136,11 +134,9 @@ export const CONFIG = {
     minGapAfterAnyPanic: 8,
   },
   agent: {
-    shots: 3,
     drawTime: 0.6,
     holsterTime: 0.25,
     revealAfterShot: 3,
-    wrongTargetExtraShots: 1,
     wrongTargetExtraReveal: 5,
     range: 35,
     hitRadius: 0.7,
