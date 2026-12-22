@@ -186,13 +186,13 @@ describe('condizioni di vittoria', () => {
     expect(sim.result?.winnerId).toBe(bots[0]);
   });
 
-  it('a tempo scaduto vince chi ha più eliminazioni', () => {
+  it('a tempo scaduto vince chi ha più punti', () => {
     const sim = makeSim(23);
     const bots = sim.agentIds.filter((id) => id !== sim.playerId);
     killAgent(sim, bots[0], sim.playerId);
     sim.tick = Math.round(sim.mode.duration * sim.cfg.sim.tickRate) - 1;
     sim.step([]);
-    expect(sim.result?.reason).toBe('timeout-kills');
+    expect(sim.result?.reason).toBe('timeout-points');
     expect(sim.result?.winnerId).toBe(sim.playerId);
   });
 
@@ -205,6 +205,32 @@ describe('condizioni di vittoria', () => {
     sim.step([]);
     expect(sim.result?.draw).toBe(true);
     expect(sim.result?.reason).toBe('timeout-draw');
+  });
+
+  /** Porta la partita a tempo scaduto con due soli vivi e questi conteggi [agenti, pecore vere]. */
+  function twoLeft(first: [number, number], second: [number, number]) {
+    const sim = makeSim(27);
+    const [a, b, ...rest] = sim.agentIds;
+    for (const id of rest) sim.sheep[id].alive = false;
+    for (const [id, [kills, innocentHits]] of [[a, first], [b, second]] as const) Object.assign(sim.sheep[id].agent!, { kills, innocentHits });
+    sim.tick = Math.round(sim.mode.duration * sim.cfg.sim.tickRate) - 1;
+    sim.step([]);
+    return { result: sim.result!, a, b };
+  }
+
+  it('in due, le pecore vere colpite tolgono punti e decidono chi vince', () => {
+    const clean = twoLeft([0, 1], [0, 0]);
+    expect(clean.result.winnerId).toBe(clean.b);
+    const fewer = twoLeft([1, 1], [1, 2]);
+    expect(fewer.result.winnerId).toBe(fewer.a);
+    const spoiled = twoLeft([1, 4], [0, 0]);
+    expect(spoiled.result.winnerId).toBe(spoiled.b);
+  });
+
+  it('a pari punti vince chi ha eliminato più agenti; se è pari anche quello è pareggio', () => {
+    const more = twoLeft([1, 0], [2, 3]);
+    expect(more.result.winnerId).toBe(more.b);
+    expect(twoLeft([1, 2], [1, 2]).result.draw).toBe(true);
   });
 
   it('a tempo scaduto senza eliminazioni è pareggio', () => {

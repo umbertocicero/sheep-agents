@@ -706,6 +706,10 @@ input[type='text'] {
   padding: 1px 0;
 }
 
+#results-agents li > :last-child {
+  text-align: right;
+}
+
 #results-agents li.me {
   color: #a8510c;
 }

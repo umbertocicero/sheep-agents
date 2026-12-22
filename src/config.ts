@@ -141,6 +141,12 @@ export const CONFIG = {
     fireCooldown: 0.4,
     aimWalkFactor: 0.6,
   },
+  /** Punti: decidono chi vince a tempo scaduto. */
+  score: {
+    agent: 3,
+    /** Tolti per ogni pecora vera colpita. */
+    innocent: 1,
+  },
   bots: {
     viewRange: 30,
     fovDeg: 240,

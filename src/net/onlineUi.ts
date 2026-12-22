@@ -2,6 +2,7 @@ import type { Sfx } from '../audio/sfx';
 import type { Hud } from '../game/hud';
 import type { Input } from '../input/input';
 import type { GameRenderer } from '../render/renderer';
+import { compareTally, points, pointsLabel } from '../sim/score';
 import type { EndReason } from '../sim/types';
 import { RoomClient, createRoom, roomsAvailable } from './client';
 import { OnlineMatch } from './onlineMatch';
@@ -34,8 +35,8 @@ const ERRORS: Record<ErrorCode, string> = {
 
 const REASONS: Partial<Record<EndReason, string>> = {
   'last-standing': 'Ultimo agente rimasto nel pascolo.',
-  'timeout-kills': 'Tempo scaduto: vince chi ha più eliminazioni.',
-  'timeout-draw': 'Tempo scaduto a pari eliminazioni.',
+  'timeout-points': 'Tempo scaduto: vince chi ha più punti o, se pari, più agenti eliminati.',
+  'timeout-draw': 'Tempo scaduto: parità in testa.',
   'all-dead': 'Non è rimasto nessun agente.',
 };
 
@@ -361,13 +362,14 @@ export class OnlineUi {
     title.textContent = me?.winner ? 'Vittoria!' : winner ? `Vince ${winner.name}` : 'Pareggio';
     title.className = me?.winner ? 'win' : '';
     $('results-reason').textContent = REASONS[reason] ?? '';
-    const sorted = [...agents].sort((a, b) => Number(b.winner) - Number(a.winner) || b.kills - a.kills || Number(b.alive) - Number(a.alive));
+    const sorted = [...agents].sort((a, b) => Number(b.winner) - Number(a.winner) || compareTally(a, b) || Number(b.alive) - Number(a.alive));
     $('results-agents').replaceChildren(...sorted.map((a) => {
       const li = document.createElement('li');
       const who = document.createElement('span');
       who.textContent = a.you ? `${a.name} (tu)` : a.name;
       const what = document.createElement('span');
-      const parts = [a.kills === 1 ? '1 agente' : `${a.kills} agenti`];
+      const parts = [pointsLabel(points(a))];
+      if (a.kills) parts.push(a.kills === 1 ? '1 agente' : `${a.kills} agenti`);
       if (a.innocent) parts.push(a.innocent === 1 ? '1 pecora vera' : `${a.innocent} pecore vere`);
       parts.push(a.left ? 'uscito' : a.alive ? 'vivo' : 'eliminato');
       what.textContent = parts.join(' · ');
