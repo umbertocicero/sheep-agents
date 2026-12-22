@@ -1,5 +1,10 @@
 export type ButtonAction = 'run' | 'graze' | 'bleat' | 'aim' | 'fire' | 'jump';
 
+/** Quanto pesa il trascinamento del dito rispetto al mouse. */
+const TOUCH_LOOK = 1.4;
+/** Sotto questo spostamento il tocco su SPARA resta un tocco (px). */
+const FIRE_SLOP = 6;
+
 /**
  * Raccoglie l'input touch, tastiera e mouse in uno stato unico che il gioco
  * converte in Command per la simulazione.
@@ -23,6 +28,11 @@ export class Input {
   private joyOY = 0;
   private looks = new Map<number, { x: number; y: number }>();
   private pinchDist = 0;
+  /** Dito che tiene premuto SPARA: trascinandolo si corregge la mira. */
+  private fireId: number | null = null;
+  private fireX = 0;
+  private fireY = 0;
+  private fireDrag = false;
   enabled = false;
   sensitivity = 1;
   onPause: (() => void) | null = null;
@@ -75,6 +85,32 @@ export class Input {
     el.addEventListener('pointerup', release);
     el.addEventListener('pointerleave', release);
     el.addEventListener('pointercancel', release);
+  }
+
+  /**
+   * SPARA: si tiene premuto, si trascina per correggere la mira e il colpo parte
+   * al rilascio. Se il sistema interrompe il tocco non si spara.
+   */
+  bindFire(el: HTMLElement): void {
+    el.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!this.enabled || this.fireId !== null) return;
+      el.setPointerCapture(e.pointerId);
+      this.fireId = e.pointerId;
+      this.fireX = e.clientX;
+      this.fireY = e.clientY;
+      this.fireDrag = false;
+      el.classList.add('pressed');
+    });
+    const end = (e: PointerEvent, fire: boolean) => {
+      el.classList.remove('pressed');
+      if (e.pointerId !== this.fireId) return;
+      this.fireId = null;
+      if (fire && this.enabled) this.press('fire');
+    };
+    el.addEventListener('pointerup', (e) => end(e, true));
+    el.addEventListener('pointercancel', (e) => end(e, false));
   }
 
   press(action: ButtonAction): void {
@@ -163,6 +199,19 @@ export class Input {
       this.setKnob(dx, dy);
       return;
     }
+    if (e.pointerId === this.fireId) {
+      e.preventDefault();
+      // Un tocco secco non deve spostare la mira.
+      if (!this.fireDrag && Math.hypot(e.clientX - this.fireX, e.clientY - this.fireY) < FIRE_SLOP) return;
+      if (this.fireDrag) {
+        this.lookDX += (e.clientX - this.fireX) * TOUCH_LOOK;
+        this.lookDY += (e.clientY - this.fireY) * TOUCH_LOOK;
+      }
+      this.fireDrag = true;
+      this.fireX = e.clientX;
+      this.fireY = e.clientY;
+      return;
+    }
     const l = this.looks.get(e.pointerId);
     if (!l) return;
     if (e.pointerType === 'mouse' && document.pointerLockElement === this.canvas) return;
@@ -175,7 +224,7 @@ export class Input {
       this.pinchDist = d;
       return;
     }
-    const k = e.pointerType === 'mouse' ? 1 : 1.4;
+    const k = e.pointerType === 'mouse' ? 1 : TOUCH_LOOK;
     this.lookDX += (e.clientX - l.x) * k;
     this.lookDY += (e.clientY - l.y) * k;
     l.x = e.clientX;
@@ -277,6 +326,7 @@ export class Input {
     this.lookDY = 0;
     this.zoomD = 0;
     this.joyId = null;
+    this.fireId = null;
     this.looks.clear();
     this.joyBase.style.display = 'none';
   }
