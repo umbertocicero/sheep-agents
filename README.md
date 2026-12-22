@@ -32,7 +32,7 @@
 |---|---|
 | Joystick a sinistra (appare dove appoggi il pollice) | WASD / frecce |
 | Trascina a destra per guardare · pizzica per lo zoom | Mouse (click per catturare il puntatore) · rotella |
-| **CORRI** · **BRUCA** · **BELA** | Shift · G · E |
+| **CORRI** · **SALTA** · **BRUCA** · **BELA** | Shift · Spazio · G · E |
 | **MIRA** · **SPARA** | R o tasto destro · F o click sinistro |
 | ❚❚ pausa | Esc / P |
 | ⛶ schermo intero (su iPhone: istruzioni per la schermata Home) | ⛶ nel menu o in pausa |

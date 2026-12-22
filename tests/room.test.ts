@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Room, cleanName, type Conn } from '../server/room';
 import { FLAG, NET, decodeSnapshot, type RoomInfo, type ServerMessage, type Snapshot } from '../src/net/protocol';
 import { NetWorld } from '../src/net/netWorld';
+import { newJump } from '../src/sim/jump';
 import { predictStep, type Body } from '../src/net/predict';
 import { qrMatrix } from '../src/net/qr';
 import { cloneConfig } from '../src/config';
@@ -284,6 +285,18 @@ describe('partita online', () => {
     expect(fired()).toBe(1);
   });
 
+  it('il salto premuto dal telefono parte una volta sola e lo vedono tutti', () => {
+    const { bed, a, b, sa } = playing();
+    const from = b.snaps.length;
+    a.tell(still(1, FLAG.jump));
+    bed.run(2);
+    const phases = b.snaps.slice(from).map((s) => s.sheep[sa].jump);
+    expect(Math.max(...phases)).toBeGreaterThan(0.7);
+    expect(phases.at(-1)).toBe(0);
+    const jumps = b.messages.flatMap((m) => (m.t === 'ev' ? m.e : [])).filter((e) => e.type === 'jump' && e.id === sa);
+    expect(jumps.length).toBe(1);
+  });
+
   it('chi manda troppi messaggi viene scollegato', () => {
     const { bed, a } = playing();
     for (let i = 0; i < 400; i++) a.tell(still(i));
@@ -326,16 +339,21 @@ describe('rete e previsione', () => {
     for (const s of sim.sheep) if (s.id !== me) Object.assign(s, { x: 30, z: 15 + (s.id % 8) });
     const s = sim.sheep[me];
     Object.assign(s, { x: -20, z: 0, vx: 0, vz: 0 });
-    const b: Body = { x: s.x, z: s.z, vx: 0, vz: 0, yaw: s.yaw };
+    const b: Body = { x: s.x, z: s.z, vx: 0, vz: 0, yaw: s.yaw, ...newJump() };
     let worst = 0;
+    let rolls = 0;
     for (let i = 0; i < 300; i++) {
       const moveX = Math.sin(i / 25);
       const moveZ = Math.cos(i / 40);
       const run = i % 90 < 40;
-      sim.step([{ ...emptyCommand(me, 0.5), moveX, moveZ, run }]);
-      predictStep(b, { moveX, moveZ, run, aiming: false, lookYaw: 0.5 }, [], sim.world, cfg, sim.dt);
+      // Salta da camminata e in corsa, e a volte lo chiede quando non può.
+      const jump = i % 25 === 0 || i % 60 === 0;
+      sim.step([{ ...emptyCommand(me, 0.5), moveX, moveZ, run, jump }]);
+      if (s.jumpT === 0 && s.jumpRoll) rolls++;
+      predictStep(b, { moveX, moveZ, run, jump, aiming: false, lookYaw: 0.5 }, [], sim.world, cfg, sim.dt);
       worst = Math.max(worst, Math.hypot(b.x - s.x, b.z - s.z));
     }
+    expect(rolls).toBeGreaterThan(1);
     expect(worst).toBeLessThan(0.01);
     expect(Math.abs(b.yaw - s.yaw)).toBeLessThan(0.01);
   });

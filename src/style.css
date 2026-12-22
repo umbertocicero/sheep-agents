@@ -323,6 +323,7 @@ button {
 #b-run { right: 110px; bottom: 6px; }
 #b-graze { right: 196px; bottom: 30px; }
 #b-bleat { right: 104px; bottom: 100px; }
+#b-jump { right: 196px; bottom: 122px; }
 
 #joy {
   position: absolute;

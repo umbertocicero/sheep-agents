@@ -13,6 +13,7 @@ export interface Hud {
   aim: HTMLElement;
   run: HTMLElement;
   graze: HTMLElement;
+  jump: HTMLElement;
   fps: HTMLElement;
 }
 
@@ -43,6 +44,7 @@ export function paintHud(hud: Hud, input: Input, s: HudState, force = false): vo
   hud.fire.classList.toggle('ready', s.ready);
   hud.fire.classList.toggle('disabled', !s.aiming);
   hud.aim.classList.toggle('on', input.aiming);
+  hud.jump.classList.toggle('disabled', input.aiming);
   hud.run.classList.toggle('on', input.runToggle);
   hud.graze.classList.toggle('on', input.grazeToggle);
 }
@@ -68,6 +70,12 @@ export function playPanic(sfx: Sfx, renderer: GameRenderer, kind: PanicKind, x: 
       if (fromAgent === null) sfx.shot(x, z);
       break;
   }
+}
+
+/** Tonfo di un atterraggio, con un po' di lana se la pecora rotola. */
+export function playLanding(sfx: Sfx, renderer: GameRenderer, x: number, z: number, roll: boolean): void {
+  sfx.land(x, z, roll);
+  if (roll) renderer.fx.woolPuff(x, z, 5, 0.25, 0.4);
 }
 
 export function fmtTime(t: number): string {

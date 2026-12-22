@@ -5,7 +5,7 @@ import { Rng } from '../sim/rng';
 import { PANIC_KINDS, emptyCommand, type BotView, type Command, type PanicKind, type PublicSheep } from '../sim/types';
 import type { World } from '../sim/world';
 
-export type CueName = 'revealed' | 'late' | 'wrongPanic' | 'calmRun' | 'stare' | 'isolated' | 'nonstop';
+export type CueName = 'revealed' | 'late' | 'wrongPanic' | 'calmRun' | 'stare' | 'isolated' | 'nonstop' | 'jump';
 
 export interface SuspicionRecord {
   value: number;
@@ -63,7 +63,7 @@ export class BotBrain {
     if (!r) {
       r = {
         value: 0, stareT: 0, moveT: 0, lastSeen: 0, certainAt: -99,
-        cues: { revealed: 0, late: 0, wrongPanic: 0, calmRun: 0, stare: 0, isolated: 0, nonstop: 0 },
+        cues: { revealed: 0, late: 0, wrongPanic: 0, calmRun: 0, stare: 0, isolated: 0, nonstop: 0, jump: 0 },
       };
       this.sus.set(id, r);
     }
@@ -125,6 +125,9 @@ export class BotBrain {
         this.applyVelocity(cmd, des.vx, des.vz);
         cmd.lookYaw = des.look ? yawOf(des.look.x - self.x, des.look.z - self.z) : self.yaw;
         cmd.lookPitch = this.cfg.panic.headPitch;
+        // Saltare tradisce: lo fa solo quando è già allo scoperto.
+        const jc = this.cfg.jump;
+        cmd.jump = self.revealed && Math.hypot(self.vx, self.vz) > jc.rollMinSpeed && this.rng.chance(jc.botPerSecond * dt);
         return cmd;
       }
     }
@@ -271,6 +274,8 @@ export class BotBrain {
         }
       }
       if (now - this.lastPanicHeard > c.calmAfterPanic && sp > 3.2) add(rec, 'calmRun', c.calmRunning);
+
+      if (v.jump > 0) add(rec, 'jump', c.jumping);
 
       // Sguardo fisso verso di me
       const hy = v.yaw + v.headYaw;

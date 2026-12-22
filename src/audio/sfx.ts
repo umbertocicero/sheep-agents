@@ -304,6 +304,48 @@ export class Sfx {
     o.stop(t + 0.3);
   }
 
+  /** Stacco: soffio breve e leggero. */
+  jump(x: number, z: number): void {
+    this.whoosh(x, z, 0.16, 500, 1600, 0.16);
+  }
+
+  /** Atterraggio: tonfo sordo, più lungo e frusciante se la pecora rotola. */
+  land(x: number, z: number, roll: boolean): void {
+    const out = this.out(x, z, 0.4, 5);
+    if (!out) return;
+    const ctx = this.ctx!;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator();
+    o.frequency.setValueAtTime(130, t);
+    o.frequency.exponentialRampToValueAtTime(50, t + 0.12);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.6, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+    o.connect(g).connect(out);
+    o.start(t);
+    o.stop(t + 0.16);
+    if (roll) this.whoosh(x, z, 0.2, 900, 250, 0.45);
+  }
+
+  private whoosh(x: number, z: number, gain: number, from: number, to: number, dur: number): void {
+    const out = this.out(x, z, gain, 5);
+    if (!out) return;
+    const ctx = this.ctx!;
+    const t = ctx.currentTime;
+    const n = this.noiseSrc();
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(from, t);
+    bp.frequency.exponentialRampToValueAtTime(to, t + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.exponentialRampToValueAtTime(0.7, t + dur * 0.3);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    n.connect(bp).connect(g).connect(out);
+    n.start(t);
+    n.stop(t + dur + 0.02);
+  }
+
   draw(x: number, z: number): void {
     const out = this.out(x, z, 0.5, 6);
     if (!out) return;

@@ -30,7 +30,7 @@ export const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 export const CODE_LENGTH = 5;
 export const CODE_RE = new RegExp(`^[${CODE_ALPHABET}]{${CODE_LENGTH}}$`);
 
-export const FLAG = { run: 1, graze: 2, aim: 4, bleat: 8, fire: 16 } as const;
+export const FLAG = { run: 1, graze: 2, aim: 4, bleat: 8, fire: 16, jump: 32 } as const;
 
 export interface NetCommand {
   t: 'cmd';
@@ -103,7 +103,9 @@ export type ServerMessage =
 // ------------------------------------------------------------ istantanee binarie
 
 const HEADER = 16;
-const STRIDE = 10;
+const STRIDE = 11;
+/** Cambia con il formato: una pagina vecchia rifiuta le istantanee nuove. */
+const VERSION = 2;
 
 export interface SnapSheep {
   x: number;
@@ -118,6 +120,8 @@ export interface SnapSheep {
   /** Vero solo da morto: si scopre che era un agente. */
   deadAgent: boolean;
   aim: number;
+  /** Fase del salto, 0..2. */
+  jump: number;
 }
 
 export interface Snapshot {
@@ -132,7 +136,7 @@ export interface Snapshot {
 export function encodeSnapshot(time: number, agentsAlive: number, sheep: readonly PublicSheep[], deadAgent: (id: number) => boolean): ArrayBuffer {
   const buf = new ArrayBuffer(HEADER + sheep.length * STRIDE);
   const v = new DataView(buf);
-  v.setUint8(0, 1);
+  v.setUint8(0, VERSION);
   v.setUint8(1, agentsAlive);
   v.setUint8(3, sheep.length);
   v.setFloat32(4, time, true);
@@ -146,6 +150,7 @@ export function encodeSnapshot(time: number, agentsAlive: number, sheep: readonl
     v.setUint8(o + 8,
       (s.grazing ? 1 : 0) | (s.bleating ? 2 : 0) | (s.alive ? 4 : 0) | (s.revealed ? 8 : 0) | (!s.alive && deadAgent(s.id) ? 16 : 0));
     v.setUint8(o + 9, Math.round(s.aimProgress * 255));
+    v.setUint8(o + 10, Math.round(s.jump * 127));
     o += STRIDE;
   }
   return buf;
@@ -163,7 +168,7 @@ export function decodeSnapshot(buf: ArrayBuffer): Snapshot | null {
   if (buf.byteLength < HEADER) return null;
   const v = new DataView(buf);
   const n = v.getUint8(3);
-  if (v.getUint8(0) !== 1 || buf.byteLength !== HEADER + n * STRIDE) return null;
+  if (v.getUint8(0) !== VERSION || buf.byteLength !== HEADER + n * STRIDE) return null;
   const sheep: SnapSheep[] = [];
   for (let i = 0, o = HEADER; i < n; i++, o += STRIDE) {
     const f = v.getUint8(o + 8);
@@ -174,7 +179,7 @@ export function decodeSnapshot(buf: ArrayBuffer): Snapshot | null {
       headYaw: v.getInt8(o + 6) / 50,
       headPitch: v.getInt8(o + 7) / 50,
       grazing: !!(f & 1), bleating: !!(f & 2), alive: !!(f & 4), revealed: !!(f & 8), deadAgent: !!(f & 16),
-      aim: v.getUint8(o + 9) / 255,
+      aim: v.getUint8(o + 9) / 255, jump: v.getUint8(o + 10) / 127,
     });
   }
   return { agentsAlive: v.getUint8(1), time: v.getFloat32(4, true), ack: v.getInt32(8, true), sheep };
