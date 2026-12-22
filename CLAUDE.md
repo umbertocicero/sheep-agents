@@ -27,6 +27,7 @@ Prima di un commit: `npm test && npm run build`.
 - `src/sim/shot.ts`: traiettoria di un colpo in tre dimensioni (altezza e pendenza), con `World.shotHit` per gli oggetti. La usano sia lo sparo sia il mirino (`aimProbe`): se ne cambi uno, l'altro segue.
 - `src/audio/bleats.ts`: assegna a ogni pecora un belato registrato, fisso per la partita e indipendente dal ruolo. Online il server manda lo stesso numero casuale a tutti.
 - `src/sim/storm.ts`: a tempo scaduto online, fulmini a ondate sulle sole pecore vere, poi scontro finale a tempo (`CONFIG.storm`). Da soli la partita finisce ancora allo scadere.
+- `src/game/tutorial.ts`: tutorial a figure (carosello), una frase corta per figura: niente paragrafi. Le figure 3-7 si rifanno con `node scripts/tutorial/crea.mjs` (richiede `playwright`).
 - `src/sim/score.ts`: punti e classifica, usati sia per decidere chi vince a tempo scaduto sia nelle schermate finali.
 - `src/config.ts`: tutti i parametri di bilanciamento.
 

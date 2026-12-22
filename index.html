@@ -165,6 +165,7 @@
           <li><b>Altri suoni</b>: sintetizzati in tempo reale con Web Audio (procedurali), originali — MIT.</li>
           <li><b>Three.js</b> — licenza MIT, © three.js authors.</li>
           <li><b>Vite</b>, <b>TypeScript</b>, <b>Vitest</b> (solo sviluppo) — MIT / Apache-2.0.</li>
+          <li><b>Figure del tutorial</b>: le prime due generate con IA (GPT Image tramite ElevenLabs), le altre con le pecore del gioco.</li>
           <li>Nessun altro asset di terze parti, nessun font esterno.</li>
         </ul>
         <button class="primary" id="close-credits">Chiudi</button>
@@ -185,11 +186,14 @@
     </div>
 
     <div id="tutorial" class="screen hidden">
-      <div class="card tut">
-        <div id="tut-step"></div>
-        <div class="tut-bar"><i id="tut-progress"></i></div>
-        <button id="tut-skip">Salta ›</button>
+      <button id="tut-prev" class="tut-arrow" aria-label="Indietro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4 7 12l8 8"/></svg></button>
+      <div id="tut-stage">
+        <div id="tut-track"></div>
+        <button id="tut-close" aria-label="Chiudi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg></button>
+        <div id="tut-dots" aria-hidden="true"></div>
       </div>
+      <button id="tut-next" class="tut-arrow" aria-label="Avanti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 4 8 8-8 8"/></svg></button>
+      <button id="tut-skip">Salta</button>
     </div>
 
     <div id="pausemenu" class="screen hidden">
