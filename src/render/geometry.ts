@@ -53,7 +53,8 @@ const FACE = 0x5f5d63;
 const MUZZLE = 0x716c70;
 const LID = 0x4b494f;
 const HOOF = 0x35302f;
-const PINK = 0xb9777a;
+const PINK = 0xb07a7e;
+const NOSTRIL = 0x2e2224;
 
 /** Inclinazione del muso verso il basso, già dentro la geometria della testa. */
 const SNOUT_TILT = 0.8;
@@ -100,38 +101,61 @@ function smoothSphere(detail: number): THREE.BufferGeometry {
   return m;
 }
 
-/** Ellissoide di lana: un'unica superficie coperta di riccioli, più scura nelle fessure e in basso. */
-function woolBlob(rx: number, ry: number, rz: number, curls: number, depth: number, detail: number): THREE.BufferGeometry {
-  const centers: THREE.Vector3[] = [];
+/**
+ * Batuffoli di lana: l'involucro di tante sfere disposte su un ellissoide, più
+ * scuro nelle fessure e in basso. Le normali sono quelle delle sfere, così i
+ * batuffoli restano tondi anche con pochi triangoli.
+ */
+function woolBlob(rx: number, ry: number, rz: number, curls: number, detail: number): THREE.BufferGeometry {
+  // Raggio medio delle sfere: quanto basta perché ognuna tocchi le vicine.
+  const mean = Math.cbrt(rx * ry * rz);
+  const k = 0.7 * Math.sqrt((4 * Math.PI) / curls);
+  const puff = (mean * k) / (1 + k);
+  const balls: { c: THREE.Vector3; r: number }[] = [];
   for (let i = 0; i < curls; i++) {
     // Spirale di Fibonacci con un po' di disordine (fisso: tutte le pecore hanno la stessa forma).
     const y = 1 - (2 * (i + 0.5)) / curls;
-    const r = Math.sqrt(1 - y * y);
-    const a = i * 2.39996 + Math.sin(i * 7.3) * 0.22;
-    centers.push(new THREE.Vector3(Math.cos(a) * r, y + Math.sin(i * 3.1) * 0.05, Math.sin(a) * r).normalize());
+    const ring = Math.sqrt(1 - y * y);
+    const a = i * 2.39996 + Math.sin(i * 7.3) * 0.16;
+    const c = new THREE.Vector3(Math.cos(a) * ring, y + Math.sin(i * 3.1) * 0.04, Math.sin(a) * ring).normalize();
+    const r = puff * (1 + Math.sin(i * 5.7) * 0.09);
+    balls.push({ c: c.multiply(new THREE.Vector3(rx - puff, ry - puff, rz - puff)), r });
   }
-  const reach = Math.sqrt((4 * Math.PI) / curls) * 0.78;
   const g = smoothSphere(detail);
   const pos = g.getAttribute('position');
+  const nor = g.getAttribute('normal');
   const col = new Float32Array(pos.count * 3);
   const v = new THREE.Vector3();
+  const n = new THREE.Vector3();
+  const size = new THREE.Vector3(rx, ry, rz);
   const light = new THREE.Color(WOOL);
   const deep = new THREE.Color(WOOL_DEEP);
   const c = new THREE.Color();
   for (let i = 0; i < pos.count; i++) {
-    v.fromBufferAttribute(pos, i);
-    let d = Infinity;
-    for (const k of centers) d = Math.min(d, v.distanceTo(k));
-    const puff = Math.sqrt(Math.max(0, 1 - (d / reach) ** 2));
+    v.fromBufferAttribute(pos, i).multiply(size);
+    const reach = v.length();
+    v.divideScalar(reach);
+    // Il punto più lontano in cui il raggio dal centro esce da una sfera.
+    let t = reach - puff * 1.15;
+    n.copy(v);
+    let round = 0.4;
+    for (const b of balls) {
+      const along = b.c.dot(v);
+      const disc = b.r * b.r - b.c.lengthSq() + along * along;
+      if (disc < 0 || along + Math.sqrt(disc) <= t) continue;
+      t = along + Math.sqrt(disc);
+      n.copy(v).multiplyScalar(t).sub(b.c).divideScalar(b.r);
+      round = n.dot(v);
+    }
     const belly = Math.max(0, -v.y);
-    c.copy(deep).lerp(light, Math.min(1, 0.12 + puff * 1.05) * (1 - belly * 0.35));
+    c.copy(deep).lerp(light, THREE.MathUtils.smoothstep(round, 0.2, 0.8) * (1 - belly * 0.35));
     c.toArray(col, i * 3);
-    const k = 1 - depth + depth * puff;
     // La pancia è un po' più piatta del dorso.
-    pos.setXYZ(i, v.x * rx * k, v.y * ry * k * (1 - belly * 0.15), v.z * rz * k);
+    const flat = 1 - belly * 0.15;
+    pos.setXYZ(i, v.x * t, v.y * t * flat, v.z * t);
+    nor.setXYZ(i, n.x, n.y, n.z);
   }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  g.computeVertexNormals();
   return g.toNonIndexed();
 }
 
@@ -180,29 +204,43 @@ const solid = (hex: number): ColorFn => {
 
 /** Corpo tondo coperto di riccioli. `detail` più basso per le pecore lontane. */
 export function sheepBodyGeometry(detail: number): THREE.BufferGeometry {
-  const body = at(woolBlob(0.62, 0.58, 0.72, 66, 0.28, detail), 0, 0.82, -0.04);
-  const tail = at(woolBlob(0.13, 0.14, 0.13, 8, 0.3, 2), 0, 1.0, -0.72);
+  const body = at(woolBlob(0.62, 0.58, 0.74, 56, detail), 0, 0.82, -0.04);
+  const tail = at(woolBlob(0.13, 0.14, 0.13, 6, 3), 0, 1.0, -0.72);
   return share(merge([body, tail]));
 }
 
 /** Collo di lana: lungo 1 su Z, viene teso tra il petto e la testa. */
 export function sheepNeckGeometry(): THREE.BufferGeometry {
-  return share(at(woolBlob(0.27, 0.28, 0.72, 22, 0.24, 4), 0, 0, 0.42));
+  // Due batuffoli in fila: uno solo, così allungato, verrebbe scheggiato.
+  return share(merge([
+    at(woolBlob(0.29, 0.3, 0.38, 12, 3), 0, 0, 0.1),
+    at(woolBlob(0.27, 0.28, 0.42, 12, 3), 0, 0, 0.7),
+  ]));
 }
 
 export function sheepHeadGeometry(): THREE.BufferGeometry {
   // Pivot alla nuca: il muso scende in avanti (+Z).
   const face = new THREE.Color(FACE);
   const muzzle = new THREE.Color(MUZZLE);
+  const pink = new THREE.Color(PINK);
   const c = new THREE.Color();
   const snout: THREE.BufferGeometry[] = [];
   snout.push(loft([
     [-0.12, 0.0, 0.09, 0.09], [-0.06, 0.01, 0.165, 0.155], [0.03, 0.015, 0.2, 0.19], [0.14, 0.01, 0.195, 0.182], [0.25, 0, 0.172, 0.16],
     [0.35, 0, 0.162, 0.148], [0.43, 0, 0.158, 0.142], [0.49, 0, 0.13, 0.118], [0.522, 0, 0.075, 0.07],
-  ], 16, (_x, _y, z) => c.copy(face).lerp(muzzle, THREE.MathUtils.smoothstep(z, 0.2, 0.4))));
-  // naso: triangolo rosa con le narici
-  snout.push(ball(PINK, 0, 0.122, 0.44, 0.052, 0.026, 0.03));
-  for (const sx of [-1, 1]) snout.push(ball(0x4a3536, sx * 0.024, 0.14, 0.45, 0.011, 0.01, 0.012, 0));
+  ], 16, (x, y, z) => {
+    c.copy(face).lerp(muzzle, THREE.MathUtils.smoothstep(z, 0.2, 0.4));
+    // Il rosa del naso sfuma sul dorso del muso.
+    const bridge = THREE.MathUtils.smoothstep(z, 0.2, 0.42) * THREE.MathUtils.smoothstep(y, 0.07, 0.14) * (1 - THREE.MathUtils.smoothstep(Math.abs(x), 0.03, 0.1));
+    return c.lerp(pink, bridge * 0.45);
+  }));
+  // naso: triangolo morbido, largo in alto, con le narici oblique che scendono verso il centro
+  snout.push(loft([
+    [0.33, 0.112, 0.03, 0.02], [0.375, 0.118, 0.066, 0.04], [0.42, 0.118, 0.074, 0.047], [0.46, 0.112, 0.052, 0.044], [0.495, 0.1, 0.02, 0.03],
+  ], 12, (_x, _y, z) => c.copy(muzzle).lerp(pink, THREE.MathUtils.smoothstep(z, 0.33, 0.44))));
+  for (const sx of [-1, 1]) snout.push(at(ball(NOSTRIL, 0, 0, 0, 0.034, 0.011, 0.012), sx * 0.045, 0.143, 0.458, 0.5, sx * 0.62, sx * -0.3));
+  // solco tra naso e bocca
+  snout.push(paint(at(new THREE.BoxGeometry(0.009, 0.012, 0.05), 0, 0.105, 0.502, 0.95), NOSTRIL));
   const parts = snout.map((g) => at(g, 0, 0, 0, SNOUT_TILT));
   for (const sx of [-1, 1]) {
     // orecchie: larghe, orizzontali, rosa all'interno
@@ -220,7 +258,7 @@ export function sheepHeadGeometry(): THREE.BufferGeometry {
 
 /** Cuffia di riccioli sulla testa. */
 export function sheepCapGeometry(): THREE.BufferGeometry {
-  return share(at(woolBlob(0.25, 0.175, 0.225, 22, 0.33, 5), 0, 0.245, 0.03, 0.15));
+  return share(at(woolBlob(0.265, 0.19, 0.24, 17, 6), 0, 0.245, 0.03, 0.15));
 }
 
 /** Bulbo dell'occhio, centrato nell'origine. */
@@ -350,7 +388,7 @@ export function gunGeometry(): THREE.BufferGeometry {
 
 /** Ombra morbida: opaca al centro, sfuma verso il bordo (alfa per vertice). */
 export function shadowGeometry(): THREE.BufferGeometry {
-  const g = new THREE.RingGeometry(0.001, 0.72, 20, 4);
+  const g = new THREE.RingGeometry(0.001, 0.72, 26, 5);
   const pos = g.getAttribute('position');
   const col = new Float32Array(pos.count * 4);
   for (let i = 0; i < pos.count; i++) {
