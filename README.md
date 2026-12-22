@@ -9,7 +9,7 @@
 | **[sheep-agents.ucicero.workers.dev](https://sheep-agents.ucicero.workers.dev)** (Cloudflare) | ✅ | ✅ |
 | [umbertocicero.github.io/sheep-agents](https://umbertocicero.github.io/sheep-agents/) (GitHub Pages) | ✅ | ❌ |
 
-Gratis e senza registrazione. Su iPhone apri il link in Safari e tieni il telefono in orizzontale. Nelle stanze online si entra con un QR o un link.
+Gratis e senza registrazione. Su iPhone apri il link in Safari e tieni il telefono in orizzontale. Nelle stanze online si entra con un QR o un link, e gli agenti sono solo le persone collegate: niente bot.
 
 > È un prototipo. Per pubblicare una tua copia con le stanze online: [AVVIO.md](./AVVIO.md), §6.
 

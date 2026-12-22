@@ -71,9 +71,10 @@ Il resto della configurazione è in `wrangler.jsonc`. In locale: `npm run online
 **Come funziona**
 
 - Una stanza = un Durable Object. La partita gira sul server a 30 Hz, i telefoni inviano solo comandi.
+- Gli agenti sono solo le persone collegate: online non ci sono bot.
 - I client non ricevono mai ruoli, seed o l'abbinamento nome-pecora prima della fine.
 - L'host scollegato resta host per 2 minuti (il tempo di mandare il link), poi il ruolo passa.
-- In partita chi si scollega ha 30 secondi per tornare; poi la pecora la guida un bot.
+- In partita chi si scollega ha 30 secondi per tornare; poi esce dalla partita e la sua pecora torna una pecora vera.
 - Una stanza inattiva si cancella dopo circa 30 minuti.
 
 **Prova automatica:** `npm run online` in un terminale, poi `npm i --no-save playwright && npx playwright install chromium && node scripts/prova-online.mjs`. Su GitHub la esegue il workflow *Verifica*.
