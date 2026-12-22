@@ -365,7 +365,8 @@ export class Room {
   }
 
   private sendMatch(p: Player): void {
-    this.send(p, { t: 'match', sheep: p.sheep, count: this.sim!.sheep.length, duration: this.sim!.mode.duration, voices: this.voices });
+    const sim = this.sim!;
+    this.send(p, { t: 'match', sheep: p.sheep, count: sim.sheep.length, duration: sim.mode.duration, voices: this.voices, damage: sim.world.damage });
   }
 
   private toCommand(p: Player, id: number, now: number): Command {

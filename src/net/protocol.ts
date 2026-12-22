@@ -94,8 +94,11 @@ export type ErrorCode = 'full' | 'missing' | 'replaced' | 'bad';
 export type ServerMessage =
   | { t: 'joined'; token: string }
   | RoomInfo
-  /** `voices`: numero casuale, estraneo al seed, da cui ogni client ricava lo stesso belato per ogni pecora. */
-  | { t: 'match'; sheep: number | null; count: number; duration: number; voices?: number }
+  /**
+   * `voices`: numero casuale, estraneo al seed, da cui ogni client ricava lo stesso belato per ogni pecora.
+   * `damage`: colpi già presi da ogni oggetto, per chi entra o si ricollega a partita iniziata.
+   */
+  | { t: 'match'; sheep: number | null; count: number; duration: number; voices?: number; damage?: number[] }
   | { t: 'ev'; time: number; e: SimEvent[] }
   | { t: 'end'; reason: EndReason; draw: boolean; agents: EndAgent[] }
   | { t: 'error'; code: ErrorCode }

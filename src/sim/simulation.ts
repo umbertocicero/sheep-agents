@@ -496,8 +496,13 @@ export class Simulation {
     }
     const blockT = this.world.rayBlock(s.x, s.z, s.x + dx * ac.range, s.z + dz * ac.range) * ac.range;
     if (best && blockT < bestT) best = null;
-    const endT = best ? bestT : Math.min(blockT, ac.range);
+    const stop = this.world.shotHit(s.x, s.z, dx, dz, ac.range);
+    const endT = best ? bestT : stop.dist;
     this.events.push({ type: 'shot', id: s.id, x: s.x, z: s.z, tx: s.x + dx * endT, tz: s.z + dz * endT, hitId: best?.id ?? null });
+    if (!best && stop.prop) {
+      this.world.setHits(stop.prop.id, stop.prop.hits + 1);
+      this.events.push({ type: 'damage', prop: stop.prop.id, hits: stop.prop.hits, x: s.x + dx * endT, z: s.z + dz * endT, dx, dz });
+    }
     a.revealedUntil = Math.max(a.revealedUntil, now + ac.revealAfterShot);
     if (best) {
       this.eliminate(best, s, now);

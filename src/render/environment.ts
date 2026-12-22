@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import type { World } from '../sim/world';
 import { at, flatMat, merge, paint } from './geometry';
-import { SeeThrough, coverGeometries, treeGeometries } from './props';
+import { Breakables, crownBox } from './breakables';
+import { SeeThrough, treeGeometries } from './props';
 
 export interface Environment {
   root: THREE.Group;
   /** Box usati dalla telecamera per non attraversare gli oggetti. */
-  cameraColliders: THREE.Box3[];
+  readonly cameraColliders: THREE.Box3[];
+  readonly breakables: Breakables;
   outerGates: THREE.Group[];
   /** `camera` nulla: nessuna propria pecora da tenere in vista. */
   update(t: number, camera: THREE.Vector3 | null, x: number, z: number): void;
@@ -77,24 +79,14 @@ export function buildEnvironment(world: World): Environment {
 
   // ---------------- recinzioni
   const wood = 0x8b5a34;
-  const woodLight = 0xa8703f;
-  const fenceSegs: [number, number, number, number][] = [
-    [-W, -D, W, -D], [-W, D, W, D],
-    [-W, -D, -W, -2.2], [-W, 2.2, -W, D], [W, -D, W, -2.2], [W, 2.2, W, D],
-  ];
-  for (const [ax, az, bx, bz] of fenceSegs) {
-    const len = Math.hypot(bx - ax, bz - az);
-    const n = Math.max(1, Math.round(len / 2.5));
-    const yaw = Math.atan2(bx - ax, bz - az);
-    for (let i = 0; i <= n; i++) {
-      const t = i / n;
-      const x = ax + (bx - ax) * t;
-      const z = az + (bz - az) * t;
-      statics.push(paint(at(new THREE.BoxGeometry(0.18, 1.25, 0.18), x, 0.62, z, 0, R() * 0.3), wood, 0.06, i));
-    }
-    for (const y of [0.45, 0.95]) {
-      statics.push(paint(at(new THREE.BoxGeometry(0.08, 0.13, len), (ax + bx) / 2, y, (az + bz) / 2, 0, yaw), woodLight, 0.05, 7));
-    }
+  const post = (x: number, z: number, seed: number) => paint(at(new THREE.BoxGeometry(0.18, 1.25, 0.18), x, 0.62, z, 0, R() * 0.3), wood, 0.06, seed);
+  for (const side of world.fences) {
+    const { ax, az } = side[0];
+    const { bx, bz } = side[side.length - 1];
+    side.forEach((f, i) => {
+      if (i === 0) statics.push(post(f.ax, f.az, i));
+      statics.push(post(f.bx, f.bz, i + 1));
+    });
     const minX = Math.min(ax, bx) - 0.1;
     const maxX = Math.max(ax, bx) + 0.1;
     const minZ = Math.min(az, bz) - 0.1;
@@ -102,16 +94,25 @@ export function buildEnvironment(world: World): Environment {
     colliders.push(new THREE.Box3(new THREE.Vector3(minX, 0, minZ), new THREE.Vector3(maxX, 1.3, maxZ)));
   }
 
+  // ---------------- tutto ciò che si rompe: traverse, trattori, balle, cataste, alberi
+  const breakables = new Breakables(world, R, rand(777));
+
   // Cancelli perimetrali (chiusi) che possono sbattere.
   const outerGates: THREE.Group[] = [];
-  for (const sx of [-1, 1]) {
+  for (const p of world.props) {
+    if (p.kind !== 'gate') continue;
+    const { ax, az, bz } = p.panel!;
+    const leaf = new THREE.Group();
+    const whole = gateLeaf(bz - az, 0xd0a060, false);
+    const broken = gateLeaf(bz - az, 0xd0a060, true);
+    leaf.add(whole, broken);
+    leaf.position.set(0, 0, az);
     const g = new THREE.Group();
-    const l1 = gateLeaf(4.4, 0xd0a060);
-    l1.position.set(0, 0, -2.2);
-    g.add(l1);
-    g.position.set(sx * W, 0, 0);
+    g.add(leaf);
+    g.position.set(ax, 0, 0);
     root.add(g);
     outerGates.push(g);
+    breakables.addGate(p.id, whole, broken);
   }
 
   // ---------------- fienile
@@ -176,23 +177,16 @@ export function buildEnvironment(world: World): Environment {
   root.add(water);
   colliders.push(boxOf(tr));
 
-  // ---------------- trattori, balle, cataste
-  statics.push(...coverGeometries(world.boxes, R));
-  for (const b of world.boxes) if (b.kind !== 'barn' && b.kind !== 'trough') colliders.push(boxOf(b));
-
-  // ---------------- alberi
+  // ---------------- alberi fuori dal recinto
   const see = new SeeThrough();
   const trunks: THREE.BufferGeometry[] = [];
-  const addTree = (x: number, z: number, kind: 'pine' | 'round', s: number, collide: boolean, r = 0.45 * s) => {
-    const { trunk, crown } = treeGeometries({ x, z, r, kind, scale: s }, R, collide ? 1 : 0);
+  const addTree = (x: number, z: number, kind: 'pine' | 'round', s: number, near: boolean) => {
+    const { trunk, crown } = treeGeometries({ x, z, r: 0.45 * s, kind, scale: s }, R, near ? 1 : 0);
     statics.push(...crown);
     // I tronchi vicini non fermano la telecamera: si aprono per lasciar vedere la propria pecora.
-    (collide ? trunks : statics).push(...trunk);
-    if (collide) {
-      colliders.push(new THREE.Box3(new THREE.Vector3(x - 1.4 * s, 2 * s, z - 1.4 * s), new THREE.Vector3(x + 1.4 * s, 5.2 * s, z + 1.4 * s)));
-    }
+    (near ? trunks : statics).push(...trunk);
+    if (near) colliders.push(crownBox({ x, z, scale: s }, 0));
   };
-  for (const t of world.trees) addTree(t.x, t.z, t.kind, t.scale, true, t.r);
   for (let i = 0; i < 70; i++) {
     const a = R() * Math.PI * 2;
     const rr = D + 20 + R() * 65;
@@ -216,7 +210,8 @@ export function buildEnvironment(world: World): Environment {
     addTree(x, z, R() < 0.6 ? 'pine' : 'round', 1.4 + R() * 0.7, true);
   }
 
-  root.add(new THREE.Mesh(merge(trunks), see.material));
+  breakables.build(see.material, trunks);
+  root.add(breakables.root);
 
   // ---------------- montagne
   for (let i = 0; i < 22; i++) {
@@ -270,9 +265,18 @@ export function buildEnvironment(world: World): Environment {
 
   const slams: { g: THREE.Group; t0: number }[] = [];
   let lastT = 0;
+  let seenColliders: THREE.Box3[] | null = null;
+  let allColliders = colliders;
   return {
     root,
-    cameraColliders: colliders,
+    get cameraColliders() {
+      if (seenColliders !== breakables.colliders) {
+        seenColliders = breakables.colliders;
+        allColliders = [...colliders, ...seenColliders];
+      }
+      return allColliders;
+    },
+    breakables,
     outerGates,
     update(t, camera, x, z) {
       lastT = t;
@@ -298,15 +302,19 @@ function boxOf(b: { minX: number; maxX: number; minZ: number; maxZ: number; heig
   return new THREE.Box3(new THREE.Vector3(b.minX, 0, b.minZ), new THREE.Vector3(b.maxX, b.height, b.maxZ));
 }
 
-/** Anta di cancello lunga `len` lungo +Z, incernierata all'origine. */
-function gateLeaf(len: number, color: number): THREE.Group {
-  const g = new THREE.Group();
+/** Anta di cancello lunga `len` lungo +Z, incernierata all'origine. Rotta: assi spezzate, ma ancora al suo posto. */
+function gateLeaf(len: number, color: number, broken: boolean): THREE.Mesh {
   const parts: THREE.BufferGeometry[] = [];
-  for (const y of [0.35, 0.75, 1.1]) parts.push(paint(at(new THREE.BoxGeometry(0.07, 0.12, len), 0, y, len / 2), color, 0.05, 1));
+  if (broken) {
+    parts.push(paint(at(new THREE.BoxGeometry(0.07, 0.12, len), 0, 0.35, len / 2, 0.03), color, 0.08, 1));
+    parts.push(paint(at(new THREE.BoxGeometry(0.07, 0.12, len * 0.4), 0, 0.62, len * 0.19, 0.3), color, 0.08, 2));
+    parts.push(paint(at(new THREE.BoxGeometry(0.07, 0.12, len * 0.3), 0, 0.95, len * 0.86, -0.35), color, 0.08, 3));
+    parts.push(paint(at(new THREE.BoxGeometry(0.07, 0.12, len * 0.3), 0.3, 0.06, len * 0.5, 0, 0.8), color, 0.08, 4));
+  } else {
+    for (const y of [0.35, 0.75, 1.1]) parts.push(paint(at(new THREE.BoxGeometry(0.07, 0.12, len), 0, y, len / 2), color, 0.05, 1));
+    parts.push(paint(at(new THREE.BoxGeometry(0.06, 0.1, Math.hypot(len, 0.8)), 0, 0.72, len / 2, Math.atan2(0.8, len)), color, 0.05, 4));
+  }
   parts.push(paint(at(new THREE.BoxGeometry(0.08, 1.15, 0.1), 0, 0.65, 0.05), color, 0.05, 2));
   parts.push(paint(at(new THREE.BoxGeometry(0.08, 1.15, 0.1), 0, 0.65, len - 0.05), color, 0.05, 3));
-  parts.push(paint(at(new THREE.BoxGeometry(0.06, 0.1, Math.hypot(len, 0.8)), 0, 0.72, len / 2, Math.atan2(0.8, len)), color, 0.05, 4));
-  const m = new THREE.Mesh(merge(parts), flatMat());
-  g.add(m);
-  return g;
+  return new THREE.Mesh(merge(parts), flatMat());
 }

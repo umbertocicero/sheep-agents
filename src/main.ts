@@ -118,7 +118,7 @@ function goMenu(): void {
   for (const id of ['hud', 'tutorial', 'pausemenu', 'end', 'settings', 'credits', 'multi', 'lobby', 'results', 'online-menu', 'link-lost']) show(id, false);
   show('menu', true);
   demo = new Simulation({ seed: randomSeed(), mode: flockOnly });
-  renderer.resetSheep(demo.sheep.length);
+  renderer.resetMatch(demo.sheep.length, demo.world);
 }
 
 const online = new OnlineUi({
@@ -189,7 +189,7 @@ const TUTORIAL = [
   },
   {
     t: 'Mira e spara',
-    p: ['MIRA estrae occhiali e pistola (0,6 s): da quel momento sei visibile!', 'Colpi infiniti, ma ogni sparo ti rivela per 3 s. Colpire una pecora vera ti lascia allo scoperto 5 s in più.', "Vince l'ultimo agente in piedi."],
+    p: ['MIRA estrae occhiali e pistola (0,6 s): da quel momento sei visibile!', 'Colpi infiniti, ma ogni sparo ti rivela per 3 s, e colpire una pecora vera costa 5 s in più. I colpi a vuoto rompono alberi, balle, trattori e staccionate: occhio ai nascondigli.', "Vince l'ultimo agente in piedi."],
   },
 ];
 let tutStart = 0;
