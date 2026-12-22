@@ -130,7 +130,7 @@ function goMenu(): void {
 /** Solo il menu, senza finestre aperte: si può ricaricare senza interrompere nessuno. */
 const freshness = new Freshness(() => state === 'menu' && !$('menu').classList.contains('hidden')
   && ['multi', 'settings', 'credits', 'fs-help'].every((id) => $(id).classList.contains('hidden')));
-if (freshness.version) $('version').textContent = ` · versione ${freshness.version.slice(0, 5)}`;
+if (freshness.version) $('version').textContent = `versione ${freshness.version.slice(0, 5)}`;
 
 const online = new OnlineUi({
   renderer, input, sfx, hud, show,
