@@ -131,7 +131,7 @@ export class GameRenderer {
   /**
    * Raggio dal centro dello schermo: restituisce il punto mirato e l'eventuale
    * pecora sotto il mirino (escluso il giocatore). Una pecora coperta da un
-   * ostacolo o dal granturco non viene segnalata: il mirino non deve tradirla.
+   * ostacolo non viene segnalata: il mirino non deve tradirla.
    */
   aimProbe(sim: SimView, selfId: number): { x: number; z: number; sheepId: number | null } {
     this.raycaster.setFromCamera(this.ndc, this.camera);
@@ -139,7 +139,6 @@ export class GameRenderer {
     let best = Infinity;
     let bestId: number | null = null;
     const { x: mx, z: mz } = this.sheep.position(selfId);
-    const near = sim.cfg.bots.nearSenseRange;
     for (const s of sim.sheep) {
       if (s.id === selfId || !s.alive) continue;
       const p = this.sheep.position(s.id);
@@ -147,8 +146,7 @@ export class GameRenderer {
       this.sphere.radius = 0.62;
       if (ray.intersectSphere(this.sphere, this.tmpV)) {
         const d = this.tmpV.distanceTo(ray.origin);
-        const close = Math.hypot(p.x - mx, p.z - mz) < near && this.world.rayBlock(mx, mz, p.x, p.z) > 0.999;
-        const seen = close || this.world.canSee(mx, mz, p.x, p.z);
+        const seen = this.world.rayBlock(mx, mz, p.x, p.z) > 0.999;
         if (seen && d < best && d < sim.cfg.agent.range + 6) {
           best = d;
           bestId = s.id;

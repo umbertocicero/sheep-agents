@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import type { Box, CornPatch, Tree } from '../sim/world';
-import { at, flatMat, merge, paint } from './geometry';
+import type { Box, Tree } from '../sim/world';
+import { at, flatMat, paint } from './geometry';
 
 type Parts = THREE.BufferGeometry[];
 type Rand = () => number;
@@ -94,21 +94,6 @@ function bale(w: number, d: number, h: number): Parts {
   return p;
 }
 
-/** Siepe squadrata ma irregolare, lunga `len` lungo X. */
-function hedge(len: number, d: number, h: number, R: Rand): Parts {
-  const p: Parts = [];
-  p.push(paint(at(new THREE.BoxGeometry(len - 0.15, h - 0.25, d - 0.2), 0, (h - 0.25) / 2, 0), 0x3b7034, 0.05, 40));
-  const n = Math.round(len / 0.55);
-  for (let i = 0; i < n; i++) {
-    const x = -len / 2 + 0.35 + (i / (n - 1)) * (len - 0.7);
-    for (const [y, z, r] of [[h - 0.32, 0, 0.42], [h * 0.5, d * 0.27, 0.46], [h * 0.5, -d * 0.27, 0.46], [0.3, d * 0.3, 0.4], [0.3, -d * 0.3, 0.4]]) {
-      p.push(paint(at(new THREE.IcosahedronGeometry(r * (0.9 + R() * 0.25), 0), x + (R() - 0.5) * 0.2, y, z, R() * 3, R() * 3), R() < 0.5 ? 0x457f3a : 0x55913f, 0.1, i + 41));
-    }
-    if (R() < 0.5) p.push(paint(at(new THREE.OctahedronGeometry(0.08, 0), x, h * (0.4 + R() * 0.5), (R() < 0.5 ? -1 : 1) * d * 0.62), 0xf4d5e4, 0, i + 1));
-  }
-  return p;
-}
-
 /** Catasta di tronchi, lunga `len` lungo X. */
 function woodpile(len: number, d: number, h: number, R: Rand): Parts {
   const p: Parts = [];
@@ -143,7 +128,6 @@ export function coverGeometries(boxes: readonly Box[], R: Rand): Parts {
     let yaw = turned ? -Math.PI / 2 : 0;
     if (b.kind === 'tractor') parts = tractor(LIVERIES[tractors++ % LIVERIES.length]);
     else if (b.kind === 'trailer') parts = trailer(R);
-    else if (b.kind === 'hedge') parts = hedge(len, depth, b.height, R);
     else if (b.kind === 'wood') parts = woodpile(len, depth, b.height, R);
     else if (b.kind === 'bale') {
       parts = bale(depth, len, b.height);
@@ -179,35 +163,21 @@ export function treeGeometries(t: Pick<Tree, 'x' | 'z' | 'r' | 'kind' | 'scale'>
 }
 
 /**
- * Materiali che si aprono tra la telecamera e la propria pecora, così granturco
- * e tronchi non la coprono mai a chi la guida.
+ * Materiale dei tronchi: si apre tra la telecamera e la propria pecora, così un
+ * albero alle spalle non la copre mai a chi la guida.
  */
 export class SeeThrough {
-  private readonly time = { value: 0 };
   /** xy = telecamera, zw = propria pecora (coordinate x, z del mondo). */
   private readonly view = { value: new THREE.Vector4() };
+  readonly material = flatMat({ side: THREE.DoubleSide });
 
   constructor() {
-    this.update(0, null, 0, 0);
-  }
-
-  update(t: number, camera: THREE.Vector3 | null, x: number, z: number): void {
-    this.time.value = t;
-    if (camera) this.view.value.set(camera.x, camera.z, x, z);
-    else this.view.value.set(1e4, 1e4, 1e4, 1e4);
-  }
-
-  /** `around`: si apre anche tutt'intorno alla pecora. `sway`: ondeggia al vento. */
-  material(around: boolean, sway: boolean): THREE.MeshLambertMaterial {
-    const mat = flatMat({ side: THREE.DoubleSide });
-    mat.onBeforeCompile = (sh) => {
-      sh.uniforms.uTime = this.time;
+    this.update(null, 0, 0);
+    this.material.onBeforeCompile = (sh) => {
       sh.uniforms.uView = this.view;
       sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nuniform float uTime;\nvarying vec2 vGround;')
-        .replace('#include <begin_vertex>', `#include <begin_vertex>
-          vGround = position.xz;
-          ${sway ? 'transformed.x += sin(uTime * 1.6 + position.x * 0.5 + position.z * 0.35) * 0.035 * position.y;' : ''}`);
+        .replace('#include <common>', '#include <common>\nvarying vec2 vGround;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = position.xz;');
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform vec4 uView;\nvarying vec2 vGround;')
         .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
@@ -216,47 +186,12 @@ export class SeeThrough {
           float gap = distance(vGround, uView.xy + arm * clamp(k, 0.0, 1.0));
           // Retino al posto della trasparenza: nessun ordinamento da fare.
           float dither = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
-          if (gap < mix(0.9, 1.5, dither)${around ? '' : ' && k < 1.0'}) discard;`);
+          if (gap < mix(0.9, 1.5, dither) && k < 1.0) discard;`);
     };
-    mat.customProgramCacheKey = () => `apri-${around}-${sway}`;
-    return mat;
   }
-}
 
-/** Granturco alto quasi due metri: nasconde chi è dentro, tranne la propria pecora. */
-export function buildCorn(patches: readonly CornPatch[], R: Rand, material: THREE.Material): THREE.Group {
-  const parts: Parts = [];
-  const soil: Parts = [];
-  const step = 0.62;
-  for (const c of patches) {
-    soil.push(paint(at(new THREE.BoxGeometry(c.maxX - c.minX, 0.04, c.maxZ - c.minZ), (c.minX + c.maxX) / 2, 0.01, (c.minZ + c.maxZ) / 2), 0x8a6b3f, 0.04, 3));
-    for (let x = c.minX + step / 2; x < c.maxX; x += step) {
-      for (let z = c.minZ + step / 2; z < c.maxZ; z += step) {
-        const px = x + (R() - 0.5) * 0.3;
-        const pz = z + (R() - 0.5) * 0.3;
-        const h = 1.75 + R() * 0.35;
-        const turn = R() * Math.PI;
-        parts.push(paint(at(new THREE.CylinderGeometry(0.025, 0.045, h, 3, 1, true), px, h / 2, pz), 0x7f9a3a, 0.06, 1));
-        parts.push(paint(at(new THREE.ConeGeometry(0.07, 0.3, 4, 1, true), px, h + 0.1, pz), 0xd9b65a, 0.08, 2));
-        for (let i = 0; i < 5; i++) parts.push(leaf(px, 0.3 + i * 0.3, pz, turn + i * 2.4, 0.5 + R() * 0.15, i % 2 ? 0x6f9f3c : 0x86ad45));
-        if (R() < 0.6) parts.push(paint(at(new THREE.OctahedronGeometry(0.09, 0), px + Math.sin(turn) * 0.08, 1.05, pz + Math.cos(turn) * 0.08, 0, 0, 0, 1, 1.9, 1), 0xf0cd4e, 0.06, 4));
-      }
-    }
+  update(camera: THREE.Vector3 | null, x: number, z: number): void {
+    if (camera) this.view.value.set(camera.x, camera.z, x, z);
+    else this.view.value.set(1e4, 1e4, 1e4, 1e4);
   }
-  const group = new THREE.Group();
-  group.add(new THREE.Mesh(merge(soil), flatMat()), new THREE.Mesh(merge(parts), material));
-  return group;
-}
-
-/** Foglia ricurva: due triangoli larghi e uno di punta. */
-function leaf(x: number, y: number, z: number, yaw: number, len: number, color: number): THREE.BufferGeometry {
-  const w = 0.075;
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute([
-    -w, 0, 0, w, 0, 0, w, 0.24, len * 0.55,
-    -w, 0, 0, w, 0.24, len * 0.55, -w, 0.24, len * 0.55,
-    -w, 0.24, len * 0.55, w, 0.24, len * 0.55, 0, 0.08, len,
-  ], 3));
-  g.computeVertexNormals();
-  return paint(at(g, x, y, z, 0, yaw), color, 0.08, Math.floor(y * 100));
 }

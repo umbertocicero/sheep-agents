@@ -20,7 +20,7 @@ Prima di un commit: `npm test && npm run build`.
 - `src/render/`: disegna una `SimView`, fornita dalla simulazione locale o da `src/net/netWorld.ts`.
 - `src/net/`: protocollo, collegamento, interpolazione, previsione del proprio movimento, schermate online.
 - `server/room.ts`: logica delle stanze, senza Cloudflare e quindi testabile. `server/worker.ts` è solo l'involucro.
-- `src/sim/world.ts`: mappa (oggetti, alberi, granturco), collisioni, `canSee` per la vista e `avoid` per aggirare gli ostacoli. I modelli sono in `src/render/props.ts`.
+- `src/sim/world.ts`: mappa (oggetti, alberi), collisioni, `rayBlock` per vista e colpi, `avoid` per aggirare gli ostacoli. I modelli sono in `src/render/props.ts`.
 - `src/config.ts`: tutti i parametri di bilanciamento.
 
 ## Regole da non rompere
