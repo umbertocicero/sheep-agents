@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import type { Config } from '../config';
 import type { Role } from '../sim/types';
+import { lerpDance } from '../sim/dance';
 import { lerpPhase } from '../sim/jump';
-import { lerp, wrapAngle } from '../sim/math';
+import { clamp, lerp, wrapAngle } from '../sim/math';
+import { dancePose } from './dancePose';
 import { Dust } from './dust';
 import {
   EYE, MOUTH, eyeballGeometry, eyelidGeometry, flatMat, glassesGeometry, gunGeometry, mouthGeometry, mouthfulGeometry, pupilGeometry,
@@ -30,6 +32,9 @@ export interface SheepView {
   /** Fase del salto a fine e a inizio tick: 0 = a terra, 0..1 = in aria, 1..2 = rotolata. */
   jump: number;
   pjump: number;
+  /** Fase del balletto a fine e a inizio tick: 0 = non balla, poi fino a 1. */
+  dance: number;
+  pdance: number;
   agent: { aimT: number } | null;
 }
 
@@ -50,6 +55,9 @@ interface Anim {
   chew: number;
   /** Spavento sul muso, dalla velocità. */
   scare: number;
+  /** Quanto si vede il balletto (sfuma se interrotto) e ultimo passo. */
+  danceK: number;
+  danceAt: number;
   tint: THREE.Color;
   face: Face;
 }
@@ -75,6 +83,10 @@ const FACES: Face[] = [
 const FAR = 9;
 
 const LEGS: [number, number][] = [[0.2, 0.33], [-0.2, 0.33], [0.2, -0.36], [-0.2, -0.36]];
+
+/** Anche: il perno quando si alza sulle zampe di dietro. */
+const HIP_Y = 0.52;
+const HIP_Z = -0.36;
 
 /** Attacco del collo sul petto. */
 const NECK_Y = 0.86;
@@ -174,7 +186,7 @@ export class SheepRenderer {
       const h = Math.sin(i * 12.9898) * 43758.5453;
       const r = h - Math.floor(h);
       c.setRGB(1, 1, 1).lerp(new THREE.Color(0xdccfba), r * 0.6);
-      this.anim.push({ phase: r * 10, speed: 0, x: 0, z: 0, yaw: 0, chew: 0, scare: 0, tint: c.clone(), face: FACES[Math.floor(r * 997) % FACES.length] });
+      this.anim.push({ phase: r * 10, speed: 0, x: 0, z: 0, yaw: 0, chew: 0, scare: 0, danceK: 0, danceAt: 0, tint: c.clone(), face: FACES[Math.floor(r * 997) % FACES.length] });
     }
     this.markers.visible = false;
   }
@@ -240,6 +252,18 @@ export class SheepRenderer {
       }
       // In corsa il corpo beccheggia.
       let rock = Math.sin(a.phase * 2) * 0.05 * (jump > 0 ? 0 : running);
+      const dancing = sh.alive ? lerpDance(sh.pdance, sh.dance, alpha) : 0;
+      if (dancing > 0) a.danceAt = dancing;
+      a.danceK = !sh.alive || jump > 0 ? 0 : clamp(a.danceK + (dancing > 0 ? dt : -dt) * 8, 0, 1);
+      const dance = a.danceK > 0 ? dancePose(a.danceAt) : null;
+      const dk = a.danceK;
+      if (dance) {
+        bob += dance.hop * dk;
+        roll = dance.roll * dk;
+        legSwingK *= 1 - dk * 0.6;
+      }
+      const rear = dance ? dance.rear * dk : 0;
+      const bodyYaw = yaw + (dance ? dance.yaw * dk : 0);
       if (!sh.alive) {
         const t = Math.max(0, now - sh.deathTime);
         const k = Math.min(1, t / 0.45);
@@ -252,7 +276,7 @@ export class SheepRenderer {
       }
 
       // corpo
-      this.q.setFromEuler(this.e.set(rock, yaw, 0, 'YXZ'));
+      this.q.setFromEuler(this.e.set(rock, bodyYaw, 0, 'YXZ'));
       this.mBody.compose(this.v.set(x, bob + drop, z), this.q, this.s.set(1, 1, 1));
       if (roll !== 0) {
         this.mTmp.makeTranslation(0, 0.75, 0);
@@ -268,6 +292,15 @@ export class SheepRenderer {
         this.mTmp.makeRotationX(flip);
         this.mBody.multiply(this.mTmp);
         this.mTmp.makeTranslation(0, -0.72, 0);
+        this.mBody.multiply(this.mTmp);
+      }
+      if (rear !== 0) {
+        // In piedi: ruota attorno alle anche.
+        this.mTmp.makeTranslation(0, HIP_Y, HIP_Z);
+        this.mBody.multiply(this.mTmp);
+        this.mTmp.makeRotationX(-rear);
+        this.mBody.multiply(this.mTmp);
+        this.mTmp.makeTranslation(0, -HIP_Y, -HIP_Z);
         this.mBody.multiply(this.mTmp);
       }
       const far = camera !== undefined && Math.hypot(camera.position.x - x, camera.position.z - z) > FAR;
@@ -287,7 +320,7 @@ export class SheepRenderer {
       this.mHead.multiply(this.mTmp);
       // Il muso è già inclinato: brucando basta metà della rotazione.
       const pitch = headPitch < 0 ? headPitch * 0.5 : headPitch;
-      this.q.setFromEuler(this.e.set(-(pitch + (bleating ? 0.35 : 0)) + chew, headYaw * (1 - curl), bleatShake, 'YXZ'));
+      this.q.setFromEuler(this.e.set(-(pitch + (bleating ? 0.35 : 0)) + chew + rear * 0.7 + (dance ? dance.nod * dk : 0), headYaw * (1 - curl), bleatShake, 'YXZ'));
       this.mTmp.makeRotationFromQuaternion(this.q);
       this.mHead.multiply(this.mTmp);
       if (!hidden) {
@@ -309,7 +342,8 @@ export class SheepRenderer {
       for (let l = 0; l < 4; l++) {
         const [lx, lz] = LEGS[l];
         const sign = l === 0 || l === 3 ? 1 : -1;
-        const swing = Math.sin(a.phase) * legSwingK * sign + legUp * sign + tuck * (lz > 0 ? 1 : -1) - 0.35 * stiff * Math.sign(lz);
+        const swing = Math.sin(a.phase) * legSwingK * sign + legUp * sign + tuck * (lz > 0 ? 1 : -1) - 0.35 * stiff * Math.sign(lz)
+          + (dance ? dance.legs[l] * dk + (lz < 0 ? rear : 0) : 0);
         this.mPart.copy(this.mBody);
         if (l === GUN_LEG && aim > 0) {
           // La zampa si alza in avanti, un po' in fuori per non coprire il muso.
@@ -385,7 +419,7 @@ export class SheepRenderer {
 
       // ombra
       const sScale = sh.alive ? 1 - bob * 0.6 : 1.1;
-      this.q.setFromEuler(this.e.set(0, yaw, 0, 'XYZ'));
+      this.q.setFromEuler(this.e.set(0, bodyYaw, 0, 'XYZ'));
       this.mPart.compose(this.v.set(x, 0.03, z), this.q, this.s.set(sScale, 1, sScale));
       if (!hidden) this.put(this.shadow, this.mPart);
 

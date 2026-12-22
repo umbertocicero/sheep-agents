@@ -338,29 +338,83 @@ button {
   transform: rotate(-45deg);
 }
 
+/*
+ * Pulsanti a ventaglio attorno al pollice destro: SPARA nell'angolo, attorno le azioni
+ * da usare al volo (MIRA, SALTA, CORRI), più in fuori ciò che si fa con calma (BALLA, BELA, BRUCA).
+ */
 #buttons {
   position: absolute;
   right: calc(14px + var(--sr));
   bottom: calc(14px + var(--sb));
-  width: 290px;
-  height: 230px;
+  width: 249px;
+  height: 193px;
   pointer-events: none;
 }
 
 .act {
   position: absolute;
-  width: 74px;
-  height: 74px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  width: 70px;
+  height: 70px;
+  padding: 0;
   border-radius: 50%;
   border: 3px solid var(--wood);
-  background: rgba(255, 246, 228, 0.88);
+  background: rgba(214, 233, 246, 0.9);
   color: var(--wood);
   font-weight: 900;
-  font-size: 13px;
-  letter-spacing: 0.5px;
+  font-size: 12px;
+  line-height: 1.1;
+  letter-spacing: 0.3px;
   box-shadow: 0 4px 0 var(--wood);
   pointer-events: auto;
   touch-action: none;
+}
+
+.act svg {
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.act.small {
+  width: 62px;
+  height: 62px;
+  background: rgba(221, 238, 186, 0.9);
+  font-size: 11px;
+}
+
+.act.small svg {
+  width: 23px;
+  height: 23px;
+}
+
+.act.big {
+  width: 96px;
+  height: 96px;
+  background: #ffb199;
+  font-size: 16px;
+}
+
+.act.big svg {
+  width: 34px;
+  height: 34px;
+}
+
+#b-aim {
+  background: rgba(255, 214, 199, 0.94);
+}
+
+#b-dance {
+  background: rgba(240, 210, 244, 0.92);
 }
 
 .act.pressed {
@@ -368,17 +422,8 @@ button {
   box-shadow: 0 1px 0 var(--wood);
 }
 
-.act.on {
-  background: #ffd36b;
-}
-
-.act.big {
-  width: 96px;
-  height: 96px;
-  right: 0;
-  bottom: 0;
-  background: #ffb199;
-  font-size: 16px;
+#buttons .act.on {
+  background: #ffc93f;
 }
 
 .act.big.ready {
@@ -394,11 +439,13 @@ button {
   opacity: 0.4;
 }
 
-#b-aim { right: 8px; bottom: 112px; }
-#b-run { right: 110px; bottom: 6px; }
-#b-graze { right: 196px; bottom: 30px; }
-#b-bleat { right: 104px; bottom: 100px; }
-#b-jump { right: 196px; bottom: 122px; }
+#b-fire { right: 0; bottom: 0; }
+#b-aim { right: 13px; bottom: 111px; }
+#b-jump { right: 82px; bottom: 82px; }
+#b-run { right: 111px; bottom: 13px; }
+#b-dance { right: 143px; bottom: 131px; }
+#b-bleat { right: 177px; bottom: 74px; }
+#b-graze { right: 187px; bottom: 8px; }
 
 /* Chi guarda: una striscia in basso, il centro resta libero. */
 #spectator {
