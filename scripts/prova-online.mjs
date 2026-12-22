@@ -17,8 +17,15 @@ async function phone(name, url = base) {
   const ctx = await browser.newContext({ viewport: { width: 667, height: 331 }, hasTouch: true, isMobile: true });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
+  // La pecora assegnata dal server a ogni ingresso in partita.
+  const sheep = [];
+  page.on('websocket', (ws) => ws.on('framereceived', ({ payload }) => {
+    if (typeof payload !== 'string') return;
+    const m = JSON.parse(payload);
+    if (m.t === 'match') sheep.push(m.sheep);
+  }));
   await page.goto(url);
-  return { page, name, ctx };
+  return { page, name, ctx, sheep };
 }
 const text = (p, id) => p.page.locator(`#${id}`).innerText();
 const visible = (p, id) => p.page.locator(`#${id}`).isVisible();
@@ -71,14 +78,19 @@ try {
   await wait(bruno, 'mp-enter');
   await bruno.page.click('#mp-enter');
   await wait(bruno, 'hud');
-  await bruno.page.waitForTimeout(1500);
-  check(await visible(bruno, 'buttons'), 'dopo la ricarica si riprende la stessa pecora');
+  // Non si guardano i pulsanti: nel frattempo un bot può averlo eliminato.
+  check(bruno.sheep.length === 2 && bruno.sheep[0] !== null && bruno.sheep[0] === bruno.sheep[1], 'dopo la ricarica si riprende la stessa pecora');
 
   // Anna e Bruno escono: la partita si chiude e Carla diventa host.
+  // Se i bot li hanno già eliminati la partita finisce prima, e si esce dai risultati.
   for (const p of [anna, bruno]) {
     await p.page.keyboard.press('KeyP');
-    await wait(p, 'online-menu');
-    await p.page.click('#online-leave');
+    await p.page.locator('#online-menu:not(.hidden), #results:not(.hidden)').first().waitFor({ timeout: 30000 });
+    if (await visible(p, 'results')) {
+      await p.page.click('#results-room');
+      await wait(p, 'lobby');
+      await p.page.click('#lobby-leave');
+    } else await p.page.click('#online-leave');
     await wait(p, 'menu');
   }
   await wait(carla, 'results');
