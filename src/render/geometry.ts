@@ -274,6 +274,22 @@ export function pupilGeometry(): THREE.BufferGeometry {
   ]));
 }
 
+/**
+ * X da fumetto per gli occhi di chi è morto, rivolta verso +Z e curva come un
+ * occhio di raggio `r`. Mezzo braccio lungo `arm`, spesso `thick`.
+ */
+export function crossGeometry(r: number, arm: number, thick: number, color = 0xffffff): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  for (const turn of [-1, 1]) {
+    const bar = new THREE.CapsuleGeometry(thick, arm * 2, 3, 8, 8);
+    const pos = bar.getAttribute('position');
+    // Le punte scendono verso il muso seguendo l'occhio, senza entrarci.
+    for (let i = 0; i < pos.count; i++) pos.setZ(i, r + pos.getZ(i) * 0.6 - (pos.getY(i) ** 2 / r) * 0.35);
+    parts.push(paint(at(bar, 0, 0, 0, 0, 0, turn * 0.8), color));
+  }
+  return share(merge(parts));
+}
+
 /** Palpebra: calotta sopra l'occhio. Ruotata in avanti lo chiude. */
 export function eyelidGeometry(): THREE.BufferGeometry {
   const r = EYE.r * 1.07;
@@ -316,6 +332,9 @@ export function sheepLegGeometry(): THREE.BufferGeometry {
   return share(merge(parts));
 }
 
+/** Centro della lente sinistra degli occhiali e sua inclinazione (la destra è speculare). */
+export const LENS = { x: 0.122, y: 0.09, z: 0.262, rx: 0.1, ry: 0.3 };
+
 /** Travestimento svelato: occhiali neri spessi, sopracciglia e ghigno. */
 export function glassesGeometry(): THREE.BufferGeometry {
   const FRAME = 0x17171b;
@@ -328,7 +347,7 @@ export function glassesGeometry(): THREE.BufferGeometry {
   ];
   const parts: THREE.BufferGeometry[] = [];
   for (const sx of [-1, 1]) {
-    const place = (geo: THREE.BufferGeometry) => parts.push(at(geo, sx * 0.122, 0.09, 0.262, 0.1, sx * 0.3, 0));
+    const place = (geo: THREE.BufferGeometry) => parts.push(at(geo, sx * LENS.x, LENS.y, LENS.z, LENS.rx, sx * LENS.ry, 0));
     // Angoli smussati: una curva attorno a ogni vertice del profilo.
     const shape = (k: number) => {
       const p = outline.map(([x, y]) => new THREE.Vector2(x * k * sx, y * k));

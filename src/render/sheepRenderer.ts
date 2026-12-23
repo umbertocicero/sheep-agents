@@ -9,7 +9,7 @@ import { dancePose } from './dancePose';
 import { Droppings } from './droppings';
 import { Dust } from './dust';
 import {
-  EYE, MOUTH, eyeballGeometry, eyelidGeometry, flatMat, glassesGeometry, gunGeometry, mouthGeometry, mouthfulGeometry, pupilGeometry,
+  EYE, LENS, MOUTH, crossGeometry, eyeballGeometry, eyelidGeometry, flatMat, glassesGeometry, gunGeometry, mouthGeometry, mouthfulGeometry, pupilGeometry,
   sheepBodyGeometry, sheepCapGeometry, sheepHeadGeometry, sheepLegGeometry, sheepNeckGeometry, shadowGeometry, softMat,
 } from './geometry';
 
@@ -88,6 +88,10 @@ const FAR = 9;
 
 const LEGS: [number, number][] = [[0.2, 0.33], [-0.2, 0.33], [0.2, -0.36], [-0.2, -0.36]];
 
+/** X sugli occhi dei morti: nera sull'occhio bianco, bianca sugli occhiali neri dell'agente. */
+const CROSS_EYE = new THREE.Color(0x0d0b0b);
+const CROSS_LENS = new THREE.Color(0xffffff);
+
 /** Anche: il perno quando si alza sulle zampe di dietro. */
 const HIP_Y = 0.52;
 const HIP_Z = -0.36;
@@ -116,6 +120,7 @@ export class SheepRenderer {
   private readonly eyes: THREE.InstancedMesh;
   private readonly pupils: THREE.InstancedMesh;
   private readonly lids: THREE.InstancedMesh;
+  private readonly crosses: THREE.InstancedMesh;
   private readonly mouth: THREE.InstancedMesh;
   private readonly mouthful: THREE.InstancedMesh;
   private readonly head: THREE.InstancedMesh;
@@ -160,6 +165,8 @@ export class SheepRenderer {
     this.eyes = new THREE.InstancedMesh(eyeballGeometry(), white, count * 2);
     this.pupils = new THREE.InstancedMesh(pupilGeometry(), mat, count * 2);
     this.lids = new THREE.InstancedMesh(eyelidGeometry(), mat, count * 2);
+    this.crosses = new THREE.InstancedMesh(crossGeometry(EYE.r, 0.072, 0.02), new THREE.MeshBasicMaterial(), count * 2);
+    this.crosses.name = 'crosses';
     this.mouth = new THREE.InstancedMesh(mouthGeometry(), mat, count);
     this.mouthful = new THREE.InstancedMesh(mouthfulGeometry(), mat, count);
     this.head = new THREE.InstancedMesh(sheepHeadGeometry(), mat, count);
@@ -185,7 +192,7 @@ export class SheepRenderer {
     this.markerEdges = marker(0.4, 0.78, 0x3a2a1e, 10);
     this.markers = marker(0.28, 0.54, 0xffffff, 11);
     this.meshes = [
-      this.body, this.bodyFar, this.neck, this.head, this.cap, this.eyes, this.pupils, this.lids, this.mouth, this.mouthful, this.legs, this.glasses, this.gun,
+      this.body, this.bodyFar, this.neck, this.head, this.cap, this.eyes, this.pupils, this.lids, this.crosses, this.mouth, this.mouthful, this.legs, this.glasses, this.gun,
       this.shadow, this.markerEdges, this.markers,
     ];
     for (const m of this.meshes) {
@@ -401,12 +408,24 @@ export class SheepRenderer {
         this.mTmp.makeScale(showEyes, showEyes, showEyes);
         this.mEye.multiply(this.mTmp);
         this.put(this.eyes, this.mEye);
+        if (!sh.alive) continue; // al posto di pupilla e palpebra c'è la X
         this.q.setFromEuler(this.e.set(gaze[1] * calm, side * 0.22 + gaze[0] * calm, 0, 'YXZ'));
         this.mPart.copy(this.mEye).multiply(this.mTmp.makeRotationFromQuaternion(this.q));
         this.put(this.pupils, this.mPart);
         this.q.setFromEuler(this.e.set(lid, side * 0.22, 0, 'YXZ'));
         this.mPart.copy(this.mEye).multiply(this.mTmp.makeRotationFromQuaternion(this.q));
         this.put(this.lids, this.mPart);
+      }
+      if (!sh.alive && !hidden) {
+        // Compare con uno scatto appena colpita. Vale per tutte, agenti compresi.
+        const pop = easeOutBack(Math.min(1, Math.max(0, now - sh.deathTime) / 0.25));
+        for (const side of [1, -1]) {
+          this.q.setFromEuler(agent ? this.e.set(LENS.rx, side * LENS.ry, 0, 'XYZ') : this.e.set(0, side * 0.22, 0, 'YXZ'));
+          const at = agent ? LENS : EYE;
+          this.mTmp.compose(this.v.set(side * at.x, at.y, at.z), this.q, agent ? this.s.set(pop * 0.8, pop * 0.8, 0.6) : this.s.set(pop, pop, 1));
+          this.mPart.copy(this.mHead).multiply(this.mTmp);
+          this.put(this.crosses, this.mPart, agent ? CROSS_LENS : CROSS_EYE);
+        }
       }
       const munch = Math.sin(now * 9 + i) * a.chew;
       const open = bleating ? 0.85 + Math.sin(now * 40) * 0.15 : Math.max(0.1, a.scare * 0.8);
