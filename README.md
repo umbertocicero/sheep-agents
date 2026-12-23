@@ -18,7 +18,7 @@ Gratis, nel browser, senza registrazione
 
 Sheep Agents è un gioco 3D di *stealth* e *deduzione sociale*. Sei travestito da pecora in un gregge di 50 animali, insieme ad altri agenti nascosti come te. Comportati da pecora, sopravvivi al panico e smaschera gli altri prima che smascherino te.
 
-| Dove si gioca | Da solo contro 5 bot | Online con gli amici (2–8) |
+| Dove si gioca | Da solo contro 5 bot | Online con gli amici (2–8), anche con i bot nei posti liberi |
 |---|:---:|:---:|
 | **[sheep-agents.ucicero.workers.dev](https://sheep-agents.ucicero.workers.dev)** (Cloudflare) | ✅ | ✅ |
 | [umbertocicero.github.io/sheep-agents](https://umbertocicero.github.io/sheep-agents/) (GitHub Pages) | ✅ | ❌ |

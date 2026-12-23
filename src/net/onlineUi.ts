@@ -1,5 +1,6 @@
 import type { Sfx } from '../audio/sfx';
 import type { Hud } from '../game/hud';
+import { BOT_NAMES } from '../game/botNames';
 import { tr } from '../i18n';
 import type { Input } from '../input/input';
 import type { GameRenderer } from '../render/renderer';
@@ -8,7 +9,7 @@ import { RoomClient, createRoom, roomsAvailable } from './client';
 import { Countdown } from './countdown';
 import { OnlineMatch } from './onlineMatch';
 import { PLAYER_COLORS, PlayerStrip, sheepHead } from './playerHeads';
-import { CODE_RE, NET, cleanName, type EndAgent, type ErrorCode, type RoomInfo, type ServerMessage } from './protocol';
+import { CODE_RE, NET, botSeats, canStart, cleanName, type EndAgent, type ErrorCode, type RoomInfo, type ServerMessage } from './protocol';
 import { drawQr } from './qr';
 import { paintStandings, winReason } from './standings';
 
@@ -46,6 +47,10 @@ function load(): string {
   }
 }
 
+/** I bot hanno il nome nella lingua di chi guarda. */
+const nameBots = <T extends { name: string; bot?: number }>(list: readonly T[]): T[] =>
+  list.map((p) => (p.bot === undefined ? p : { ...p, name: BOT_NAMES[p.bot % BOT_NAMES.length] }));
+
 /** Schermate del multigiocatore: ingresso, stanza, risultati. */
 export class OnlineUi {
   private client: RoomClient | null = null;
@@ -81,6 +86,11 @@ export class OnlineUi {
     this.click('countdown-cancel', () => this.client?.send({ t: 'cancel' }));
     this.click('lobby-leave', () => this.leave());
     this.click('lobby-share', () => void this.share());
+    $('lobby-fill').addEventListener('change', (e) => {
+      d.sfx.unlock();
+      d.sfx.ui();
+      this.client?.send({ t: 'fill', on: (e.target as HTMLInputElement).checked });
+    });
     this.click('results-again', () => this.client?.send({ t: 'start' }));
     this.click('results-room', () => {
       d.show('results', false);
@@ -189,7 +199,7 @@ export class OnlineUi {
   private message(m: ServerMessage): void {
     switch (m.t) {
       case 'room':
-        this.roomChanged(m);
+        this.roomChanged({ ...m, players: nameBots(m.players) });
         break;
       case 'match':
         // Dopo una riconnessione si riprende la stessa partita.
@@ -209,7 +219,7 @@ export class OnlineUi {
         if (this.match) this.match.agents = new Map(m.agents.map((a) => [a.sheep, PLAYER_COLORS[a.color % PLAYER_COLORS.length]]));
         break;
       case 'end':
-        this.ended(m.reason, m.agents);
+        this.ended(m.reason, nameBots(m.agents), !!m.rushed);
         break;
       case 'error': {
         this.client = null;
@@ -250,8 +260,26 @@ export class OnlineUi {
     if (this.match && r.phase === 'playing') {
       this.syncStrip(r);
       if (before?.phase === 'playing') this.announce(before, r);
+      if (r.rush && !before?.rush) this.match.toast(tr('Finishing the match…', 'Finisco la partita…'), 30);
+      this.d.show('spec-end', this.canSkip);
     }
     this.paintRoom();
+  }
+
+  /** Restano solo i bot e chi è host può saltare ai risultati per tutti. */
+  private get canSkip(): boolean {
+    const r = this.room;
+    if (!r || r.phase !== 'playing' || r.rush || !this.isHost) return false;
+    return r.players.some((p) => p.bot !== undefined) && r.players.every((p) => p.bot !== undefined || p.waiting || p.out);
+  }
+
+  get watchingFreely(): boolean {
+    return !!this.match?.watchingFreely;
+  }
+
+  /** Salta ai risultati, se si può. */
+  skip(): void {
+    if (this.match && !this.ending && this.canSkip) this.client?.send({ t: 'skip' });
   }
 
   private syncStrip(r: RoomInfo): void {
@@ -303,26 +331,38 @@ export class OnlineUi {
       return li;
     }));
     // Un posto libero invita a far entrare qualcun altro.
-    if (r.players.length < NET.maxPlayers) {
+    const spots = NET.maxPlayers - r.players.length;
+    if (spots > 0) {
       const free = document.createElement('li');
       free.className = 'free';
-      free.textContent = `${tr('Free spots', 'Posti liberi')}: ${NET.maxPlayers - r.players.length}`;
+      free.textContent = r.fill
+        ? tr(`${spots} for bots`, `${spots} ai bot`)
+        : `${tr('Free spots', 'Posti liberi')}: ${spots}`;
       $('lobby-players').append(free);
     }
     const host = r.players.find((p) => p.host);
-    const enough = online >= NET.minPlayers;
+    const enough = canStart(online, r.players.length, r.fill);
+    const bots = botSeats(r.players.length, r.fill);
     const counting = r.phase === 'countdown';
     $('lobby-status').textContent = counting
       ? tr(`Starting in ${r.countdown}…`, `Si parte tra ${r.countdown}…`)
       : !enough
-        ? tr('You need at least one friend.', 'Manca almeno un amico.')
+        ? this.isHost
+          ? tr('Invite a friend, or fill with bots.', 'Invita un amico, o riempi con i bot.')
+          : tr('You need at least one friend.', 'Manca almeno un amico.')
         : this.isHost
-          ? tr(`${online} agents in the flock: just you, no bots.`, `${online} agenti nel gregge: solo voi, niente bot.`)
+          ? bots
+            ? tr(`${online + bots} agents: ${online} human, ${bots} bots.`, `${online + bots} agenti: ${online} ${online === 1 ? 'persona' : 'persone'} e ${bots} bot.`)
+            : tr(`${online} agents in the flock: just you, no bots.`, `${online} agenti nel gregge: solo voi, niente bot.`)
           : tr(`Waiting for ${host?.name ?? 'the host'} to press Start.`, `In attesa che ${host?.name ?? 'l’host'} prema Start.`);
     const start = $<HTMLButtonElement>('lobby-start');
     start.textContent = counting ? tr('Cancel', 'Annulla') : 'Start';
     start.disabled = !counting && !enough;
     this.d.show('lobby-start', this.isHost);
+    const fill = $<HTMLInputElement>('lobby-fill');
+    fill.checked = r.fill;
+    fill.disabled = counting;
+    this.d.show('lobby-bots', this.isHost);
     $('lobby-leave').parentElement!.classList.toggle('guest', !this.isHost);
     const again = $<HTMLButtonElement>('results-again');
     again.disabled = !enough;
@@ -378,6 +418,7 @@ export class OnlineUi {
     show('hud', true);
     show('buttons', sheep !== null);
     show('spectator', sheep === null);
+    show('spec-end', this.canSkip);
     sfx.unlock();
     sfx.startAmbient();
     this.countdown.go();
@@ -419,14 +460,14 @@ export class OnlineUi {
     this.d.show('buttons', true);
   }
 
-  private ended(reason: EndReason, agents: EndAgent[]): void {
+  private ended(reason: EndReason, agents: EndAgent[], rushed: boolean): void {
     const me = agents.find((a) => a.you);
     const winner = agents.find((a) => a.winner);
     const title = $('results-title');
     title.textContent = me?.winner ? tr('Victory!', 'Vittoria!') : winner ? tr(`${winner.name} wins`, `Vince ${winner.name}`) : tr('Draw', 'Pareggio');
     title.className = me?.winner ? 'win' : '';
     $('results-reason').textContent = winReason(reason, agents);
-    paintStandings($('results-agents'), agents.map((a) => ({ ...a, name: a.you ? `${a.name} (${tr('you', 'tu')})` : a.name })));
+    paintStandings($('results-agents'), agents.map((a) => ({ ...a, name: a.you ? `${a.name} (${tr('you', 'tu')})` : a.bot !== undefined ? `${a.name} (bot)` : a.name })));
     this.d.input.watch(true);
     if (this.menuOpen) this.closeMenu();
     this.d.input.enabled = false;
@@ -440,7 +481,7 @@ export class OnlineUi {
       this.d.show('results', true);
       this.paintRoom();
     };
-    if (match) match.end(winner ? { id: winner.sheep, name: winner.name, you: winner.you } : null, results);
+    if (match && !rushed) match.end(winner ? { id: winner.sheep, name: winner.name, you: winner.you } : null, results);
     else results();
   }
 

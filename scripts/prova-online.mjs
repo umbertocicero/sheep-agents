@@ -66,6 +66,7 @@ try {
   const code = await text(anna, 'lobby-code');
   check(/^[A-Z2-9]{5}$/.test(code), `stanza creata: ${code}`);
   check(await anna.page.locator('#lobby-start').isDisabled(), 'da soli Start è spento');
+  check(!(await anna.page.locator('#lobby-fill').isChecked()), 'i bot all’inizio sono spenti');
 
   // Bruno arriva dal QR.
   const bruno = await phone('Bruno', `${base}/r/${code}`);
@@ -74,6 +75,7 @@ try {
   await bruno.page.click('#mp-enter');
   await lobbyHas(anna, '<b>Bruno</b>');
   check(!(await visible(bruno, 'lobby-start')), 'chi non è host non vede Start');
+  check((await visible(anna, 'lobby-bots')) && !(await visible(bruno, 'lobby-bots')), 'solo l’host sceglie se riempire con i bot');
   await anna.page.screenshot({ path: `${out}/2-stanza.png` });
 
   await anna.page.click('#lobby-start');
@@ -168,6 +170,16 @@ try {
   await ghost.page.click('#mp-enter');
   await ghost.page.waitForFunction(() => document.getElementById('mp-error').innerText.length > 0, null, { timeout: 10000 });
   check((await text(ghost, 'mp-error')).includes('non esiste'), 'stanza inesistente spiegata');
+
+  // Riempiendo la stanza con i bot si parte anche da soli.
+  await ghost.page.click('#mp-create');
+  await wait(ghost, 'lobby');
+  await ghost.page.click('#lobby-fill');
+  await lobbyHas(ghost, '7 ai bot');
+  await ghost.page.screenshot({ path: `${out}/5-stanza-con-bot.png` });
+  await ghost.page.click('#lobby-start');
+  await wait(ghost, 'hud');
+  check((await ghost.page.locator('#players li').count()) === 8, 'con i bot si parte da soli e la stanza è piena');
 } catch (e) {
   errors.push(String(e));
 }

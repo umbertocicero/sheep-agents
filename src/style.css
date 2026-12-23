@@ -1295,6 +1295,15 @@ input[type='text']::placeholder {
   text-align: left;
 }
 
+/* La scelta dell'host sta in una riga con lo stato, anche con le barre di Safari. */
+#lobby-bots {
+  flex: none;
+  min-height: 40px;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .lobby-actions {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

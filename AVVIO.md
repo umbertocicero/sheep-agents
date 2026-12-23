@@ -73,7 +73,7 @@ Il resto della configurazione è in `wrangler.jsonc`. In locale: `npm run online
 **Come funziona**
 
 - Una stanza = un Durable Object. La partita gira sul server a 30 Hz, i telefoni inviano solo comandi.
-- Gli agenti sono solo le persone collegate: online non ci sono bot.
+- Gli agenti sono solo le persone collegate. Nella stanza l'host può accendere «Riempi con bot» (all'inizio è spenta): i posti liberi, fino a 8, vanno a bot di livello Normale.
 - I client non ricevono mai ruoli, seed o l'abbinamento nome-pecora prima della fine.
 - L'host scollegato resta host per 2 minuti (il tempo di mandare il link), poi il ruolo passa.
 - In partita chi non dà segni di vita per 3 secondi lampeggia nell'elenco dei giocatori, e la sua pecora si muove come una vera. Ha 30 secondi per tornare e riprenderla; poi esce dalla partita e la sua pecora torna una pecora vera.
