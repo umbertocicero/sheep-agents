@@ -24,6 +24,7 @@ Prima di un commit: `npm test && npm run build`.
 - `server/room.ts`: logica delle stanze, senza Cloudflare e quindi testabile. `server/worker.ts` è solo l'involucro.
 - `src/sim/world.ts`: mappa (oggetti, alberi), collisioni, `rayBlock` per vista e colpi, `avoid` per aggirare gli ostacoli. I modelli sono in `src/render/props.ts`.
 - Oggetti distruttibili: `World.props` e `setHits` tengono i danni (colpi necessari in `CONFIG.breaking`), `src/render/breakables.ts` li mostra. Online arrivano come evento `damage`, e per intero a chi entra dopo. Il `World` del renderer è quello della partita (`resetMatch`).
+- `src/render/tallGrass.ts`: erba alta fuori dal recinto. Il colore del prato è lo stesso dentro e fuori, scelta voluta.
 - `src/sim/shot.ts`: traiettoria di un colpo in tre dimensioni (altezza e pendenza), con `World.shotHit` per gli oggetti. La usano sia lo sparo sia il mirino (`aimProbe`): se ne cambi uno, l'altro segue.
 - `src/game/shotHint.ts`: lunetta attorno al mirino che dice da che parte arriva uno sparo altrui. Con `playShot` in `hud.ts` vale da soli e online.
 - `src/audio/bleats.ts`: assegna a ogni pecora un belato registrato, fisso per la partita e indipendente dal ruolo. Online il server manda lo stesso numero casuale a tutti.
