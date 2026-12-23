@@ -69,6 +69,21 @@ describe('colpi in alto e in basso', () => {
     expect(fence(-1)).toMatchObject({ prop: null });
   });
 
+  it('chi è nel mirino si prende da un capo all\'altro del pascolo', () => {
+    const open = new World(cfg);
+    open.boxes.length = 0;
+    open.trees.length = 0;
+    const w = open.halfW - 1;
+    const d = open.halfD - 1;
+    const me = { id: 0, x: -w, z: -d, alive: true };
+    const from = { x: me.x, y: 1.6, z: me.z };
+    for (const [x, z] of [[w, d], [w, -d], [-w, d], [10, 0]]) {
+      const dist = Math.hypot(x - me.x, z - me.z);
+      const yaw = Math.atan2(x - me.x, z - me.z);
+      expect(traceShot(0, from, yaw, [me, { id: 1, x, z, alive: true }], open, cfg, (0.8 - from.y) / dist).hitId).toBe(1);
+    }
+  });
+
   it('ogni oggetto si prende alla sua altezza e si scavalca più in alto', () => {
     for (const b of free.boxes) {
       const z = (b.minZ + b.maxZ) / 2;
