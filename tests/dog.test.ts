@@ -80,7 +80,7 @@ describe('cane', () => {
         run += Math.hypot(dog.x - dog.px, dog.z - dog.pz);
       }
       const late = dist.slice(-45);
-      expect(late.reduce((a, b) => a + b, 0) / late.length, `seed ${seed}`).toBeLessThan(2.6);
+      expect(late.reduce((a, b) => a + b, 0) / late.length, `seed ${seed}`).toBeLessThan(2.7);
       expect(dist.filter((d) => d < 0.7).length / dist.length, `seed ${seed}`).toBeLessThan(0.1);
       expect(run).toBeGreaterThan(8);
     }

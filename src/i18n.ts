@@ -126,6 +126,7 @@ export const PAGE_IT: Readonly<Record<string, string>> = {
   'Bark': 'Abbaio',
   'Thunder': 'Tuono',
   'Gunshot': 'Sparo',
+  'False alarm': 'Falso allarme',
   'Rotate your phone!': 'Ruota il telefono!',
 };
 

@@ -31,7 +31,7 @@ describe('X sugli occhi dei morti', () => {
   it('il cane le ha solo da morto', () => {
     const r = new DogRenderer();
     const visible = (): boolean => (r.group.getObjectByName('deadEyes') as THREE.Mesh).visible;
-    const dog = { x: 0, z: 0, px: 0, pz: 0, yaw: 0, pyaw: 0, vx: 0, vz: 0, alive: true, deathTime: -1, barkAt: -99 };
+    const dog = { x: 0, z: 0, px: 0, pz: 0, yaw: 0, pyaw: 0, vx: 0, vz: 0, alive: true, deathTime: -1, barkAt: -99, barks: 3 };
     r.update(dog, 1, 1, 0.03);
     expect(visible()).toBe(false);
     r.update({ ...dog, alive: false, deathTime: 1 }, 1, 1, 0.03);

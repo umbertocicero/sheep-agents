@@ -30,7 +30,7 @@ function scene(pose: (me: Sheep, flock: Sheep[], t: number) => void, seconds: nu
   for (let i = 0; i < seconds * 30; i++) {
     if (panicAt !== undefined && i === Math.round(panicAt * 30)) {
       sim.triggerPanic('shot', -20, 0);
-      hint.onPanic('shot', -20, 0, sim.time);
+      hint.onPanic('shot', -20, 0, sim.time, false);
     }
     place();
     bot.think(sim.botView(w.id), sim.dt);
@@ -82,7 +82,7 @@ describe('cosa rende sospetto chi gioca', () => {
     let on = 0;
     let total = 0;
     for (let i = 0; i < 30 * 90; i++) {
-      for (const e of sim.step([])) if (e.type === 'panic') for (const w of watched) w.hint.onPanic(e.kind, e.x, e.z, sim.time);
+      for (const e of sim.step([])) if (e.type === 'panic') for (const w of watched) w.hint.onPanic(e.kind, e.x, e.z, sim.time, e.faint);
       for (const { s, hint } of watched) {
         total++;
         if (hint.tick(DT, sim.time, sim.toPublic(s), sim.sheep, false)) on++;

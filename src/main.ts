@@ -382,7 +382,7 @@ for (const b of Array.from(document.querySelectorAll<HTMLElement>('#debug [data-
   b.addEventListener('click', () => {
     const k = b.dataset.ev as PanicKind;
     if (!PANIC_KINDS.includes(k)) return;
-    if (match && state === 'playing') match.forcePanic(k);
+    if (match && state === 'playing') match.forcePanic(k, 'faint' in b.dataset);
     else scene.sim.triggerPanic(k);
   });
 }

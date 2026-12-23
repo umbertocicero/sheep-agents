@@ -1,6 +1,7 @@
 import { cloneConfig, type Config } from '../config';
-import { CalmBrain, newPanicMemory, panicDesire, type NeighborLike, type PanicMemory } from './behavior';
+import { CalmBrain, keepsFleeing, newPanicMemory, panicDesire, type NeighborLike, type PanicMemory } from './behavior';
 import { alarms, followHeading } from './contagion';
+import { Director } from './director';
 import { DOG_ID, DOG_SHAPE, Dog } from './dog';
 import { dancePhase, stepDance, type Dancer } from './dance';
 import { isJumping, jumpPhase, newJump, stepJump, type Jumper } from './jump';
@@ -9,7 +10,7 @@ import type { GameMode } from './modes/gameMode';
 import { Rng, deriveSeed } from './rng';
 import { shotOrigin, traceShot, type ShotOrigin } from './shot';
 import {
-  PANIC_KINDS, emptyCommand,
+  emptyCommand,
   type BotView, type Command, type HeardSound, type MatchResult, type PanicEvent, type PanicKind,
   type PublicSheep, type Role, type SimEvent,
 } from './types';
@@ -76,6 +77,8 @@ export interface Sheep extends Jumper, Dancer {
   panicAloneAt: number;
   /** Prima di quest'ora non reagisce all'ultimo spavento: le tonte sono lente. */
   panicNotBefore: number;
+  /** In un falso allarme alza la testa e guarda, senza scappare. */
+  panicLook: boolean;
   panicTail: number;
   panicMem: PanicMemory;
   inPanic: boolean;
@@ -121,13 +124,12 @@ export class Simulation {
   readonly dog: Dog;
   panic: PanicEvent | null = null;
   panicHistory: PanicEvent[] = [];
-  nextEventAt: number;
+  private readonly director: Director;
   scheduledEvents: boolean;
   result: MatchResult | null = null;
   playerId = -1;
   agentIds: number[] = [];
   private panicSerial = 0;
-  private lastKind: PanicKind | null = null;
   private events: SimEvent[] = [];
   /** Posizioni [x, z, x, z…] a fine tick, dalla più vecchia. In coda c'è il cane. */
   private history: Float32Array[] = [];
@@ -144,7 +146,7 @@ export class Simulation {
     this.dt = 1 / this.cfg.sim.tickRate;
     this.historyTicks = Math.ceil((opts.historySeconds ?? 0) / this.dt);
     this.scheduledEvents = opts.scheduledEvents ?? true;
-    this.nextEventAt = this.rng.range(this.cfg.panic.firstEventMin, this.cfg.panic.firstEventMax);
+    this.director = new Director(new Rng(deriveSeed(this.seed, 78)), this.cfg);
     this.spawn();
     this.dog = new Dog(new Rng(deriveSeed(this.seed, 77)), this.world, this.cfg);
     this.mode.assignRoles(this);
@@ -175,7 +177,7 @@ export class Simulation {
         accel: this.cfg.flock.accel, alive: true, deathTime: -1, killedBy: -1, scorched: false, grazing: false, bleatUntil: 0,
         ...newJump(), wantsJump: false, jump: 0, pjump: 0, danceT: -1, dance: 0, pdance: 0,
         brain: new CalmBrain(this.rng, this.cfg), dumb: this.rng.chance(this.cfg.panic.dumbFraction),
-        panicEv: null, panicFrom: 0, panicNext: null, panicIgnore: false, panicAloneAt: 0, panicNotBefore: 0, panicTail: 0,
+        panicEv: null, panicFrom: 0, panicNext: null, panicIgnore: false, panicAloneAt: 0, panicNotBefore: 0, panicTail: 0, panicLook: false,
         panicMem: newPanicMemory(this.rng, this.cfg), inPanic: false, stuckT: 0, wiggleUntil: 0, wiggleSign: 1,
         agent: null,
       };
@@ -254,7 +256,7 @@ export class Simulation {
 
   // ---------------------------------------------------------------- panico
 
-  triggerPanic(kind: PanicKind, x?: number, z?: number, fromAgent: number | null = null): PanicEvent {
+  triggerPanic(kind: PanicKind, x?: number, z?: number, fromAgent: number | null = null, faint = false): PanicEvent {
     const now = this.time;
     const p = this.cfg.panic;
     if (x === undefined || z === undefined) {
@@ -264,23 +266,21 @@ export class Simulation {
     }
     const ev: PanicEvent = {
       serial: ++this.panicSerial, kind, x, z, start: now,
-      end: now + this.rng.range(p.durationMin, p.durationMax), fromAgent,
+      end: now + (faint ? this.rng.range(p.events.faintMin, p.events.faintMax) : this.rng.range(p.durationMin, p.durationMax)), fromAgent, faint,
     };
     this.panic = ev;
-    if (kind === 'bark') this.dog.bark(now, ev.end);
-    else this.dog.stopHerding();
+    if (kind === 'bark') this.dog.bark(now, faint ? now : ev.end, faint ? 1 : undefined);
+    else if (!faint) this.dog.stopHerding();
     this.panicHistory.push(ev);
-    this.lastKind = kind;
-    if (fromAgent === null) this.nextEventAt = now + this.rng.range(p.intervalMin, p.intervalMax);
-    else this.nextEventAt = Math.max(this.nextEventAt, now + p.minGapAfterAnyPanic);
+    this.director.heard(now, kind);
 
     const flock = this.sheep.filter((s) => s.brain && s.alive);
     for (const s of flock) this.startle(s, ev);
-    for (const s of this.directWitnesses(ev, flock)) {
+    for (const s of faint ? [] : this.directWitnesses(ev, flock)) {
       if (!s.panicIgnore) s.panicNext = { ev, at: Math.max(now + this.rng.range(p.reactionMin, p.reactionMax), s.panicNotBefore), heading: null };
     }
-    this.events.push({ type: 'panic', kind, x, z, fromAgent });
-    this.sounds.push({ kind, x, z, time: now, fromSelf: false, source: fromAgent });
+    this.events.push({ type: 'panic', kind, x, z, fromAgent, faint });
+    this.sounds.push({ kind, x, z, time: now, fromSelf: false, source: fromAgent, faint });
     return ev;
   }
 
@@ -291,7 +291,19 @@ export class Simulation {
     s.panicIgnore = slow.ignore;
     s.panicNotBefore = ev.start + slow.delay;
     s.panicAloneAt = Math.max(ev.start + this.rng.range(p.aloneMin, p.aloneMax), s.panicNotBefore);
-    s.panicTail = this.rng.range(0, p.tailMax);
+    s.panicTail = this.rng.range(0, ev.faint ? 0.3 : p.tailMax);
+    // Con uno spavento già in corso può restare su quello: così il gregge si divide.
+    const old = s.panicNext?.ev ?? s.panicEv;
+    if (old && !old.faint && ev.start < old.end && (ev.faint || keepsFleeing(old, ev, s, this.rng, this.cfg))) {
+      s.panicIgnore = true;
+      return;
+    }
+    if (!ev.faint) return;
+    // Falso allarme: non si propaga. Qualcuna scatta, qualcuna guarda, le altre niente.
+    const r = this.rng.next();
+    s.panicLook = r >= p.events.faintRun;
+    s.panicIgnore = r >= p.events.faintRun + p.events.faintLook;
+    if (!s.panicIgnore) s.panicNext = { ev, at: ev.start + this.rng.range(p.reactionMin, p.reactionMax), heading: null };
   }
 
   /** Le pecore che reagiscono allo spavento in persona: da loro il panico si propaga alle altre. */
@@ -309,7 +321,7 @@ export class Simulation {
   private spread(s: Sheep, alive: Sheep[], now: number): void {
     const p = this.cfg.panic;
     const last = this.panic;
-    if (last && !s.panicIgnore) {
+    if (last && !last.faint && !s.panicIgnore) {
       const known = (s.panicNext?.ev ?? s.panicEv)?.serial ?? 0;
       let ev: PanicEvent | null = null;
       const heading = { x: 0, z: 0 };
@@ -318,7 +330,7 @@ export class Simulation {
           if (o === s || !alarms(s, o, this.cfg)) continue;
           // Di un agente si vede solo che corre: si pensa all'ultimo spavento.
           const seen = o.panicEv ?? last;
-          if (seen.serial <= known || now >= seen.end || (ev && seen.serial < ev.serial)) continue;
+          if (seen.faint || seen.serial <= known || now >= seen.end || (ev && seen.serial < ev.serial)) continue;
           if (ev !== seen) heading.x = heading.z = 0;
           ev = seen;
           heading.x += o.vx;
@@ -337,30 +349,28 @@ export class Simulation {
     if (next.heading) followHeading(s.panicMem, next.ev, s, next.heading, now, this.rng, this.cfg);
   }
 
-  private defaultPanicPos(kind: PanicKind): { x: number; z: number } {
+  /** Un punto fuori dal recinto, oltre il lato indicato (0-3). */
+  private outside(side: number, far: number): { x: number; z: number } {
     const w = this.world;
-    const outside = (): { x: number; z: number } => {
-      const edge = this.rng.int(4);
-      if (edge < 2) return { x: this.rng.range(-w.halfW, w.halfW), z: (edge === 0 ? -1 : 1) * (w.halfD + 10) };
-      return { x: (edge === 2 ? -1 : 1) * (w.halfW + 10), z: this.rng.range(-w.halfD, w.halfD) };
-    };
+    if (side < 2) return { x: this.rng.range(-w.halfW, w.halfW), z: (side === 0 ? -1 : 1) * (w.halfD + far) };
+    return { x: (side === 2 ? -1 : 1) * (w.halfW + far), z: this.rng.range(-w.halfD, w.halfD) };
+  }
+
+  private defaultPanicPos(kind: PanicKind): { x: number; z: number } {
     switch (kind) {
       case 'bark':
         return { x: this.dog.x, z: this.dog.z };
       case 'shot':
-        return outside();
+        return this.outside(this.rng.int(4), 10);
       case 'thunder':
       case 'bolt':
         return { x: 0, z: 0 };
     }
   }
 
-  private pickScheduledKind(): PanicKind {
-    // Il primo spavento è un abbaio: presenta il cane. Morto lui, non abbaia più nessuno.
-    if (this.lastKind === null && this.dog.alive) return 'bark';
-    const options = PANIC_KINDS.filter((k) => k !== this.lastKind && (k !== 'bark' || this.dog.alive));
-    if (options.includes('bark')) for (let i = 1; i < this.cfg.dog.barkWeight; i++) options.push('bark');
-    return this.rng.pick(options);
+  /** Quando è previsto il prossimo spavento casuale. */
+  get nextEventAt(): number {
+    return this.director.nextAt;
   }
 
   // ------------------------------------------------------------------ tick
@@ -375,8 +385,11 @@ export class Simulation {
     this.time = this.tick * dt;
     const now = this.time;
 
-    if (this.scheduledEvents && now >= this.nextEventAt) {
-      this.triggerPanic(this.pickScheduledKind());
+    const fright = this.scheduledEvents ? this.director.update(now, this.dog.alive) : null;
+    if (fright) {
+      // Un falso allarme viene da più lontano.
+      const from = fright.kind === 'shot' ? this.outside(fright.side, fright.faint ? 30 : 10) : undefined;
+      this.triggerPanic(fright.kind, from?.x, from?.z, null, fright.faint);
     }
 
     const cmds: (Command | undefined)[] = [];
@@ -463,8 +476,8 @@ export class Simulation {
     const ev = s.panicEv;
     let level = 0;
     if (ev) {
-      const endAt = Math.max(ev.end, s.panicFrom + this.cfg.panic.minRun) + s.panicTail;
-      level = now < endAt ? 1 : 1 - (now - endAt) / this.cfg.panic.calmDuration;
+      const endAt = (ev.faint ? ev.end : Math.max(ev.end, s.panicFrom + this.cfg.panic.minRun)) + s.panicTail;
+      level = now < endAt ? 1 : 1 - (now - endAt) / (ev.faint ? this.cfg.panic.events.faintCalm : this.cfg.panic.calmDuration);
     }
 
     if (level > 0.25) {
@@ -487,7 +500,9 @@ export class Simulation {
         }
         centroid = n > 0 ? { x: cx / n, z: cz / n } : null;
       }
-      const d = panicDesire(ev!.kind, ev!, s, now, this.world, centroid, s.panicMem, this.rng, this.cfg);
+      const d = s.panicLook && ev!.faint
+        ? { vx: 0, vz: 0, look: ev! }
+        : panicDesire(ev!.kind, ev!, s, now, this.world, centroid, s.panicMem, this.rng, this.cfg);
       const k = clamp(level, 0, 1);
       s.dvx = d.vx * k;
       s.dvz = d.vz * k;
@@ -771,7 +786,7 @@ export class Simulation {
       }
       visible.push(this.toPublic(o));
     }
-    const heard: HeardSound[] = this.prevSounds.map((h) => ({ kind: h.kind, x: h.x, z: h.z, time: h.time, fromSelf: h.source === id }));
+    const heard: HeardSound[] = this.prevSounds.map((h) => ({ kind: h.kind, x: h.x, z: h.z, time: h.time, fromSelf: h.source === id, faint: h.faint }));
     return {
       now: this.time,
       self: { ...this.toPublic(s), aimT: s.agent?.aimT ?? 0 },

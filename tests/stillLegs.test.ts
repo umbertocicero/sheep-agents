@@ -40,7 +40,7 @@ describe('partita ferma (pausa e risultati)', () => {
 
   it('anche il cane ferma le zampe', () => {
     const r = new DogRenderer();
-    const dog = { x: 0, z: 0, px: 0, pz: 0, yaw: 0, pyaw: 0, vx: 5, vz: 0, alive: true, deathTime: -1, barkAt: -99 };
+    const dog = { x: 0, z: 0, px: 0, pz: 0, yaw: 0, pyaw: 0, vx: 5, vz: 0, alive: true, deathTime: -1, barkAt: -99, barks: 3 };
     const legs = (): number[] => (r as unknown as { legs: THREE.Object3D[] }).legs.map((l) => l.rotation.x);
     for (let i = 0; i < 30; i++) r.update(dog, 1, 1, 1 / 60);
     expect(motion(legs, () => r.update(dog, 1, 1, 1 / 60))).toBeGreaterThan(0.3);

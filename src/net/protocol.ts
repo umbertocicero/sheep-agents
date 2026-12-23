@@ -1,4 +1,4 @@
-import { BARK_TIME, type DogView } from '../sim/dog';
+import { BARK_BEATS, BARK_TIME, type DogView } from '../sim/dog';
 import type { EndReason, PublicSheep, SimEvent } from '../sim/types';
 
 /** Protocollo tra client e stanza. Il client non riceve mai ruoli, seed o l'abbinamento nome-pecora prima della fine. */
@@ -160,6 +160,8 @@ export interface SnapDog {
   yaw: number;
   alive: boolean;
   barking: boolean;
+  /** Quanti «bau»: uno solo è un falso allarme. */
+  barks: number;
 }
 
 export interface Snapshot {
@@ -198,7 +200,7 @@ export function encodeSnapshot(
   v.setInt16(o, Math.round(dog.x * 100), true);
   v.setInt16(o + 2, Math.round(dog.z * 100), true);
   v.setInt16(o + 4, Math.round(dog.yaw * 10000), true);
-  v.setUint8(o + 6, (dog.alive ? 1 : 0) | (dog.alive && time - dog.barkAt < BARK_TIME ? 2 : 0));
+  v.setUint8(o + 6, (dog.alive ? 1 : 0) | (dog.alive && time - dog.barkAt < BARK_TIME ? 2 : 0) | (dog.barks === 1 ? 4 : 0));
   return buf;
 }
 
@@ -232,6 +234,7 @@ export function decodeSnapshot(buf: ArrayBuffer): Snapshot | null {
   const f = v.getUint8(o + 6);
   const dog = {
     x: v.getInt16(o, true) / 100, z: v.getInt16(o + 2, true) / 100, yaw: v.getInt16(o + 4, true) / 10000, alive: !!(f & 1), barking: !!(f & 2),
+    barks: f & 4 ? 1 : BARK_BEATS.length,
   };
   return { agentsAlive: v.getUint8(1), time: v.getFloat32(4, true), ack: v.getInt32(8, true), sheep, dog };
 }

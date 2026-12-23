@@ -368,8 +368,8 @@ export class OnlineMatch {
       this.finale.note(e, this.view.time);
       switch (e.type) {
         case 'panic':
-          this.suspicion.onPanic(e.kind, e.x, e.z, this.view.time);
-          playPanic(this.sfx, this.renderer, this.hints, e.kind, e.x, e.z, e.fromAgent);
+          this.suspicion.onPanic(e.kind, e.x, e.z, this.view.time, e.faint);
+          playPanic(this.sfx, this.renderer, this.hints, e);
           break;
         case 'bleat':
           this.sfx.bleat(e.x, e.z, e.id, this.voices[e.id]);
