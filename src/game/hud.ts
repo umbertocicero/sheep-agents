@@ -101,7 +101,8 @@ export function playPanic(
       break;
     case 'thunder':
     case 'bolt':
-      sfx.thunder(faint);
+      // Il tuono non ha un punto: solo il fulmine viene da qualche parte.
+      sfx.thunder(kind === 'bolt' ? { x, z } : null, faint);
       if (!faint) renderer.flash();
       break;
     case 'shot':

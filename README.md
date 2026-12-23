@@ -160,7 +160,7 @@ src/
 ├─ render/              ← Three.js: ambiente, pecore istanziate, effetti, telecamera
 ├─ net/                 ← online: protocollo, stanza, interpolazione, previsione, QR
 ├─ input/input.ts       ← touch, tastiera, mouse
-└─ audio/sfx.ts         ← suoni procedurali Web Audio e belati registrati (bleats.ts)
+└─ audio/sfx.ts         ← suoni procedurali Web Audio e belati registrati (bleats.ts), in 3D (spatial.ts)
 server/                 ← stanze: room.ts (logica pura) e worker.ts (Cloudflare)
 scripts/                ← prova con più browser, centinaia di partite simulate
 tests/                  ← Vitest: regole, calca al fienile, stanze e rete
