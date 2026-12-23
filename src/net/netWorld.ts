@@ -73,15 +73,17 @@ export class NetWorld implements SimView {
     const b = this.buffer[1] ?? a;
     const span = b.time - a.time;
     const k = span > 0 ? clamp((this.time - a.time) / span, 0, 1) : 1;
-    this.updateDog(a.dog, b.dog, k, span);
+    // Se la rete tace si resta fermi sull'ultima istantanea: senza velocità, o le zampe camminerebbero sul posto.
+    const moving = span > 0 && this.time < b.time + 0.1;
+    this.updateDog(a.dog, b.dog, k, moving ? span : 0);
     for (const s of this.sheep) {
       const p = a.sheep[s.id];
       const q = b.sheep[s.id];
       s.x = s.px = lerp(p.x, q.x, k);
       s.z = s.pz = lerp(p.z, q.z, k);
       s.yaw = s.pyaw = p.yaw + wrapAngle(q.yaw - p.yaw) * k;
-      s.vx = span > 0 ? (q.x - p.x) / span : 0;
-      s.vz = span > 0 ? (q.z - p.z) / span : 0;
+      s.vx = moving ? (q.x - p.x) / span : 0;
+      s.vz = moving ? (q.z - p.z) / span : 0;
       s.headYaw = lerp(p.headYaw, q.headYaw, k);
       s.headPitch = lerp(p.headPitch, q.headPitch, k);
       s.jump = s.pjump = lerpPhase(p.jump, q.jump, k);

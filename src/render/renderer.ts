@@ -86,6 +86,7 @@ export class GameRenderer {
     this.env = buildEnvironment(world);
     this.scene.add(this.env.root);
     this.sheep = new SheepRenderer(sheepCount);
+    this.sheep.trough = world.trough;
     this.scene.add(this.sheep.group);
     this.scene.add(this.dog.group, this.dog.cast, this.fx.group);
     this.env.breakables.onLand = (x, z, x2, z2, scale) => {
@@ -107,6 +108,7 @@ export class GameRenderer {
     const show = this.sheep.showAgents;
     this.sheep.dispose();
     this.sheep = new SheepRenderer(count);
+    this.sheep.trough = world.trough;
     this.sheep.showAgents = show;
     this.scene.add(this.sheep.group);
   }
@@ -277,9 +279,9 @@ export class GameRenderer {
     this.camera.updateProjectionMatrix();
   }
 
-  render(sim: SimView, alpha: number, dt: number, playerId: number, aiming: boolean, wallTime: number): void {
-    this.sheep.update(sim, alpha, dt, -1, this.camera);
-    this.dog.update(sim.dog, sim.time, alpha, dt);
+  render(sim: SimView, alpha: number, dt: number, playerId: number, aiming: boolean, wallTime: number, still = false): void {
+    this.sheep.update(sim, alpha, dt, -1, this.camera, still);
+    this.dog.update(sim.dog, sim.time, alpha, dt, still);
     const p = this.sheep.position(playerId);
     this.rig.update(p.x, p.z, aiming, this.env.cameraColliders, dt);
     this.draw(dt, wallTime, p.x, p.z);
@@ -295,9 +297,9 @@ export class GameRenderer {
   private readonly watched = { x: 0, z: 0 };
 
   /** Come render, ma guarda un punto qualsiasi del pascolo invece della propria pecora. */
-  renderWatch(sim: SimView, alpha: number, dt: number, wallTime: number, at: { x: number; z: number; distance: number }): void {
-    this.sheep.update(sim, alpha, dt, -1, this.camera);
-    this.dog.update(sim.dog, sim.time, alpha, dt);
+  renderWatch(sim: SimView, alpha: number, dt: number, wallTime: number, at: { x: number; z: number; distance: number }, still = false): void {
+    this.sheep.update(sim, alpha, dt, -1, this.camera, still);
+    this.dog.update(sim.dog, sim.time, alpha, dt, still);
     // Il punto guardato può finire dentro un oggetto: quello non deve accorciare la telecamera.
     const colliders = this.env.cameraColliders.filter((b) => at.x < b.min.x || at.x > b.max.x || at.z < b.min.z || at.z > b.max.z);
     this.rig.update(at.x, at.z, false, colliders, dt, at.distance);
@@ -308,7 +310,7 @@ export class GameRenderer {
     this.watched.x = x;
     this.watched.z = z;
     this.updateSky(dt);
-    this.env.update(wallTime, this.camera.position, x, z);
+    this.env.update(wallTime, this.camera.position, x, z, this.sheep.sips);
     this.env.breakables.update(dt);
     this.smoke(dt);
     this.fx.update(dt);
@@ -332,7 +334,7 @@ export class GameRenderer {
       this.camera.updateProjectionMatrix();
     }
     this.updateSky(dt);
-    this.env.update(wallTime, null, 0, 0);
+    this.env.update(wallTime, null, 0, 0, this.sheep.sips);
     this.fx.update(dt);
     this.renderer.render(this.scene, this.camera);
   }

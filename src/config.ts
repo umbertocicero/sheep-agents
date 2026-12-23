@@ -34,6 +34,43 @@ export interface BotDifficulty {
   isolationWeight: number;
 }
 
+export type ProfileName = 'cautious' | 'aggressive' | 'paranoid' | 'investigator' | 'mimic';
+
+/**
+ * Carattere di un bot, lo stesso per tutta la partita. Cambia cosa decide, mai quanto è bravo:
+ * mira, vista e riflessi dipendono solo dal livello di difficoltà.
+ */
+export interface BotProfile {
+  /** Da 0 (prudente) a 1 (temerario). */
+  boldness: number;
+  /** Moltiplica il sospetto necessario per sparare. */
+  threshold: number;
+  /** Quanti indizi di tipo diverso gli servono per sparare, se non ha visto la pistola. */
+  minCues: number;
+  /** Quanto la quiete lo spinge ad agire: 0 = per niente. */
+  restless: number;
+  /** Moltiplica la pausa tra due ingaggi. */
+  cooldown: number;
+  /** Moltiplica la velocità con cui dimentica i sospetti. */
+  forget: number;
+  /** Aggiunti ai pesi di `shotPlan` quando sente uno sparo altrui. */
+  blend: number;
+  investigate: number;
+  chase: number;
+  /** Quanto vale la pena seguire un sospettato: moltiplica `hunt.stalkFrom`, più basso = parte prima. */
+  stalkFrom: number;
+  /** Quanto si ferma a guardarsi intorno dove è avvenuto uno sparo (moltiplica `scanTime`). */
+  scan: number;
+  /** Moltiplica gli errori che tradiscono: fissare, allontanarsi, camminare dritto, reagire male. */
+  slips: number;
+  /** Spara solo nella confusione di uno spavento, salvo certezze. */
+  waitForPanic: boolean;
+  /** Per quanto torna nel gregge dopo aver sparato (s). */
+  hide: number;
+  /** Sospetto al secondo verso una pecora scelta a caso, senza alcun indizio. */
+  paranoia: number;
+}
+
 export const CONFIG = {
   sim: {
     tickRate: 30,
@@ -134,10 +171,14 @@ export const CONFIG = {
     bleatDuration: 1.2,
     /** Chi cammina e non avanza per questo tempo si ferma (s). */
     giveUpTime: 1.5,
-    drinkChance: 0.12,
+    drinkChance: 0.22,
     drinkRange: 16,
-    drinkMin: 3,
-    drinkMax: 7,
+    drinkMin: 4,
+    drinkMax: 9,
+    /** Andando a bere si ferma a brucare ogni tanto: una lunga camminata senza soste darebbe nell'occhio (s). */
+    drinkLeg: 8,
+    drinkRestMin: 1,
+    drinkRestMax: 2,
     lookMin: 0.8,
     lookMax: 2.6,
     lookRange: 1.2,
@@ -152,8 +193,27 @@ export const CONFIG = {
     intervalMax: 40,
     firstEventMin: 16,
     firstEventMax: 24,
+    /** Chi è vicino allo spavento reagisce da sé, con questo ritardo (s). */
     reactionMin: 0.2,
     reactionMax: 0.9,
+    /** Entro questa distanza dallo spavento si reagisce da sé (m); le altre imitano le vicine. */
+    directRadius: 7,
+    /** Quante almeno reagiscono da sé: uno sparo da fuori dal recinto è lontano da tutte. */
+    directMin: 4,
+    /** Il tuono non ha un punto: parte da poche pecore a caso. */
+    thunderDirect: 0.12,
+    /** Imita chi corre entro questa distanza (m) e sopra questa velocità (m/s), con questo ritardo (s). */
+    copyRadius: 5,
+    copySpeed: 1.6,
+    copyMin: 0.15,
+    copyMax: 0.6,
+    /** Di quanto la direzione copiata può scostarsi dalla fuga giusta (rad). */
+    copyTurn: 1.2,
+    /** Ha sentito il rumore ma non vede correre nessuno: dopo questo tempo scappa lo stesso (s). */
+    aloneMin: 2.2,
+    aloneMax: 2.7,
+    /** Chi è stato raggiunto tardi corre comunque almeno così (s). */
+    minRun: 2,
     dumbFraction: 0.05,
     dumbDelayMin: 1.8,
     dumbDelayMax: 4,
@@ -180,7 +240,8 @@ export const CONFIG = {
     holsterTime: 0.25,
     revealAfterShot: 3,
     wrongTargetExtraReveal: 5,
-    range: 35,
+    /** Più della diagonale del pascolo (69 m): chi è nel mirino si prende da qualunque distanza. */
+    range: 80,
     hitRadius: 0.7,
     fireCooldown: 0.4,
     aimWalkFactor: 0.6,
@@ -249,6 +310,38 @@ export const CONFIG = {
       /** Per quanto tiene lo sguardo da una parte (s): mai avanti e indietro di continuo. */
       scanHold: 1,
     },
+    /** Cinque caratteri, uno per bot: si distribuiscono a caso all'inizio di ogni partita. */
+    profiles: {
+      /** Accumula indizi, li ricorda a lungo e spara di rado. */
+      cautious: {
+        boldness: 0.15, threshold: 1.35, minCues: 2, restless: 0.4, cooldown: 1.5, forget: 0.4,
+        blend: 0.3, investigate: 0, chase: -0.5, stalkFrom: 1.6, scan: 1, slips: 0.7, waitForPanic: false, hide: 6, paranoia: 0,
+      },
+      /** Cerca le occasioni: segue presto i sospettati e corre verso gli spari. */
+      aggressive: {
+        boldness: 0.95, threshold: 0.85, minCues: 1, restless: 1.3, cooldown: 0.6, forget: 1,
+        blend: -0.3, investigate: -0.3, chase: 0.5, stalkFrom: 0.7, scan: 0.7, slips: 1.2, waitForPanic: false, hide: 1.5, paranoia: 0,
+      },
+      /** Si fissa su pecore qualunque e finisce per colpire innocenti. */
+      paranoid: {
+        boldness: 0.5, threshold: 0.95, minCues: 1, restless: 1, cooldown: 1, forget: 0.7,
+        blend: 0.1, investigate: 0, chase: 0, stalkFrom: 1, scan: 1, slips: 1.3, waitForPanic: false, hide: 4, paranoia: 1.5,
+      },
+      /** Va dove si è sparato, si ferma e osserva a lungo. */
+      investigator: {
+        boldness: 0.6, threshold: 1.1, minCues: 2, restless: 0.8, cooldown: 1.1, forget: 0.6,
+        blend: -0.4, investigate: 0.6, chase: -0.3, stalkFrom: 0.6, scan: 3, slips: 1, waitForPanic: false, hide: 3, paranoia: 0,
+      },
+      /** Fa la pecora: pochi errori, non insegue nessuno e spara solo nella confusione. */
+      mimic: {
+        boldness: 0.25, threshold: 1.1, minCues: 1, restless: 0.5, cooldown: 1.2, forget: 1,
+        blend: 0.9, investigate: -0.3, chase: -0.6, stalkFrom: 3, scan: 1, slips: 0.15, waitForPanic: true, hide: 8, paranoia: 0,
+      },
+    } as Record<ProfileName, BotProfile>,
+    /** Il paranoico cambia fissazione dopo un tempo tra questi due (s). */
+    obsession: { min: 15, max: 30 },
+    /** Da quanto sospetto in su un tipo di indizio conta per `minCues`. */
+    cueCounts: 3,
     /** Se nessuno spara, i bot si fanno meno esigenti e vanno a cercare. */
     hunt: {
       /** Quiete dopo cui cresce la voglia di agire, e in quanto arriva al massimo (s). */
@@ -309,6 +402,8 @@ export const CONFIG = {
       /** Con due pecore, o il recinto, entro questa distanza chi è fermo non può scappare (m). */
       hemmedDist: 1.5,
       isolationLong: 11,
+      /** Chi beve si allontana per un buon motivo: per questo tempo stare soli all'abbeveratoio non conta (s). */
+      drinkGrace: 12,
       nonstopMove: 2.5,
       nonstopTime: 9,
       panicWindowStart: 1.3,

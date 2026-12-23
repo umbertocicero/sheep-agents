@@ -25,7 +25,11 @@ function react(choice: ShotChoice): { min: number; max: number; end: number } {
   const sim = new Simulation({ seed: 4, config: cfg, mode: new ClassicMode(240, 1), scheduledEvents: false });
   sim.mode.evaluate = () => null;
   const w = sim.sheep.find((s) => s.role === 'bot')!;
-  for (const s of sim.sheep) if (s !== w) s.alive = false;
+  // Una pecora vera resta viva, lontana e nascosta alla vista: con soli agenti comincerebbe il finale.
+  const extra = sim.sheep.find((s) => s.role === 'normal')!;
+  for (const s of sim.sheep) if (s !== w && s !== extra) s.alive = false;
+  // Qui non ha vicine da imitare: non le aspetta.
+  cfg.panic.aloneMin = cfg.panic.aloneMax = 0;
   Object.assign(w, { x: 0, z: 0 });
   const bot = new BotBrain(w.id, cfg.bots.difficulty.medium, new Rng(1), cfg, sim.world);
   const at = { x: -16, z: 0 };
@@ -38,6 +42,7 @@ function react(choice: ShotChoice): { min: number; max: number; end: number } {
       Object.assign(w, { x: 0, z: 0 });
       sim.triggerPanic('shot', at.x, at.z, sim.playerId);
     }
+    Object.assign(extra, { x: 27, z: 19, vx: 0, vz: 0 });
     sim.step([bot.think(sim.botView(w.id), sim.dt)]);
     if (i <= 30 * 21) continue;
     d = Math.hypot(w.x - at.x, w.z - at.z);

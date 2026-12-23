@@ -4,7 +4,7 @@ import { CONFIG, cloneConfig, type Config } from '../config';
 import { HeadLook } from '../game/headLook';
 import { agentDownText, innocentText } from '../game/texts';
 import { Finale } from '../game/finale';
-import { paintHud, playDamage, playDogDown, playDown, playLanding, playPanic, playShot, playStorm, type Hud } from '../game/hud';
+import { clearMessages, paintHud, playDamage, playDogDown, playDown, playLanding, playPanic, playShot, playStorm, type Hud } from '../game/hud';
 import { DirectionHints } from '../game/directionHint';
 import { FlockArrow } from '../game/flockArrow';
 import { Suspicion } from '../game/suspicion';
@@ -100,6 +100,7 @@ export class OnlineMatch {
     renderer.rig.pitch = this.cfg.camera.pitch;
     this.spectator = new Spectator(this.cfg, renderer.rig);
     this.finale = new Finale(this.cfg, this.world, renderer, sfx);
+    clearMessages(hud);
     if (sheepId === null) this.toast(tr("Match in progress: you're in the next one", 'Partita in corso: giochi la prossima'), 4);
   }
 
@@ -329,6 +330,7 @@ export class OnlineMatch {
     } else {
       if (!this.spectator.active) {
         this.input.reset();
+        this.input.watch(true);
         this.spectator.begin(mine, mine ? () => this.renderer.sheep.position(mine.id) : undefined);
       }
       if (this.agents) this.renderer.sheep.marks = this.agents;
@@ -345,7 +347,7 @@ export class OnlineMatch {
     this.sfx.dances(this.view.sheep);
 
     paintHud(this.hud, this.input, {
-      left: Math.max(0, this.duration - latest.time), agents: latest.agentsAlive,
+      left: Math.max(0, this.duration - latest.time),
       storm,
       aiming: alive && this.aimT > 0, ready: this.aimT >= this.cfg.agent.drawTime - 1e-6, alive, dancing: this.dancer.danceT >= 0,
       tell: alive ? this.suspicion.tick(dt, this.view.time, mine, this.view.sheep, this.aimT > 0 || showdown) : null,

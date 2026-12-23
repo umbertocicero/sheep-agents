@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Sheep Agents · Pannello</title>
+    <link rel="icon" href="./favicon.png" type="image/png" sizes="64x64" />
+  </head>
+  <body>
+    <main id="app">
+      <header>
+        <h1>Sheep Agents</h1>
+        <p id="status" role="status"></p>
+        <button id="refresh" type="button">Aggiorna</button>
+        <button id="logout" type="button">Esci</button>
+      </header>
+
+      <form id="login" hidden>
+        <h2>Pannello di controllo</h2>
+        <label for="key">Chiave di accesso</label>
+        <input id="key" type="password" autocomplete="current-password" required />
+        <button type="submit" class="main">Entra</button>
+        <p id="login-error" role="alert"></p>
+      </form>
+
+      <div id="board" hidden>
+        <section id="live" aria-label="Adesso"></section>
+        <div id="filters">
+          <label>Periodo <select id="f-days">
+            <option value="1">Ultime 24 ore</option>
+            <option value="7" selected>Ultimi 7 giorni</option>
+            <option value="30">Ultimi 30 giorni</option>
+            <option value="90">Ultimi 90 giorni</option>
+          </select></label>
+          <label>Partite <select id="f-source">
+            <option value="all">Tutte</option>
+            <option value="solo">Da soli</option>
+            <option value="online">Online</option>
+          </select></label>
+          <label>Livello dei bot <select id="f-difficulty">
+            <option value="all">Tutti</option>
+            <option value="easy">Facile</option>
+            <option value="medium">Normale</option>
+            <option value="hard">Difficile</option>
+          </select></label>
+          <label class="file">Apri simulazioni… <input id="file" type="file" accept=".json,application/json" /></label>
+        </div>
+        <p id="notice" hidden><span></span> <button id="close-file" type="button">Torna alle partite vere</button></p>
+        <div id="charts"></div>
+      </div>
+    </main>
+    <div id="tip" role="tooltip" hidden></div>
+    <script type="module" src="/src/panel/panel.ts"></script>
+  </body>
+</html>

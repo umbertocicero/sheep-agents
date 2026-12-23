@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import type { World } from '../sim/world';
 import { at, flatMat, merge, paint } from './geometry';
 import { Breakables, crownBox } from './breakables';
+import { inBreeze, breezeTime } from './breeze';
+import { Flyers } from './flyers';
+import { Water, troughGeometries, type Sip } from './water';
 import { SeeThrough, treeGeometries } from './props';
 import { SUNSET, sunShadow } from './sunShadow';
 import { tallGrass } from './tallGrass';
@@ -12,7 +15,8 @@ export interface Environment {
   readonly cameraColliders: THREE.Box3[];
   readonly breakables: Breakables;
   /** `camera` nulla: nessuna propria pecora da tenere in vista. */
-  update(t: number, camera: THREE.Vector3 | null, x: number, z: number): void;
+  /** `sips`: dove le pecore stanno bevendo. */
+  update(t: number, camera: THREE.Vector3 | null, x: number, z: number, sips?: readonly Sip[]): void;
 }
 
 function rand(seed: number): () => number {
@@ -158,16 +162,9 @@ export function buildEnvironment(world: World): Environment {
 
   // ---------------- abbeveratoio
   const tr = world.boxes.find((b) => b.kind === 'trough')!;
-  const tw = tr.maxX - tr.minX;
-  const td = tr.maxZ - tr.minZ;
-  const tcx = (tr.minX + tr.maxX) / 2;
-  const tcz = (tr.minZ + tr.maxZ) / 2;
-  statics.push(paint(at(new THREE.BoxGeometry(tw, 0.55, td), tcx, 0.35, tcz), 0x7a5a3a, 0.05, 40));
-  for (const sx of [-1, 1]) statics.push(paint(at(new THREE.BoxGeometry(0.15, 0.3, td + 0.1), tcx + sx * (tw / 2 - 0.2), 0.12, tcz), 0x5c4128, 0, 41));
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(tw - 0.2, td - 0.2), new THREE.MeshLambertMaterial({ color: 0x5fa8d8, emissive: 0x16384d }));
-  water.rotation.x = -Math.PI / 2;
-  water.position.set(tcx, 0.64, tcz);
-  root.add(water);
+  statics.push(...troughGeometries(tr));
+  const water = new Water(tr);
+  root.add(water.mesh);
   colliders.push(boxOf(tr));
 
   casters.push(...statics.slice(beforeBarn));
@@ -175,9 +172,11 @@ export function buildEnvironment(world: World): Environment {
   // ---------------- alberi fuori dal recinto
   const see = new SeeThrough();
   const trunks: THREE.BufferGeometry[] = [];
+  /** Chiome della cornice: si muovono al vento, quelle lontane no. */
+  const crowns: THREE.BufferGeometry[] = [];
   const addTree = (x: number, z: number, kind: 'pine' | 'round', s: number, near: boolean) => {
     const { trunk, crown } = treeGeometries({ x, z, r: 0.45 * s, kind, scale: s }, R, near ? 1 : 0);
-    statics.push(...crown);
+    (near ? crowns : statics).push(...crown);
     // I tronchi vicini non fermano la telecamera: si aprono per lasciar vedere la propria pecora.
     (near ? trunks : statics).push(...trunk);
     if (near) casters.push(...crown);
@@ -224,6 +223,7 @@ export function buildEnvironment(world: World): Environment {
   }
 
   // ---------------- fiori, ciuffi e sassi
+  const flowers: THREE.BufferGeometry[] = [];
   const flowerColors = [0xffffff, 0xf7d046, 0xe86fa8, 0x9b7be0, 0xf08a3c];
   const covered = (x: number, z: number) => world.boxes.some((b) => x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ);
   for (let i = 0; i < 240; i++) {
@@ -231,9 +231,9 @@ export function buildEnvironment(world: World): Environment {
     const z = (R() * 2 - 1) * (D - 1);
     if (covered(x, z)) continue;
     if (R() < 0.55) {
-      statics.push(paint(at(new THREE.ConeGeometry(0.12, 0.35, 3), x, 0.15, z, 0, R() * 3), 0x6f9f3c, 0.1, i));
+      flowers.push(paint(at(new THREE.ConeGeometry(0.12, 0.35, 3), x, 0.15, z, 0, R() * 3), 0x6f9f3c, 0.1, i));
     } else {
-      statics.push(paint(at(new THREE.OctahedronGeometry(0.07, 0), x, 0.12, z), flowerColors[i % flowerColors.length], 0, i));
+      flowers.push(paint(at(new THREE.OctahedronGeometry(0.07, 0), x, 0.12, z), flowerColors[i % flowerColors.length], 0, i));
     }
   }
   for (let i = 0; i < 10; i++) {
@@ -244,7 +244,9 @@ export function buildEnvironment(world: World): Environment {
   }
 
   const staticMesh = new THREE.Mesh(merge(statics), flatMat());
-  root.add(staticMesh, sunShadow(merge(casters)));
+  const flyers = new Flyers(W, D, rand(909));
+  root.add(staticMesh, sunShadow(merge(casters)), flyers.mesh);
+  root.add(new THREE.Mesh(merge(flowers), inBreeze(flatMat(), 'flowers')), new THREE.Mesh(merge(crowns), inBreeze(flatMat(), 'crowns')));
 
   // ---------------- nuvole
   const cloudParts: THREE.BufferGeometry[] = [];
@@ -273,10 +275,12 @@ export function buildEnvironment(world: World): Environment {
       return allColliders;
     },
     breakables,
-    update(t, camera, x, z) {
+    update(t, camera, x, z, sips = []) {
+      breezeTime.value = t;
+      water.ripple(sips);
+      flyers.update(t);
       see.update(camera, x, z);
       clouds.rotation.y = t * 0.004;
-      water.position.y = 0.64 + Math.sin(t * 2) * 0.01;
     },
   };
 }
