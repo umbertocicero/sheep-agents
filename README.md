@@ -49,7 +49,7 @@ Ogni 20–40 secondi succede qualcosa e le pecore reagiscono in meno di un secon
 | ⛈️ Tuono | corre verso il fienile (calca davanti al portone!) |
 | 💥 Sparo | fuga caotica dal punto dello sparo |
 
-Il cane gira attorno al gregge. Se qualcuno gli spara muore, senza punti né penalità, e per il resto della partita nessuno abbaia più.
+Il cane gira attorno al gregge e, quando abbaia, gli corre vicino per radunarlo. Se qualcuno gli spara muore, senza punti né penalità, e per il resto della partita nessuno abbaia più.
 
 Circa il 5% delle pecore è "tonta" e reagisce tardi o per niente: chi sbaglia è sospetto, ma mai con certezza.
 

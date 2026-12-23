@@ -65,6 +65,27 @@ describe('cane', () => {
     expect(sim.dog.barkAt).toBe(sim.panic!.start);
   });
 
+  it('quando abbaia corre a ridosso del gregge e gli gira attorno, senza finirci dentro', () => {
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const sim = new Simulation({ seed, mode: flockOnly, scheduledEvents: false });
+      const { dog } = sim;
+      const nearest = () => Math.min(...sim.sheep.map((s) => Math.hypot(s.x - dog.x, s.z - dog.z)));
+      for (let i = 0; i < 300; i++) sim.step([]);
+      const { end } = sim.triggerPanic('bark');
+      const dist: number[] = [];
+      let run = 0;
+      while (sim.time < end) {
+        sim.step([]);
+        dist.push(nearest());
+        run += Math.hypot(dog.x - dog.px, dog.z - dog.pz);
+      }
+      const late = dist.slice(-45);
+      expect(late.reduce((a, b) => a + b, 0) / late.length, `seed ${seed}`).toBeLessThan(2.6);
+      expect(dist.filter((d) => d < 0.7).length / dist.length, `seed ${seed}`).toBeLessThan(0.1);
+      expect(run).toBeGreaterThan(8);
+    }
+  });
+
   it('un colpo lo abbatte: niente punti né penalità, e nessuno abbaia più', () => {
     const { sim, p, shoot } = duel();
     const ev = shoot();

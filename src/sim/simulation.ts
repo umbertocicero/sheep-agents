@@ -257,7 +257,8 @@ export class Simulation {
       end: now + this.rng.range(p.durationMin, p.durationMax), fromAgent,
     };
     this.panic = ev;
-    if (kind === 'bark') this.dog.bark(now);
+    if (kind === 'bark') this.dog.bark(now, ev.end);
+    else this.dog.stopHerding();
     this.panicHistory.push(ev);
     this.lastKind = kind;
     if (fromAgent === null) this.nextEventAt = now + this.rng.range(p.intervalMin, p.intervalMax);
