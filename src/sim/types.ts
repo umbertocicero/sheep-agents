@@ -1,3 +1,5 @@
+import type { ShotOrigin } from './shot';
+
 export type PanicKind = 'bark' | 'thunder' | 'bucket' | 'gate' | 'shot';
 
 export const PANIC_KINDS: readonly PanicKind[] = ['bark', 'thunder', 'bucket', 'gate', 'shot'];
@@ -29,6 +31,8 @@ export interface Command {
   aimYaw: number;
   /** Di quanto sale il colpo per ogni metro percorso (0 = orizzontale). */
   aimSlope?: number;
+  /** Dove la linea del mirino passa accanto alla propria pecora. Senza, il colpo parte dalla zampa. */
+  aimFrom?: ShotOrigin | null;
   /** Online: di quanti secondi era nel passato ciò che vedeva chi spara. */
   rewind?: number;
 }

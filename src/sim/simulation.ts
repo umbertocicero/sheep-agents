@@ -5,7 +5,7 @@ import { isJumping, jumpPhase, newJump, stepJump, type Jumper } from './jump';
 import { approach, approachAngle, clamp, wrapAngle, yawOf } from './math';
 import type { GameMode } from './modes/gameMode';
 import { Rng } from './rng';
-import { traceShot } from './shot';
+import { shotOrigin, traceShot, type ShotOrigin } from './shot';
 import {
   PANIC_KINDS, emptyCommand,
   type BotView, type Command, type HeardSound, type MatchResult, type PanicEvent, type PanicKind,
@@ -477,7 +477,7 @@ export class Simulation {
     }
 
     if (cmd.fire && a.aiming && a.aimT >= ac.drawTime - 1e-6 && now - a.lastFireAt >= ac.fireCooldown) {
-      this.fire(s, Number.isFinite(cmd.aimYaw) ? cmd.aimYaw : a.lookYaw, now, cmd.rewind ?? 0, cmd.aimSlope);
+      this.fire(s, Number.isFinite(cmd.aimYaw) ? cmd.aimYaw : a.lookYaw, now, cmd.rewind ?? 0, cmd.aimSlope, cmd.aimFrom);
     }
 
     let mx = Number.isFinite(cmd.moveX) ? cmd.moveX : 0;
@@ -497,7 +497,7 @@ export class Simulation {
     s.targetHeadPitch = s.grazing ? -1.0 : clamp(a.lookPitch, -0.5, 0.4);
   }
 
-  private fire(s: Sheep, aimYaw: number, now: number, rewind = 0, slope = 0): void {
+  private fire(s: Sheep, aimYaw: number, now: number, rewind = 0, slope = 0, aimFrom?: ShotOrigin | null): void {
     const a = s.agent!;
     const ac = this.cfg.agent;
     a.shotsFired++;
@@ -505,10 +505,11 @@ export class Simulation {
     const dx = Math.sin(aimYaw);
     const dz = Math.cos(aimYaw);
     const past = this.sheep.map((o) => ({ id: o.id, alive: o.alive, ...this.positionAgo(o, rewind) }));
-    const { hitId, dist, y, prop } = traceShot(s, aimYaw, past, this.world, this.cfg, slope);
+    const from = shotOrigin(s, aimFrom);
+    const { hitId, dist, y, prop } = traceShot(s.id, from, aimYaw, past, this.world, this.cfg, slope);
     const best = hitId === null ? null : this.sheep[hitId];
-    const tx = s.x + dx * dist;
-    const tz = s.z + dz * dist;
+    const tx = from.x + dx * dist;
+    const tz = from.z + dz * dist;
     this.events.push({ type: 'shot', id: s.id, x: s.x, z: s.z, tx, ty: y, tz, hitId });
     if (prop) {
       this.world.setHits(prop.id, prop.hits + 1);

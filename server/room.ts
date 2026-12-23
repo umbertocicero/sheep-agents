@@ -32,6 +32,8 @@ interface Player {
   out: boolean;
   cmd: NetCommand | null;
   cmdTick: number;
+  /** Il comando con cui ha sparato: il colpo va dove puntava allora, anche se parte un attimo dopo. */
+  shot: NetCommand | null;
   bleat: boolean;
   jumpUntil: number;
   dance: boolean;
@@ -105,7 +107,7 @@ export class Room {
 
   private newPlayer(id: number, token: string, name: string, now: number, color = this.freeColor()): Player {
     return {
-      id, token, name, color, conn: null, heardAt: now, offlineSince: now, waiting: false, sheep: null, out: false, cmd: null, cmdTick: 0,
+      id, token, name, color, conn: null, heardAt: now, offlineSince: now, waiting: false, sheep: null, out: false, cmd: null, shot: null, cmdTick: 0,
       bleat: false, jumpUntil: -1, dance: false, fireUntil: -1, firedBefore: 0, windowAt: now, windowCount: 0,
     };
   }
@@ -254,6 +256,7 @@ export class Room {
       t: 'cmd', s: num(m.s, 0, 2 ** 30) | 0, x: num(m.x, -1, 1), z: num(m.z, -1, 1), f,
       y: num(m.y, -1000, 1000), p: num(m.p, -2, 2), a: num(m.a, -1000, 1000), r: num(m.r, 0, 1e6),
       h: num(m.h, -MAX_SLOPE, MAX_SLOPE),
+      o: Array.isArray(m.o) && m.o.length === 3 ? [num(m.o[0], -100, 100), num(m.o[1], 0, 10), num(m.o[2], -100, 100)] : null,
     };
     p.cmdTick = this.sim.tick;
     if (f & FLAG.bleat) p.bleat = true;
@@ -263,6 +266,7 @@ export class Room {
     if (f & FLAG.fire) {
       // La pistola può essere pronta sul telefono un attimo prima che qui.
       p.fireUntil = this.sim.time + 0.3;
+      p.shot = p.cmd;
       p.firedBefore = this.sim.sheep[p.sheep].agent!.shotsFired;
     }
   }
@@ -400,10 +404,12 @@ export class Room {
       return { ...emptyCommand(id, s.agent!.lookYaw), graze: true };
     }
     const fire = sim.time <= p.fireUntil && s.agent!.shotsFired === p.firedBefore;
+    const shot = (fire && p.shot) || c;
     const cmd: Command = {
       id, moveX: c.x, moveZ: c.z, run: !!(c.f & FLAG.run), graze: !!(c.f & FLAG.graze), bleat: p.bleat, jump: sim.time <= p.jumpUntil, dance: p.dance,
-      aim: !!(c.f & FLAG.aim), fire, lookYaw: c.y, lookPitch: c.p, aimYaw: c.a, aimSlope: c.h,
-      rewind: clamp(sim.time - c.r, 0, NET.maxRewind),
+      aim: !!(c.f & FLAG.aim), fire, lookYaw: c.y, lookPitch: c.p, aimYaw: shot.a, aimSlope: shot.h,
+      aimFrom: shot.o ? { x: shot.o[0], y: shot.o[1], z: shot.o[2] } : null,
+      rewind: clamp(sim.time - shot.r, 0, NET.maxRewind),
     };
     p.bleat = false;
     p.dance = false;

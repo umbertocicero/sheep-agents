@@ -3,7 +3,7 @@ import type { Sfx } from '../audio/sfx';
 import { BotBrain } from '../bots/botBrain';
 import { CONFIG, cloneConfig, type Config, type Difficulty } from '../config';
 import type { Input } from '../input/input';
-import type { AimProbe, GameRenderer } from '../render/renderer';
+import { NO_AIM, type AimProbe, type GameRenderer } from '../render/renderer';
 import { isJumping } from '../sim/jump';
 import { clamp, yawOf } from '../sim/math';
 import { ClassicMode } from '../sim/modes/classic';
@@ -55,7 +55,7 @@ export class Match {
   finished = false;
   private toastUntil = 0;
   private wall = 0;
-  private aimProbe: AimProbe = { x: 0, z: 0, sheepId: null, hitId: null, blocked: false, slope: 0 };
+  private aimProbe: AimProbe = NO_AIM;
   private readonly trigger = new Trigger();
   private readonly hints: ShotHints;
   private fpsFrames = 0;
@@ -110,7 +110,7 @@ export class Match {
     const edges = firstSub ? this.input.consumeEdges() : { bleat: false, fire: false, jump: false, dance: false };
     const aiming = this.input.aiming && !isJumping(p, this.cfg);
     const fire = this.trigger.tick(edges.fire, this.input.aiming, aiming && p.agent!.aimT >= this.cfg.agent.drawTime - 1e-6);
-    const aimYaw = yawOf(this.aimProbe.x - p.x, this.aimProbe.z - p.z);
+    const lookAt = yawOf(this.aimProbe.x - p.x, this.aimProbe.z - p.z);
     const gaze = this.head.tick({
       bodyYaw: p.yaw, cameraYaw: rig.yaw, cameraPitch: rig.pitch, moving: Math.hypot(mv.x, mv.y) > 0.05, running: mv.run,
       grazing: this.input.grazeToggle,
@@ -126,10 +126,11 @@ export class Match {
       dance: edges.dance,
       aim: aiming,
       fire,
-      lookYaw: aiming ? aimYaw : gaze.yaw,
+      lookYaw: aiming ? lookAt : gaze.yaw,
       lookPitch: aiming ? clamp((this.cfg.camera.pitch - rig.pitch) * 0.8, -0.5, 0.4) : gaze.pitch,
-      aimYaw,
+      aimYaw: this.aimProbe.yaw,
       aimSlope: this.aimProbe.slope,
+      aimFrom: this.aimProbe.from,
     };
   }
 
@@ -164,7 +165,7 @@ export class Match {
 
     const p = this.sim.player!;
     if (!this.paused && !this.finished) {
-      if (p.alive) this.aimProbe = this.renderer.aimProbe(this.sim, p.id);
+      if (p.alive) this.aimProbe = this.renderer.aimProbe(this.sim, p.id, p.agent!.aimT > 0);
       this.acc += Math.min(dt, 0.25);
       let first = true;
       let steps = 0;
@@ -229,7 +230,8 @@ export class Match {
           playShot(this.sfx, this.renderer, this.hints, e, p.id);
           const ear = this.spectator.active ? this.spectator : p;
           const d = Math.hypot(e.x - ear.x, e.z - ear.z);
-          this.renderer.rig.addShake(Math.max(0, 0.35 - d * 0.015));
+          // Il proprio colpo scuote poco: si deve vedere che arriva dov'era il mirino.
+          this.renderer.rig.addShake(e.id === p.id ? 0.06 : Math.max(0, 0.35 - d * 0.015));
           break;
         }
         case 'damage':
@@ -286,8 +288,7 @@ export class Match {
       left: Math.max(0, sim.mode.duration - sim.time), agents: sim.aliveAgents().length,
       aiming: a.aimT > 0,
       ready: a.aimT >= this.cfg.agent.drawTime - 1e-6, alive: p.alive, dancing: p.dance > 0,
-      onTarget: this.aimProbe.hitId !== null && this.aimProbe.hitId === this.aimProbe.sheepId,
-      wrongTarget: this.aimProbe.blocked || (this.aimProbe.hitId !== null && this.aimProbe.hitId !== this.aimProbe.sheepId), queued: this.trigger.queued,
+      onTarget: this.aimProbe.hitId !== null, queued: this.trigger.queued,
       watching: !p.alive, marked: !p.alive,
     }, force);
     if (this.toastUntil && this.wall > this.toastUntil) {

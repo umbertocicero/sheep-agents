@@ -42,6 +42,8 @@ export interface ShardStyle {
 interface Tracer {
   line: THREE.Line;
   flash: THREE.Mesh;
+  /** Lampo dove il colpo è arrivato. */
+  impact: THREE.Mesh;
   t: number;
 }
 
@@ -172,8 +174,13 @@ export class Fx {
       new THREE.MeshBasicMaterial({ color: 0xffd24a, transparent: true, opacity: 1 }),
     );
     flash.position.set(mx, my, mz);
-    this.group.add(line, flash);
-    this.tracers.push({ line, flash, t: 0 });
+    const impact = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(0.07 + d * 0.012, 0),
+      new THREE.MeshBasicMaterial({ color: 0xfff3a0, transparent: true, opacity: 1, fog: false }),
+    );
+    impact.position.set(tx, Math.max(0.03, ty), tz);
+    this.group.add(line, flash, impact);
+    this.tracers.push({ line, flash, impact, t: 0 });
     if (!smoke) return;
     for (let i = 0; i < 6; i++) {
       if (this.puffs.length >= this.max) this.puffs.shift();
@@ -264,8 +271,12 @@ export class Fx {
       lm.opacity = Math.max(0, 1 - t.t / 0.35);
       fm.opacity = Math.max(0, 1 - t.t / 0.12);
       t.flash.scale.setScalar(1 + t.t * 6);
+      const im = t.impact.material as THREE.MeshBasicMaterial;
+      im.opacity = lm.opacity;
       if (t.t > 0.4) {
-        this.group.remove(t.line, t.flash);
+        this.group.remove(t.line, t.flash, t.impact);
+        t.impact.geometry.dispose();
+        im.dispose();
         t.line.geometry.dispose();
         lm.dispose();
         t.flash.geometry.dispose();

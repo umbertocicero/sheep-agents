@@ -49,6 +49,8 @@ export interface NetCommand {
   a: number;
   /** Di quanto sale il colpo per ogni metro. */
   h: number;
+  /** Punto (x, y, z) in cui la linea del mirino passa accanto alla propria pecora. */
+  o?: [number, number, number] | null;
   /** Istante di simulazione che il giocatore sta vedendo (compensazione della latenza). */
   r: number;
 }

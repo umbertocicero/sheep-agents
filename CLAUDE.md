@@ -30,6 +30,7 @@ Prima di un commit: `npm test && npm run build`.
 - `src/sim/storm.ts`: a tempo scaduto online, fulmini a ondate sulle sole pecore vere, poi scontro finale a tempo (`CONFIG.storm`). Da soli la partita finisce ancora allo scadere.
 - `src/game/tutorial.ts`: tutorial a figure (carosello), una frase corta per figura: niente paragrafi. Le figure 3-7 si rifanno con `node scripts/tutorial/crea.mjs` (richiede `playwright`).
 - `src/sim/score.ts`: punti e classifica, usati sia per decidere chi vince a tempo scaduto sia nelle schermate finali.
+- `src/game/freshness.ts`: ricarica la pagina dal menu quando online c'è una versione nuova. Safari tiene aperte le schede per giorni. La versione è scritta nel menu: chiedila quando un difetto già corretto sembra tornare.
 - `src/config.ts`: tutti i parametri di bilanciamento.
 
 ## Regole da non rompere
@@ -39,7 +40,7 @@ Prima di un commit: `npm test && npm run build`.
 - Il recinto si rompe solo alla vista: `resolveCircle` tiene tutte le pecore dentro comunque. C'è un test.
 - Il client invia solo comandi; il server valida tutto. I nomi dei giocatori si mostrano con `textContent`.
 - Se cambi il movimento in `simulation.ts`, aggiorna `src/net/predict.ts`: un test confronta i due. Il salto sta in `src/sim/jump.ts`, usato da entrambi.
-- Il colpo parte da dove il mirino è disegnato sullo schermo (`locateSight` in `renderer.ts`), non dal centro supposto dell'immagine. Il canvas non va mai alto `100vh`: in Safari su iPhone include lo spazio sotto le barre e stira l'immagine. In Chromium questo errore non si vede.
+- Il colpo di chi gioca segue la linea che passa per il mirino (`aimProbe` in `renderer.ts`, `aimFrom` nel comando), misurata da dove il mirino è disegnato (`locateSight`): prende la prima cosa che si vede lì sotto. Non farlo partire dalla zampa, più in basso della telecamera: si fermerebbe su ciò che il giocatore vede sotto il mirino. Solo i bot sparano dalla zampa. Nelle prove misura tutti i colpi, senza scartarne. Il canvas non va mai alto `100vh`: in Safari su iPhone include lo spazio sotto le barre e stira l'immagine. In Chromium questo errore non si vede.
 - Si gioca soprattutto da iPhone in orizzontale: verifica le schermate a 844×390 e a 844×280 (Safari con le barre visibili).
 - Chi è eliminato o arriva tardi guarda con `src/game/spectator.ts`: telecamera libera. Solo chi è stato eliminato vede le frecce sugli agenti rimasti (`marks` in `sheepRenderer.ts`), scelta voluta.
 - Online gli agenti sono solo le persone collegate, mai bot. Chi abbandona non viene sostituito: la sua pecora torna una pecora vera.

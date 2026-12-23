@@ -1,6 +1,7 @@
 import './style.css';
 import { Sfx } from './audio/sfx';
 import { cloneConfig, type Difficulty } from './config';
+import { Freshness } from './game/freshness';
 import { setupFullscreen } from './game/fullscreen';
 import { fmtTime, type Hud } from './game/hud';
 import { Tutorial } from './game/tutorial';
@@ -123,7 +124,13 @@ function goMenu(): void {
   show('menu', true);
   demo = new Simulation({ seed: randomSeed(), mode: flockOnly });
   renderer.resetMatch(demo.sheep.length, demo.world);
+  void freshness.check();
 }
+
+/** Solo il menu, senza finestre aperte: si può ricaricare senza interrompere nessuno. */
+const freshness = new Freshness(() => state === 'menu' && !$('menu').classList.contains('hidden')
+  && ['multi', 'settings', 'credits', 'fs-help'].every((id) => $(id).classList.contains('hidden')));
+if (freshness.version) $('version').textContent = `versione ${freshness.version.slice(0, 5)}`;
 
 const online = new OnlineUi({
   renderer, input, sfx, hud, show,
