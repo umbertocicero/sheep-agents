@@ -8,9 +8,12 @@ import { CONFIG, type Difficulty } from '../src/config';
 import { seedReports, situations, spread } from '../src/lab/fairness';
 import { PLAYER_STYLES, type LabSetup, type PlayerStyle } from '../src/lab/labMatch';
 import { runMatch, type LabStats } from '../src/lab/run';
+import { LINK_NAMES, runNetMatch, type LinkName, type NetStats } from '../src/lab/netMatch';
+import { netProblems, summarizeNet } from '../src/lab/netSummary';
 import { recordMatch, tellTape } from '../src/lab/story';
 import { parseTape } from '../src/sim/tape';
 import { summarize, type AgentSummary, type BatchSummary, type Share } from '../src/lab/summary';
+import { Rng } from '../src/sim/rng';
 import { World } from '../src/sim/world';
 
 const HELP = `npm run simula -- [partite] [opzioni]
@@ -24,6 +27,8 @@ const HELP = `npm run simula -- [partite] [opzioni]
   --semi N             bilanciamento per seed: N partenze, ognuna rigiocata tante volte con bot diversi,
                        per trovare quelle che favoriscono qualcuno. Vale per un livello solo (medium)
   --volte N            quante volte si rigioca ogni partenza (12)
+  --online N           N partite in stanze online vere, con telefoni finti dai collegamenti diversi (wifi, mobile,
+                       lento, treno): chi è svantaggiato, colpi a segno, cadute e rientri, cose che non devono succedere
   --registra SEED      registra una partita simulata in partita-SEED.json: si apre nel gioco dal pannello di debug (?debug).
                        Con --semebot, --livello e --giocatore si sceglie quale (medium, bot)
   --semebot N          carattere dei bot, dal campo \`botSeed\` delle statistiche (uguale al seed)
@@ -61,9 +66,15 @@ function gameVersion(): string {
   }
 }
 
+interface NetJob {
+  seed: number;
+  links: LinkName[];
+}
+type Job = LabSetup | NetJob;
+
 /** Distribuisce le partite tra più processi. I risultati tornano nell'ordine chiesto, quanti che siano i processi. */
-function playAll(setups: LabSetup[], workers: number, version: string): Promise<LabStats[]> {
-  const out: LabStats[] = new Array(setups.length);
+function playAll<T>(setups: Job[], workers: number, version: string): Promise<T[]> {
+  const out: T[] = new Array(setups.length);
   let next = 0;
   let finished = 0;
   const started = Date.now();
@@ -77,7 +88,7 @@ function playAll(setups: LabSetup[], workers: number, version: string): Promise<
     };
     for (let i = 0; i < Math.min(workers, setups.length); i++) {
       const w = fork(fileURLToPath(import.meta.url), ['--operaio'], { execArgv: process.execArgv });
-      w.on('message', ({ index, stats }: { index: number; stats: LabStats }) => {
+      w.on('message', ({ index, stats }: { index: number; stats: T }) => {
         out[index] = stats;
         finished++;
         if (Date.now() - shown > 15000) {
@@ -149,6 +160,21 @@ async function seedTest(seeds: number, times: number, from: number, difficulty: 
   return [...all, ...again];
 }
 
+function netReport(all: NetStats[]): void {
+  console.log(`\n${all.length} partite online, ognuna con due telefoni per tipo di collegamento.`);
+  console.log(`Tutti giocano con le stesse regole: se il collegamento non contasse ognuno vincerebbe il ${Math.round(100 / all[0].phones.length)}%.\n`);
+  console.log('  collegamento vince         a segno       troppo tardi   vede in ritardo  scatti/min  il peggiore  cadute  pecora persa');
+  for (const x of summarizeNet(all)) {
+    console.log([
+      `  ${x.link.padEnd(12)}`, pct(x.wins).padEnd(13), pct(x.onTarget).padEnd(13), pct(x.tooLate).padEnd(14), `${Math.round(x.lag * 1000)} ms`.padEnd(16),
+      x.jumps.toFixed(2).padEnd(11), `${x.worst.toFixed(1)} m`.padEnd(12), String(x.drops).padEnd(7), x.lost,
+    ].join(' '));
+  }
+  const problems = netProblems(all);
+  console.log(problems.length ? '\nATTENZIONE, cose che non devono succedere:' : '\nNessun problema: tutte le partite finiscono, con un vincitore al massimo, e chi è collegato lo viene a sapere.');
+  for (const { text, seeds } of problems) console.log(`  ${text}: ${seeds.length} volte (seed ${seeds.slice(0, 5).join(', ')})`);
+}
+
 async function main(): Promise<void> {
   let args;
   try {
@@ -157,7 +183,7 @@ async function main(): Promise<void> {
       options: {
         livello: { type: 'string' }, giocatore: { type: 'string' }, da: { type: 'string' },
         processi: { type: 'string' }, semi: { type: 'string' }, volte: { type: 'string' },
-        registra: { type: 'string' }, semebot: { type: 'string' }, rigioca: { type: 'string' }, file: { type: 'string', default: 'simulazioni.json' }, aiuto: { type: 'boolean' },
+        online: { type: 'string' }, registra: { type: 'string' }, semebot: { type: 'string' }, rigioca: { type: 'string' }, file: { type: 'string', default: 'simulazioni.json' }, aiuto: { type: 'boolean' },
       },
     });
   } catch (e) {
@@ -195,10 +221,18 @@ async function main(): Promise<void> {
     console.log(`Registrata in ${file}`);
     return;
   }
+  if (values.online !== undefined) {
+    const jobs = Array.from({ length: count(values.online, 200, '--online') }, (_, i): NetJob => ({
+      // Mescolati: chi entra per primo non deve avere sempre lo stesso collegamento.
+      seed: from + i, links: new Rng(from + i).shuffle([...LINK_NAMES, ...LINK_NAMES]),
+    }));
+    netReport(await playAll<NetStats>(jobs, workers, version));
+    return;
+  }
   if (values.semi !== undefined) {
     if (values.livello?.includes(',')) fail('--semi vale per un livello solo');
     const all = await seedTest(count(values.semi, 30, '--semi'), count(values.volte, 12, '--volte', 2), from, values.livello ? levels[0] : 'medium',
-      (setups) => playAll(setups, workers, version));
+      (setups) => playAll<LabStats>(setups, workers, version));
     writeFileSync(values.file, JSON.stringify(all));
     console.log(`\nStatistiche di ogni partita in ${values.file}`);
     return;
@@ -206,7 +240,7 @@ async function main(): Promise<void> {
   const setups = players.flatMap((player) => levels.flatMap((difficulty) =>
     Array.from({ length: games }, (_, i): LabSetup => ({ seed: from + i, difficulty, player }))));
   console.log(`Versione ${version}, ${setups.length} partite`);
-  const all = await playAll(setups, workers, version);
+  const all = await playAll<LabStats>(setups, workers, version);
   writeFileSync(values.file, JSON.stringify(all));
 
   for (const player of players) {
@@ -219,8 +253,8 @@ async function main(): Promise<void> {
 }
 
 if (process.argv.includes('--operaio')) {
-  process.on('message', ({ index, setup, version }: { index: number; setup: LabSetup; version: string }) => {
-    process.send!({ index, stats: runMatch(setup, version) });
+  process.on('message', ({ index, setup, version }: { index: number; setup: Job; version: string }) => {
+    process.send!({ index, stats: 'links' in setup ? runNetMatch(setup.seed, setup.links) : runMatch(setup, version) });
   });
 } else {
   await main();

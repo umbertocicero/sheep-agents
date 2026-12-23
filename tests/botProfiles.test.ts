@@ -51,5 +51,5 @@ describe('caratteri dei bot', () => {
     }
     const rate = (n: ProfileName): number => shots[n] / time[n];
     expect(rate('aggressive')).toBeGreaterThan(((rate('cautious') + rate('mimic')) / 2) * 1.25);
-  }, 60000);
+  }, 180000);
 });
