@@ -63,6 +63,12 @@ export const EYE = { x: 0.112, y: 0.1, z: 0.2, r: 0.1 };
 /** Bocca, nello spazio della testa. */
 export const MOUTH = { y: -0.325, z: 0.402, tilt: 0.55 };
 
+/** Muso, prima di `SNOUT_TILT`. Ci si appoggia anche il ghigno. */
+const SNOUT: Section[] = [
+  [-0.12, 0.0, 0.09, 0.09], [-0.06, 0.01, 0.165, 0.155], [0.03, 0.015, 0.2, 0.19], [0.14, 0.01, 0.195, 0.182], [0.25, 0, 0.172, 0.16],
+  [0.35, 0, 0.162, 0.148], [0.43, 0, 0.158, 0.142], [0.49, 0, 0.13, 0.118], [0.522, 0, 0.075, 0.07],
+];
+
 type ColorFn = (x: number, y: number, z: number) => THREE.Color;
 
 /** Come `flatMat`, ma con le normali della geometria: forme tonde e morbide. */
@@ -232,10 +238,7 @@ export function sheepHeadGeometry(): THREE.BufferGeometry {
   const pink = new THREE.Color(PINK);
   const c = new THREE.Color();
   const snout: THREE.BufferGeometry[] = [];
-  snout.push(loft([
-    [-0.12, 0.0, 0.09, 0.09], [-0.06, 0.01, 0.165, 0.155], [0.03, 0.015, 0.2, 0.19], [0.14, 0.01, 0.195, 0.182], [0.25, 0, 0.172, 0.16],
-    [0.35, 0, 0.162, 0.148], [0.43, 0, 0.158, 0.142], [0.49, 0, 0.13, 0.118], [0.522, 0, 0.075, 0.07],
-  ], 16, (x, y, z) => {
+  snout.push(loft(SNOUT, 16, (x, y, z) => {
     c.copy(face).lerp(muzzle, THREE.MathUtils.smoothstep(z, 0.2, 0.4));
     // Il rosa del naso sfuma sul dorso del muso.
     const bridge = THREE.MathUtils.smoothstep(z, 0.2, 0.42) * THREE.MathUtils.smoothstep(y, 0.07, 0.14) * (1 - THREE.MathUtils.smoothstep(Math.abs(x), 0.03, 0.1));
@@ -318,11 +321,15 @@ export function eyelidGeometry(): THREE.BufferGeometry {
 
 /** Bocca: alta 1 di scala quando è spalancata, una linea quando è chiusa. */
 export function mouthGeometry(): THREE.BufferGeometry {
-  return share(merge([
-    ball(0x3a1b1e, 0, 0, 0, 0.088, 0.07, 0.03, 1),
+  const g = merge([
+    ball(0x3a1b1e, 0, 0, 0, 0.088, 0.07, 0.03, 2),
     ball(0xd0696c, 0, -0.033, 0.014, 0.05, 0.024, 0.022),
-    paint(at(new THREE.BoxGeometry(0.108, 0.022, 0.014), 0, 0.037, 0.022), 0xfffaf0),
-  ]));
+    paint(at(new THREE.BoxGeometry(0.108, 0.022, 0.014, 6), 0, 0.037, 0.022), 0xfffaf0),
+  ]);
+  // Si piega attorno al muso: dritta, ai lati ne sporgerebbe.
+  const pos = g.getAttribute('position');
+  for (let i = 0; i < pos.count; i++) pos.setZ(i, pos.getZ(i) - pos.getX(i) ** 2 * 2.5);
+  return share(g);
 }
 
 /** Lingua a penzoloni da un lato, nello spazio della bocca. Da morto si è a testa in giù: ricade verso +Y. */
@@ -443,23 +450,35 @@ export function earpieceGeometry(): THREE.BufferGeometry {
   ]));
 }
 
-/** Ghigno storto dell'agente svelato. Da morto lo perde. */
+/** Ghigno storto dell'agente svelato, steso sulla superficie del muso. Da morto lo perde. */
 export function grinGeometry(): THREE.BufferGeometry {
-  const smile = (w: number, up: number, down: number, z: number, color: number) => {
-    const sh = new THREE.Shape();
-    sh.moveTo(-w, up);
-    sh.quadraticCurveTo(0, -up * 0.9, w, up);
-    sh.quadraticCurveTo(0, -down, -w, up);
-    const g = paint(new THREE.ShapeGeometry(sh, 10), color);
-    // Si piega attorno al muso.
+  const snout = new THREE.Mesh(at(loft(SNOUT, 16, solid(MUZZLE)), 0, 0, 0, SNOUT_TILT));
+  const ray = new THREE.Raycaster();
+  const place = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(MOUTH.tilt, 0, 0.2)).setPosition(0, MOUTH.y - 0.005, MOUTH.z);
+  const inward = new THREE.Vector3(0, 0, -1).transformDirection(place);
+  const from = new THREE.Vector3();
+  /** Mezzaluna larga `w` per lato, sollevata di `lift` dalla pelle. */
+  const smile = (w: number, up: number, down: number, lift: number, color: number) => {
+    // Fitta anche all'interno: una sagoma con i soli bordi taglierebbe dentro il muso o ne resterebbe staccata.
+    const g = new THREE.PlaneGeometry(2, 1, 24, 6);
     const pos = g.getAttribute('position');
-    for (let i = 0; i < pos.count; i++) pos.setZ(i, z - pos.getX(i) ** 2 * 2.4);
+    for (let i = 0; i < pos.count; i++) {
+      const u = pos.getX(i);
+      const bend = 1 - u * u;
+      const top = up - bend * up * 0.95;
+      const bottom = up - (bend * (up + down)) / 2;
+      from.set(u * w, THREE.MathUtils.lerp(bottom, top, pos.getY(i) + 0.5), 0.3).applyMatrix4(place);
+      ray.set(from, inward);
+      const hit = ray.intersectObject(snout)[0];
+      from.copy(hit.point).addScaledVector(hit.face!.normal, lift);
+      pos.setXYZ(i, from.x, from.y, from.z);
+    }
     // Normali verso la luce: i denti restano bianchi anche sotto il muso.
     const nor = g.getAttribute('normal');
     for (let i = 0; i < nor.count; i++) nor.setXYZ(i, 0, 0.8, 0.6);
-    return at(g, 0, MOUTH.y - 0.005, MOUTH.z + 0.034, MOUTH.tilt, 0, 0.2);
+    return paint(g, color);
   };
-  return merge([smile(0.12, 0.048, 0.135, 0.012, 0x2b1c1e), smile(0.098, 0.032, 0.102, 0.018, 0xfffaf0)]);
+  return merge([smile(0.12, 0.048, 0.135, 0.004, 0x2b1c1e), smile(0.098, 0.032, 0.102, 0.009, 0xfffaf0)]);
 }
 
 /** Pistola: l'origine è l'impugnatura, la canna punta verso +Z. */
