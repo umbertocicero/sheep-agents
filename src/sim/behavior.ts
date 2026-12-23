@@ -1,5 +1,5 @@
 import type { Config } from '../config';
-import { clamp, type Vec2 } from './math';
+import { clamp, lerp, type Vec2 } from './math';
 import type { Rng } from './rng';
 import type { PanicKind } from './types';
 import { newSteer, type SteerMemory, type World } from './world';
@@ -332,6 +332,16 @@ export function panicDesire(
       const [vx, vz] = toward(tx, tz, f.runSpeed);
       return { vx, vz, run: true, look: null };
     }
+    case 'bolt': {
+      const dx = self.x - ev.x;
+      const dz = self.z - ev.z;
+      const d = Math.hypot(dx, dz);
+      // Lontana abbastanza: si ferma e guarda indietro.
+      if (d > lerp(p.boltMin, p.boltMax, (mem.targetX + 1) / 2)) return { vx: 0, vz: 0, run: false, look: ev };
+      const a = (d < 0.1 ? mem.targetZ * Math.PI : Math.atan2(dx, dz)) + mem.targetZ * p.boltSpread;
+      const [vx, vz] = flee(Math.sin(a) * f.runSpeed, Math.cos(a) * f.runSpeed);
+      return { vx, vz, run: true, look: null };
+    }
     case 'shot': {
       if (now >= mem.zigUntil) {
         mem.fleeAngle = rng.range(-p.shotSpread, p.shotSpread);
@@ -351,4 +361,11 @@ export function panicDesire(
       return { vx, vz, run: true, look: null };
     }
   }
+}
+
+/** È già dove lo spavento porta tutte: lì stare ferme è normale. */
+export function panicSettled(kind: PanicKind, ev: Vec2, self: Vec2, world: World, cfg: Config): boolean {
+  const p = cfg.panic;
+  if (kind === 'thunder') return Math.hypot(self.x - world.barnFront.x, self.z - world.barnFront.z) < p.barnHuddleRadius + 2;
+  return kind === 'bolt' && Math.hypot(self.x - ev.x, self.z - ev.z) > p.boltMin - 1;
 }

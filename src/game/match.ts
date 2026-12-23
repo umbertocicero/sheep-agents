@@ -239,7 +239,7 @@ export class Match {
         if (p.alive) {
           for (const e of events) if (e.type === 'panic') this.suspicion.onPanic(e.kind, e.x, e.z, this.sim.time);
           this.tell = this.suspicion.tick(this.sim.dt, this.sim.time, this.sim.toPublic(p), this.sim.sheep,
-            p.agent!.aimT > 0 || this.mode.storm.finalEnd !== null);
+            p.agent!.aimT > 0 || this.sim.onlyAgents);
         }
         if (!this.skipping) this.handleEvents(events);
         if (events.some((e) => e.type === 'eliminated')) this.syncStrip();
@@ -354,7 +354,7 @@ export class Match {
     this.toastUntil = this.wall + secs;
   }
 
-  /** Tempo scaduto: cadono i fulmini o è in corso lo scontro finale. */
+  /** Tempo scaduto: cadono i fulmini, o restano solo agenti. */
   private get storming(): boolean {
     return this.sim.time >= this.mode.duration - 1e-9;
   }
@@ -363,11 +363,9 @@ export class Match {
     const sim = this.sim;
     const p = sim.player!;
     const a = p.agent!;
-    const { finalEnd } = this.mode.storm;
-    const agents = sim.aliveAgents().length;
     paintHud(this.hud, this.input, {
-      left: Math.max(0, (finalEnd ?? this.mode.duration) - sim.time), agents,
-      flock: this.storming && finalEnd === null ? sim.sheep.filter((s) => s.alive).length - agents : null,
+      left: Math.max(0, this.mode.duration - sim.time), agents: sim.aliveAgents().length,
+      storm: this.storming,
       aiming: a.aimT > 0,
       ready: a.aimT >= this.cfg.agent.drawTime - 1e-6, alive: p.alive, dancing: p.dance > 0, tell: this.tell,
       onTarget: this.aimProbe.hitId !== null, queued: this.trigger.queued,

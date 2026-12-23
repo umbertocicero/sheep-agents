@@ -220,12 +220,12 @@ export class Fx {
   }
 
   /** Uno sbuffo di fumo che sale piano. */
-  smoke(x: number, z: number, color: number): void {
+  smoke(x: number, z: number, color: number, scale = 1): void {
     if (this.puffs.length >= this.max) this.puffs.shift();
     const drift = () => (Math.random() - 0.5) * 0.6;
     this.puffs.push({
       x: x + drift(), y: 0.9, z: z + drift(), vx: drift(), vy: 1.1 + Math.random() * 0.4, vz: drift(),
-      t: 0, life: 1.8 + Math.random() * 0.8, size: 1 + Math.random() * 0.7, color, gravity: 0,
+      t: 0, life: 1.8 + Math.random() * 0.8, size: (1 + Math.random() * 0.7) * scale, color, gravity: 0,
     });
   }
 

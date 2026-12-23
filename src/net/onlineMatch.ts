@@ -71,8 +71,6 @@ export class OnlineMatch {
   showFps = false;
   /** Pecora e colore degli agenti rimasti: il server li manda solo a chi è stato eliminato. */
   agents: ReadonlyMap<number, string> | null = null;
-  /** Fine dello scontro finale tra soli agenti; null finché restano pecore vere. */
-  finalEnd: number | null = null;
   /** Il belato di ogni pecora, uguale per tutti i giocatori. */
   private readonly voices: number[];
 
@@ -323,6 +321,7 @@ export class OnlineMatch {
     this.playEvents();
     const storm = latest.time >= this.duration;
     this.renderer.stormy = storm;
+    const showdown = latest.sheep.filter((s) => s.alive).length === latest.agentsAlive;
 
     if (alive) {
       this.renderer.render(this.view, 1, dt, id!, this.aimT > 0, this.wall);
@@ -346,10 +345,10 @@ export class OnlineMatch {
     this.sfx.dances(this.view.sheep);
 
     paintHud(this.hud, this.input, {
-      left: Math.max(0, (this.finalEnd ?? this.duration) - latest.time), agents: latest.agentsAlive,
-      flock: storm && this.finalEnd === null ? latest.sheep.filter((s) => s.alive).length - latest.agentsAlive : null,
+      left: Math.max(0, this.duration - latest.time), agents: latest.agentsAlive,
+      storm,
       aiming: alive && this.aimT > 0, ready: this.aimT >= this.cfg.agent.drawTime - 1e-6, alive, dancing: this.dancer.danceT >= 0,
-      tell: alive ? this.suspicion.tick(dt, this.view.time, mine, this.view.sheep, this.aimT > 0 || this.finalEnd !== null) : null,
+      tell: alive ? this.suspicion.tick(dt, this.view.time, mine, this.view.sheep, this.aimT > 0 || showdown) : null,
       onTarget: this.aimProbe.hitId !== null, queued: this.trigger.queued,
       watching: !alive, marked: this.agents !== null,
     });
@@ -402,7 +401,6 @@ export class OnlineMatch {
         case 'storm':
         case 'lightning':
         case 'final':
-          if (e.type === 'final') this.finalEnd = e.end;
           playStorm(this.sfx, this.renderer, e, (msg) => this.toast(msg, 4));
           break;
         case 'eliminated':

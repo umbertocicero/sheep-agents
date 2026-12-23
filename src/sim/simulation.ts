@@ -48,6 +48,8 @@ export interface Sheep extends Jumper, Dancer {
   alive: boolean;
   deathTime: number;
   killedBy: number;
+  /** Uccisa da un fulmine. */
+  scorched: boolean;
   grazing: boolean;
   bleatUntil: number;
   /** Vuole saltare in questo tick (solo agenti). */
@@ -163,7 +165,7 @@ export class Simulation {
       const s: Sheep = {
         id: i, role: 'normal', x: p.x, z: p.z, vx: 0, vz: 0, px: p.x, pz: p.z, pyaw: yaw, yaw,
         headYaw: 0, headPitch: 0, targetHeadYaw: 0, targetHeadPitch: 0, dvx: 0, dvz: 0,
-        accel: this.cfg.flock.accel, alive: true, deathTime: -1, killedBy: -1, grazing: false, bleatUntil: 0,
+        accel: this.cfg.flock.accel, alive: true, deathTime: -1, killedBy: -1, scorched: false, grazing: false, bleatUntil: 0,
         ...newJump(), wantsJump: false, jump: 0, pjump: 0, danceT: -1, dance: 0, pdance: 0,
         brain: new CalmBrain(this.rng, this.cfg), dumb: this.rng.chance(this.cfg.panic.dumbFraction),
         panicSerial: -1, panicReactAt: null, panicIgnore: false, panicTail: 0,
@@ -296,6 +298,7 @@ export class Simulation {
       case 'shot':
         return outside();
       case 'thunder':
+      case 'bolt':
         return { x: 0, z: 0 };
     }
   }
@@ -570,6 +573,7 @@ export class Simulation {
 
   /** Un fulmine abbatte una pecora: nessun agente ne ha colpa. */
   strike(s: Sheep): void {
+    s.scorched = true;
     this.events.push({ type: 'lightning', x: s.x, z: s.z });
     this.eliminate(s, -1, this.time);
   }
@@ -689,7 +693,7 @@ export class Simulation {
     const a = s.agent;
     return {
       id: s.id, x: s.x, z: s.z, vx: s.vx, vz: s.vz, yaw: s.yaw, headYaw: s.headYaw, headPitch: s.headPitch,
-      grazing: s.grazing, bleating: this.time < s.bleatUntil, alive: s.alive, deathTime: s.deathTime,
+      grazing: s.grazing, bleating: this.time < s.bleatUntil, alive: s.alive, deathTime: s.deathTime, scorched: s.scorched,
       revealed: this.isRevealed(s), aimProgress: a ? a.aimT / this.cfg.agent.drawTime : 0, jump: s.jump, dance: s.dance,
     };
   }
@@ -720,8 +724,13 @@ export class Simulation {
       self: { ...this.toPublic(s), aimT: s.agent?.aimT ?? 0 },
       visible,
       heard,
-      onlyAgents: !this.sheep.some((o) => o.alive && !o.agent),
+      onlyAgents: this.onlyAgents,
     };
+  }
+
+  /** Le pecore vere sono finite. */
+  get onlyAgents(): boolean {
+    return !this.sheep.some((s) => s.alive && !s.agent);
   }
 
   aliveAgents(): Sheep[] {

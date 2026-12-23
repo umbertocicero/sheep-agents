@@ -1,5 +1,4 @@
 import type { Sfx } from '../audio/sfx';
-import { CONFIG } from '../config';
 import { tr } from '../i18n';
 import { device } from '../input/device';
 import type { Input } from '../input/input';
@@ -39,8 +38,8 @@ export interface Hud {
 export interface HudState {
   /** Secondi rimasti. */
   left: number;
-  /** Durante i fulmini: pecore vere rimaste, al posto del tempo. */
-  flock?: number | null;
+  /** Tempo scaduto: da qui in poi non c'è più un tempo da mostrare. */
+  storm: boolean;
   agents: number;
   aiming: boolean;
   ready: boolean;
@@ -60,11 +59,10 @@ export interface HudState {
 
 /** Aggiorna l'interfaccia di gioco: usata sia contro i bot sia online. */
 export function paintHud(hud: Hud, input: Input, s: HudState, force = false): void {
-  const storm = s.flock != null;
-  const t = storm ? `⚡ ${s.flock}` : fmtTime(s.left);
+  const t = s.storm ? '⚡' : fmtTime(s.left);
   if (force || hud.timer.textContent !== t) {
     hud.timer.textContent = t;
-    hud.timer.classList.toggle('low', storm || s.left < 30);
+    hud.timer.classList.toggle('low', s.storm || s.left < 30);
   }
   const agents = String(s.agents);
   if (hud.agents.textContent !== agents) hud.agents.textContent = agents;
@@ -98,6 +96,7 @@ export function playPanic(sfx: Sfx, renderer: GameRenderer, hints: DirectionHint
       sfx.bark(x, z);
       break;
     case 'thunder':
+    case 'bolt':
       sfx.thunder();
       renderer.flash();
       break;
@@ -135,7 +134,7 @@ export function playDogDown(sfx: Sfx, renderer: GameRenderer, e: Extract<SimEven
     : tr('The dog was shot: no more barking', 'Il cane è stato colpito: nessuno abbaia più');
 }
 
-/** Fulmini a tempo scaduto: avviso, lampi e inizio dello scontro finale. */
+/** Fulmini a tempo scaduto: avviso, lampi e pecore vere finite. */
 export function playStorm(
   sfx: Sfx, renderer: GameRenderer, e: Extract<SimEvent, { type: 'storm' | 'lightning' | 'final' }>, toast: (msg: string) => void,
 ): void {
@@ -148,10 +147,7 @@ export function playStorm(
       sfx.lightning(e.x, e.z);
       break;
     case 'final':
-      toast(tr(
-        `Only agents left! ${CONFIG.storm.finalTime} seconds, then points decide`,
-        `Restano solo agenti! ${CONFIG.storm.finalTime} secondi, poi contano i punti`,
-      ));
+      toast(tr('Only agents left! Last one alive wins', "Restano solo agenti! Vince l'ultimo vivo"));
       break;
   }
 }
