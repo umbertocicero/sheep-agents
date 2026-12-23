@@ -4,6 +4,7 @@ import { BARK_BEATS } from '../sim/dog';
 import { BARK_URLS } from './barks';
 import { BLEAT_URLS } from './bleats';
 import { Music } from './music';
+import { Spatial } from './spatial';
 
 /** Melodia del balletto: due note per battuta (semitoni dal La3), e il basso. */
 const DANCE_TUNE = [0, 7, 3, 7, 5, 8, 12, 8, 10, 7, 12, 15, 14, 10, 12, 12];
@@ -18,7 +19,7 @@ const DANCE_DUCK = 20;
 
 /**
  * Suoni procedurali (Web Audio API), tranne belati e abbaio che sono registrazioni vere e la colonna sonora (`music`).
- * Ogni suono è spazializzato in modo semplice rispetto al giocatore.
+ * Ogni suono che nasce in un punto arriva da lì (`spatial.ts`); musica, vento e pulsanti stanno al centro.
  */
 export class Sfx {
   readonly music = new Music();
@@ -28,7 +29,8 @@ export class Sfx {
   private brown: AudioBuffer | null = null;
   private ambient: AudioBufferSourceNode | null = null;
   private volume = 0.8;
-  private listener = { x: 0, z: 0, yaw: 0 };
+  private readonly listener = { x: 0, z: 0 };
+  private spatial: Spatial | null = null;
   private nextBird = 0;
   /** Ultima battuta suonata per ogni pecora che balla. */
   private readonly beats = new Map<number, number>();
@@ -48,6 +50,7 @@ export class Sfx {
       this.master.gain.value = this.volume;
       const comp = this.ctx.createDynamicsCompressor();
       this.master.connect(comp).connect(this.ctx.destination);
+      this.spatial = new Spatial(this.ctx, this.master);
       this.noise = this.makeNoise(2, false);
       this.brown = this.makeNoise(4, true);
       const b = this.ctx.createBuffer(1, 1, 22050);
@@ -89,7 +92,7 @@ export class Sfx {
   setListener(x: number, z: number, yaw: number): void {
     this.listener.x = x;
     this.listener.z = z;
-    this.listener.yaw = yaw;
+    this.spatial?.listen(x, z, yaw);
   }
 
   private makeNoise(seconds: number, brown: boolean): AudioBuffer {
@@ -107,30 +110,13 @@ export class Sfx {
     return buf;
   }
 
-  /** Nodo d'uscita spazializzato: volume per distanza e panning stereo. */
-  private out(x: number | null, z: number | null, gain: number, ref = 8): GainNode | null {
-    if (!this.ctx || !this.master) return null;
+  /** Nodo d'uscita: nello spazio se il suono nasce in un punto (vedi `Spatial`), altrimenti al centro. `life`: entro quanto si spegne (s). */
+  private out(x: number | null, z: number | null, gain: number, ref = 8, life = 3): AudioNode | null {
+    if (!this.ctx || !this.master || !this.spatial) return null;
+    if (x !== null && z !== null) return this.spatial.open(x, z, gain, ref, life);
     const g = this.ctx.createGain();
-    let vol = gain;
-    let pan = 0;
-    if (x !== null && z !== null) {
-      const dx = x - this.listener.x;
-      const dz = z - this.listener.z;
-      const d = Math.hypot(dx, dz);
-      vol *= ref / Math.max(ref, d);
-      if (d > 0.5) {
-        // destra = (-cos yaw, sin yaw)
-        const rx = -Math.cos(this.listener.yaw);
-        const rz = Math.sin(this.listener.yaw);
-        pan = Math.max(-1, Math.min(1, ((dx * rx + dz * rz) / d) * 0.8));
-      }
-    }
-    g.gain.value = vol;
-    if (this.ctx.createStereoPanner) {
-      const p = this.ctx.createStereoPanner();
-      p.pan.value = pan;
-      g.connect(p).connect(this.master);
-    } else g.connect(this.master);
+    g.gain.value = gain * Math.SQRT1_2;
+    g.connect(this.master);
     return g;
   }
 
@@ -264,9 +250,12 @@ export class Sfx {
     }
   }
 
-  /** `far`: solo un brontolio lontano, senza lo schianto. */
-  thunder(far = false): void {
-    const out = this.out(null, null, far ? 0.5 : 1.3);
+  /**
+   * Brontolio lungo, che si sente ovunque. `at`: il punto del fulmine da cui arriva; senza, viene da tutto il cielo.
+   * `far`: solo un brontolio lontano, senza lo schianto.
+   */
+  thunder(at: { x: number; z: number } | null, far = false): void {
+    const out = this.out(at?.x ?? null, at?.z ?? null, far ? 0.5 : 1.3, 60, 4.5);
     if (!out) return;
     const ctx = this.ctx!;
     const t = ctx.currentTime;
