@@ -6,6 +6,7 @@ import { setupFullscreen } from './game/fullscreen';
 import { type Hud } from './game/hud';
 import { Tutorial } from './game/tutorial';
 import { Match, type MatchSummary } from './game/match';
+import { MenuScene } from './game/menuScene';
 import { paintStandings, winReason } from './net/standings';
 import { CUE_LABEL } from './game/coach';
 import { tr, translatePage } from './i18n';
@@ -13,9 +14,7 @@ import { watchDevice } from './input/device';
 import { Input, type ButtonAction } from './input/input';
 import { OnlineUi } from './net/onlineUi';
 import { GameRenderer } from './render/renderer';
-import type { GameMode } from './sim/modes/gameMode';
 import { randomSeed } from './sim/rng';
-import { Simulation } from './sim/simulation';
 import { PANIC_KINDS, type PanicKind } from './sim/types';
 import { World } from './sim/world';
 
@@ -64,7 +63,7 @@ input.sensitivity = settings.sens;
 renderer.rig.distance = settings.dist;
 
 const hud: Hud = {
-  timer: $('timer'), agents: $('agents'), players: $('players'), toast: $('toast'), tell: $('tell'),
+  timer: $('timer'), players: $('players'), toast: $('toast'), tell: $('tell'),
   crosshair: $('crosshair'), hints: $('hints'), flock: $('flock'), fire: $('b-fire'), aim: $('b-aim'), run: $('b-run'), graze: $('b-graze'), jump: $('b-jump'), dance: $('b-dance'), buttons: $('buttons'), spectator: $('spectator'), fps: $('fps'),
 };
 renderer.sight = hud.crosshair;
@@ -83,29 +82,7 @@ let state: 'menu' | 'tutorial' | 'playing' | 'paused' | 'end' | 'online' = 'menu
 let showAgents = false;
 let showFps = false;
 
-// ------------------------------------------------------------ gregge del menu
-const flockOnly: GameMode = { id: 'demo', name: 'Demo', duration: 1e9, assignRoles: () => undefined, evaluate: () => null };
-let demo = new Simulation({ seed: randomSeed(), mode: flockOnly });
-let demoAcc = 0;
-let demoAngle = 0;
-
-function renderDemo(dt: number, wall: number): void {
-  demoAcc += Math.min(dt, 0.25);
-  while (demoAcc >= demo.dt) {
-    demo.step([]);
-    demoAcc -= demo.dt;
-  }
-  demoAngle += dt * 0.05;
-  let cx = 0;
-  let cz = 0;
-  for (const s of demo.sheep) {
-    cx += s.x;
-    cz += s.z;
-  }
-  cx /= demo.sheep.length;
-  cz /= demo.sheep.length;
-  renderer.renderFree(demo, demoAcc / demo.dt, dt, wall, cx + Math.sin(demoAngle) * 22, 14, cz + Math.cos(demoAngle) * 22, cx, 0.5, cz);
-}
+const scene = new MenuScene(renderer);
 
 // ------------------------------------------------------------ menu
 function selectDifficulty(d: Difficulty): void {
@@ -134,8 +111,7 @@ function goMenu(): void {
   sfx.stopAmbient();
   for (const id of ['hud', 'tutorial', 'pausemenu', 'end', 'settings', 'credits', 'multi', 'lobby', 'results', 'online-menu', 'link-lost']) show(id, false);
   show('menu', true);
-  demo = new Simulation({ seed: randomSeed(), mode: flockOnly });
-  renderer.resetMatch(demo.sheep.length, demo.world);
+  scene.reset();
   void freshness.check();
 }
 
@@ -174,9 +150,15 @@ $('open-settings').addEventListener('click', () => {
   ($('set-vol') as HTMLInputElement).value = String(settings.vol);
   ($('set-music') as HTMLInputElement).value = String(settings.music);
   ($('set-low') as HTMLInputElement).checked = settings.low;
-  ($('set-seed') as HTMLInputElement).value = settings.seed;
+  sliders.forEach(fillSlider);
   show('settings', true);
 });
+/** La parte colorata del cursore arriva fino al pomello. */
+const sliders = Array.from(document.querySelectorAll<HTMLInputElement>('input[type="range"]'));
+function fillSlider(el: HTMLInputElement): void {
+  el.style.setProperty('--fill', String((Number(el.value) - Number(el.min)) / (Number(el.max) - Number(el.min))));
+}
+for (const el of sliders) el.addEventListener('input', () => fillSlider(el));
 // I volumi si sentono mentre si spostano.
 $('set-vol').addEventListener('input', (e) => sfx.setVolume(Number((e.target as HTMLInputElement).value)));
 $('set-music').addEventListener('input', (e) => sfx.music.setVolume(Number((e.target as HTMLInputElement).value)));
@@ -188,7 +170,6 @@ $('close-settings').addEventListener('click', () => {
   const low = ($('set-low') as HTMLInputElement).checked;
   if (low !== settings.low) renderer.setLowQuality(low);
   settings.low = low;
-  settings.seed = ($('set-seed') as HTMLInputElement).value.trim();
   renderer.rig.distance = settings.dist;
   input.sensitivity = settings.sens;
   sfx.setVolume(settings.vol);
@@ -303,12 +284,6 @@ document.addEventListener('pointerlockchange', () => {
 });
 
 // ------------------------------------------------------------ fine partita
-const DIFFICULTY_LABEL: Record<Difficulty, string> = {
-  easy: tr('easy', 'facile'),
-  medium: tr('normal', 'normale'),
-  hard: tr('hard', 'difficile'),
-};
-
 function showEnd(s: MatchSummary): void {
   state = 'end';
   input.enabled = false;
@@ -337,7 +312,6 @@ function showEnd(s: MatchSummary): void {
   if (s.mistakes.length > 12) items.push(`<li>${tr(`…and ${s.mistakes.length - 12} more`, `…e altri ${s.mistakes.length - 12}`)}</li>`);
   if (items.length === 0) items.push('<li class="good">' + tr('Perfect disguise: no obvious mistakes!', 'Mimetizzazione perfetta: nessun errore evidente!') + '</li>');
   $('end-mistakes').innerHTML = items.join('');
-  $('end-seed').textContent = `Seed ${s.seed} · ${tr('bots', 'bot')}: ${DIFFICULTY_LABEL[s.difficulty]}`;
   $<HTMLDetailsElement>('end-why').open = false;
   show('end', true);
   $('end').querySelector('.card')!.scrollTop = 0;
@@ -380,12 +354,18 @@ $('dbg-close').addEventListener('click', toggleDebug);
   showFps = (e.target as HTMLInputElement).checked;
   if (match) match.showFps = showFps;
 });
+const seedBox = $<HTMLInputElement>('set-seed');
+seedBox.value = settings.seed;
+seedBox.addEventListener('change', () => {
+  settings.seed = seedBox.value.trim();
+  save();
+});
 for (const b of Array.from(document.querySelectorAll<HTMLElement>('#debug [data-ev]'))) {
   b.addEventListener('click', () => {
     const k = b.dataset.ev as PanicKind;
     if (!PANIC_KINDS.includes(k)) return;
     if (match && state === 'playing') match.forcePanic(k);
-    else demo.triggerPanic(k);
+    else scene.sim.triggerPanic(k);
   });
 }
 for (const el of Array.from(document.querySelectorAll<HTMLElement>('#debug, #debug *'))) {
@@ -408,7 +388,7 @@ function loop(t: number): void {
   if (state === 'tutorial') tutorial.update(dt);
   if (state === 'online' && online.active) online.frame(dt);
   else if (match && (state === 'playing' || state === 'paused' || state === 'end')) match.frame(dt);
-  else renderDemo(dt, wall);
+  else scene.frame(dt, wall);
   if (!$('debug').classList.contains('hidden') && wall > dbgNext) {
     dbgNext = wall + 0.25;
     $('dbg-info').textContent = match ? match.debugInfo() : tr('menu (demo flock)', 'menu (gregge dimostrativo)');

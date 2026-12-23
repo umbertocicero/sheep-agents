@@ -20,7 +20,7 @@ import { Spectator } from './spectator';
 import { Trigger } from './trigger';
 import { agentDownText, innocentText } from './texts';
 import { Finale } from './finale';
-import { fmtTime, paintHud, playDamage, playDogDown, playDown, playLanding, playPanic, playShot, playStorm, type Hud } from './hud';
+import { clearMessages, fmtTime, paintHud, playDamage, playDogDown, playDown, playLanding, playPanic, playShot, playStorm, type Hud } from './hud';
 import { DirectionHints } from './directionHint';
 import { FlockArrow } from './flockArrow';
 import { Suspicion, type TellName } from './suspicion';
@@ -122,6 +122,7 @@ export class Match {
     this.names = new Rng(deriveSeed(seed, 600)).shuffle([...BOT_NAMES]);
     this.strip = new PlayerStrip(hud.players);
     this.strip.clear();
+    clearMessages(hud);
     this.syncStrip();
     this.updateHud(true);
   }
@@ -364,7 +365,7 @@ export class Match {
     const p = sim.player!;
     const a = p.agent!;
     paintHud(this.hud, this.input, {
-      left: Math.max(0, this.mode.duration - sim.time), agents: sim.aliveAgents().length,
+      left: Math.max(0, this.mode.duration - sim.time),
       storm: this.storming,
       aiming: a.aimT > 0,
       ready: a.aimT >= this.cfg.agent.drawTime - 1e-6, alive: p.alive, dancing: p.dance > 0, tell: this.tell,
