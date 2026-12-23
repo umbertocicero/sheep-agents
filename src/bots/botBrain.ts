@@ -1,7 +1,7 @@
-import type { BotDifficulty, Config } from '../config';
+import type { BotDifficulty, BotProfile, Config, ProfileName } from '../config';
 import { CalmBrain, newPanicMemory, panicDesire, type PanicMemory } from '../sim/behavior';
 import { clamp, wrapAngle, yawOf, type Vec2 } from '../sim/math';
-import { Rng } from '../sim/rng';
+import { Rng, deriveSeed } from '../sim/rng';
 import { PANIC_KINDS, emptyCommand, type BotView, type Command, type PanicKind, type PublicSheep } from '../sim/types';
 import { newSteer, type World } from '../sim/world';
 import { chooseShotResponse, guessOrigin, type ShotPlan } from './shotPlan';
@@ -34,6 +34,27 @@ interface BotPanic {
   mem: PanicMemory;
 }
 
+/** Senza carattere: segue solo il livello di difficoltà. Per le prove. */
+export const PLAIN: BotProfile = {
+  boldness: 0.5, threshold: 1, minCues: 1, restless: 1, cooldown: 1, forget: 1, blend: 0, investigate: 0, chase: 0,
+  stalkFrom: 1, scan: 1, slips: 1, waitForPanic: false, hide: 4, paranoia: 0,
+};
+
+/** Il livello di difficoltà visto attraverso il carattere. Mira, vista e riflessi restano quelli del livello. */
+function withProfile(d: BotDifficulty, p: BotProfile): BotDifficulty {
+  return {
+    ...d,
+    threshold: d.threshold * p.threshold,
+    cooldown: d.cooldown * p.cooldown,
+    waitForPanic: d.waitForPanic || p.waitForPanic,
+    ignoreChance: d.ignoreChance * p.slips,
+    wrongReactChance: d.wrongReactChance * p.slips,
+    stareChance: d.stareChance * p.slips,
+    wanderOffChance: d.wanderOffChance * p.slips,
+    straightWalkChance: d.straightWalkChance * p.slips,
+  };
+}
+
 /**
  * Bot agente. Riceve solo una BotView (niente ruoli) e produce gli stessi
  * Command del giocatore.
@@ -53,8 +74,9 @@ export class BotBrain {
   private nextStareRoll = 0;
   private hideUntil = 0;
   private yaw = 0;
-  /** Carattere: da 0 (prudente) a 1 (temerario). */
-  private readonly boldness: number;
+  /** La pecora su cui il paranoico si è fissato, e fino a quando. */
+  private obsession = { id: -1, until: 0 };
+  private readonly d: BotDifficulty;
   private plan: ShotPlan | null = null;
   private readonly steering = newSteer();
   private lastShot = 0;
@@ -65,17 +87,19 @@ export class BotBrain {
 
   constructor(
     readonly id: number,
-    private readonly d: BotDifficulty,
+    level: BotDifficulty,
     private readonly rng: Rng,
     private readonly cfg: Config,
     private readonly world: World,
+    private readonly profile: BotProfile = PLAIN,
   ) {
+    const d = withProfile(level, profile);
+    this.d = d;
     this.calm = new CalmBrain(rng, cfg);
     this.calm.reset(0, rng.chance(0.6) ? 'graze' : 'idle');
     this.warmupUntil = rng.range(d.warmupMin, d.warmupMax);
     this.cooldownUntil = this.warmupUntil;
     this.lastShot = this.warmupUntil;
-    this.boldness = rng.next();
   }
 
   private record(id: number): SuspicionRecord {
@@ -131,7 +155,7 @@ export class BotBrain {
           rec.value *= 0.3;
           this.aimTarget = null;
           this.cooldownUntil = now + this.d.cooldown * this.rng.range(0.8, 1.3);
-          this.hideUntil = now + 4;
+          this.hideUntil = now + this.profile.hide;
         }
         return cmd;
       }
@@ -261,7 +285,8 @@ export class BotBrain {
       const c = this.cfg.bots.shotPlan;
       if (plan.choice === 'stalk') return;
       // Un'occhiata da una parte, una dall'altra, poi al centro.
-      const side = [1, -1, 0][Math.min(2, Math.floor((now - plan.arrivedAt) / c.scanHold))];
+      // Chi si ferma di più tiene ogni sguardo più a lungo.
+      const side = [1, -1, 0][Math.min(2, Math.floor((now - plan.arrivedAt) / (c.scanHold * this.profile.scan)))];
       cmd.lookYaw += side * c.scanAngle;
       return;
     }
@@ -289,7 +314,7 @@ export class BotBrain {
 
   /** Sospetto necessario per sparare: scende se da tanto non succede niente. */
   private threshold(now: number): number {
-    return this.d.threshold * (1 - this.cfg.bots.hunt.thresholdDrop * this.restlessness(now));
+    return this.d.threshold * (1 - this.cfg.bots.hunt.thresholdDrop * Math.min(1.5, this.profile.restless * this.restlessness(now)));
   }
 
   /** Se nessuno spara, si avvicina al passo al sospettato principale. */
@@ -300,7 +325,7 @@ export class BotBrain {
     const top = this.knownSuspect(now);
     // Chi è già molto sospetto ma fuori tiro si va a cercare subito, gli altri solo se la partita è ferma.
     const idle = showdown || this.restlessness(now) > 0;
-    if (!top || top.value < this.d.threshold * (idle ? h.stalkFrom : 1)) return;
+    if (!top || top.value < this.d.threshold * (idle ? Math.min(1, h.stalkFrom * this.profile.stalkFrom) : 1)) return;
     if (Math.hypot(top.x - self.x, top.z - self.z) < h.stalkDist) return;
     this.plan = { choice: 'stalk', target: top.id, x: top.x, z: top.z, startAt: now, until: now + h.stalkTime, arrivedAt: null };
   }
@@ -383,7 +408,8 @@ export class BotBrain {
     const dist = Math.hypot(h.x - self.x, h.z - self.z);
     const choice = chooseShotResponse({
       dist,
-      boldness: this.boldness,
+      boldness: this.profile.boldness,
+      bias: this.profile,
       ready: now >= this.cooldownUntil - 1,
       exposed: self.revealed,
       sawGun: view.visible.some((v) => v.alive && now - this.record(v.id).certainAt < 1.5),
@@ -395,7 +421,7 @@ export class BotBrain {
     return {
       choice, x: p.x, z: p.z, arrivedAt: null,
       startAt: now + this.rng.range(this.d.reactMin, this.d.reactMax),
-      until: now + (choice === 'chase' ? c.chaseTime : c.investigateTime),
+      until: now + (choice === 'chase' ? c.chaseTime : c.investigateTime + c.scanTime * (this.profile.scan - 1)),
     };
   }
 
@@ -417,7 +443,7 @@ export class BotBrain {
     }
     const fleeing = plan.choice === 'investigate' && this.panic !== null;
     if (plan.arrivedAt === null && !fleeing && Math.hypot(plan.x - self.x, plan.z - self.z) < (plan.choice === 'stalk' ? this.cfg.bots.hunt.stalkDist : c.arriveDist)) plan.arrivedAt = now;
-    if (now > plan.until || (plan.arrivedAt !== null && now - plan.arrivedAt > c.scanTime)) this.plan = null;
+    if (now > plan.until || (plan.arrivedAt !== null && now - plan.arrivedAt > c.scanTime * this.profile.scan)) this.plan = null;
   }
 
   private sense(view: BotView, dtSense: number): void {
@@ -518,12 +544,28 @@ export class BotBrain {
       if (rec.moveT > c.nonstopTime) add(rec, 'nonstop', c.nonstopMove);
     }
 
-    const decay = this.cfg.bots.suspicionDecay * dtSense;
+    this.obsess(alive, now, dtSense);
+
+    const decay = this.cfg.bots.suspicionDecay * this.profile.forget * dtSense;
     for (const [id, rec] of this.sus) {
       rec.value -= rec.value * decay;
       if (now < this.warmupUntil) rec.value = Math.min(rec.value, this.d.threshold * this.cfg.bots.hunt.warmupCap);
       if (!view.visible.some((v) => v.id === id && v.alive) && view.visible.some((v) => v.id === id && !v.alive)) rec.value = 0;
     }
+  }
+
+  /** Il paranoico si fissa su una pecora qualunque: il sospetto cresce senza un indizio. */
+  private obsess(alive: PublicSheep[], now: number, dtSense: number): void {
+    if (!this.profile.paranoia || !alive.length) return;
+    const o = this.cfg.bots.obsession;
+    if (now >= this.obsession.until) this.obsession = { id: this.rng.pick(alive).id, until: now + this.rng.range(o.min, o.max) };
+    if (alive.some((v) => v.id === this.obsession.id)) this.record(this.obsession.id).value += this.profile.paranoia * dtSense;
+  }
+
+  /** Ha abbastanza indizi di tipo diverso per fidarsi del sospetto. */
+  private convinced(rec: SuspicionRecord): boolean {
+    if (this.profile.minCues <= 1) return true;
+    return Object.values(rec.cues).filter((v) => v >= this.cfg.bots.cueCounts).length >= this.profile.minCues;
   }
 
   /** Vede bene la pistola solo a testa alta, davanti a sé e senza pecore in mezzo. */
@@ -591,7 +633,7 @@ export class BotBrain {
       if (this.world.rayBlock(self.x, self.z, v.x, v.z) < 0.999) continue;
       if (this.covered(self, v, vs)) continue;
       const score = certain ? 1000 - dist : rec.value;
-      if (!certain && rec.value < threshold) continue;
+      if (!certain && (rec.value < threshold || !this.convinced(rec))) continue;
       if (!certain && this.d.waitForPanic && now - this.lastPanicHeard > 6 && rec.value < threshold + 25 * (1 - this.restlessness(now))) continue;
       if (score > bestScore) {
         bestScore = score;
@@ -624,13 +666,13 @@ export class BotBrain {
   }
 }
 
-export function createBots(
-  ids: number[],
-  difficulty: BotDifficulty,
-  seed: number,
-  cfg: Config,
-  world: World,
-  derive: (seed: number, salt: number) => number,
-): BotBrain[] {
-  return ids.map((id, i) => new BotBrain(id, difficulty, new Rng(derive(seed, 1000 + i)), cfg, world));
+/** Crea i bot di una partita: ognuno riceve un carattere diverso, finché ce ne sono. */
+export function createBots(ids: number[], level: BotDifficulty, seed: number, cfg: Config, world: World): BotBrain[] {
+  const deal = dealProfiles(seed, cfg);
+  return ids.map((id, i) => new BotBrain(id, level, new Rng(deriveSeed(seed, 1000 + i)), cfg, world, cfg.bots.profiles[deal[i % deal.length]]));
+}
+
+/** L'ordine in cui i caratteri vanno ai bot in questa partita. */
+export function dealProfiles(seed: number, cfg: Config): ProfileName[] {
+  return new Rng(deriveSeed(seed, 700)).shuffle(Object.keys(cfg.bots.profiles) as ProfileName[]);
 }
