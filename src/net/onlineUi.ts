@@ -19,6 +19,8 @@ export interface OnlineDeps {
   sfx: Sfx;
   hud: Hud;
   show(id: string, on: boolean): void;
+  /** È entrato in una stanza. */
+  joined(): void;
   /** Inizia la partita online: il gioco smette di gestire la partita locale. */
   enter(): void;
   showFps(): boolean;
@@ -190,6 +192,10 @@ export class OnlineUi {
     });
   }
 
+  get inRoom(): boolean {
+    return this.room !== null;
+  }
+
   private message(m: ServerMessage): void {
     switch (m.t) {
       case 'room':
@@ -238,6 +244,7 @@ export class OnlineUi {
     const before = this.room;
     this.room = r;
     if (!before || before.code !== r.code) {
+      this.d.joined();
       history.replaceState(null, '', `${location.pathname}?r=${r.code}`);
       this.d.show('multi', false);
       this.d.show('menu', false);
@@ -316,7 +323,7 @@ export class OnlineUi {
       const notes = [p.host ? 'host' : '', p.id === r.you ? tr('you', 'tu') : '', p.online ? '' : tr('offline', 'scollegato')].filter(Boolean);
       if (notes.length) {
         const small = document.createElement('small');
-        small.textContent = ` (${notes.join(', ')})`;
+        small.textContent = notes.join(', ');
         name.append(small);
       }
       li.classList.toggle('off', !p.online);
@@ -399,7 +406,8 @@ export class OnlineUi {
     this.d.enter();
     input.reset();
     input.enabled = true;
-    // Senza un clic recente il browser può rifiutare: allora lo si chiede sullo schermo.
+    // Chi arriva tardi guarda soltanto: il mouse gli resta libero.
+    input.watch(sheep === null);
     input.capture();
     this.menuOpen = false;
     this.match = new OnlineMatch(sheep, count, voices, damage, duration, renderer, input, sfx, hud, (c) => this.client?.send(c));
@@ -460,6 +468,7 @@ export class OnlineUi {
     title.className = me?.winner ? 'win' : '';
     $('results-reason').textContent = winReason(reason, agents);
     paintStandings($('results-agents'), agents.map((a) => ({ ...a, name: a.you ? `${a.name} (${tr('you', 'tu')})` : a.bot !== undefined ? `${a.name} (bot)` : a.name })));
+    this.d.input.watch(true);
     if (this.menuOpen) this.closeMenu();
     this.d.input.enabled = false;
     this.d.input.reset();

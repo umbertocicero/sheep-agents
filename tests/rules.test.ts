@@ -3,7 +3,7 @@ import { BotBrain } from '../src/bots/botBrain';
 import { cloneConfig } from '../src/config';
 import { ClassicMode } from '../src/sim/modes/classic';
 import { Rng } from '../src/sim/rng';
-import { Simulation, rollReaction } from '../src/sim/simulation';
+import { Simulation, rollDumb } from '../src/sim/simulation';
 import { emptyCommand, type Command, type SimEvent } from '../src/sim/types';
 
 function makeSim(seed = 1234) {
@@ -32,23 +32,12 @@ function aimAndFire(sim: Simulation, id: number, yaw: number): void {
 }
 
 describe('ritardi di reazione al panico', () => {
-  it('le pecore normali reagiscono tra 0,2 e 0,9 s', () => {
-    const cfg = cloneConfig();
-    const rng = new Rng(7);
-    for (let i = 0; i < 5000; i++) {
-      const r = rollReaction(rng, false, cfg);
-      expect(r.ignore).toBe(false);
-      expect(r.delay).toBeGreaterThanOrEqual(0.2);
-      expect(r.delay).toBeLessThanOrEqual(0.9);
-    }
-  });
-
   it('le pecore tonte reagiscono molto tardi o per niente', () => {
     const cfg = cloneConfig();
     const rng = new Rng(9);
     let ignored = 0;
     for (let i = 0; i < 2000; i++) {
-      const r = rollReaction(rng, true, cfg);
+      const r = rollDumb(rng, cfg);
       if (r.ignore) ignored++;
       else expect(r.delay).toBeGreaterThanOrEqual(cfg.panic.dumbDelayMin);
     }
@@ -72,15 +61,6 @@ describe('ritardi di reazione al panico', () => {
     const start = { x: p.x, z: p.z };
     sim.triggerPanic('thunder');
     const ev = sim.panic!;
-    for (const s of sim.sheep) {
-      if (s.role !== 'normal') continue;
-      if (s.dumb) {
-        if (!s.panicIgnore) expect(s.panicReactAt! - ev.start).toBeGreaterThanOrEqual(1.8);
-      } else {
-        expect(s.panicReactAt! - ev.start).toBeGreaterThanOrEqual(0.2 - 1e-9);
-        expect(s.panicReactAt! - ev.start).toBeLessThanOrEqual(0.9 + 1e-9);
-      }
-    }
     expect(ev.end - ev.start).toBeGreaterThanOrEqual(4);
     expect(ev.end - ev.start).toBeLessThanOrEqual(7);
     // Il giocatore resta (quasi) fermo: si sposta solo se spinto.

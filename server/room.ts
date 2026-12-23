@@ -1,12 +1,13 @@
-import { BotBrain } from '../src/bots/botBrain';
-import { cloneConfig } from '../src/config';
+import { createBots, dealProfiles, type BotBrain } from '../src/bots/botBrain';
+import { cloneConfig, type Difficulty } from '../src/config';
 import {
   FLAG, NET, botSeats, canStart, cleanName, encodeSnapshot, personalize,
   type EndAgent, type ErrorCode, type NetCommand, type RoomPhase, type RoomPlayer, type ServerMessage,
 } from '../src/net/protocol';
+import { MatchRecorder, type MatchStats } from '../src/sim/matchStats';
 import { clamp } from '../src/sim/math';
 import { OnlineMode } from '../src/sim/modes/online';
-import { Rng, deriveSeed } from '../src/sim/rng';
+import { Rng } from '../src/sim/rng';
 import { points } from '../src/sim/score';
 import { Simulation } from '../src/sim/simulation';
 import { emptyCommand, type Command } from '../src/sim/types';
@@ -77,6 +78,8 @@ export interface RoomDeps {
   token(): string;
   /** Chiamata quando cambia qualcosa da conservare. */
   changed?(): void;
+  /** Statistiche di una partita finita: restano sul server. */
+  ended?(stats: MatchStats): void;
 }
 
 /** Stato minimo da conservare se il server viene spento tra una partita e l'altra. */
@@ -95,6 +98,8 @@ export interface SavedRoom {
 const MAX_MESSAGE = 512;
 const SOFT_RATE = 45;
 const HARD_RATE = 250;
+/** Online il livello dei bot non si sceglie. */
+const BOT_LEVEL: Difficulty = 'medium';
 /** Quanti tick si giocano a ogni giro quando restano solo bot da far finire. */
 const RUSH_TICKS = 60;
 
@@ -120,6 +125,7 @@ export class Room {
   private lastStep = 0;
   private acc = 0;
   private sim: Simulation | null = null;
+  private recorder: MatchRecorder | null = null;
   private entrants: Entrant[] = [];
   private voices = 0;
 
@@ -157,6 +163,11 @@ export class Room {
   /** Serve un ciclo veloce (partita o conto alla rovescia)? */
   get busy(): boolean {
     return this.phase !== 'lobby';
+  }
+
+  /** Persone collegate adesso. */
+  get people(): number {
+    return this.online().length;
   }
 
   expired(now: number): boolean {
@@ -422,6 +433,8 @@ export class Room {
     const seed = this.deps.random32();
     const sim = new Simulation({ seed, config: cfg, mode, historySeconds: NET.maxRewind });
     this.sim = sim;
+    const deal = dealProfiles(seed, cfg);
+    this.recorder = new MatchRecorder(sim, (id) => deal[mode.botIds.indexOf(id) % deal.length] ?? null);
     this.voices = this.deps.random32();
     for (const p of this.players) {
       p.sheep = null;
@@ -456,10 +469,11 @@ export class Room {
     const cfg = this.sim!.cfg;
     // I nomi non nascono dal seed: li vedono tutti.
     const names = new Rng(this.deps.random32()).shuffle(Array.from({ length: NET.maxPlayers }, (_, i) => i));
+    const brains = createBots([...sheep], cfg.bots.difficulty[BOT_LEVEL], seed, cfg, this.sim!.world);
     this.bots = [];
-    sheep.forEach((id, i) => this.bots.push({
-      id: -1 - i, name: `Bot ${i + 1}`, bot: names[i], color: this.freeColor(), sheep: id, out: false, points: 0,
-      brain: new BotBrain(id, cfg.bots.difficulty.medium, new Rng(deriveSeed(seed, 1000 + i)), cfg, this.sim!.world),
+    // Uno alla volta: `freeColor` tiene conto di quelli già entrati.
+    brains.forEach((brain, i) => this.bots.push({
+      id: -1 - i, name: `Bot ${i + 1}`, bot: names[i], color: this.freeColor(), sheep: brain.id, out: false, points: 0, brain,
     }));
   }
 
@@ -515,6 +529,7 @@ export class Room {
       for (const p of this.players) if (p.sheep !== null && sim.sheep[p.sheep].alive) cmds.push(this.toCommand(p, p.sheep, now));
       for (const b of this.bots) if (sim.sheep[b.sheep!].alive) cmds.push(b.brain.think(sim.botView(b.sheep!), sim.dt));
       const events = sim.step(cmds);
+      this.recorder!.tick(events);
       for (const p of this.players) if (p.sheep !== null && sim.sheep[p.sheep].jumpT === 0) p.jumpUntil = -1;
       if (events.length && !this.rush) {
         for (const p of this.online()) {
@@ -576,6 +591,8 @@ export class Room {
     for (const p of this.online()) {
       this.send(p, { t: 'end', reason: r.reason, draw: r.draw, agents: rows.map((x) => ({ ...x.row, you: x.owner === p })), rushed: this.rush });
     }
+    this.deps.ended?.(this.recorder!.finish({ source: 'online', difficulty: this.bots.length ? BOT_LEVEL : null }));
+    this.recorder = null;
     this.sim = null;
     this.entrants = [];
     this.bots = [];

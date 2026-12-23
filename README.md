@@ -18,14 +18,14 @@ Gratis, nel browser, senza registrazione
 
 Sheep Agents è un gioco 3D di *stealth* e *deduzione sociale*. Sei travestito da pecora in un gregge di 50 animali, insieme ad altri agenti nascosti come te. Comportati da pecora, sopravvivi al panico e smaschera gli altri prima che smascherino te.
 
-| Dove si gioca | Da solo contro 5 bot | Online con gli amici (2–8) |
+| Dove si gioca | Da solo contro 5 bot | Online con gli amici (2–8), anche con i bot nei posti liberi |
 |---|:---:|:---:|
 | **[sheep-agents.ucicero.workers.dev](https://sheep-agents.ucicero.workers.dev)** (Cloudflare) | ✅ | ✅ |
 | [umbertocicero.github.io/sheep-agents](https://umbertocicero.github.io/sheep-agents/) (GitHub Pages) | ✅ | ❌ |
 
 Su iPhone apri il link in Safari e tieni il telefono in **orizzontale**. Per giocare senza barre: *Condividi → Aggiungi alla schermata Home*.
 
-> È un prototipo in evoluzione: qualche dettaglio può essere diverso dalle immagini.
+> Il gioco è in evoluzione: qualche dettaglio può essere diverso dalle immagini.
 
 ---
 
@@ -114,7 +114,7 @@ Si entra con un QR, un link o un codice di 5 caratteri. Gli agenti sono solo le 
 | Zoom | pizzica | rotella |
 | Correre | **CORRI** | Shift |
 | Saltare | **SALTA** | Spazio |
-| Brucare | **BRUCA** | G |
+| Brucare | **BRUCA** | Q |
 | Belare | **BELA** | E |
 | Ballare | **BALLA** | B |
 | Mirare | **MIRA** | tieni premuto il tasto destro, oppure R |
@@ -139,7 +139,7 @@ Serve Node.js 20 o successivo. Come provare, regolare e pubblicare il gioco: **[
 ### Com'è fatto
 
 - **TypeScript + Three.js + Vite**. Da solo è un sito statico; le stanze online girano su Cloudflare (Workers + Durable Objects).
-- **Simulazione separata dal rendering**, a passo fisso 30 Hz, con **seed riproducibile** (impostabile da *Impostazioni*).
+- **Simulazione separata dal rendering**, a passo fisso 30 Hz, con **seed riproducibile** (impostabile dal pannello debug, `?debug`).
 - **Giocatore e bot inviano gli stessi `Command`** alla simulazione: la stessa simulazione gira sul telefono (da soli) e sul server (online).
 - **Bot senza informazioni privilegiate**: ricevono solo ciò che vedono (campo visivo, ostacoli) e sentono; accumulano sospetto da indizi osservabili (reazioni tardive, corse a gregge calmo, sguardo fisso, isolamento, camminate innaturali) e commettono errori umani. Notano una pistola solo se è davanti a loro, a testa alta e senza pecore in mezzo. Quando sentono uno sparo ognuno decide da sé: scappare col gregge, tornare a indagare o rincorrere chi ha sparato. Tre difficoltà.
 - **Gregge fisico**: coesione/allineamento/separazione + vincoli di posizione; le pecore si spingono, si accalcano davanti al fienile e trascinano chi è in mezzo, con un meccanismo anti-blocco.
@@ -181,10 +181,11 @@ tests/                  ← Vitest: regole, calca al fienile, stanze e rete
 | Icona (`public/*.png`) | generata con IA (GPT Image tramite ElevenLabs) su descrizione originale | secondo i termini del servizio, non CC0 |
 | Figure del tutorial 1 e 5 (`src/assets/tutorial/`) | generate con IA (GPT Image tramite ElevenLabs) su descrizione originale | secondo i termini del servizio, non CC0 |
 | Figure del tutorial 2-4 e 6-8 (`src/assets/tutorial/`) | modelli del gioco in posa, `node scripts/tutorial/crea.mjs` | MIT (originali) |
+| Caratteri (`src/assets/font/`) | [Bagel Fat One](https://github.com/JAMO-TYPEFACE/BagelFat) di JAMO TYPEFACE, [Figtree](https://github.com/erikdkennedy/figtree) di Erik Kennedy | SIL OFL 1.1 |
 | [Three.js](https://github.com/mrdoob/three.js) | dipendenza runtime | MIT |
 | Vite, TypeScript, Vitest | solo sviluppo | MIT / Apache-2.0 |
 
-Nessun altro asset di terze parti, nessun font esterno. Nomi, grafica e interfaccia sono originali.
+Nessun altro asset di terze parti. Nomi, grafica e interfaccia sono originali.
 
 ## 🚧 Fuori ambito (per ora)
 

@@ -1,5 +1,5 @@
 // Misura il bilanciamento su partite simulate: npm run bilancia -- [partite]
-import { BotBrain } from '../src/bots/botBrain';
+import { BotBrain, createBots } from '../src/bots/botBrain';
 import { cloneConfig, type Difficulty } from '../src/config';
 import { ClassicMode } from '../src/sim/modes/classic';
 import { Rng, deriveSeed } from '../src/sim/rng';
@@ -17,10 +17,10 @@ for (const style of ['imita', 'fermo'] as const) {
     for (let g = 0; g < games; g++) {
       const cfg = cloneConfig();
       const sim = new Simulation({ seed: 1000 + g, config: cfg, mode: new ClassicMode(cfg.sim.matchDuration, cfg.flock.botAgents) });
-      const brains = sim.agentIds.map((id, i) => {
-        const level = cfg.bots.difficulty[id === sim.playerId ? 'hard' : difficulty];
-        return new BotBrain(id, level, new Rng(deriveSeed(1000 + g, 1000 + i)), cfg, sim.world);
-      });
+      const brains = [
+        ...createBots(sim.agentIds.filter((id) => id !== sim.playerId), cfg.bots.difficulty[difficulty], 1000 + g, cfg, sim.world),
+        new BotBrain(sim.playerId, cfg.bots.difficulty.hard, new Rng(deriveSeed(1000 + g, 1099)), cfg, sim.world),
+      ];
       // Si misura finché il giocatore è vivo: dopo guarda soltanto.
       while (!sim.result && sim.player!.alive) {
         const cmds = brains.filter((b) => sim.sheep[b.id].alive).map((b) => {

@@ -1,4 +1,4 @@
-import type { Config } from '../config';
+import type { BotProfile, Config } from '../config';
 import type { Vec2 } from '../sim/math';
 import type { Rng } from '../sim/rng';
 
@@ -11,6 +11,8 @@ export interface ShotSituation {
   dist: number;
   /** Carattere, da 0 (prudente) a 1 (temerario). */
   boldness: number;
+  /** Quanto il carattere lo spinge verso ogni scelta. */
+  bias?: Pick<BotProfile, 'blend' | 'investigate' | 'chase'>;
   /** Può sparare subito o quasi. */
   ready: boolean;
   /** Ha la pistola in vista: tutti sanno che è un agente. */
@@ -45,11 +47,11 @@ export function chooseShotResponse(s: ShotSituation, rng: Rng, cfg: Config): Sho
   if (s.exposed) return 'blend';
   const near = Math.max(0, 1 - s.dist / c.nearDist);
   const noise = (): number => rng.range(0, c.noise);
-  const blend = c.blend + noise();
-  const investigate = c.investigate + c.investigateBold * s.boldness + noise();
+  const blend = c.blend + (s.bias?.blend ?? 0) + noise();
+  const investigate = c.investigate + c.investigateBold * s.boldness + (s.bias?.investigate ?? 0) + noise();
   // Correre incontro a una pistola senza poter rispondere non conviene.
   const chase = s.ready
-    ? c.chaseBold * s.boldness + c.chaseNear * near + (s.sawGun ? c.chaseSaw : 0) + c.chaseLate * s.progress + noise()
+    ? c.chaseBold * s.boldness + c.chaseNear * near + (s.sawGun ? c.chaseSaw : 0) + c.chaseLate * s.progress + (s.bias?.chase ?? 0) + noise()
     : -Infinity;
   if (chase > blend && chase > investigate) return 'chase';
   return investigate > blend ? 'investigate' : 'blend';
