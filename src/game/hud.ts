@@ -1,4 +1,5 @@
 import type { Sfx } from '../audio/sfx';
+import { CONFIG } from '../config';
 import { tr } from '../i18n';
 import { device } from '../input/device';
 import type { Input } from '../input/input';
@@ -115,6 +116,27 @@ export function playDogDown(sfx: Sfx, renderer: GameRenderer, e: Extract<SimEven
   return e.by === selfId
     ? tr('You shot the dog! No more barking', 'Hai colpito il cane! Nessuno abbaia più')
     : tr('The dog was shot: no more barking', 'Il cane è stato colpito: nessuno abbaia più');
+}
+
+/** Fulmini a tempo scaduto: avviso, lampi e inizio dello scontro finale. */
+export function playStorm(
+  sfx: Sfx, renderer: GameRenderer, e: Extract<SimEvent, { type: 'storm' | 'lightning' | 'final' }>, toast: (msg: string) => void,
+): void {
+  switch (e.type) {
+    case 'storm':
+      toast(tr("Time's up! Lightning strikes the real sheep", 'Tempo scaduto! I fulmini colpiscono le pecore vere'));
+      break;
+    case 'lightning':
+      renderer.lightning(e.x, e.z);
+      sfx.lightning(e.x, e.z);
+      break;
+    case 'final':
+      toast(tr(
+        `Only agents left! ${CONFIG.storm.finalTime} seconds, then points decide`,
+        `Restano solo agenti! ${CONFIG.storm.finalTime} secondi, poi contano i punti`,
+      ));
+      break;
+  }
 }
 
 /** Un colpo ha rovinato o distrutto un oggetto. `world` ne conosce già i danni. */

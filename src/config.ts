@@ -181,7 +181,7 @@ export const CONFIG = {
     /** Tolti per ogni pecora vera colpita. */
     innocent: 1,
   },
-  /** Fulmini a tempo scaduto (solo online): colpiscono le pecore vere, mai gli agenti. */
+  /** Fulmini a tempo scaduto: colpiscono le pecore vere, mai gli agenti. */
   storm: {
     /** Dall'avviso alla prima ondata (s). */
     warning: 3,

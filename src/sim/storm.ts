@@ -1,7 +1,7 @@
 import type { Sheep, Simulation } from './simulation';
 
 /**
- * Temporale a tempo scaduto (online): a ondate i fulmini abbattono le pecore vere,
+ * Temporale a tempo scaduto, da soli e online: a ondate i fulmini abbattono le pecore vere,
  * mai gli agenti, che restano sempre più scoperti. Finite le pecore vere c'è un ultimo
  * scontro a tempo: così la partita finisce sempre.
  */

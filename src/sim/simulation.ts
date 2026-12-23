@@ -720,6 +720,7 @@ export class Simulation {
       self: { ...this.toPublic(s), aimT: s.agent?.aimT ?? 0 },
       visible,
       heard,
+      onlyAgents: !this.sheep.some((o) => o.alive && !o.agent),
     };
   }
 

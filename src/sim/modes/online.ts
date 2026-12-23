@@ -1,14 +1,13 @@
 import type { GameMode } from './gameMode';
 import type { Simulation } from '../simulation';
 import type { MatchResult } from '../types';
-import { timeoutResult } from './classic';
+import { lastAgentResult } from './lastAgent';
 import { Storm } from '../storm';
 
 /**
  * "Ultimo agente" con più persone: gli agenti sono solo le persone collegate,
- * senza bot. La morte di una persona non chiude la partita: finisce quando
- * resta un agente. A tempo scaduto i fulmini abbattono le pecore vere; se dopo lo
- * scontro finale resta più di un agente, decidono i punti.
+ * senza bot. La morte di una persona non chiude la partita: le regole di
+ * fine partita sono in `lastAgentResult`.
  */
 export class OnlineMode implements GameMode {
   readonly id = 'online';
@@ -28,12 +27,6 @@ export class OnlineMode implements GameMode {
   }
 
   evaluate(sim: Simulation): MatchResult | null {
-    const alive = sim.aliveAgents();
-    const endedAt = sim.time;
-    if (alive.length === 1) return { winnerId: alive[0].id, draw: false, reason: 'last-standing', endedAt };
-    if (alive.length === 0) return { winnerId: null, draw: true, reason: 'all-dead', endedAt };
-    if (sim.time < this.duration - 1e-9) return null;
-    this.storm.update(sim);
-    return this.storm.over(sim) ? timeoutResult(alive, endedAt) : null;
+    return lastAgentResult(sim, this.duration, this.storm);
   }
 }

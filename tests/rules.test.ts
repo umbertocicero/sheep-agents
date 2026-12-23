@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { BotBrain } from '../src/bots/botBrain';
 import { cloneConfig } from '../src/config';
 import { ClassicMode } from '../src/sim/modes/classic';
 import { Rng } from '../src/sim/rng';
@@ -164,6 +165,13 @@ describe('condizioni di vittoria', () => {
     sim.sheep[by].agent!.kills++;
   }
 
+  /** Salta allo scadere e fa durare poco fulmini e scontro finale. */
+  function runOut(sim: Simulation) {
+    sim.cfg.storm = { warning: 0, perWave: 60, waveEvery: 60, boltEvery: 0, finalTime: 0.5 };
+    sim.tick = Math.round(sim.mode.duration * sim.cfg.sim.tickRate) - 1;
+    for (let i = 0; i < 150 && !sim.result; i++) sim.step([]);
+  }
+
   it("vince l'ultimo agente vivo", () => {
     const sim = makeSim(21);
     for (const id of sim.agentIds) if (id !== sim.playerId) killAgent(sim, id, sim.playerId);
@@ -190,8 +198,7 @@ describe('condizioni di vittoria', () => {
     const sim = makeSim(23);
     const bots = sim.agentIds.filter((id) => id !== sim.playerId);
     killAgent(sim, bots[0], sim.playerId);
-    sim.tick = Math.round(sim.mode.duration * sim.cfg.sim.tickRate) - 1;
-    sim.step([]);
+    runOut(sim);
     expect(sim.result?.reason).toBe('timeout-points');
     expect(sim.result?.winnerId).toBe(sim.playerId);
   });
@@ -201,8 +208,7 @@ describe('condizioni di vittoria', () => {
     const bots = sim.agentIds.filter((id) => id !== sim.playerId);
     killAgent(sim, bots[0], sim.playerId);
     killAgent(sim, bots[1], bots[2]);
-    sim.tick = Math.round(sim.mode.duration * sim.cfg.sim.tickRate) - 1;
-    sim.step([]);
+    runOut(sim);
     expect(sim.result?.draw).toBe(true);
     expect(sim.result?.reason).toBe('timeout-draw');
   });
@@ -213,8 +219,7 @@ describe('condizioni di vittoria', () => {
     const [a, b, ...rest] = sim.agentIds;
     for (const id of rest) sim.sheep[id].alive = false;
     for (const [id, [kills, innocentHits]] of [[a, first], [b, second]] as const) Object.assign(sim.sheep[id].agent!, { kills, innocentHits });
-    sim.tick = Math.round(sim.mode.duration * sim.cfg.sim.tickRate) - 1;
-    sim.step([]);
+    runOut(sim);
     return { result: sim.result!, a, b };
   }
 
@@ -235,9 +240,40 @@ describe('condizioni di vittoria', () => {
 
   it('a tempo scaduto senza eliminazioni è pareggio', () => {
     const sim = makeSim(25);
-    sim.tick = Math.round(sim.mode.duration * sim.cfg.sim.tickRate) - 1;
-    sim.step([]);
+    runOut(sim);
     expect(sim.result?.draw).toBe(true);
+  });
+
+  it('allo scadere anche contro i bot i fulmini abbattono a ondate le sole pecore vere, anche se chi gioca è già eliminato', () => {
+    const sim = makeSim(28);
+    killAgent(sim, sim.playerId, sim.agentIds.find((id) => id !== sim.playerId)!);
+    const { warning, waveEvery, perWave } = sim.cfg.storm;
+    const real = () => sim.sheep.filter((s) => s.alive && !s.agent).length;
+    const agents = sim.aliveAgents().length;
+    const before = real();
+    const run = (seconds: number) => {
+      for (let i = 0; i < Math.round(seconds / sim.dt); i++) sim.step([]);
+    };
+    sim.tick = Math.round(sim.mode.duration * sim.cfg.sim.tickRate) - 1;
+    run(warning + waveEvery - 0.5);
+    expect(real()).toBe(before - perWave);
+    run(waveEvery);
+    expect(real()).toBe(before - 2 * perWave);
+    expect(sim.aliveAgents().length).toBe(agents);
+    expect(sim.result).toBeNull();
+  });
+
+  it('finite le pecore vere i bot sanno che restano solo agenti e si sparano', () => {
+    const sim = makeSim(29);
+    const agents = sim.agentIds;
+    const [a, b] = agents.filter((id) => id !== sim.playerId);
+    for (const s of sim.sheep) s.alive = s.id === a || s.id === b;
+    lineUp(sim, a, b);
+    expect(sim.botView(a).onlyAgents).toBe(true);
+    const bots = [a, b].map((id) => new BotBrain(id, sim.cfg.bots.difficulty.medium, new Rng(id), sim.cfg, sim.world));
+    sim.tick = Math.round(sim.mode.duration * sim.cfg.sim.tickRate) - 1;
+    while (!sim.result) sim.step(bots.filter((x) => sim.sheep[x.id].alive).map((x) => x.think(sim.botView(x.id), sim.dt)));
+    expect(sim.result.reason).toBe('last-standing');
   });
 
   it('la partita non finisce prima del tempo se restano più agenti', () => {
