@@ -8,6 +8,7 @@ import { clamp, lerp, wrapAngle } from '../sim/math';
 import { dancePose } from './dancePose';
 import { Droppings } from './droppings';
 import { Dust } from './dust';
+import { WATER_LEVEL, type Sip } from './water';
 import { SUN, sunShadows } from './sunShadow';
 import {
   EYE, LENS, MOUTH, ball, crossGeometry, earpieceGeometry, eyeballGeometry, eyelidGeometry, flatMat, glassesGeometry, grinGeometry, gunGeometry, mouthGeometry, mouthfulGeometry, pupilGeometry,
@@ -51,6 +52,11 @@ export interface SimView {
   readonly dog?: DogView;
   isRevealed(s: SheepView): boolean;
 }
+
+/** Dal centro della pecora alla punta del muso, a testa bassa (m). */
+const NOSE = 1.2;
+/** Di quanto resta più alta la testa di chi beve rispetto a chi bruca (m). */
+const SIP_LIFT = WATER_LEVEL - 0.24;
 
 interface Anim {
   phase: number;
@@ -301,8 +307,21 @@ export class SheepRenderer {
     if (color) mesh.setColorAt(i, color);
   }
 
+  /** L'abbeveratoio: chi ci bruca davanti beve, chiunque sia. */
+  trough: { minX: number; maxX: number; minZ: number; maxZ: number } | null = null;
+  /** Musi a mollo in questo fotogramma. */
+  readonly sips: Sip[] = [];
+
+  /** Quanto il muso di chi abbassa la testa in (x,z) sta sopra l'acqua, da 0 a 1. */
+  private overWater(x: number, z: number): number {
+    const t = this.trough;
+    if (!t) return 0;
+    return clamp(Math.min(x - t.minX, t.maxX - x, z - t.minZ, t.maxZ - z) / 0.2 + 0.4, 0, 1);
+  }
+
   update(sim: SimView, alpha: number, dt: number, hideId: number, camera?: THREE.Camera): void {
     for (const m of this.meshes) m.count = 0;
+    this.sips.length = 0;
     if (camera) this.frustum.setFromProjectionMatrix(this.mTmp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const now = sim.time;
     this.now = now;
@@ -441,7 +460,12 @@ export class SheepRenderer {
       const bleatShake = bleating ? Math.sin(now * 40) * 0.08 : 0;
       const chew = sh.grazing ? Math.sin(now * 9 + i) * 0.05 : 0;
       this.mHead.copy(this.mBody);
-      const headY = 1.08 - graze * 0.5;
+      // All'abbeveratoio la testa si ferma sull'acqua invece di scendere all'erba.
+      const noseX = x + Math.sin(bodyYaw + headYaw * 0.4) * NOSE;
+      const noseZ = z + Math.cos(bodyYaw + headYaw * 0.4) * NOSE;
+      const sip = sh.alive && graze > 0 && tuck === 0 ? this.overWater(noseX, noseZ) * Math.min(1, graze) : 0;
+      if (sip > 0.6 && sh.grazing) this.sips.push({ x: noseX, z: noseZ, k: (sip - 0.6) / 0.4 });
+      const headY = 1.08 - graze * 0.5 + sip * SIP_LIFT;
       const headZ = 0.62 + graze * 0.2;
       this.mTmp.makeTranslation(0, headY, headZ);
       this.mHead.multiply(this.mTmp);

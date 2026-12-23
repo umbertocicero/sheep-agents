@@ -86,6 +86,7 @@ export class GameRenderer {
     this.env = buildEnvironment(world);
     this.scene.add(this.env.root);
     this.sheep = new SheepRenderer(sheepCount);
+    this.sheep.trough = world.trough;
     this.scene.add(this.sheep.group);
     this.scene.add(this.dog.group, this.dog.cast, this.fx.group);
     this.env.breakables.onLand = (x, z, x2, z2, scale) => {
@@ -107,6 +108,7 @@ export class GameRenderer {
     const show = this.sheep.showAgents;
     this.sheep.dispose();
     this.sheep = new SheepRenderer(count);
+    this.sheep.trough = world.trough;
     this.sheep.showAgents = show;
     this.scene.add(this.sheep.group);
   }
@@ -308,7 +310,7 @@ export class GameRenderer {
     this.watched.x = x;
     this.watched.z = z;
     this.updateSky(dt);
-    this.env.update(wallTime, this.camera.position, x, z);
+    this.env.update(wallTime, this.camera.position, x, z, this.sheep.sips);
     this.env.breakables.update(dt);
     this.smoke(dt);
     this.fx.update(dt);
@@ -332,7 +334,7 @@ export class GameRenderer {
       this.camera.updateProjectionMatrix();
     }
     this.updateSky(dt);
-    this.env.update(wallTime, null, 0, 0);
+    this.env.update(wallTime, null, 0, 0, this.sheep.sips);
     this.fx.update(dt);
     this.renderer.render(this.scene, this.camera);
   }

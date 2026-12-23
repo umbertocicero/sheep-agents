@@ -174,7 +174,9 @@ export class World {
   readonly barnFront: Vec2 = { x: 18, z: -15.5 };
   /** Centro del gregge a inizio partita. */
   readonly flockStart: Vec2 = { x: -6, z: 1 };
+  /** Posti davanti all'abbeveratoio, uno per pecora: da qui, guardando +Z, il muso arriva all'acqua. */
   readonly troughSpots: Vec2[];
+  readonly trough: Box;
 
   constructor(cfg: Config) {
     this.halfW = cfg.world.halfWidth;
@@ -228,8 +230,9 @@ export class World {
     this.solids = this.listSolids();
 
     this.troughSpots = [];
-    for (let i = 0; i < 5; i++) this.troughSpots.push({ x: -20.5 + i * 0.95, z: 13.7 });
-
+    const trough = this.boxes.find((b) => b.kind === 'trough')!;
+    this.trough = trough;
+    for (let i = 0; i < 4; i++) this.troughSpots.push({ x: (trough.minX + trough.maxX) / 2 + (i - 1.5) * 1.18, z: trough.minZ - this.sheepRadius - 0.02 });
   }
 
   private layFences(): Panel[][] {
@@ -556,6 +559,12 @@ export class World {
       }
     }
     return hit;
+  }
+
+  /** A bordo dell'abbeveratoio: chi ci bruca sta bevendo. */
+  atTrough(x: number, z: number): boolean {
+    const t = this.trough;
+    return Math.hypot(x - clamp(x, t.minX, t.maxX), z - clamp(z, t.minZ, t.maxZ)) < this.sheepRadius + 0.3;
   }
 
   clampInside(x: number, z: number, margin: number): Vec2 {

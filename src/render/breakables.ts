@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { TREETOP, type Panel, type Prop, type PropStage, type World } from '../sim/world';
 import { at, flatMat, merge, paint } from './geometry';
+import { inBreeze } from './breeze';
 import { followShadow, sunShadow } from './sunShadow';
 import { brokenTreeGeometries, coverGeometries, treeGeometries } from './props';
 
@@ -129,7 +130,7 @@ export class Breakables {
   /** `extraTrunks`: tronchi della cornice, fuori dal recinto. Stesso materiale, mai rotti. */
   build(trunkMaterial: THREE.Material, extraTrunks: THREE.BufferGeometry[]): void {
     this.trunks.add(-1, [0], extraTrunks);
-    this.root.add(this.solid.build(flatMat()), this.trunks.build(trunkMaterial));
+    this.root.add(this.solid.build(inBreeze(flatMat(), 'crowns')), this.trunks.build(trunkMaterial));
     // Stesse geometrie: ciò che si rompe cambia anche ombra.
     this.root.add(sunShadow(this.solid.mesh.geometry), sunShadow(this.trunks.mesh.geometry));
     this.reset(this.world);

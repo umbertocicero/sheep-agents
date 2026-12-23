@@ -51,6 +51,7 @@ export class Suspicion {
   private panic: { kind: PanicKind; x: number; z: number; at: number } | null = null;
   private readonly held = new Map<TellName, number>();
   private walkT = 0;
+  private drinkT = 0;
   private stareAt = -1;
   private stareT = 0;
   private shown: TellName | null = null;
@@ -137,7 +138,10 @@ export class Suspicion {
 
     const calm = since > c.calmAfterPanic;
     if (calm && sp > c.runningSpeed) out.push('calmRun');
-    if (nearest > c.isolationDist && nearest < Infinity && since > c.isolationAfterPanic) out.push('isolated');
+    const drinking = me.grazing && this.world.atTrough(me.x, me.z);
+    this.drinkT = drinking ? this.drinkT + dt : Math.max(0, this.drinkT - dt / 4);
+    const thirsty = drinking && this.drinkT < c.drinkGrace;
+    if (!thirsty && nearest > c.isolationDist && nearest < Infinity && since > c.isolationAfterPanic) out.push('isolated');
     this.stareT = ahead >= 0 && ahead === this.stareAt && !me.grazing ? this.stareT + dt : 0;
     this.stareAt = ahead;
     if (this.stareT > c.stareTime) out.push('stare');
