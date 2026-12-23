@@ -9,8 +9,8 @@ import { dancePose } from './dancePose';
 import { Droppings } from './droppings';
 import { Dust } from './dust';
 import {
-  EYE, LENS, MOUTH, crossGeometry, eyeballGeometry, eyelidGeometry, flatMat, glassesGeometry, gunGeometry, mouthGeometry, mouthfulGeometry, pupilGeometry,
-  sheepBodyGeometry, sheepCapGeometry, sheepHeadGeometry, sheepLegGeometry, sheepNeckGeometry, shadowGeometry, softMat,
+  EYE, LENS, MOUTH, crossGeometry, eyeballGeometry, eyelidGeometry, flatMat, glassesGeometry, grinGeometry, gunGeometry, mouthGeometry, mouthfulGeometry, pupilGeometry,
+  sheepBodyGeometry, sheepCapGeometry, sheepHeadGeometry, sheepLegGeometry, sheepNeckGeometry, shadowGeometry, softMat, tongueGeometry,
 } from './geometry';
 
 /** Ciò che serve per disegnare una pecora: lo forniscono la simulazione locale e il client online. */
@@ -127,6 +127,8 @@ export class SheepRenderer {
   private readonly neck: THREE.InstancedMesh;
   private readonly legs: THREE.InstancedMesh;
   private readonly glasses: THREE.InstancedMesh;
+  private readonly grin: THREE.InstancedMesh;
+  private readonly tongue: THREE.InstancedMesh;
   private readonly gun: THREE.InstancedMesh;
   private readonly shadow: THREE.InstancedMesh;
   private readonly markers: THREE.InstancedMesh;
@@ -172,7 +174,12 @@ export class SheepRenderer {
     this.head = new THREE.InstancedMesh(sheepHeadGeometry(), mat, count);
     this.neck = new THREE.InstancedMesh(sheepNeckGeometry(), white, count);
     this.legs = new THREE.InstancedMesh(sheepLegGeometry(), mat, count * 4);
-    this.glasses = new THREE.InstancedMesh(glassesGeometry(), new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x5f8f78, shininess: 60 }), count);
+    const shiny = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x5f8f78, shininess: 60 });
+    this.glasses = new THREE.InstancedMesh(glassesGeometry(), shiny, count);
+    this.grin = new THREE.InstancedMesh(grinGeometry(), shiny, count);
+    this.grin.name = 'grin';
+    this.tongue = new THREE.InstancedMesh(tongueGeometry(), white, count);
+    this.tongue.name = 'tongue';
     this.gun = new THREE.InstancedMesh(gunGeometry(), flatMat(), count);
     this.shadow = new THREE.InstancedMesh(
       shadowGeometry(),
@@ -192,7 +199,7 @@ export class SheepRenderer {
     this.markerEdges = marker(0.4, 0.78, 0x3a2a1e, 10);
     this.markers = marker(0.28, 0.54, 0xffffff, 11);
     this.meshes = [
-      this.body, this.bodyFar, this.neck, this.head, this.cap, this.eyes, this.pupils, this.lids, this.crosses, this.mouth, this.mouthful, this.legs, this.glasses, this.gun,
+      this.body, this.bodyFar, this.neck, this.head, this.cap, this.eyes, this.pupils, this.lids, this.crosses, this.mouth, this.mouthful, this.legs, this.glasses, this.grin, this.tongue, this.gun,
       this.shadow, this.markerEdges, this.markers,
     ];
     for (const m of this.meshes) {
@@ -433,8 +440,10 @@ export class SheepRenderer {
       this.mTmp.compose(this.v.set(munch * 0.012, MOUTH.y, MOUTH.z), this.q, this.s.setScalar(1));
       this.mEye.copy(this.mHead).multiply(this.mTmp);
       this.mPart.copy(this.mEye).multiply(this.mTmp.makeScale(1 - open * 0.15, open, 1));
-      // Il ghigno dell'agente prende il posto della bocca; da lontano una bocca chiusa non si vede.
-      if (!hidden && gS <= 0.5 && !(far && open <= 0.1)) this.put(this.mouth, this.mPart);
+      // Il ghigno dell'agente svelato prende il posto della bocca, ma da morto la riapre e la lingua penzola da un lato.
+      // Da lontano una bocca chiusa non si vede.
+      if (!hidden && !sh.alive && agent) this.put(this.tongue, this.mEye);
+      if (!hidden && (gS <= 0.5 || !sh.alive) && !(far && open <= 0.1)) this.put(this.mouth, this.mPart);
       const full = a.chew * (1 + munch * 0.08);
       this.mPart.copy(this.mEye).multiply(this.mTmp.makeScale(full, full, full));
       if (!hidden && full >= 0.02 && gS <= 0.5) this.put(this.mouthful, this.mPart);
@@ -444,6 +453,7 @@ export class SheepRenderer {
         this.mTmp.makeScale(gS, gS, gS);
         this.mPart.multiply(this.mTmp);
         this.put(this.glasses, this.mPart);
+        if (sh.alive) this.put(this.grin, this.mPart);
       }
       if (gunS > 0.001 && !hidden) {
         // Stretta nello zoccolo: segue la zampa e resta parallela al terreno.

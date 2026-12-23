@@ -21,6 +21,10 @@ describe('X sugli occhi dei morti', () => {
     }
     r.update(sim, 1, 0.03, -1);
     expect(crosses.count).toBe(4);
+    // L'agente morto non ghigna più: ha la lingua fuori.
+    const count = (name: string): number => (r.group.getObjectByName(name) as THREE.InstancedMesh).count;
+    expect(count('grin')).toBe(0);
+    expect(count('tongue')).toBe(1);
     r.dispose();
   });
 
