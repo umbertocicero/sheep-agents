@@ -175,7 +175,9 @@ export class Input {
   press(action: ButtonAction): void {
     switch (action) {
       case 'run':
-        this.runToggle = !this.runToggle;
+        // In mira non si corre: CORRI abbassa la pistola e parte, anche se era già acceso.
+        this.runToggle = this.aimToggle || !this.runToggle;
+        this.aimToggle = false;
         if (this.runToggle) this.grazeToggle = false;
         break;
       case 'graze':
