@@ -7,7 +7,7 @@ import { ShotHints } from '../game/shotHint';
 import { Spectator } from '../game/spectator';
 import { Trigger } from '../game/trigger';
 import type { Input } from '../input/input';
-import type { AimProbe, GameRenderer } from '../render/renderer';
+import { NO_AIM, type AimProbe, type GameRenderer } from '../render/renderer';
 import { dancePhase, lerpDance, stepDance } from '../sim/dance';
 import { isJumping, jumpPhase, lerpPhase, newJump } from '../sim/jump';
 import { approach, clamp, wrapAngle, yawOf } from '../sim/math';
@@ -46,11 +46,14 @@ export class OnlineMatch {
   private sent: NetCommand | null = null;
   private bleat = false;
   private fire = false;
+  /** Quando ho mostrato il mio ultimo colpo, e se il server deve ancora confermarlo. */
+  private shotAt = -9;
+  private unconfirmed = false;
   private jump = false;
   private dance = false;
   private events: { time: number; e: SimEvent }[] = [];
   private toastUntil = 0;
-  private aimProbe: AimProbe = { x: 0, z: 0, sheepId: null, hitId: null, blocked: false, slope: 0 };
+  private aimProbe: AimProbe = NO_AIM;
   private readonly trigger = new Trigger();
   private readonly hints: ShotHints;
   private readonly spectator: Spectator;
@@ -150,13 +153,13 @@ export class OnlineMatch {
     const fz = Math.cos(rig.yaw);
     const edges = this.input.consumeEdges();
     const aiming = this.input.aiming && !isJumping(this.me, this.cfg);
-    const aimYaw = yawOf(this.aimProbe.x - this.me.x, this.aimProbe.z - this.me.z);
+    const lookAt = yawOf(this.aimProbe.x - this.me.x, this.aimProbe.z - this.me.z);
     const gaze = this.head.tick({
       bodyYaw: this.me.yaw, cameraYaw: rig.yaw, cameraPitch: rig.pitch, moving: Math.hypot(mv.x, mv.y) > 0.05, running: mv.run,
       grazing: this.input.grazeToggle,
     }, 1 / 30);
     const c: LocalInput = {
-      moveX: -fz * mv.x + fx * mv.y, moveZ: fx * mv.x + fz * mv.y, run: mv.run, jump: edges.jump, aiming, lookYaw: aiming ? aimYaw : gaze.yaw,
+      moveX: -fz * mv.x + fx * mv.y, moveZ: fx * mv.x + fz * mv.y, run: mv.run, jump: edges.jump, aiming, lookYaw: aiming ? lookAt : gaze.yaw,
     };
     const lookPitch = aiming ? clamp((this.cfg.camera.pitch - rig.pitch) * 0.8, -0.5, 0.4) : gaze.pitch;
     const ac = this.cfg.agent;
@@ -164,10 +167,13 @@ export class OnlineMatch {
     if (edges.bleat) this.bleat = true;
     if (edges.jump && !aiming) this.jump = true;
     if (edges.dance) this.dance = true;
-    if (this.trigger.tick(edges.fire, this.input.aiming, aiming && this.aimT >= ac.drawTime - 1e-6)) this.fire = true;
+    if (this.trigger.tick(edges.fire, this.input.aiming, aiming && this.aimT >= ac.drawTime - 1e-6)) {
+      this.fire = true;
+      this.showShot();
+    }
 
     this.hist[this.tick % HISTORY] = { x: this.me.x, z: this.me.z };
-    this.transmit(c, lookPitch, aimYaw);
+    this.transmit(c, lookPitch);
     this.prev = { x: this.me.x, z: this.me.z, yaw: this.me.yaw, jump: jumpPhase(this.me, this.cfg), dance: dancePhase(this.dancer, this.cfg) };
     // Stesse condizioni di Simulation.updateAgent.
     stepDance(this.dancer, edges.dance, aiming || edges.jump || mv.run || this.input.grazeToggle || isJumping(this.me, this.cfg), this.cfg, 1 / 30);
@@ -185,8 +191,17 @@ export class OnlineMatch {
     this.headPitch = approach(this.headPitch, grazing ? -1 : lookPitch, 0.1);
   }
 
+  /** Il proprio colpo si vede subito, dov'è il mirino: quando risponde il server si sta già guardando altrove. */
+  private showShot(): void {
+    if (this.wall - this.shotAt < this.cfg.agent.fireCooldown) return;
+    this.shotAt = this.wall;
+    this.unconfirmed = true;
+    const { x, y, z, hitId } = this.aimProbe;
+    playShot(this.sfx, this.renderer, this.hints, { type: 'shot', id: this.sheepId!, x: this.me.x, z: this.me.z, tx: x, ty: y, tz: z, hitId }, this.sheepId);
+  }
+
   /** Manda un comando solo se è cambiato qualcosa (o ogni secondo). */
-  private transmit(c: LocalInput, pitch: number, aimYaw: number): void {
+  private transmit(c: LocalInput, pitch: number): void {
     const flags = (c.run ? FLAG.run : 0) | (this.input.grazeToggle ? FLAG.graze : 0) | (c.aiming ? FLAG.aim : 0);
     const last = this.sent;
     const age = last ? this.tick - last.s : Infinity;
@@ -196,10 +211,11 @@ export class OnlineMatch {
       Math.hypot(c.moveX - last.x, c.moveZ - last.z) > 0.06 || Math.abs(wrapAngle(c.lookYaw - last.y)) > 0.03 || Math.abs(pitch - last.p) > 0.06);
     if (!urgent && !(changed && age >= SEND_EVERY) && age < KEEPALIVE) return;
     const r = (v: number): number => Math.round(v * 1000) / 1000;
+    const { from } = this.aimProbe;
     const cmd: NetCommand = {
       t: 'cmd', s: this.tick, x: r(c.moveX), z: r(c.moveZ), f: flags | (this.bleat ? FLAG.bleat : 0) | (this.fire ? FLAG.fire : 0) | (this.jump ? FLAG.jump : 0) | (this.dance ? FLAG.dance : 0),
-      y: r(wrapAngle(c.lookYaw)), p: r(pitch), a: r(aimYaw), r: r(this.view.time),
-      h: r(this.aimProbe.slope),
+      y: r(wrapAngle(c.lookYaw)), p: r(pitch), a: r(this.aimProbe.yaw), r: r(this.view.time),
+      h: r(this.aimProbe.slope), o: [r(from.x), r(from.y), r(from.z)],
     };
     this.bleat = false;
     this.fire = false;
@@ -237,7 +253,7 @@ export class OnlineMatch {
     // La propria morte si vede subito, senza il ritardo di interpolazione.
     const alive = mine !== null && latest.sheep[id!].alive && mine.alive;
     if (alive) {
-      this.aimProbe = this.renderer.aimProbe(this.view, id!);
+      this.aimProbe = this.renderer.aimProbe(this.view, id!, this.aimT > 0);
       this.acc += Math.min(dt, 0.25);
       while (this.acc >= 1 / 30) {
         this.acc -= 1 / 30;
@@ -290,8 +306,7 @@ export class OnlineMatch {
       left: Math.max(0, (this.finalEnd ?? this.duration) - latest.time), agents: latest.agentsAlive,
       flock: storm && this.finalEnd === null ? latest.sheep.filter((s) => s.alive).length - latest.agentsAlive : null,
       aiming: alive && this.aimT > 0, ready: this.aimT >= this.cfg.agent.drawTime - 1e-6, alive, dancing: this.dancer.danceT >= 0,
-      onTarget: this.aimProbe.hitId !== null && this.aimProbe.hitId === this.aimProbe.sheepId,
-      wrongTarget: this.aimProbe.blocked || (this.aimProbe.hitId !== null && this.aimProbe.hitId !== this.aimProbe.sheepId), queued: this.trigger.queued,
+      onTarget: this.aimProbe.hitId !== null, queued: this.trigger.queued,
       watching: !alive, marked: this.agents !== null,
     });
     if (this.toastUntil && this.wall > this.toastUntil) {
@@ -324,6 +339,10 @@ export class OnlineMatch {
           break;
         }
         case 'shot':
+          if (e.id === this.sheepId && this.unconfirmed && this.wall - this.shotAt < 2) {
+            this.unconfirmed = false;
+            break;
+          }
           playShot(this.sfx, this.renderer, this.hints, e, this.sheepId);
           break;
         case 'damage':

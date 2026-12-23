@@ -2,13 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { cloneConfig } from '../src/config';
 import { Trigger } from '../src/game/trigger';
 import { ClassicMode } from '../src/sim/modes/classic';
-import { traceShot } from '../src/sim/shot';
+import { shotOrigin, traceShot } from '../src/sim/shot';
 import { Simulation } from '../src/sim/simulation';
 import { emptyCommand } from '../src/sim/types';
 import { MUZZLE, World } from '../src/sim/world';
 
 const cfg = cloneConfig();
 const world = new World(cfg);
+type At = { id: number; x: number; z: number; alive: boolean };
+/** Colpo dalla zampa, come quello dei bot. */
+const fromPaw = (s: At, yaw: number, targets: At[], slope = 0, w = world) => traceShot(s.id, shotOrigin(s), yaw, targets, w, cfg, slope);
 
 describe('chi viene colpito', () => {
   const me = { id: 0, x: -20, z: -5, alive: true };
@@ -16,9 +19,9 @@ describe('chi viene colpito', () => {
   const far = { id: 2, x: -20, z: 2, alive: true };
 
   it('è la prima pecora sulla traiettoria, non quella mirata', () => {
-    expect(traceShot(me, 0, [me, far, near], world, cfg).hitId).toBe(1);
-    expect(traceShot(me, 0, [me, far, { ...near, alive: false }], world, cfg).hitId).toBe(2);
-    expect(traceShot(me, Math.PI / 2, [me, far, near], world, cfg).hitId).toBeNull();
+    expect(fromPaw(me, 0, [me, far, near]).hitId).toBe(1);
+    expect(fromPaw(me, 0, [me, far, { ...near, alive: false }]).hitId).toBe(2);
+    expect(fromPaw(me, Math.PI / 2, [me, far, near]).hitId).toBeNull();
   });
 
   it('la previsione coincide col colpo vero, in mezzo al gregge', () => {
@@ -30,7 +33,7 @@ describe('chi viene colpito', () => {
       const aimSlope = ((i % 5) - 3) * 0.06;
       const aim = { ...emptyCommand(p.id, yaw), aim: true, aimYaw: yaw, aimSlope };
       for (let k = 0; k < 20; k++) sim.step([aim]);
-      const expected = traceShot(p, yaw, sim.sheep, sim.world, sim.cfg, aimSlope).hitId;
+      const expected = fromPaw(p, yaw, sim.sheep, aimSlope, sim.world).hitId;
       const shot = sim.step([{ ...aim, fire: true }]).find((e) => e.type === 'shot');
       expect(shot).toMatchObject({ hitId: expected });
       if (expected !== null) hits++;
@@ -42,7 +45,7 @@ describe('chi viene colpito', () => {
 describe('colpi in alto e in basso', () => {
   const at = { id: 0, x: -20, z: -5, alive: true };
   const sheep = { id: 1, x: -20, z: 1, alive: true };
-  const shot = (slope: number, targets = [at, sheep]) => traceShot(at, 0, targets, world, cfg, slope);
+  const shot = (slope: number, targets = [at, sheep]) => fromPaw(at, 0, targets, slope);
   const free = new World(cfg);
 
   it('mirando a terra il colpo si ferma lì e non prende chi sta dietro', () => {
@@ -60,7 +63,7 @@ describe('colpi in alto e in basso', () => {
 
   it('sopra la staccionata esce dal prato, più in basso la rompe', () => {
     const from = { id: 0, x: -6, z: 17, alive: true };
-    const fence = (slope: number) => traceShot({ ...from, x: 10 }, 0, [], free, cfg, slope);
+    const fence = (slope: number) => fromPaw({ ...from, x: 10 }, 0, [], slope, free);
     expect(fence(0).prop?.kind).toBe('fence');
     expect(fence(0.2)).toMatchObject({ prop: null, dist: cfg.agent.range });
     expect(fence(-1)).toMatchObject({ prop: null });
@@ -82,12 +85,61 @@ describe('colpi in alto e in basso', () => {
     bare.boxes.length = 0;
     for (const t of bare.trees) {
       const s = t.scale;
-      const prop = (y: number, aside = 0) => bare.shotHit(t.x - 5, t.z + aside, 1, 0, 9, y).prop?.tree;
+      // Dal centro del prato verso il bordo: da fuori si prenderebbe il recinto.
+      const way = t.x < 0 ? -1 : 1;
+      const prop = (y: number, aside = 0) => bare.shotHit(t.x - 5 * way, t.z + aside, way, 0, 9, y).prop?.tree;
       expect(prop(1)).toBe(t);
       expect(prop(3.3 * s)).toBe(t);
       expect(prop(7 * s)).toBeUndefined();
       expect(prop(1, 1.2 * s)).not.toBe(t);
     }
+  });
+});
+
+describe('colpo lungo la linea del mirino', () => {
+  // Una balla a un metro dal naso e una pecora dietro: dalla zampa si colpirebbe la balla.
+  const b = world.boxes.find((x) => x.kind === 'bale' && x.minX === 8 && x.minZ === 4)!;
+  const setup = () => {
+    const sim = new Simulation({ seed: 5, config: cloneConfig(), mode: new ClassicMode(240, 5), scheduledEvents: false });
+    const p = sim.player!;
+    const other = sim.aliveAgents().find((s) => s !== p)!;
+    for (const s of sim.sheep) s.alive = s === p || s === other;
+    const z = (b.minZ + b.maxZ) / 2;
+    Object.assign(p, { x: b.minX - 0.7, z });
+    const target = { x: b.maxX + 2.5, z };
+    const aim = { ...emptyCommand(p.id, Math.PI / 2), aim: true };
+    for (let k = 0; k < 20; k++) {
+      Object.assign(other, target);
+      sim.step([aim]);
+    }
+    Object.assign(other, target);
+    return { sim, p, other, aim, z };
+  };
+
+  it('passa sopra ciò che la telecamera scavalca con lo sguardo', () => {
+    const { sim, p, other, aim, z } = setup();
+    const from = { x: p.x, y: 3, z };
+    const aimSlope = (0.9 - from.y) / (other.x - from.x);
+    expect(sim.step([{ ...aim, fire: true, aimSlope, aimFrom: from }]).find((e) => e.type === 'shot')).toMatchObject({ hitId: other.id });
+  });
+
+  it('senza la linea del mirino parte dalla zampa e si ferma sulla balla', () => {
+    const { sim, aim } = setup();
+    const events = sim.step([{ ...aim, fire: true }]);
+    expect(events.find((e) => e.type === 'shot')).toMatchObject({ hitId: null });
+    expect(events.some((e) => e.type === 'damage')).toBe(true);
+  });
+
+  it('la linea non può cominciare lontano dalla propria pecora', () => {
+    expect(shotOrigin({ x: 1, z: 1 }, { x: 21, y: 50, z: 1 })).toEqual({ x: 4, y: 4, z: 1 });
+    expect(shotOrigin({ x: 1, z: 1 }, { x: NaN, y: 1, z: 1 })).toEqual({ x: 1, y: MUZZLE, z: 1 });
+  });
+
+  it('rasente al recinto, con la spalla fuori, lo colpisce comunque dall\'altra parte', () => {
+    const edge = world.halfW + 0.4;
+    const s = traceShot(0, { x: edge, y: 0.9, z: 0 }, -Math.PI / 2 - 0.7, [], world, cfg);
+    expect(s.prop?.panel).toBeDefined();
+    expect(s.dist).toBeLessThan(2);
   });
 });
 

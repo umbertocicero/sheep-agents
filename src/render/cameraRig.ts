@@ -85,7 +85,8 @@ export class CameraRig {
     this.curDist = allowed < this.curDist ? allowed : lerp(this.curDist, allowed, Math.min(1, dt * 3));
     this.desired.copy(this.target).addScaledVector(this.dir, this.curDist);
     this.camera.position.copy(this.desired);
-    if (this.shake > 0.001) {
+    // Con dt = 0 si prende solo la mira: niente scossone.
+    if (dt > 0 && this.shake > 0.001) {
       this.camera.position.x += (Math.random() - 0.5) * this.shake;
       this.camera.position.y += (Math.random() - 0.5) * this.shake;
       this.shake *= Math.exp(-dt * 8);
