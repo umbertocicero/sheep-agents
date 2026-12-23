@@ -45,11 +45,13 @@ Ogni 20–40 secondi succede qualcosa e le pecore reagiscono in meno di un secon
 
 | Suono | Reazione del gregge |
 |---|---|
-| 🐕 Abbaio fuori campo | si compatta |
+| 🐕 Il cane che abbaia | si compatta |
 | ⛈️ Tuono | corre verso il fienile (calca davanti al portone!) |
 | 🪣 Secchio che cade | si blocca 1 s, poi scappa dal rumore |
 | 🚪 Cancello che sbatte | scappa dal lato opposto |
 | 💥 Sparo | fuga caotica dal punto dello sparo |
+
+Il cane gira attorno al gregge. Se qualcuno gli spara muore, senza punti né penalità, e per il resto della partita nessuno abbaia più.
 
 Circa il 5% delle pecore è "tonta" e reagisce tardi o per niente: chi sbaglia è sospetto, ma mai con certezza.
 
@@ -176,9 +178,10 @@ tests/                  ← Vitest: regole, calca al fienile, stanze e rete
 | Elemento | Origine | Licenza |
 |---|---|---|
 | Codice del gioco | questo repository | MIT |
-| Modelli 3D (pecore, fienile, trattore, alberi, montagne…) | generati via codice (procedurali) | MIT (originali) |
+| Modelli 3D (pecore, cane, fienile, trattore, alberi, montagne…) | generati via codice (procedurali) | MIT (originali) |
 | Belati (`src/assets/belati/`) | registrazioni di pecore vere: [Sheyvan](https://freesound.org/people/Sheyvan/sounds/471162/) (1), [Garuda1982](https://freesound.org/people/Garuda1982/sounds/428103/) (2 e 5), [Yuval](https://freesound.org/people/Yuval/sounds/210511/) (3 e 4), ritagliate e convertite | CC0 |
-| Altri suoni (abbaio, tuono, secchio, cancello, sparo, ambiente) | sintetizzati in tempo reale con Web Audio | MIT (originali) |
+| Abbaio (`src/assets/abbaio/`) | registrazione di un cane vero di [livvy0221](https://freesound.org/people/livvy0221/sounds/467258/), quattro «bau» ritagliati e convertiti | CC0 |
+| Altri suoni (tuono, secchio, cancello, sparo, ambiente) | sintetizzati in tempo reale con Web Audio | MIT (originali) |
 | Icona (`public/*.png`) | generata con IA (GPT Image tramite ElevenLabs) su descrizione originale | secondo i termini del servizio, non CC0 |
 | Figure del tutorial 1 e 2 (`src/assets/tutorial/`) | generate con IA (GPT Image tramite ElevenLabs) su descrizione originale | secondo i termini del servizio, non CC0 |
 | Figure del tutorial 3-7 (`src/assets/tutorial/`) | modelli del gioco in posa, `node scripts/tutorial/crea.mjs` | MIT (originali) |
@@ -189,4 +192,4 @@ Nessun altro asset di terze parti, nessun font esterno. Nomi, grafica e interfac
 
 ## 🚧 Fuori ambito (per ora)
 
-Cane e contadino come personaggi attivi, missioni, "ruba la bandiera", account, negozio. Il gioco sarà gratuito; altre modalità arriveranno in futuro tramite l'interfaccia `GameMode`.
+Contadino come personaggio attivo, missioni, "ruba la bandiera", account, negozio. Il gioco sarà gratuito; altre modalità arriveranno in futuro tramite l'interfaccia `GameMode`.

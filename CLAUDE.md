@@ -27,6 +27,7 @@ Prima di un commit: `npm test && npm run build`.
 - `src/sim/shot.ts`: traiettoria di un colpo in tre dimensioni (altezza e pendenza), con `World.shotHit` per gli oggetti. La usano sia lo sparo sia il mirino (`aimProbe`): se ne cambi uno, l'altro segue.
 - `src/game/shotHint.ts`: lunetta attorno al mirino che dice da che parte arriva uno sparo altrui. Con `playShot` in `hud.ts` vale da soli e online.
 - `src/audio/bleats.ts`: assegna a ogni pecora un belato registrato, fisso per la partita e indipendente dal ruolo. Online il server manda lo stesso numero casuale a tutti.
+- `src/sim/dog.ts`: cane da pastore (`CONFIG.dog`), disegnato da `src/render/dogRenderer.ts`. Ogni abbaio (spavento `bark`) parte da lui. Un colpo lo uccide (evento `dogDown`, `hitId` = `DOG_ID`), senza punti né penalità, e da lì nessuno abbaia più. Non sposta le pecore: `predict.ts` non lo conosce. Online viaggia in coda all'istantanea.
 - `src/sim/storm.ts`: a tempo scaduto online, fulmini a ondate sulle sole pecore vere, poi scontro finale a tempo (`CONFIG.storm`). Da soli la partita finisce ancora allo scadere.
 - `src/game/tutorial.ts`: tutorial a figure (carosello), una frase corta per figura: niente paragrafi. Le figure 3-7 si rifanno con `node scripts/tutorial/crea.mjs` (richiede `playwright`).
 - `src/sim/score.ts`: punti e classifica, usati sia per decidere chi vince a tempo scaduto sia nelle schermate finali.
@@ -53,7 +54,7 @@ Prima di un commit: `npm test && npm run build`.
 
 ## Fuori ambito per ora
 
-Pubblicità, pagamenti, account, chat, missioni, cane e contadino attivi, ruba la bandiera.
+Pubblicità, pagamenti, account, chat, missioni, contadino attivo, ruba la bandiera.
 
 ## Prossimi passi
 

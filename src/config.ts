@@ -66,6 +66,23 @@ export const CONFIG = {
     wiggleTime: 0.6,
     wiggleStrength: 1.0,
   },
+  /** Cane da pastore: gira attorno al gregge e abbaia. Un colpo lo abbatte, e da lì nessuno abbaia più. */
+  dog: {
+    radius: 0.42,
+    speed: 3,
+    accel: 9,
+    /** Distanza dal bordo del gregge (m). */
+    ring: 2.5,
+    /** Entro quanto gira al largo da una pecora (m). */
+    keepAway: 1.9,
+    /** A che velocità massima lo spostano le pecore (m/s). */
+    shoveSpeed: 6,
+    /** Soste tra un tratto e l'altro (s). */
+    restMin: 2,
+    restMax: 6,
+    /** Quante volte l'abbaio entra nel sorteggio degli spaventi: gli altri una sola. */
+    barkWeight: 2,
+  },
   jump: {
     airTime: 0.5,
     height: 0.8,

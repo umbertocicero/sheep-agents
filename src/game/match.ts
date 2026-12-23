@@ -15,7 +15,7 @@ import { Coach } from './coach';
 import { HeadLook } from './headLook';
 import { Spectator } from './spectator';
 import { Trigger } from './trigger';
-import { fmtTime, paintHud, playDamage, playLanding, playPanic, playShot, type Hud } from './hud';
+import { fmtTime, paintHud, playDamage, playDogDown, playLanding, playPanic, playShot, type Hud } from './hud';
 import { ShotHints } from './shotHint';
 
 export interface MatchSummary {
@@ -244,6 +244,9 @@ export class Match {
           else if (e.wasAgent) this.toast(e.by === p.id ? `Agente eliminato! +${pointsLabel(CONFIG.score.agent)}` : 'Un agente è caduto!', 2.2);
           else if (e.by === p.id) this.toast(`Era una pecora vera! ${pointsLabel(-CONFIG.score.innocent)}`, 2.2);
           break;
+        case 'dogDown':
+          this.toast(playDogDown(this.sfx, this.renderer, e, p.id), 2.6);
+          break;
         case 'penalty':
           if (e.id === p.id) setTimeout(() => this.toast('Rivelato +5 s', 2.2), 900);
           break;
@@ -324,6 +327,7 @@ export class Match {
   }
 
   forcePanic(kind: PanicKind): void {
+    if (kind === 'bark' && !this.sim.dog.alive) return;
     this.sim.triggerPanic(kind);
     this.coach.onPanic(this.sim.panic!);
     playPanic(this.sfx, this.renderer, kind, this.sim.panic!.x, this.sim.panic!.z, null);

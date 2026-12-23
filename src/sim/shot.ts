@@ -6,6 +6,15 @@ interface Target {
   x: number;
   z: number;
   alive: boolean;
+  /** Senza, è una pecora. */
+  shape?: TargetShape;
+}
+
+/** Un corpo per i colpi: un uovo largo `radius`, con questo centro e mezza altezza (m). */
+export interface TargetShape {
+  y: number;
+  half: number;
+  radius: number;
 }
 
 /** Punto da cui parte la linea di un colpo. */
@@ -15,7 +24,7 @@ export interface ShotOrigin {
   z: number;
 }
 
-/** Il corpo di una pecora per i colpi: un uovo largo `hitRadius`, con questo centro e mezza altezza (m). */
+/** Il corpo di una pecora per i colpi: largo `hitRadius`, con questo centro e mezza altezza (m). */
 const BODY_Y = 0.75;
 const BODY_HALF = 0.8;
 
@@ -46,7 +55,7 @@ export function shotOrigin(s: { x: number; z: number }, from?: ShotOrigin | null
 
 /**
  * Un colpo lungo la linea che parte da `from` in direzione `yaw` e sale di `slope`
- * metri ogni metro: prende la prima pecora o il primo oggetto, o finisce a terra.
+ * metri ogni metro: prende la prima pecora, il cane o il primo oggetto, o finisce a terra.
  * La usano sia la simulazione sia il mirino, che così promette solo ciò che il
  * colpo farà davvero. `shooter` non può colpire se stesso.
  */
@@ -60,16 +69,18 @@ export function traceShot(
   let { dist } = stop;
   let hitId: number | null = null;
   // Incrocio fra la linea e l'uovo, con l'altezza riportata alla scala della larghezza.
-  const k = hitRadius / BODY_HALF;
-  const up = slope * k;
-  const a = 1 + up * up;
-  const ry = (from.y - BODY_Y) * k;
+  const sheep: TargetShape = { y: BODY_Y, half: BODY_HALF, radius: hitRadius };
   for (const o of targets) {
     if (o.id === shooter || !o.alive) continue;
+    const { y, half, radius } = o.shape ?? sheep;
+    const k = radius / half;
+    const up = slope * k;
+    const a = 1 + up * up;
+    const ry = (from.y - y) * k;
     const rx = from.x - o.x;
     const rz = from.z - o.z;
     const b = rx * dx + rz * dz + ry * up;
-    const disc = b * b - a * (rx * rx + rz * rz + ry * ry - hitRadius * hitRadius);
+    const disc = b * b - a * (rx * rx + rz * rz + ry * ry - radius * radius);
     if (disc < 0) continue;
     const root = Math.sqrt(disc);
     if (-b + root < 0) continue;

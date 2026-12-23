@@ -102,6 +102,14 @@ export function playShot(sfx: Sfx, renderer: GameRenderer, hints: ShotHints, e: 
   if (other) hints.add(e.id, e.x, e.z);
 }
 
+/** Il cane è stato abbattuto. Restituisce l'avviso da mostrare. */
+export function playDogDown(sfx: Sfx, renderer: GameRenderer, e: Extract<SimEvent, { type: 'dogDown' }>, selfId: number | null): string {
+  sfx.hush();
+  sfx.poof(e.x, e.z);
+  renderer.fx.woolPuff(e.x, e.z, 20, 0.7, 1.1, 0x4a4650);
+  return e.by === selfId ? 'Hai colpito il cane! Nessuno abbaia più' : 'Il cane è stato colpito: nessuno abbaia più';
+}
+
 /** Un colpo ha rovinato o distrutto un oggetto. `world` ne conosce già i danni. */
 export function playDamage(sfx: Sfx, renderer: GameRenderer, world: World, e: Extract<SimEvent, { type: 'damage' }>): void {
   const p = world.props[e.prop];

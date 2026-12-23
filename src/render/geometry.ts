@@ -81,13 +81,13 @@ function shade(geo: THREE.BufferGeometry, fn: ColorFn): THREE.BufferGeometry {
 }
 
 /** Riusa i vertici uguali: la scheda grafica ne calcola molti di meno. */
-function share(g: THREE.BufferGeometry): THREE.BufferGeometry {
+export function share(g: THREE.BufferGeometry): THREE.BufferGeometry {
   const m = mergeVertices(g, 1e-4);
   m.computeBoundingSphere();
   return m;
 }
 
-function ball(color: number, x: number, y: number, z: number, rx: number, ry: number, rz: number, detail = 1): THREE.BufferGeometry {
+export function ball(color: number, x: number, y: number, z: number, rx: number, ry: number, rz: number, detail = 1): THREE.BufferGeometry {
   return paint(at(smoothSphere(detail), x, y, z, 0, 0, 0, rx, ry, rz), color);
 }
 
@@ -163,7 +163,7 @@ function woolBlob(rx: number, ry: number, rz: number, curls: number, detail: num
 type Section = [z: number, cy: number, rx: number, ry: number];
 
 /** Superficie liscia che unisce sezioni ellittiche lungo Z. */
-function loft(sections: Section[], seg: number, color: ColorFn): THREE.BufferGeometry {
+export function loft(sections: Section[], seg: number, color: ColorFn): THREE.BufferGeometry {
   const pos: number[] = [];
   const idx: number[] = [];
   for (const [z, cy, rx, ry] of sections) {
@@ -197,7 +197,7 @@ function loft(sections: Section[], seg: number, color: ColorFn): THREE.BufferGeo
   return shade(g, color);
 }
 
-const solid = (hex: number): ColorFn => {
+export const solid = (hex: number): ColorFn => {
   const c = new THREE.Color(hex);
   return () => c;
 };
