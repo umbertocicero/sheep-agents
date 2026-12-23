@@ -262,6 +262,10 @@ export const CONFIG = {
       nearDist: 2.5,
     },
     cues: {
+      /** Sotto questa velocità una pecora è ferma, sopra l'altra corre, sopra `walkingSpeed` cammina (m/s). */
+      stillSpeed: 0.8,
+      runningSpeed: 3.2,
+      walkingSpeed: 0.5,
       lateReaction: 16,
       wrongPanic: 8,
       /** Correre verso lo sparo sopra questa velocità è strano (m/s). */
