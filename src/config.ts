@@ -152,8 +152,27 @@ export const CONFIG = {
     intervalMax: 40,
     firstEventMin: 16,
     firstEventMax: 24,
+    /** Chi è vicino allo spavento reagisce da sé, con questo ritardo (s). */
     reactionMin: 0.2,
     reactionMax: 0.9,
+    /** Entro questa distanza dallo spavento si reagisce da sé (m); le altre imitano le vicine. */
+    directRadius: 7,
+    /** Quante almeno reagiscono da sé: uno sparo da fuori dal recinto è lontano da tutte. */
+    directMin: 4,
+    /** Il tuono non ha un punto: parte da poche pecore a caso. */
+    thunderDirect: 0.12,
+    /** Imita chi corre entro questa distanza (m) e sopra questa velocità (m/s), con questo ritardo (s). */
+    copyRadius: 5,
+    copySpeed: 1.6,
+    copyMin: 0.15,
+    copyMax: 0.6,
+    /** Di quanto la direzione copiata può scostarsi dalla fuga giusta (rad). */
+    copyTurn: 1.2,
+    /** Ha sentito il rumore ma non vede correre nessuno: dopo questo tempo scappa lo stesso (s). */
+    aloneMin: 2.2,
+    aloneMax: 2.7,
+    /** Chi è stato raggiunto tardi corre comunque almeno così (s). */
+    minRun: 2,
     dumbFraction: 0.05,
     dumbDelayMin: 1.8,
     dumbDelayMax: 4,
