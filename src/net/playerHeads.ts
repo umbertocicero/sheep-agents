@@ -41,7 +41,7 @@ export function sheepHead(color: number, out = false): SVGSVGElement {
   return svg;
 }
 
-/** Elenco delle persone in partita: chi viene eliminato resta, sbarrato. */
+/** Elenco delle persone in partita: chi viene eliminato o esce resta, sbarrato; chi è scollegato lampeggia. */
 export class PlayerStrip {
   private readonly rows = new Map<number, HTMLElement>();
 
@@ -50,10 +50,10 @@ export class PlayerStrip {
   sync(room: RoomInfo): void {
     const playing = room.players.filter((p) => !p.waiting);
     for (const [id, row] of this.rows) {
-      // Chi perde e poi esce dalla stanza resta sbarrato fino alla fine.
       if (playing.some((p) => p.id === id) || row.classList.contains('out')) continue;
-      row.remove();
-      this.rows.delete(id);
+      row.classList.remove('away');
+      row.classList.add('out');
+      row.setAttribute('aria-label', `${row.querySelector('span')!.textContent}, uscito`);
     }
     for (const p of playing) {
       let row = this.rows.get(p.id);
@@ -68,7 +68,9 @@ export class PlayerStrip {
         this.list.append(row);
       }
       row.classList.toggle('out', p.out);
-      row.setAttribute('aria-label', p.out ? `${p.name}, eliminato` : p.name);
+      const away = !p.online && !p.out;
+      row.classList.toggle('away', away);
+      row.setAttribute('aria-label', p.out ? `${p.name}, eliminato` : away ? `${p.name}, scollegato` : p.name);
     }
     this.list.style.setProperty('--n', String(this.rows.size));
   }

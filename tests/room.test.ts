@@ -288,6 +288,58 @@ describe('partita online', () => {
     expect(b3.last('match')!.sheep).toBe(null);
   });
 
+  it('chi tace o cade lampeggia per tutti, la sua pecora si muove da sola, e al ritorno la riprende', () => {
+    for (const closes of [true, false]) {
+      const bed = new Bed();
+      const [a, b] = ['Anna', 'Bruno', 'Carla'].map((n) => bed.join(n));
+      bed.start(a);
+      const sb = b.last('match')!.sheep!;
+      const sim = (bed.room as unknown as { sim: Simulation }).sim;
+      const online = () => a.room.players.map((p) => p.online);
+      sim.sheep[sb].agent!.kills = 1;
+      // Un attimo senza rete non si nota.
+      bed.alive.delete(b);
+      if (closes) b.drop();
+      bed.run(1);
+      expect(online()).toEqual([true, true, true]);
+      bed.run(NET.silentNeutral);
+      expect(online()).toEqual([true, false, true]);
+      const from = { x: sim.sheep[sb].x, z: sim.sheep[sb].z };
+      let moved = 0;
+      sim.triggerPanic('thunder');
+      bed.run(15, () => (moved = Math.max(moved, Math.hypot(sim.sheep[sb].x - from.x, sim.sheep[sb].z - from.z))));
+      expect(moved).toBeGreaterThan(1);
+      expect(a.room.phase).toBe('playing');
+      expect(a.snaps.at(-1)!.agentsAlive).toBe(3);
+      if (closes) expect(bed.join('Bruno', b.token).last('match')!.sheep).toBe(sb);
+      else {
+        bed.alive.add(b);
+        bed.run(1.1);
+      }
+      expect(online()).toEqual([true, true, true]);
+      expect(a.room.players[1].waiting).toBe(false);
+      expect(sim.sheep[sb].brain).toBe(null);
+      expect(sim.sheep[sb].agent!.kills).toBe(1);
+    }
+  });
+
+  it('chi non torna esce dopo 30 s; se spariscono tutti la partita finisce', () => {
+    const bed = new Bed();
+    const [a, b, c] = ['Anna', 'Bruno', 'Carla'].map((n) => bed.join(n));
+    bed.start(a);
+    bed.alive.delete(b);
+    bed.run(NET.matchGrace - 1);
+    expect(a.room.players[1]).toMatchObject({ online: false, waiting: false });
+    bed.run(2.5);
+    expect(a.room.players[1]).toMatchObject({ online: false, waiting: true });
+    expect(a.room.phase).toBe('playing');
+    bed.alive.delete(a);
+    bed.alive.delete(c);
+    a.drop();
+    bed.run(NET.matchGrace + 2);
+    expect(bed.room.phase).toBe('lobby');
+  });
+
   it('gli agenti sono solo le persone collegate', () => {
     for (const n of [2, 3, NET.maxPlayers]) {
       const bed = new Bed();

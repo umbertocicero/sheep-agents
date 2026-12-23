@@ -239,6 +239,27 @@ button {
   text-decoration: line-through 2px var(--red);
 }
 
+/* Scollegato: lampeggia finché non torna o non scade il tempo. */
+#players li.away {
+  animation: away 1s steps(1) infinite;
+}
+
+#players li.away::after {
+  content: 'scollegato';
+  padding: 0.15em 0.5em;
+  background: var(--red);
+  border-radius: 999px;
+  color: #fff;
+  font-size: 0.8em;
+}
+
+@keyframes away {
+  50% {
+    background: #cfc6b8;
+    opacity: 0.4;
+  }
+}
+
 @keyframes fallen {
   30% {
     transform: scale(1.18) rotate(-4deg);
@@ -1294,6 +1315,11 @@ input[type='text'] {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  #players li.away {
+    animation: none;
+    opacity: 0.6;
+  }
+
   #tut-track {
     transition: none;
   }
