@@ -560,15 +560,15 @@ describe('partita online', () => {
     const b = bed.join('Bruno');
     bed.start(a);
     expect(a.last('match')!.damage!.every((n) => n === 0)).toBe(true);
-    // Mira a caso finché un colpo non finisce contro qualcosa.
     const damaged = (p: Phone) => p.messages.flatMap((m) => (m.t === 'ev' ? m.e : [])).filter((e) => e.type === 'damage');
-    for (let i = 0; i < 40 && !damaged(b).length; i++) {
-      a.tell({ ...still(i * 30, FLAG.aim), y: i, a: i });
-      bed.run(0.8);
-      a.tell({ ...still(i * 30 + 24, FLAG.aim | FLAG.fire), y: i, a: i });
-      bed.run(0.2);
-      if (a.room.phase !== 'playing') break;
-    }
+    // Contro il recinto, con lo sguardo verso fuori: nessuna pecora in mezzo.
+    const sim = (bed.room as unknown as { sim: Simulation }).sim;
+    const x = sim.world.halfW - 1;
+    Object.assign(sim.sheep[a.last('match')!.sheep!], { x, z: 6, px: x, pz: 6 });
+    a.tell({ ...still(1, FLAG.aim), y: Math.PI / 2, a: Math.PI / 2 });
+    bed.run(0.8);
+    a.tell({ ...still(25, FLAG.aim | FLAG.fire), y: Math.PI / 2, a: Math.PI / 2 });
+    bed.run(0.2);
     const seen = damaged(b);
     expect(seen.length).toBeGreaterThan(0);
     expect(damaged(a)).toEqual(seen);
