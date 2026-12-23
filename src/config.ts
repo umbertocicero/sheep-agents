@@ -211,9 +211,33 @@ export const CONFIG = {
       noticeBase: 0.2,
       noticePerMeter: 0.04,
     },
+    /** Dopo uno sparo altrui: pesi con cui ogni bot sceglie se mimetizzarsi, indagare o rincorrere. */
+    shotPlan: {
+      blend: 0.9,
+      investigate: 0.6,
+      investigateBold: 0.4,
+      chaseBold: 0.6,
+      chaseNear: 0.7,
+      chaseSaw: 0.4,
+      chaseLate: 0.2,
+      noise: 0.6,
+      /** Entro quanto uno sparo invoglia a rincorrere (m). */
+      nearDist: 24,
+      /** Errore nel capire da dove arriva, in parte della distanza. */
+      hearingError: 0.08,
+      chaseTime: 7,
+      investigateTime: 26,
+      /** Si ferma a questa distanza dal punto e si guarda intorno (m, s, rad). */
+      arriveDist: 5,
+      scanTime: 3,
+      scanAngle: 0.9,
+      scanSpeed: 2.2,
+    },
     cues: {
       lateReaction: 16,
       wrongPanic: 8,
+      /** Correre verso lo sparo sopra questa velocità è strano (m/s). */
+      towardShotSpeed: 3,
       calmRunning: 10,
       staring: 7,
       stareTime: 2.5,
