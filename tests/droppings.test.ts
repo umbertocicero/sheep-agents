@@ -19,9 +19,15 @@ describe('cacca a pallini', () => {
     const times = Array.from({ length: 50 }, (_, i) => dropTime(i, 0));
     expect(Math.min(...times)).toBeGreaterThanOrEqual(0);
     expect(Math.max(...times)).toBeLessThan(PERIOD);
-    expect(new Set(times.map((t) => Math.round(t))).size).toBeGreaterThan(15);
+    // Mai due insieme: tra una pecora e la successiva passa sempre un po'.
+    times.sort((a, b) => a - b);
+    for (let i = 1; i < times.length; i++) expect(times[i] - times[i - 1]).toBeGreaterThan(0.8);
     const at = dropTime(0, 0);
     expect(run(new Droppings(1), 1, 0, at + 2).peak).toBe(PELLETS);
+  });
+
+  it('a terra ce n\'è poca per volta', () => {
+    expect(run(new Droppings(50), 50, 0, PERIOD * 2).peak).toBeLessThanOrEqual(14 * PELLETS);
   });
 
   it('dopo un po\' svanisce dal terreno', () => {

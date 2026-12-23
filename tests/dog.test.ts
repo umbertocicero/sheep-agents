@@ -125,4 +125,24 @@ describe('cane', () => {
     expect(net.dog.alive).toBe(false);
     expect(net.dog.deathTime).toBeGreaterThan(0);
   });
+
+  it('da fermo si volta verso il gregge con un giro morbido, poi resta fermo', () => {
+    const sim = new Simulation({ seed: 3, mode: flockOnly, scheduledEvents: false });
+    const { dog } = sim;
+    for (let i = 0; i < 60; i++) sim.step([]);
+    Object.assign(dog, { resting: true, until: 1e9, vx: 0, vz: 0, yaw: dog.yaw + Math.PI * 0.9 });
+    const turn = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b)) * 30;
+    let before = 0;
+    let total = 0;
+    for (let i = 0; i < 90; i++) {
+      sim.step([]);
+      const rate = turn(dog.yaw, dog.pyaw);
+      expect(Math.abs(rate)).toBeLessThanOrEqual(sim.cfg.dog.standTurn + 0.01);
+      if (i > 0) expect(Math.abs(rate - before)).toBeLessThanOrEqual(sim.cfg.dog.turnAccel / 30 + 0.01);
+      total += Math.abs(rate) / 30;
+      before = rate;
+    }
+    expect(total).toBeGreaterThan(1);
+    expect(Math.abs(before)).toBeLessThan(0.05);
+  });
 });

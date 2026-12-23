@@ -1504,8 +1504,6 @@ input[type='text'] {
   inset: 0;
   z-index: 50;
   background: linear-gradient(transparent 92%, var(--grass)), url('./assets/tutorial/ruota.webp') bottom / cover var(--grass);
-  /* Dalla schermata Home l'iPhone lascia scoperta una striscia sotto la pagina: il prato prosegue anche lì. */
-  box-shadow: 0 100px 0 var(--grass);
   color: var(--cream);
   display: none;
   text-align: center;
@@ -1597,12 +1595,27 @@ input[type='text'] {
 }
 
 @media (orientation: portrait) and (pointer: coarse) {
-  html {
+  /* Dalla schermata Home l'iPhone lascia una striscia sotto la pagina, tinta con lo sfondo di body: qui è prato. */
+  html,
+  body {
     background: #9cbd3b;
   }
 
   #rotate {
     display: block;
+  }
+
+  /* La striscia nasce da html fisso, più basso dello schermo. Senza barre del browser 100vh è lo schermo intero. */
+  html.installed,
+  .installed body {
+    position: static;
+    height: 100vh;
+  }
+
+  .installed #rotate {
+    position: absolute;
+    bottom: auto;
+    height: 100vh;
   }
 }
 
