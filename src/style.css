@@ -1246,6 +1246,7 @@ input[type='text'] {
 #tutorial {
   /* Colonna laterale: ci stanno la freccia e, in basso, Salta. */
   --side: 92px;
+  --dots: 21px;
   gap: 14px;
 }
 
@@ -1299,9 +1300,10 @@ input[type='text'] {
   left: 0;
   right: 0;
   bottom: 0;
-  height: 21%;
-  min-height: 48px;
-  padding: 0 12px 10px;
+  height: 22%;
+  min-height: 60px;
+  /* In basso c'è la riga dei puntini: testo e pulsanti non la toccano. */
+  padding: 4px 12px var(--dots);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1350,10 +1352,12 @@ input[type='text'] {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 5px;
+  bottom: 0;
+  height: var(--dots);
   display: flex;
+  align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 8px;
   pointer-events: none;
 }
 
