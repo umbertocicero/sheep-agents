@@ -91,6 +91,9 @@ try {
   await bruno.page.keyboard.down('KeyW');
   await bruno.page.waitForTimeout(1500);
   await bruno.page.keyboard.up('KeyW');
+  await anna.page.keyboard.press('KeyB');
+  check(await anna.page.waitForFunction(() => document.querySelector('#tell.on')?.textContent === 'Stai ballando', null, { timeout: 10000 })
+    .then(() => true, () => false), 'chi balla legge che si sta tradendo');
   await anna.page.screenshot({ path: `${out}/3-partita.png` });
 
   // Carla arriva tardi, con il telefono in tedesco: per lei il gioco è in inglese.

@@ -412,6 +412,62 @@ button {
   opacity: 1;
 }
 
+/* Cosa ti rende sospetto, mentre succede: piccola e in basso, tra joystick e pulsanti, lontana dalla pecora. */
+#tell {
+  position: absolute;
+  left: 50%;
+  bottom: calc(10px + var(--sb));
+  transform: translate(-50%, 6px);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 12px 3px 8px;
+  background: rgba(58, 42, 30, 0.82);
+  border-radius: 999px;
+  color: #ffd84a;
+  font-size: 14px;
+  font-weight: 800;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.2s, transform 0.2s;
+}
+
+#tell::before {
+  content: '!';
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #ffd84a;
+  color: var(--wood);
+  font-weight: 900;
+}
+
+#tell.on {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+/* Sopra la fila dei tasti. */
+.pc #tell {
+  bottom: 66px;
+  font-size: 16px;
+}
+
+/* Su telefono i pulsanti e il bordo dell'isola si prendono la destra: un po' più a sinistra. */
+body:not(.pc) #tell {
+  left: calc(50% - 40px - var(--sr) / 2);
+}
+
+@media (max-width: 700px) {
+  body:not(.pc) #tell {
+    right: calc(268px + var(--sr));
+    left: auto;
+    transform: none;
+  }
+}
+
 /* Da dove arriva uno sparo: una lunetta sottile attorno al centro, che resta libero. --a è la direzione. */
 #hints div {
   --r: 31dvh;
@@ -1104,9 +1160,15 @@ input[type='text'] {
   box-shadow: inset 0 0 0 2px var(--wood);
 }
 
+.standings li.gone:not(.winner) {
+  background: none;
+  box-shadow: inset 0 0 0 2px #f1dfbd;
+}
+
+/* Il nome si legge per intero finché può: va a capo prima il resto. */
 .standings .who {
-  flex: 1 1 0;
-  min-width: 0;
+  flex: none;
+  max-width: 60%;
 }
 
 .standings .name {
@@ -1122,6 +1184,9 @@ input[type='text'] {
 }
 
 .standings .did {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: right;
   font-size: 13px;
   font-weight: 600;
 }
@@ -1871,7 +1936,6 @@ input[type='text'] {
   .standings .did {
     font-size: 12px;
     line-height: 1.1;
-    text-align: right;
   }
 }
 
@@ -1891,7 +1955,6 @@ input[type='text'] {
   .standings:has(li:nth-child(7)) .did {
     font-size: 12px;
     line-height: 1.1;
-    text-align: right;
   }
 }
 
