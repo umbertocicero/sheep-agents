@@ -127,7 +127,7 @@
       <div class="card scroll">
         <h2 id="results-title"></h2>
         <p id="results-reason"></p>
-        <ul id="results-agents"></ul>
+        <ul id="results-agents" class="standings"></ul>
         <div class="row">
           <button class="primary" id="results-again">Play again</button>
           <button id="results-room">Back to the room</button>
@@ -215,13 +215,15 @@
       <div class="card scroll end-card">
         <h2 id="end-title"></h2>
         <p id="end-reason"></p>
-        <div id="end-stats"></div>
-        <h3>What gave you away</h3>
-        <ul id="end-mistakes"></ul>
+        <ul id="end-agents" class="standings"></ul>
         <div class="row">
           <button class="primary" id="again">Play again</button>
           <button id="to-menu">Menu</button>
         </div>
+        <details id="end-why">
+          <summary>What gave you away</summary>
+          <ul id="end-mistakes"></ul>
+        </details>
         <p class="hint" id="end-seed"></p>
       </div>
     </div>

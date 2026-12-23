@@ -3,10 +3,10 @@ import { Sfx } from './audio/sfx';
 import { cloneConfig, type Difficulty } from './config';
 import { Freshness } from './game/freshness';
 import { setupFullscreen } from './game/fullscreen';
-import { fmtTime, type Hud } from './game/hud';
-import { pointsLabel } from './game/texts';
+import { type Hud } from './game/hud';
 import { Tutorial } from './game/tutorial';
 import { Match, type MatchSummary } from './game/match';
+import { paintStandings } from './net/standings';
 import { CUE_LABEL } from './game/coach';
 import { tr, translatePage } from './i18n';
 import { watchDevice } from './input/device';
@@ -15,7 +15,6 @@ import { OnlineUi } from './net/onlineUi';
 import { GameRenderer } from './render/renderer';
 import type { GameMode } from './sim/modes/gameMode';
 import { randomSeed } from './sim/rng';
-import { points } from './sim/score';
 import { Simulation } from './sim/simulation';
 import { PANIC_KINDS, type PanicKind } from './sim/types';
 import { World } from './sim/world';
@@ -339,13 +338,7 @@ function showEnd(s: MatchSummary): void {
     reason = `${tr('You ended up with your hooves in the air.', 'Sei finito a zampe all’aria.')}${after[s.result.reason] ?? ''}`;
   }
   $('end-reason').textContent = reason;
-  $('end-stats').innerHTML = [
-    pointsLabel(points(s)),
-    `${tr('Survived', 'Sopravvissuto')} ${fmtTime(s.survived)}`,
-    `${tr('Agents eliminated', 'Agenti eliminati')} ${s.kills}`,
-    `${tr('Shots fired', 'Colpi sparati')} ${s.shotsUsed}`,
-    `${tr('Innocent sheep', 'Pecore innocenti')} ${s.innocent}`,
-  ].map((x) => `<span>${x}</span>`).join('');
+  paintStandings($('end-agents'), s.standings);
   const items: string[] = [];
   if (s.died && s.opinion.topCue) {
     items.push(`<li><b>${tr('Main clue for the bots:', 'Indizio principale per i bot:')} ${CUE_LABEL[s.opinion.topCue]}</b></li>`);
@@ -364,8 +357,15 @@ function showEnd(s: MatchSummary): void {
   if (items.length === 0) items.push('<li class="good">' + tr('Perfect disguise: no obvious mistakes!', 'Mimetizzazione perfetta: nessun errore evidente!') + '</li>');
   $('end-mistakes').innerHTML = items.join('');
   $('end-seed').textContent = `Seed ${s.seed} · ${tr('bots', 'bot')}: ${DIFFICULTY_LABEL[s.difficulty]}`;
+  $<HTMLDetailsElement>('end-why').open = false;
   show('end', true);
+  $('end').querySelector('.card')!.scrollTop = 0;
 }
+// Aperto, il dettaglio va portato in vista: su un telefono sta sotto il bordo della scheda.
+$('end-why').addEventListener('toggle', (e) => {
+  const box = e.currentTarget as HTMLDetailsElement;
+  if (box.open) box.scrollIntoView({ block: 'start' });
+});
 $('again').addEventListener('click', () => {
   sfx.ui();
   startMatch();

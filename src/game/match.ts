@@ -5,6 +5,7 @@ import { cloneConfig, type Config, type Difficulty } from '../config';
 import { tr } from '../i18n';
 import type { Input } from '../input/input';
 import { PLAYER_COLORS, PlayerStrip } from '../net/playerHeads';
+import type { Standing } from '../net/standings';
 import { NO_AIM, type AimProbe, type GameRenderer } from '../render/renderer';
 import { isJumping } from '../sim/jump';
 import { clamp, yawOf } from '../sim/math';
@@ -28,11 +29,7 @@ export interface MatchSummary {
   draw: boolean;
   /** Eliminato prima della fine. */
   died: boolean;
-  survived: number;
-  kills: number;
-  innocent: number;
-  shotsUsed: number;
-  aims: number;
+  standings: Standing[];
   mistakes: string[];
   opinion: ReturnType<Coach['botOpinions']>;
   killerWasAgent: boolean;
@@ -45,6 +42,9 @@ const BOT_NAMES = [
   tr('Flake', 'Fiocco'), tr('Cloud', 'Nuvola'), tr('Curly', 'Ricciolo'), tr('Fluffy', 'Batuffolo'),
   tr('Clover', 'Trifoglio'), tr('Lacey', 'Merletto'), tr('Hoofy', 'Zoccolo'), tr('Button', 'Bottone'),
 ];
+
+/** Millisecondi per fotogramma dedicati a finire in fretta la partita. */
+const RUSH_MS = 40;
 
 /** Una partita: collega simulazione, bot, input, rendering, audio e HUD. */
 export class Match {
@@ -60,6 +60,8 @@ export class Match {
   private acc = 0;
   paused = false;
   finished = false;
+  /** Da eliminato ha chiesto i risultati: il resto della partita si gioca in fretta, senza suoni, per sapere chi vince. */
+  private skipping = false;
   private toastUntil = 0;
   private wall = 0;
   private aimProbe: AimProbe = NO_AIM;
@@ -113,14 +115,18 @@ export class Match {
     this.updateHud(true);
   }
 
-  /** Lo stesso elenco dell'online: chi gioca per primo, poi i bot, con i punti di ciascuno. */
-  private syncStrip(): void {
+  /** Gli agenti nell'ordine dell'elenco: chi gioca per primo, poi i bot. */
+  private agentRows() {
     const row = (id: number, name: string, color: number) => {
       const { alive, agent } = this.sim.sheep[id];
-      const me = id === this.sim.playerId;
-      return { id, name, color, me, out: !alive, away: false, points: points({ kills: agent!.kills, innocent: agent!.innocentHits }) };
+      return { id, name, color, me: id === this.sim.playerId, out: !alive, kills: agent!.kills, innocent: agent!.innocentHits };
     };
-    this.strip.sync([row(this.sim.playerId, tr('You', 'Tu'), 0), ...this.bots.map((b, i) => row(b.id, this.names[i], i + 1))]);
+    return [row(this.sim.playerId, tr('You', 'Tu'), 0), ...this.bots.map((b, i) => row(b.id, this.names[i], i + 1))];
+  }
+
+  /** Lo stesso elenco dell'online, con i punti di ciascuno. */
+  private syncStrip(): void {
+    this.strip.sync(this.agentRows().map((r) => ({ ...r, away: false, points: points(r) })));
   }
 
   private playerCommand(firstSub: boolean): Command {
@@ -191,10 +197,11 @@ export class Match {
     const p = this.sim.player!;
     if (!this.paused && !this.finished) {
       if (p.alive) this.aimProbe = this.renderer.aimProbe(this.sim, p.id, p.agent!.aimT > 0);
+      const rushEnd = performance.now() + RUSH_MS;
       this.acc += Math.min(dt, 0.25);
       let first = true;
       let steps = 0;
-      while (this.acc >= this.sim.dt && steps < 5) {
+      while (this.skipping ? performance.now() < rushEnd : this.acc >= this.sim.dt && steps < 5) {
         const cmds: Command[] = p.alive ? [this.playerCommand(first)] : [];
         first = false;
         for (const b of this.bots) {
@@ -203,9 +210,9 @@ export class Match {
         }
         const events = this.sim.step(cmds);
         this.coach.tick();
-        this.handleEvents(events);
+        if (!this.skipping) this.handleEvents(events);
         if (events.some((e) => e.type === 'eliminated')) this.syncStrip();
-        this.acc -= this.sim.dt;
+        if (!this.skipping) this.acc -= this.sim.dt;
         steps++;
         if (this.sim.result) {
           this.finish(this.sim.result);
@@ -305,8 +312,9 @@ export class Match {
 
   /** Da eliminato: salta ai risultati senza aspettare la fine. */
   stopWatching(): void {
-    if (!this.spectator.active || this.finished) return;
-    this.finish({ winnerId: null, draw: false, reason: 'player-eliminated', endedAt: this.sim.time });
+    if (!this.spectator.active || this.finished || this.skipping) return;
+    this.skipping = true;
+    this.toast(tr('Finishing the match…', 'Finisco la partita…'), 30);
   }
 
   private toast(msg: string, secs: number): void {
@@ -361,14 +369,16 @@ export class Match {
     const killer = p.alive ? null : this.sim.sheep[p.killedBy];
     const summary: MatchSummary = {
       result, playerId: p.id, playerWon, draw: result.draw && p.alive, died: !p.alive,
-      survived: p.alive ? result.endedAt : p.deathTime,
-      kills: a.kills, innocent: a.innocentHits, shotsUsed: a.shotsFired, aims: this.coach.aims,
+      standings: this.agentRows().map(({ id, name, color, me, out, kills, innocent }) => ({
+        name, color, you: me, alive: !out, left: false, kills, innocent, winner: id === result.winnerId,
+      })),
       mistakes, opinion: this.lastOpinion ?? this.coach.botOpinions(this.bots), killerWasAgent: !!killer?.agent,
       seed: this.seed, difficulty: this.difficulty,
     };
     this.input.aimToggle = false;
+    if (this.skipping) this.hud.toast.classList.remove('on');
     // Lascia vedere l'ultimo colpo, o la propria caduta, prima dei risultati.
-    const wait = result.reason === 'player-eliminated' ? 0 : !p.alive && this.sim.time - p.deathTime < 1 ? 2200 : 1200;
+    const wait = this.skipping ? 0 : !p.alive && this.sim.time - p.deathTime < 1 ? 2200 : 1200;
     setTimeout(() => this.onEnd?.(summary), wait);
   }
 

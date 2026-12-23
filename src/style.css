@@ -898,7 +898,7 @@ input[type='text'] {
 }
 
 #lobby-players,
-#results-agents {
+.standings {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -1014,18 +1014,57 @@ input[type='text'] {
   margin: 0;
 }
 
-#results-agents li {
+.standings {
   display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 1px 0;
+  flex-direction: column;
+  gap: 4px;
 }
 
-#results-agents li > :last-child {
+.standings li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 11px 2px 4px;
+  border-radius: 10px;
+  background: #f1dfbd;
+}
+
+.standings li.winner {
+  background: #ffdf6b;
+  box-shadow: inset 0 0 0 2px var(--wood);
+}
+
+.standings .who {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.standings .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.standings .cup {
+  flex: none;
+  height: 24px;
+  aspect-ratio: 1;
+}
+
+.standings .did {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.standings .pts {
+  flex: none;
+  min-width: 58px;
+  font-weight: 900;
   text-align: right;
 }
 
-#results-agents li.me {
+.standings li.me .name,
+.standings li.me .pts {
   color: #a8510c;
 }
 
@@ -1460,20 +1499,41 @@ input[type='text'] {
   font-weight: 700;
 }
 
-#end-stats {
-  display: flex;
-  gap: 8px;
-  justify-content: center;
-  flex-wrap: wrap;
+#end-why summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 12px;
+  border: 2px solid var(--wood);
+  border-radius: 11px;
+  background: #fff;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+  list-style: none;
 }
 
-#end-stats span {
-  background: #fff;
-  border: 2px solid var(--wood);
-  border-radius: 10px;
-  padding: 3px 9px;
-  font-weight: 800;
-  font-size: 14px;
+#end-why summary::-webkit-details-marker {
+  display: none;
+}
+
+#end-why summary::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  margin-top: -4px;
+  border: solid var(--wood);
+  border-width: 0 2.5px 2.5px 0;
+  transform: rotate(45deg);
+}
+
+#end-why[open] summary::after {
+  margin-top: 4px;
+  transform: rotate(225deg);
+}
+
+#end-why[open] summary {
+  margin-bottom: 8px;
 }
 
 #end-mistakes {
@@ -1726,15 +1786,42 @@ input[type='text'] {
     line-height: 16px;
   }
 
-  #results .card {
+  #results .card,
+  .end-card {
     max-width: 760px;
   }
 
-  #results-agents {
+  .standings {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 2px 22px;
+    gap: 4px 8px;
     font-size: 14px;
+  }
+
+  .standings .did {
+    font-size: 12px;
+    line-height: 1.1;
+    text-align: right;
+  }
+}
+
+/* Con più di sei agenti la classifica va su due colonne: i pulsanti devono restare visibili. */
+@media (max-height: 460px) and (min-width: 560px) {
+  .card:has(.standings li:nth-child(7)) {
+    max-width: 760px;
+  }
+
+  .standings:has(li:nth-child(7)) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px 8px;
+    font-size: 15px;
+  }
+
+  .standings:has(li:nth-child(7)) .did {
+    font-size: 12px;
+    line-height: 1.1;
+    text-align: right;
   }
 }
 
