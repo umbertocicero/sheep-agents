@@ -18,7 +18,7 @@ import { HeadLook } from './headLook';
 import { Spectator } from './spectator';
 import { Trigger } from './trigger';
 import { agentDownText, innocentText } from './texts';
-import { fmtTime, paintHud, playDamage, playDogDown, playLanding, playPanic, playShot, type Hud } from './hud';
+import { fmtTime, paintHud, playDamage, playDogDown, playLanding, playPanic, playShot, playStorm, type Hud } from './hud';
 import { DirectionHints } from './directionHint';
 
 export interface MatchSummary {
@@ -49,6 +49,7 @@ const BOT_NAMES = [
 /** Una partita: collega simulazione, bot, input, rendering, audio e HUD. */
 export class Match {
   readonly sim: Simulation;
+  private readonly mode: ClassicMode;
   readonly bots: BotBrain[];
   readonly coach: Coach;
   readonly cfg: Config;
@@ -89,10 +90,11 @@ export class Match {
     this.head = new HeadLook(this.cfg);
     this.hints = new DirectionHints(hud.hints);
     this.spectator = new Spectator(this.cfg, renderer.rig);
+    this.mode = new ClassicMode(this.cfg.sim.matchDuration, this.cfg.flock.botAgents);
     this.sim = new Simulation({
       seed,
       config: this.cfg,
-      mode: new ClassicMode(this.cfg.sim.matchDuration, this.cfg.flock.botAgents),
+      mode: this.mode,
     });
     const diff = this.cfg.bots.difficulty[difficulty];
     this.bots = this.sim.agentIds
@@ -213,6 +215,7 @@ export class Match {
       if (steps === 5) this.acc = 0;
     }
 
+    this.renderer.stormy = this.storming;
     const alpha = this.paused || this.finished ? 1 : clamp(this.acc / this.sim.dt, 0, 1);
     const aimingVisual = !!p.agent && p.agent.aimT > 0 && p.alive;
     if (this.spectator.active) this.renderer.renderWatch(this.sim, alpha, dt, this.wall, this.spectator);
@@ -261,6 +264,11 @@ export class Match {
         case 'damage':
           playDamage(this.sfx, this.renderer, this.sim.world, e);
           break;
+        case 'storm':
+        case 'lightning':
+        case 'final':
+          playStorm(this.sfx, this.renderer, e, (msg) => this.toast(msg, 4));
+          break;
         case 'eliminated':
           fx.woolPuff(e.x, e.z, 26, 0.9, 1.2);
           this.sfx.poof(e.x, e.z);
@@ -307,12 +315,20 @@ export class Match {
     this.toastUntil = this.wall + secs;
   }
 
+  /** Tempo scaduto: cadono i fulmini o è in corso lo scontro finale. */
+  private get storming(): boolean {
+    return this.sim.time >= this.mode.duration - 1e-9;
+  }
+
   private updateHud(force: boolean): void {
     const sim = this.sim;
     const p = sim.player!;
     const a = p.agent!;
+    const { finalEnd } = this.mode.storm;
+    const agents = sim.aliveAgents().length;
     paintHud(this.hud, this.input, {
-      left: Math.max(0, sim.mode.duration - sim.time), agents: sim.aliveAgents().length,
+      left: Math.max(0, (finalEnd ?? this.mode.duration) - sim.time), agents,
+      flock: this.storming && finalEnd === null ? sim.sheep.filter((s) => s.alive).length - agents : null,
       aiming: a.aimT > 0,
       ready: a.aimT >= this.cfg.agent.drawTime - 1e-6, alive: p.alive, dancing: p.dance > 0,
       onTarget: this.aimProbe.hitId !== null, queued: this.trigger.queued,

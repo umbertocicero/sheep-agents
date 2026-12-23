@@ -1,24 +1,18 @@
 import type { GameMode } from './gameMode';
-import { compareTally } from '../score';
-import type { Sheep, Simulation } from '../simulation';
+import { lastAgentResult } from './lastAgent';
+import type { Simulation } from '../simulation';
+import { Storm } from '../storm';
 import type { MatchResult } from '../types';
-
-/** A tempo scaduto vince, tra i vivi, chi è primo in classifica; se i primi sono pari è pareggio. */
-export function timeoutResult(alive: readonly Sheep[], endedAt: number): MatchResult {
-  const tally = (s: Sheep) => ({ kills: s.agent!.kills, innocent: s.agent!.innocentHits });
-  const [first, second] = [...alive].sort((a, b) => compareTally(tally(a), tally(b)));
-  if (compareTally(tally(first), tally(second)) === 0) return { winnerId: null, draw: true, reason: 'timeout-draw', endedAt };
-  return { winnerId: first.id, draw: false, reason: 'timeout-points', endedAt };
-}
 
 /**
  * "Ultimo agente": 1 giocatore + N bot nascosti nel gregge.
- * Vince l'ultimo agente vivo; a tempo scaduto chi ha più punti;
- * altrimenti pareggio. Se il giocatore viene eliminato i bot continuano e lui guarda.
+ * Le regole di fine partita sono in `lastAgentResult`. Se il giocatore viene eliminato i bot continuano e lui guarda.
  */
 export class ClassicMode implements GameMode {
   readonly id = 'classic';
   readonly name = 'Ultimo agente';
+
+  readonly storm = new Storm();
 
   constructor(readonly duration: number, private readonly bots: number) {}
 
@@ -29,11 +23,6 @@ export class ClassicMode implements GameMode {
   }
 
   evaluate(sim: Simulation): MatchResult | null {
-    const agents = sim.sheep.filter((s) => s.agent);
-    const alive = agents.filter((s) => s.alive);
-    const endedAt = sim.time;
-    if (alive.length === 1) return { winnerId: alive[0].id, draw: false, reason: 'last-standing', endedAt };
-    if (alive.length === 0) return { winnerId: null, draw: true, reason: 'all-dead', endedAt };
-    return sim.time >= this.duration - 1e-9 ? timeoutResult(alive, endedAt) : null;
+    return lastAgentResult(sim, this.duration, this.storm);
   }
 }

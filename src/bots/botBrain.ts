@@ -182,7 +182,7 @@ export class BotBrain {
 
     if (!this.plan) {
       if (this.rejoin(cmd, self, visibleAlive, now)) return cmd;
-      this.considerStalking(self, visibleAlive, now);
+      this.considerStalking(self, visibleAlive, now, view.onlyAgents);
     }
     if (this.plan) {
       // Passata la paura, chi indaga torna al passo verso il punto dello sparo.
@@ -275,9 +275,9 @@ export class BotBrain {
   }
 
   /** Se nessuno spara, si avvicina al passo al sospettato principale. */
-  private considerStalking(self: PublicSheep, vs: PublicSheep[], now: number): void {
+  private considerStalking(self: PublicSheep, vs: PublicSheep[], now: number, showdown: boolean): void {
     const h = this.cfg.bots.hunt;
-    if (now < this.nextStalk || now < this.cooldownUntil || this.restlessness(now) <= 0) return;
+    if (now < this.nextStalk || now < this.cooldownUntil || (!showdown && this.restlessness(now) <= 0)) return;
     this.nextStalk = now + h.stalkEvery * this.rng.range(0.7, 1.5);
     const top = this.topSuspect(vs);
     if (!top || top.rec.value < this.d.threshold * h.stalkFrom) return;
@@ -420,6 +420,11 @@ export class BotBrain {
       else if (gun) rec.gunT += dtSense;
       if (gun && rec.gunT >= this.noticeTime(self, v)) {
         if (now - rec.certainAt > 1) rec.cues.revealed += 100;
+        rec.certainAt = now;
+        rec.value = Math.max(rec.value, 150);
+      }
+      // Finite le pecore vere, chiunque altro è un agente.
+      if (view.onlyAgents) {
         rec.certainAt = now;
         rec.value = Math.max(rec.value, 150);
       }

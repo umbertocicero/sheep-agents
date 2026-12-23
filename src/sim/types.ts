@@ -94,7 +94,7 @@ export type SimEvent =
   | { type: 'damage'; prop: number; hits: number; x: number; y: number; z: number; dx: number; dz: number }
   /** L'agente `by` ha abbattuto il cane: da qui in poi nessuno abbaia più. */
   | { type: 'dogDown'; by: number; x: number; z: number }
-  /** Tempo scaduto online: comincia il temporale. */
+  /** Tempo scaduto: comincia il temporale. */
   | { type: 'storm' }
   /** Un fulmine cade su una pecora vera. */
   | { type: 'lightning'; x: number; z: number }
@@ -129,4 +129,6 @@ export interface BotView {
   self: PublicSheep & { aimT: number };
   visible: PublicSheep[];
   heard: HeardSound[];
+  /** Scontro finale: le pecore vere sono finite. Lo sanno tutti, anche le persone lo leggono a schermo. */
+  onlyAgents: boolean;
 }

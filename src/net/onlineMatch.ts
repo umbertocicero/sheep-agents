@@ -1,9 +1,9 @@
 import { bleatVoices } from '../audio/bleats';
 import type { Sfx } from '../audio/sfx';
-import { CONFIG, cloneConfig, type Config } from '../config';
+import { cloneConfig, type Config } from '../config';
 import { HeadLook } from '../game/headLook';
 import { agentDownText, innocentText } from '../game/texts';
-import { paintHud, playDamage, playDogDown, playLanding, playPanic, playShot, type Hud } from '../game/hud';
+import { paintHud, playDamage, playDogDown, playLanding, playPanic, playShot, playStorm, type Hud } from '../game/hud';
 import { DirectionHints } from '../game/directionHint';
 import { Spectator } from '../game/spectator';
 import { Trigger } from '../game/trigger';
@@ -355,18 +355,10 @@ export class OnlineMatch {
           this.toast(playDogDown(this.sfx, this.renderer, e, this.sheepId), 2.6);
           break;
         case 'storm':
-          this.toast(tr("Time's up! Lightning strikes the real sheep", 'Tempo scaduto! I fulmini colpiscono le pecore vere'), 4);
-          break;
         case 'lightning':
-          this.renderer.lightning(e.x, e.z);
-          this.sfx.lightning(e.x, e.z);
-          break;
         case 'final':
-          this.finalEnd = e.end;
-          this.toast(tr(
-            `Only agents left! ${CONFIG.storm.finalTime} seconds, then points decide`,
-            `Restano solo agenti! ${CONFIG.storm.finalTime} secondi, poi contano i punti`,
-          ), 4);
+          if (e.type === 'final') this.finalEnd = e.end;
+          playStorm(this.sfx, this.renderer, e, (msg) => this.toast(msg, 4));
           break;
         case 'eliminated':
           fx.woolPuff(e.x, e.z, 26, 0.9, 1.2);
