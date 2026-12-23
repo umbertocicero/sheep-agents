@@ -2,7 +2,7 @@ import type { Config } from '../config';
 import { clamp, type Vec2 } from './math';
 import type { Rng } from './rng';
 import type { PanicKind } from './types';
-import type { World } from './world';
+import { newSteer, type SteerMemory, type World } from './world';
 
 export interface NeighborLike {
   x: number;
@@ -42,6 +42,10 @@ export class CalmBrain {
   private headPitch = 0;
   private drinking = false;
   private straight = false;
+  private readonly steering = newSteer();
+  /** Quanto si è avvicinata alla meta, e quando: se è bloccata lascia perdere. */
+  private bestDist = Infinity;
+  private progressAt = 0;
 
   constructor(private readonly rng: Rng, private readonly cfg: Config) {}
 
@@ -123,6 +127,8 @@ export class CalmBrain {
       this.state = next;
       this.drinking = false;
       this.straight = false;
+      this.bestDist = Infinity;
+      this.progressAt = now;
 
       if (next === 'graze') {
         this.until = now + this.rng.range(b.grazeMin, b.grazeMax);
@@ -149,8 +155,13 @@ export class CalmBrain {
       const dx = this.tx - self.x;
       const dz = this.tz - self.z;
       const d = Math.hypot(dx, dz);
-      if (d < 0.45 || now > this.until) {
-        if (this.state === 'drink') {
+      if (d < this.bestDist - 0.25) {
+        this.bestDist = d;
+        this.progressAt = now;
+      }
+      const blocked = now - this.progressAt > b.giveUpTime;
+      if (d < 0.45 || now > this.until || blocked) {
+        if (this.state === 'drink' && !blocked) {
           this.drinking = true;
           this.until = now + this.rng.range(b.drinkMin, b.drinkMax);
         } else {
@@ -159,7 +170,7 @@ export class CalmBrain {
         }
       } else if (d > 1e-4) {
         const sp = f.walkSpeed * this.speedF * clamp(d / 0.8, 0.35, 1);
-        const [ox, oz] = world.avoid(self.x, self.z, (dx / d) * sp, (dz / d) * sp, this.tx, this.tz);
+        const [ox, oz] = world.steer(this.steering, self.x, self.z, (dx / d) * sp, (dz / d) * sp, this.tx, this.tz);
         vx = ox + sepX * f.separationWeight * 0.6 + (this.straight ? 0 : ax * f.alignmentWeight * 0.3);
         vz = oz + sepZ * f.separationWeight * 0.6 + (this.straight ? 0 : az * f.alignmentWeight * 0.3);
         const l = Math.hypot(vx, vz);
@@ -246,6 +257,7 @@ export interface PanicMemory {
   zigUntil: number;
   targetZ: number;
   targetX: number;
+  steering: SteerMemory;
 }
 
 export function newPanicMemory(rng: Rng, cfg: Config): PanicMemory {
@@ -254,6 +266,7 @@ export function newPanicMemory(rng: Rng, cfg: Config): PanicMemory {
     zigUntil: 0,
     targetZ: rng.range(-1, 1),
     targetX: rng.range(-1, 1),
+    steering: newSteer(),
   };
 }
 
@@ -287,13 +300,13 @@ export function panicDesire(
     const dz = tz - self.z;
     const d = Math.hypot(dx, dz);
     if (d < 1e-4) return [0, 0];
-    return world.avoid(self.x, self.z, (dx / d) * speed, (dz / d) * speed, tx, tz);
+    return world.steer(mem.steering, self.x, self.z, (dx / d) * speed, (dz / d) * speed, tx, tz);
   };
 
   /** Fuga senza una meta precisa: scivola lungo i recinti e aggira gli ostacoli. */
   const flee = (vx: number, vz: number): [number, number] => {
     const [ox, oz] = world.slide(self.x, self.z, vx, vz);
-    return world.avoid(self.x, self.z, ox, oz, self.x + ox * 2, self.z + oz * 2);
+    return world.steer(mem.steering, self.x, self.z, ox, oz, self.x + ox * 2, self.z + oz * 2);
   };
 
   switch (kind) {

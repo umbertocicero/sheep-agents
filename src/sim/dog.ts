@@ -217,17 +217,27 @@ export class Dog implements DogView {
     this.yaw = wrapAngle(this.yaw + this.spin * dt);
   }
 
-  /** Il posto più vicino senza pecore attorno. */
+  /** Il posto più vicino senza pecore attorno e senza oggetti in mezzo: a ridosso di una balla non saprebbe aggirarla. */
   private findGap(flock: readonly Vec2[]): Vec2 | null {
     for (let r = 1.5; r < 14; r += 0.75) {
       for (let i = 0; i < 16; i++) {
         const a = (i / 16) * Math.PI * 2;
         const p = { x: this.x + Math.sin(a) * r, z: this.z + Math.cos(a) * r };
         if (this.world.resolveCircle({ ...p }, this.cfg.flock.radius)) continue;
+        if (!this.clearTo(p, r)) continue;
         if (flock.every((s) => Math.hypot(s.x - p.x, s.z - p.z) > 1.8)) return p;
       }
     }
     return null;
+  }
+
+  private clearTo(p: Vec2, dist: number): boolean {
+    for (let d = 0.3; d < dist; d += 0.3) {
+      const k = d / dist;
+      const q = { x: this.x + (p.x - this.x) * k, z: this.z + (p.z - this.z) * k };
+      if (this.world.resolveCircle(q, this.cfg.dog.radius * 0.9)) return false;
+    }
+    return true;
   }
 
   /** Corre verso la pecora più vicina, poi gira attorno al gregge restandogli a ridosso. */

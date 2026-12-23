@@ -137,6 +137,21 @@ function around(p: Vec2, goal: Vec2, r: Rect, pad: number, wide: number, turns: 
   );
 }
 
+/** Direzione presa da chi aggira ostacoli, e per quanti tick la tiene ancora. */
+export interface SteerMemory {
+  x: number;
+  z: number;
+  hold: number;
+}
+
+export function newSteer(): SteerMemory {
+  return { x: 0, z: 0, hold: 0 };
+}
+
+/** Oltre 45 gradi è un cambio di direzione: al massimo uno ogni 1,2 s. */
+const STEER_COS = Math.SQRT1_2;
+const STEER_HOLD = 36;
+
 /**
  * Layout statico del pascolo: un solo prato recintato, con il fienile
  * nell'angolo nord-est e la staccionata tutt'intorno, senza aperture. Gli spari rompono
@@ -456,6 +471,23 @@ export class World {
       }
     }
     return best;
+  }
+
+  /**
+   * Come `avoid`, ma con una memoria: presa una direzione la tiene per un po'. Vicino a due
+   * ostacoli il lato migliore cambia a ogni passo, e senza memoria si resta fermi a dondolare.
+   */
+  steer(m: SteerMemory, x: number, z: number, vx: number, vz: number, tx: number, tz: number): [number, number] {
+    const speed = Math.hypot(vx, vz);
+    if (speed < 1e-3) return [vx, vz];
+    const [ax, az] = this.avoid(x, z, vx, vz, tx, tz);
+    const l = Math.hypot(ax, az) || 1;
+    m.hold--;
+    if (m.hold > 0 && (ax * m.x + az * m.z) / l < STEER_COS) return [m.x * speed, m.z * speed];
+    if ((ax * m.x + az * m.z) / l < STEER_COS || m.hold <= 0) m.hold = STEER_HOLD;
+    m.x = ax / l;
+    m.z = az / l;
+    return [ax, az];
   }
 
   /**

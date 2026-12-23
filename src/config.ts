@@ -57,7 +57,7 @@ export const CONFIG = {
     separationRadius: 1.4,
     separationWeight: 1.2,
     alignmentWeight: 0.35,
-    isolationDistance: 9,
+    isolationDistance: 5.5,
     collisionIterations: 4,
     velocityBlend: 0.8,
     stuckSpeed: 0.4,
@@ -127,6 +127,8 @@ export const CONFIG = {
     bleatOnChange: 0.1,
     bleatPerSecond: 0.012,
     bleatDuration: 1.2,
+    /** Chi cammina e non avanza per questo tempo si ferma (s). */
+    giveUpTime: 1.5,
     drinkChance: 0.12,
     drinkRange: 16,
     drinkMin: 3,
@@ -234,7 +236,30 @@ export const CONFIG = {
       arriveDist: 5,
       scanTime: 3,
       scanAngle: 0.9,
-      scanSpeed: 2.2,
+      /** Per quanto tiene lo sguardo da una parte (s): mai avanti e indietro di continuo. */
+      scanHold: 1,
+    },
+    /** Se nessuno spara, i bot si fanno meno esigenti e vanno a cercare. */
+    hunt: {
+      /** Quiete dopo cui cresce la voglia di agire, e in quanto arriva al massimo (s). */
+      quietStart: 12,
+      quietRamp: 20,
+      /** Di quanto scende al massimo la soglia di sospetto per sparare. */
+      thresholdDrop: 0.45,
+      /** Va a vedere da vicino chi supera questa parte della soglia. */
+      stalkFrom: 0.3,
+      stalkEvery: 8,
+      stalkTime: 16,
+      stalkDist: 8,
+      /** Pistola in pugno e pecore in mezzo: per quanto aspetta un varco (s). */
+      holdFire: 2.5,
+    },
+    /** Un bot rimasto solo torna nel gregge: da soli ci si fa notare. */
+    rejoin: {
+      aloneDist: 5,
+      /** Attesa prima di accorgersene, in multipli del tempo di reazione massimo. */
+      patience: 3,
+      nearDist: 2.5,
     },
     cues: {
       lateReaction: 16,
@@ -251,7 +276,14 @@ export const CONFIG = {
       /** Balletto: anche questo solo degli agenti. Guardarlo tutto vale una condanna. */
       dancing: 25,
       isolation: 3,
-      isolationDist: 7.5,
+      isolationDist: 6,
+      /** Dopo tanto tempo (s) da sola una pecora diventa molto sospetta. */
+      isolationLongTime: 5,
+      /** Dopo uno spavento il gregge è sparso: prima di questo tempo stare soli non conta (s). */
+      isolationAfterPanic: 8,
+      /** Con due pecore, o il recinto, entro questa distanza chi è fermo non può scappare (m). */
+      hemmedDist: 1.5,
+      isolationLong: 11,
       nonstopMove: 2.5,
       nonstopTime: 9,
       panicWindowStart: 1.3,
