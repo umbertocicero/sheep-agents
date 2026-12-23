@@ -15,6 +15,9 @@ export interface SuspicionRecord {
   aloneT: number;
   moveT: number;
   lastSeen: number;
+  /** Dove l'ha vista l'ultima volta. */
+  x: number;
+  z: number;
   certainAt: number;
   /** Da quanto vede bene la pistola in mano a questa pecora (s). */
   gunT: number;
@@ -44,6 +47,7 @@ export class BotBrain {
   private aimTarget: number | null = null;
   private engageAt = 0;
   private cooldownUntil = 0;
+  private warmupUntil: number;
   private stareAt: number | null = null;
   private stareUntil = 0;
   private nextStareRoll = 0;
@@ -68,7 +72,9 @@ export class BotBrain {
   ) {
     this.calm = new CalmBrain(rng, cfg);
     this.calm.reset(0, rng.chance(0.6) ? 'graze' : 'idle');
-    this.cooldownUntil = rng.range(10, 20);
+    this.warmupUntil = rng.range(d.warmupMin, d.warmupMax);
+    this.cooldownUntil = this.warmupUntil;
+    this.lastShot = this.warmupUntil;
     this.boldness = rng.next();
   }
 
@@ -76,7 +82,7 @@ export class BotBrain {
     let r = this.sus.get(id);
     if (!r) {
       r = {
-        value: 0, stareT: 0, aloneT: 0, moveT: 0, lastSeen: 0, certainAt: -99, gunT: 0,
+        value: 0, stareT: 0, aloneT: 0, moveT: 0, lastSeen: 0, x: 0, z: 0, certainAt: -99, gunT: 0,
         cues: { revealed: 0, late: 0, wrongPanic: 0, calmRun: 0, stare: 0, isolated: 0, nonstop: 0, jump: 0, dance: 0 },
       };
       this.sus.set(id, r);
@@ -155,7 +161,7 @@ export class BotBrain {
         cmd.lookYaw = des.look ? yawOf(des.look.x - self.x, des.look.z - self.z) : self.yaw;
         cmd.lookPitch = this.cfg.panic.headPitch;
         // Chi indaga scappa col gregge, ma si volta a cercare la pistola.
-        if (this.plan) cmd.lookYaw = yawOf(this.plan.x - self.x, this.plan.z - self.z);
+        if (this.plan?.choice === 'investigate') cmd.lookYaw = yawOf(this.plan.x - self.x, this.plan.z - self.z);
         // Saltare tradisce: lo fa solo quando è già allo scoperto.
         const jc = this.cfg.jump;
         cmd.jump = self.revealed && Math.hypot(self.vx, self.vz) > jc.rollMinSpeed && this.rng.chance(jc.botPerSecond * dt);
@@ -182,7 +188,7 @@ export class BotBrain {
 
     if (!this.plan) {
       if (this.rejoin(cmd, self, visibleAlive, now)) return cmd;
-      this.considerStalking(self, visibleAlive, now, view.onlyAgents);
+      this.considerStalking(self, now, view.onlyAgents);
     }
     if (this.plan) {
       // Passata la paura, chi indaga torna al passo verso il punto dello sparo.
@@ -263,6 +269,18 @@ export class BotBrain {
     this.applyVelocity(cmd, vx, vz);
   }
 
+  /**
+   * L'avvio tranquillo è una tregua: chi spara nel recinto prima che i bot possano farlo la rompe
+   * per tutti, altrimenti potrebbe colpirli senza rischiare niente.
+   */
+  private endTruce(shot: Vec2, now: number): void {
+    if (now >= this.d.warmupMin || Math.abs(shot.x) > this.world.halfW || Math.abs(shot.z) > this.world.halfD) return;
+    const until = now + this.rng.range(this.d.reactMin, this.d.reactMax);
+    if (until >= this.warmupUntil) return;
+    this.warmupUntil = until;
+    this.cooldownUntil = until;
+  }
+
   /** Quanto la partita è ferma, da 0 a 1. */
   private restlessness(now: number): number {
     const h = this.cfg.bots.hunt;
@@ -275,14 +293,26 @@ export class BotBrain {
   }
 
   /** Se nessuno spara, si avvicina al passo al sospettato principale. */
-  private considerStalking(self: PublicSheep, vs: PublicSheep[], now: number, showdown: boolean): void {
+  private considerStalking(self: PublicSheep, now: number, showdown: boolean): void {
     const h = this.cfg.bots.hunt;
-    if (now < this.nextStalk || now < this.cooldownUntil || (!showdown && this.restlessness(now) <= 0)) return;
+    if (now < this.nextStalk || now < this.cooldownUntil) return;
     this.nextStalk = now + h.stalkEvery * this.rng.range(0.7, 1.5);
-    const top = this.topSuspect(vs);
-    if (!top || top.rec.value < this.d.threshold * h.stalkFrom) return;
-    if (Math.hypot(top.v.x - self.x, top.v.z - self.z) < h.stalkDist) return;
-    this.plan = { choice: 'stalk', target: top.v.id, x: top.v.x, z: top.v.z, startAt: now, until: now + h.stalkTime, arrivedAt: null };
+    const top = this.knownSuspect(now);
+    // Chi è già molto sospetto ma fuori tiro si va a cercare subito, gli altri solo se la partita è ferma.
+    const idle = showdown || this.restlessness(now) > 0;
+    if (!top || top.value < this.d.threshold * (idle ? h.stalkFrom : 1)) return;
+    if (Math.hypot(top.x - self.x, top.z - self.z) < h.stalkDist) return;
+    this.plan = { choice: 'stalk', target: top.id, x: top.x, z: top.z, startAt: now, until: now + h.stalkTime, arrivedAt: null };
+  }
+
+  /** Il più sospetto tra chi ha visto da poco, anche se adesso guarda altrove. */
+  private knownSuspect(now: number): { id: number; x: number; z: number; value: number } | null {
+    let best: { id: number; x: number; z: number; value: number } | null = null;
+    for (const [id, r] of this.sus) {
+      if (now - r.lastSeen > this.cfg.bots.hunt.remember || r.value <= (best?.value ?? 0)) continue;
+      best = { id, x: r.x, z: r.z, value: r.value };
+    }
+    return best;
   }
 
   /** Rimasto solo, torna al passo verso il gregge. */
@@ -316,9 +346,15 @@ export class BotBrain {
 
   private hear(view: BotView): void {
     for (const h of view.heard) {
-      this.plan = h.kind === 'shot' && !h.fromSelf ? this.planFor(view, h) : null;
+      if (h.kind === 'shot') this.plan = h.fromSelf ? null : this.planFor(view, h);
+      // Passato lo spavento riprende la caccia.
+      else if (this.plan?.choice === 'stalk') this.plan.until += this.cfg.panic.durationMax;
+      else this.plan = null;
       this.lastPanicHeard = view.now;
-      if (h.kind === 'shot') this.lastShot = view.now;
+      if (h.kind === 'shot') {
+        this.endTruce(h, view.now);
+        this.lastShot = Math.max(this.warmupUntil, view.now);
+      }
       const d = this.d;
       let act: PanicKind = h.kind;
       let ignore = false;
@@ -414,6 +450,8 @@ export class BotBrain {
     for (const v of alive) {
       const rec = this.record(v.id);
       rec.lastSeen = now;
+      rec.x = v.x;
+      rec.z = v.z;
       const sp = Math.hypot(v.vx, v.vz);
       const gun = v.revealed && this.seesGun(self, v, alive);
       if (!v.revealed) rec.gunT = 0;
@@ -468,10 +506,11 @@ export class BotBrain {
         const d = Math.hypot(o.x - v.x, o.z - v.z);
         if (d < nearest) nearest = d;
       }
-      if (nearest > c.isolationDist && now - this.lastPanicHeard > c.isolationAfterPanic) {
+      if (nearest <= c.isolationDist) rec.aloneT = 0;
+      else if (now - this.lastPanicHeard > c.isolationAfterPanic) {
         rec.aloneT += dtSense;
-        add(rec, 'isolated', rec.aloneT > c.isolationLongTime ? c.isolationLong : c.isolation);
-      } else rec.aloneT = 0;
+        add(rec, 'isolated', (rec.aloneT > c.isolationLongTime ? c.isolationLong : c.isolation) * this.d.isolationWeight);
+      }
 
       // Movimento continuo innaturale
       if (sp > c.walkingSpeed && !(p && sincePanic < 9)) rec.moveT += dtSense;
@@ -482,6 +521,7 @@ export class BotBrain {
     const decay = this.cfg.bots.suspicionDecay * dtSense;
     for (const [id, rec] of this.sus) {
       rec.value -= rec.value * decay;
+      if (now < this.warmupUntil) rec.value = Math.min(rec.value, this.d.threshold * this.cfg.bots.hunt.warmupCap);
       if (!view.visible.some((v) => v.id === id && v.alive) && view.visible.some((v) => v.id === id && !v.alive)) rec.value = 0;
     }
   }

@@ -21,6 +21,7 @@ interface Scene {
 /** Secondi prima che il bot sia certo di avere davanti un agente, o null se non se ne accorge. */
 function noticedAfter({ yaw = -Math.PI / 2, grazing = false, cover = false, dist = 8, hold = 3 }: Scene): number | null {
   const cfg = cloneConfig();
+  Object.assign(cfg.bots.difficulty.medium, { warmupMin: 0, warmupMax: 0 });
   const sim = new Simulation({ seed: 4, config: cfg, mode: new ClassicMode(240, 0), scheduledEvents: false });
   sim.mode.evaluate = () => null;
   const p = sim.player!;
