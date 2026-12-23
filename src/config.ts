@@ -189,8 +189,6 @@ export const CONFIG = {
     normalWanderOffChance: 0.03,
   },
   panic: {
-    intervalMin: 20,
-    intervalMax: 40,
     firstEventMin: 16,
     firstEventMax: 24,
     /** Chi è vicino allo spavento reagisce da sé, con questo ritardo (s). */
@@ -234,6 +232,38 @@ export const CONFIG = {
     /** Di quanto può deviare dalla linea retta (rad). */
     boltSpread: 0.3,
     minGapAfterAnyPanic: 8,
+    /** Come arrivano gli spaventi casuali (vedi `director.ts`). */
+    events: {
+      /** Quanto spesso esce ogni schema: uno solo, due ravvicinati, due sovrapposti, falso allarme, falso allarme e poi vero. */
+      weights: { single: 4, close: 2, overlap: 2.5, faint: 2.5, trap: 1.5 },
+      /** Pausa tra uno schema e il successivo (s). */
+      gapMin: 14,
+      gapMax: 44,
+      /** Ravvicinati: il secondo arriva quando il gregge si è appena calmato (s). */
+      closeMin: 7.5,
+      closeMax: 11,
+      /** Sovrapposti: il secondo arriva in piena fuga (s). */
+      overlapMin: 1.2,
+      overlapMax: 3.5,
+      /** Dopo un falso allarme, quello vero (s). */
+      trapMin: 2.5,
+      trapMax: 6,
+      /** Falso allarme: quante pecore scattano, quante alzano solo la testa (le altre niente), e per quanto (s). */
+      faintRun: 0.4,
+      faintLook: 0.45,
+      faintMin: 0.8,
+      faintMax: 1.6,
+      faintCalm: 1,
+      /** Con uno spavento già in corso, quante pecore continuano a seguire il primo. */
+      hold: 0.4,
+      /** Uno sparo più vicino di così spaventa più di qualunque cosa stesse succedendo (m). */
+      closeShot: 12,
+      /** Dopo un falso allarme il gregge conta come calmo con tanto anticipo (s). */
+      faintHeadStart: 6,
+      /** Due spaventi entro questo tempo si mescolano, e per quanto dura la confusione (s). */
+      mixedWithin: 7,
+      mixedTime: 5,
+    },
   },
   agent: {
     drawTime: 0.6,

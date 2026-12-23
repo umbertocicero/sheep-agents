@@ -18,7 +18,7 @@ Gratis, nel browser, senza registrazione
 
 Sheep Agents è un gioco 3D di *stealth* e *deduzione sociale*. Sei travestito da pecora in un gregge di 50 animali, insieme ad altri agenti nascosti come te. Comportati da pecora, sopravvivi al panico e smaschera gli altri prima che smascherino te.
 
-| Dove si gioca | Da solo contro 5 bot | Online con gli amici (2–8) |
+| Dove si gioca | Da solo contro 5 bot | Online con gli amici (2–8), anche con i bot nei posti liberi |
 |---|:---:|:---:|
 | **[sheep-agents.ucicero.workers.dev](https://sheep-agents.ucicero.workers.dev)** (Cloudflare) | ✅ | ✅ |
 | [umbertocicero.github.io/sheep-agents](https://umbertocicero.github.io/sheep-agents/) (GitHub Pages) | ✅ | ❌ |
@@ -41,7 +41,7 @@ Le pecore vere brucano, camminano, si fermano, si guardano intorno, belano e bev
 
 <img src="docs/screenshot/panico.jpg" width="100%" alt="Il gregge corre verso il fienile sollevando polvere" />
 
-Ogni 20–40 secondi succede qualcosa e le pecore reagiscono in meno di un secondo. Il gioco **non** ti muove da solo: devi capire al volo cosa fare.
+Di continuo succede qualcosa, e non sai mai quando: due spaventi possono arrivare insieme, oppure è un falso allarme e chi continua a correre si tradisce. Le pecore reagiscono in meno di un secondo. Il gioco **non** ti muove da solo: devi capire al volo cosa fare.
 
 | Suono | Reazione del gregge |
 |---|---|
@@ -162,7 +162,7 @@ src/
 ├─ input/input.ts       ← touch, tastiera, mouse
 └─ audio/sfx.ts         ← suoni procedurali Web Audio e belati registrati (bleats.ts), in 3D (spatial.ts)
 server/                 ← stanze: room.ts (logica pura) e worker.ts (Cloudflare)
-scripts/                ← prova con più browser, misura del bilanciamento
+scripts/                ← prova con più browser, centinaia di partite simulate
 tests/                  ← Vitest: regole, calca al fienile, stanze e rete
 ```
 

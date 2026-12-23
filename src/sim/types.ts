@@ -84,10 +84,12 @@ export interface PanicEvent {
   end: number;
   /** Id dell'agente che l'ha causato (sparo), altrimenti null. */
   fromAgent: number | null;
+  /** Falso allarme: qualche pecora scatta, altre alzano la testa, e finisce subito. */
+  faint: boolean;
 }
 
 export type SimEvent =
-  | { type: 'panic'; kind: PanicKind; x: number; z: number; fromAgent: number | null }
+  | { type: 'panic'; kind: PanicKind; x: number; z: number; fromAgent: number | null; faint: boolean }
   | { type: 'bleat'; id: number; x: number; z: number }
   | { type: 'jump'; id: number; x: number; z: number }
   | { type: 'land'; id: number; x: number; z: number; roll: boolean }
@@ -124,6 +126,8 @@ export interface HeardSound {
   z: number;
   time: number;
   fromSelf: boolean;
+  /** Falso allarme: si sente che è più debole. */
+  faint: boolean;
 }
 
 /** Ciò che un bot può percepire: niente ruoli, solo ciò che vede e sente. */

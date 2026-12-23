@@ -3,7 +3,7 @@ import { tr } from '../i18n';
 import { device } from '../input/device';
 import type { Input } from '../input/input';
 import type { GameRenderer } from '../render/renderer';
-import type { PanicKind, SimEvent } from '../sim/types';
+import type { PanicEvent, SimEvent } from '../sim/types';
 import type { World } from '../sim/world';
 import type { DirectionHints } from './directionHint';
 import { TELL_LABEL, type TellName } from './suspicion';
@@ -89,24 +89,27 @@ export function paintHud(hud: Hud, input: Input, s: HudState, force = false): vo
   hud.graze.classList.toggle('on', input.grazeToggle);
 }
 
-/** Suono ed effetto di un evento di panico. Uno sparo da fuori dal recinto ha la lunetta come gli altri. */
-export function playPanic(sfx: Sfx, renderer: GameRenderer, hints: DirectionHints, kind: PanicKind, x: number, z: number, fromAgent: number | null): void {
+/** Suono ed effetto di un evento di panico, con la lunetta che dice da che parte arriva: il tuono viene da tutto il cielo. */
+export function playPanic(
+  sfx: Sfx, renderer: GameRenderer, hints: DirectionHints, e: Pick<PanicEvent, 'kind' | 'x' | 'z' | 'fromAgent' | 'faint'>,
+): void {
+  const { kind, x, z, faint } = e;
   switch (kind) {
     case 'bark':
-      sfx.bark(x, z);
+      sfx.bark(x, z, faint ? 1 : undefined);
+      hints.noise('bark', x, z, faint);
       break;
     case 'thunder':
     case 'bolt':
-      // Il tuono lontano non ha un punto: solo il fulmine viene da qualche parte.
-      if (kind === 'bolt') sfx.thunder(x, z);
-      else sfx.thunder(null, null);
-      renderer.flash();
+      // Il tuono non ha un punto: solo il fulmine viene da qualche parte.
+      sfx.thunder(kind === 'bolt' ? { x, z } : null, faint);
+      if (!faint) renderer.flash();
       break;
     case 'shot':
       // Quello di un agente arriva già come evento `shot`.
-      if (fromAgent !== null) break;
-      sfx.shot(x, z);
-      hints.add(-1, x, z);
+      if (e.fromAgent !== null) break;
+      sfx.shot(x, z, faint);
+      hints.noise('shot', x, z, faint);
       break;
   }
 }

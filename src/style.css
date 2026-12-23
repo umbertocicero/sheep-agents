@@ -525,6 +525,10 @@ body:not(.pc) #tell {
   stroke-linejoin: round;
 }
 
+#hints .bark path {
+  fill: #fff;
+}
+
 /* Da che parte sta il gregge quando non si vede. La posizione la dà flockArrow.ts. */
 #flock {
   position: absolute;
@@ -1289,6 +1293,15 @@ input[type='text']::placeholder {
   font-weight: 700;
   line-height: 1.2;
   text-align: left;
+}
+
+/* La scelta dell'host sta in una riga con lo stato, anche con le barre di Safari. */
+#lobby-bots {
+  flex: none;
+  min-height: 40px;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 .lobby-actions {

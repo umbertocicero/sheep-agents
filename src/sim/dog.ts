@@ -27,8 +27,9 @@ export interface DogView {
   vz: number;
   alive: boolean;
   deathTime: number;
-  /** Inizio dell'ultimo abbaio. */
+  /** Inizio dell'ultimo abbaio, e quanti «bau». */
   barkAt: number;
+  barks: number;
 }
 
 /**
@@ -49,6 +50,7 @@ export class Dog implements DogView {
   alive = true;
   deathTime = -1;
   barkAt = -99;
+  barks: number = BARK_BEATS.length;
   private goal: Vec2;
   /** Entro quando arrivare (altrimenti cambia meta) o fino a quando stare fermo. */
   private until: number;
@@ -75,9 +77,10 @@ export class Dog implements DogView {
     this.side = rng.chance(0.5) ? 1 : -1;
   }
 
-  /** Abbaia e raduna il gregge fino a `until`. */
-  bark(now: number, until: number): void {
+  /** Abbaia e raduna il gregge fino a `until`. Un «bau» solo è un falso allarme. */
+  bark(now: number, until: number, barks: number = BARK_BEATS.length): void {
     this.barkAt = now;
+    this.barks = barks;
     this.herdUntil = until;
   }
 

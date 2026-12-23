@@ -3,6 +3,7 @@ import { tr } from '../i18n';
 import { panicSettled } from '../sim/behavior';
 import { LateWatch } from '../sim/contagion';
 import { yawOf, wrapAngle } from '../sim/math';
+import { PanicTrack } from '../sim/panicTrack';
 import type { Simulation } from '../sim/simulation';
 import type { PanicEvent, PanicKind } from '../sim/types';
 
@@ -51,7 +52,7 @@ const ep = (): Episode => ({ t: 0, active: false, count: 0, total: 0 });
 export class Coach {
   readonly mistakes: Mistake[] = [];
   private pending: { ev: PanicEvent; late: LateWatch; reacted: boolean }[] = [];
-  private lastPanicAt = -99;
+  private readonly track: PanicTrack;
   private calmRun = ep();
   private stare = ep();
   private stareTarget = -1;
@@ -59,11 +60,13 @@ export class Coach {
   private nonstop = ep();
   aims = 0;
 
-  constructor(private readonly sim: Simulation) {}
+  constructor(private readonly sim: Simulation) {
+    this.track = new PanicTrack(sim.cfg);
+  }
 
   onPanic(ev: PanicEvent): void {
-    this.lastPanicAt = ev.start;
-    if (ev.fromAgent === this.sim.playerId) return;
+    this.track.hear(ev.faint, ev.start);
+    if (ev.faint || ev.fromAgent === this.sim.playerId) return;
     const late = new LateWatch(this.sim.cfg);
     late.heard(ev.kind, ev.x, ev.z, ev.start);
     this.pending.push({ ev, late, reacted: false });
@@ -112,7 +115,7 @@ export class Coach {
     }
     this.pending = this.pending.filter((x) => !x.reacted);
 
-    const calm = now - this.lastPanicAt > 9;
+    const calm = this.track.since(now) > 9;
     this.episode(this.calmRun, calm && sp > 3.2, dt, 0.6, EPISODE_TEXT.calmRun);
 
     // Sguardo fisso

@@ -9,7 +9,7 @@ export interface MatchStats {
   v: 1;
   source: StatsSource;
   seed: number;
-  /** Livello dei bot; null online, dove non ce ne sono. */
+  /** Livello dei bot; null online senza bot. */
   difficulty: string | null;
   /** Versione del gioco, per confrontare prima e dopo una modifica. */
   version: string | null;

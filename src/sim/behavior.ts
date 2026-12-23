@@ -293,6 +293,10 @@ export class CalmBrain {
   }
 }
 
+interface Fright extends Vec2 {
+  kind: PanicKind;
+}
+
 export interface PanicMemory {
   fleeAngle: number;
   zigUntil: number;
@@ -402,6 +406,18 @@ export function panicDesire(
       return { vx, vz, run: true, look: null };
     }
   }
+}
+
+/** Con uno spavento già in corso ne arriva un altro: continua a seguire il primo? Tra due spari conta il più vicino. */
+export function keepsFleeing(old: Fright, ev: Fright, self: Vec2, rng: Rng, cfg: Config): boolean {
+  const e = cfg.panic.events;
+  const far = (p: Vec2): number => Math.hypot(p.x - self.x, p.z - self.z);
+  const fromPoint = (k: PanicKind): boolean => k === 'shot' || k === 'bolt';
+  if (fromPoint(ev.kind)) {
+    if (far(ev) < e.closeShot) return false;
+    if (fromPoint(old.kind)) return far(old) < far(ev);
+  }
+  return rng.chance(e.hold);
 }
 
 /** È già dove lo spavento porta tutte: lì stare ferme è normale. */
