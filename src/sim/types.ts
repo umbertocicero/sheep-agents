@@ -1,8 +1,8 @@
 import type { ShotOrigin } from './shot';
 
-export type PanicKind = 'bark' | 'thunder' | 'bucket' | 'shot';
+export type PanicKind = 'bark' | 'thunder' | 'shot';
 
-export const PANIC_KINDS: readonly PanicKind[] = ['bark', 'thunder', 'bucket', 'shot'];
+export const PANIC_KINDS: readonly PanicKind[] = ['bark', 'thunder', 'shot'];
 
 /**
  * Comando inviato da giocatore e bot alla simulazione (stesso formato:

@@ -309,38 +309,6 @@ export class Sfx {
     crack.stop(t + 0.75);
   }
 
-  bucket(x: number, z: number): void {
-    const ctx = this.ctx;
-    if (!ctx) return;
-    const hits = [0, 0.32, 0.52, 0.66, 0.76];
-    hits.forEach((h, i) => {
-      const out = this.out(x, z, 0.9 * Math.pow(0.65, i), 20);
-      if (!out) return;
-      const t = ctx.currentTime + h;
-      for (const f of [523, 1130, 1786, 2471, 3100]) {
-        const o = ctx.createOscillator();
-        o.type = 'sine';
-        o.frequency.value = f * (1 + Math.random() * 0.01);
-        const g = ctx.createGain();
-        g.gain.setValueAtTime(0.18, t);
-        g.gain.exponentialRampToValueAtTime(0.001, t + 0.9 - i * 0.12);
-        o.connect(g).connect(out);
-        o.start(t);
-        o.stop(t + 1);
-      }
-      const n = this.noiseSrc();
-      const bp = ctx.createBiquadFilter();
-      bp.type = 'bandpass';
-      bp.frequency.value = 3000;
-      const ng = ctx.createGain();
-      ng.gain.setValueAtTime(0.4, t);
-      ng.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
-      n.connect(bp).connect(ng).connect(out);
-      n.start(t);
-      n.stop(t + 0.08);
-    });
-  }
-
   shot(x: number, z: number): void {
     const out = this.out(x, z, 1.6, 25);
     if (!out) return;

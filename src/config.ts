@@ -147,7 +147,6 @@ export const CONFIG = {
     durationMax: 7,
     tailMax: 0.8,
     calmDuration: 3,
-    bucketFreeze: 1.0,
     headPitch: 0.15,
     shotZigMin: 0.5,
     shotZigMax: 1.2,
