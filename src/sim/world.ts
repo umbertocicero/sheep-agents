@@ -160,8 +160,6 @@ export class World {
   /** Centro del gregge a inizio partita. */
   readonly flockStart: Vec2 = { x: -6, z: 1 };
   readonly troughSpots: Vec2[];
-  /** Fonti tipiche del secchio che cade. */
-  readonly bucketSpots: Vec2[];
 
   constructor(cfg: Config) {
     this.halfW = cfg.world.halfWidth;
@@ -217,7 +215,6 @@ export class World {
     this.troughSpots = [];
     for (let i = 0; i < 5; i++) this.troughSpots.push({ x: -20.5 + i * 0.95, z: 13.7 });
 
-    this.bucketSpots = [{ x: 12, z: -7 }, { x: -18.5, z: 13 }, { x: 8, z: 10.5 }];
   }
 
   private layFences(): Panel[][] {

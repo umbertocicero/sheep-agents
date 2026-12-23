@@ -93,7 +93,7 @@ describe('oggetti che si rompono', () => {
       wreck(sim.world);
       const { halfW, halfD } = sim.world;
       const r = cfg.flock.radius - 1e-6;
-      for (const kind of ['shot', 'bark', 'thunder', 'bucket'] as const) {
+      for (const kind of ['shot', 'bark', 'thunder'] as const) {
         sim.triggerPanic(kind, 0, 0);
         for (let i = 0; i < 30 * 8; i++) {
           sim.step([]);

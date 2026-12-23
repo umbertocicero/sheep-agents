@@ -10,7 +10,7 @@ export interface Hud {
   agents: HTMLElement;
   toast: HTMLElement;
   crosshair: HTMLElement;
-  /** Contiene le segnali che dicono da dove arrivano spari e rumori. */
+  /** Contiene le lunette che dicono da dove arrivano gli spari. */
   hints: HTMLElement;
   fire: HTMLElement;
   aim: HTMLElement;
@@ -71,7 +71,7 @@ export function paintHud(hud: Hud, input: Input, s: HudState, force = false): vo
   hud.graze.classList.toggle('on', input.grazeToggle);
 }
 
-/** Suono ed effetto di un evento di panico. Se il gregge scappa da un punto, un segnale dice da che parte sta. */
+/** Suono ed effetto di un evento di panico. Uno sparo da fuori dal recinto ha la lunetta come gli altri. */
 export function playPanic(sfx: Sfx, renderer: GameRenderer, hints: DirectionHints, kind: PanicKind, x: number, z: number, fromAgent: number | null): void {
   switch (kind) {
     case 'bark':
@@ -81,16 +81,11 @@ export function playPanic(sfx: Sfx, renderer: GameRenderer, hints: DirectionHint
       sfx.thunder();
       renderer.flash();
       break;
-    case 'bucket':
-      sfx.bucket(x, z);
-      renderer.dropBucket(x, z);
-      hints.add('bucket', x, z);
-      break;
     case 'shot':
       // Quello di un agente arriva già come evento `shot`.
       if (fromAgent !== null) break;
       sfx.shot(x, z);
-      hints.add('shot', x, z);
+      hints.add(-1, x, z);
       break;
   }
 }
@@ -100,7 +95,7 @@ export function playShot(sfx: Sfx, renderer: GameRenderer, hints: DirectionHints
   const other = e.id !== selfId;
   renderer.fx.shot(e.x, e.z, e.tx, e.ty, e.tz, other);
   sfx.shot(e.x, e.z);
-  if (other) hints.add('shot', e.x, e.z, e.id);
+  if (other) hints.add(e.id, e.x, e.z);
 }
 
 /** Il cane è stato abbattuto. Restituisce l'avviso da mostrare. */

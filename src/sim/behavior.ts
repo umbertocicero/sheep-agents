@@ -273,7 +273,6 @@ export function panicDesire(
   kind: PanicKind,
   ev: Vec2,
   self: Vec2,
-  sinceReact: number,
   now: number,
   world: World,
   centroid: Vec2 | null,
@@ -318,17 +317,6 @@ export function panicDesire(
         return { vx, vz, run: d > 3, look: null };
       }
       const [vx, vz] = toward(tx, tz, f.runSpeed);
-      return { vx, vz, run: true, look: null };
-    }
-    case 'bucket': {
-      if (sinceReact < p.bucketFreeze) return { vx: 0, vz: 0, run: false, look: ev };
-      let dx = self.x - ev.x;
-      let dz = self.z - ev.z;
-      const d = Math.hypot(dx, dz) || 1;
-      dx /= d;
-      dz /= d;
-      const sp = d > 22 ? f.trotSpeed : f.runSpeed;
-      const [vx, vz] = flee(dx * sp, dz * sp);
       return { vx, vz, run: true, look: null };
     }
     case 'shot': {

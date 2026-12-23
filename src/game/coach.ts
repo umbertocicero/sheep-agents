@@ -6,7 +6,6 @@ import type { PanicEvent, PanicKind } from '../sim/types';
 export const PANIC_LABEL: Record<PanicKind, string> = {
   bark: "all'abbaio",
   thunder: 'al tuono',
-  bucket: 'al secchio',
   shot: 'allo sparo',
 };
 
@@ -86,13 +85,10 @@ export class Coach {
           }
         }
         ok = sp > 0.8 || (n > 0 && Math.hypot(cx / n - p.x, cz / n - p.z) < 2.5);
-      } else if (pr.ev.kind === 'bucket') {
-        ok = since > 0.9 && sp > 2;
       } else ok = sp > 2;
       if (ok) {
         pr.reacted = true;
-        const limit = pr.ev.kind === 'bucket' ? 2.3 : 1.3;
-        if (since > limit) this.add(`Hai reagito tardi ${PANIC_LABEL[pr.ev.kind]} (${since.toFixed(1)} s)`);
+        if (since > 1.3) this.add(`Hai reagito tardi ${PANIC_LABEL[pr.ev.kind]} (${since.toFixed(1)} s)`);
       } else if (since > Math.min(6, pr.ev.end - pr.ev.start)) {
         pr.reacted = true;
         this.add(`Non hai reagito ${PANIC_LABEL[pr.ev.kind]}`);

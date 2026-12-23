@@ -121,7 +121,7 @@ export class BotBrain {
         this.calm.reset(now, 'idle');
       } else {
         const centroid = this.centroid(self, visibleAlive, this.cfg.panic.compactRadius);
-        const des = panicDesire(p.act, p, self, now - p.reactAt, now, this.world, centroid, p.mem, this.rng, this.cfg);
+        const des = panicDesire(p.act, p, self, now, this.world, centroid, p.mem, this.rng, this.cfg);
         this.applyVelocity(cmd, des.vx, des.vz);
         cmd.lookYaw = des.look ? yawOf(des.look.x - self.x, des.look.z - self.z) : self.yaw;
         cmd.lookPitch = this.cfg.panic.headPitch;
@@ -261,8 +261,7 @@ export class BotBrain {
         rec.certainAt = now;
         rec.value = Math.max(rec.value, 150);
       }
-      const kindStart = p ? (p.kind === 'bucket' ? c.panicWindowStart + this.cfg.panic.bucketFreeze : c.panicWindowStart) : 0;
-      const inPanicWindow = p !== null && sincePanic > kindStart && sincePanic < c.panicWindowEnd;
+      const inPanicWindow = p !== null && sincePanic > c.panicWindowStart && sincePanic < c.panicWindowEnd;
       // Le pecore ferme per motivi "legittimi" (già al fienile) non sono indizi.
       const arrived = p !== null && p.kind === 'thunder' && Math.hypot(v.x - this.world.barnFront.x, v.z - this.world.barnFront.z) < this.cfg.panic.barnHuddleRadius + 2;
       if (inPanicWindow && p.kind !== 'bark' && !arrived) {
