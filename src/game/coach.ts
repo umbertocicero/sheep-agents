@@ -22,6 +22,7 @@ export const CUE_LABEL: Record<CueName, string> = {
   stare: tr('you stared at someone too long', 'hai fissato qualcuno troppo a lungo'),
   isolated: tr('you were far from the flock', 'eri lontano dal gregge'),
   nonstop: tr('you walked too long without stopping', 'hai camminato troppo senza fermarti'),
+  nearShot: tr('you were right where a shot came from', 'eri proprio dove avevano sparato'),
   jump: tr('they saw you jump, and only agents do that', 'ti hanno visto saltare, e lo fanno solo gli agenti'),
   dance: tr('they saw you dance, and only agents do that', 'ti hanno visto ballare, e lo fanno solo gli agenti'),
 };

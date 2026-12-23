@@ -45,8 +45,8 @@ export interface BotProfile {
   boldness: number;
   /** Moltiplica il sospetto necessario per sparare. */
   threshold: number;
-  /** Quanti indizi di tipo diverso gli servono per sparare, se non ha visto la pistola. */
-  minCues: number;
+  /** Quanto dev'essere sicuro per sparare, da 0 a 1, se non ha visto la pistola. */
+  confidence: number;
   /** Quanto la quiete lo spinge ad agire: 0 = per niente. */
   restless: number;
   /** Moltiplica la pausa tra due ingaggi. */
@@ -67,6 +67,8 @@ export interface BotProfile {
   waitForPanic: boolean;
   /** Per quanto torna nel gregge dopo aver sparato (s). */
   hide: number;
+  /** Quanto pesa il rischio di farsi scoprire prima di sparare: 0 = per niente. */
+  caution: number;
   /** Sospetto al secondo verso una pecora scelta a caso, senza alcun indizio. */
   paranoia: number;
 }
@@ -305,6 +307,8 @@ export const CONFIG = {
   },
   bots: {
     viewRange: 30,
+    /** Chi ha la pistola in vista si nota anche più lontano, se niente lo copre (m). */
+    gunViewRange: 70,
     fovDeg: 240,
     nearSenseRange: 3,
     senseInterval: 0.2,
@@ -344,34 +348,148 @@ export const CONFIG = {
     profiles: {
       /** Accumula indizi, li ricorda a lungo e spara di rado. */
       cautious: {
-        boldness: 0.15, threshold: 1.35, minCues: 2, restless: 0.4, cooldown: 1.5, forget: 0.4,
-        blend: 0.3, investigate: 0, chase: -0.5, stalkFrom: 1.6, scan: 1, slips: 0.7, waitForPanic: false, hide: 6, paranoia: 0,
+        boldness: 0.15, threshold: 1.5, confidence: 0.88, restless: 0.3, cooldown: 2, forget: 0.4,
+        blend: 0.3, investigate: 0, chase: -0.5, stalkFrom: 1.6, scan: 1, slips: 0.7, waitForPanic: false, hide: 6, caution: 1.1, paranoia: 0,
       },
       /** Cerca le occasioni: segue presto i sospettati e corre verso gli spari. */
       aggressive: {
-        boldness: 0.95, threshold: 0.85, minCues: 1, restless: 1.3, cooldown: 0.6, forget: 1,
-        blend: -0.3, investigate: -0.3, chase: 0.5, stalkFrom: 0.7, scan: 0.7, slips: 1.2, waitForPanic: false, hide: 1.5, paranoia: 0,
+        boldness: 0.95, threshold: 0.85, confidence: 0.45, restless: 1.3, cooldown: 0.6, forget: 1,
+        blend: -0.3, investigate: -0.3, chase: 0.5, stalkFrom: 0.7, scan: 0.7, slips: 1.2, waitForPanic: false, hide: 1.5, caution: 0.3, paranoia: 0,
       },
       /** Si fissa su pecore qualunque e finisce per colpire innocenti. */
       paranoid: {
-        boldness: 0.5, threshold: 0.95, minCues: 1, restless: 1, cooldown: 1, forget: 0.7,
-        blend: 0.1, investigate: 0, chase: 0, stalkFrom: 1, scan: 1, slips: 1.3, waitForPanic: false, hide: 4, paranoia: 1.5,
+        boldness: 0.5, threshold: 0.95, confidence: 0.3, restless: 1, cooldown: 1, forget: 0.7,
+        blend: 0.1, investigate: 0, chase: 0, stalkFrom: 1, scan: 1, slips: 1.3, waitForPanic: false, hide: 4, caution: 0.6, paranoia: 1.5,
       },
       /** Va dove si è sparato, si ferma e osserva a lungo. */
       investigator: {
-        boldness: 0.6, threshold: 1.1, minCues: 2, restless: 0.8, cooldown: 1.1, forget: 0.6,
-        blend: -0.4, investigate: 0.6, chase: -0.3, stalkFrom: 0.6, scan: 3, slips: 1, waitForPanic: false, hide: 3, paranoia: 0,
+        boldness: 0.6, threshold: 1.1, confidence: 0.75, restless: 0.8, cooldown: 1.1, forget: 0.6,
+        blend: -0.4, investigate: 0.6, chase: -0.3, stalkFrom: 0.6, scan: 3, slips: 1, waitForPanic: false, hide: 3, caution: 0.8, paranoia: 0,
       },
       /** Fa la pecora: pochi errori, non insegue nessuno e spara solo nella confusione. */
       mimic: {
-        boldness: 0.25, threshold: 1.1, minCues: 1, restless: 0.5, cooldown: 1.2, forget: 1,
-        blend: 0.9, investigate: -0.3, chase: -0.6, stalkFrom: 3, scan: 1, slips: 0.15, waitForPanic: true, hide: 8, paranoia: 0,
+        boldness: 0.25, threshold: 1.1, confidence: 0.6, restless: 0.5, cooldown: 1.2, forget: 1,
+        blend: 0.9, investigate: -0.3, chase: -0.6, stalkFrom: 3, scan: 1, slips: 0.15, waitForPanic: true, hide: 8, caution: 1.3, paranoia: 0,
       },
     } as Record<ProfileName, BotProfile>,
     /** Il paranoico cambia fissazione dopo un tempo tra questi due (s). */
     obsession: { min: 15, max: 30 },
-    /** Da quanto sospetto in su un tipo di indizio conta per `minCues`. */
-    cueCounts: 3,
+    /** Quando un comportamento è giustificato da ciò che succede intorno (`src/sim/context.ts`). */
+    context: {
+      /** Sola perché il gregge si è spostato: se è rimasta entro questa distanza, per questo tempo non è sospetta (m, s). */
+      leftBehindDist: 3,
+      leftBehindTime: 12,
+      /** Sola, ma sta già tornando: quanto resta sospetta, e quanto deve puntare verso le altre (coseno). */
+      returning: 0.15,
+      towards: 0.6,
+      /** Corre, ma entro questa distanza corrono almeno altre due (m). */
+      crowdDist: 9,
+      crowdRunning: 2,
+      /** Contro il recinto scappare storto conta meno. */
+      fenceDist: 2,
+      fence: 0.3,
+      /** Dopo uno sparo, per questo tempo fissare qualcuno conta meno (s). */
+      alertTime: 6,
+      alert: 0.3,
+    },
+    /** Quanto ci si può fidare di ciò che si vede. */
+    reliability: {
+      /** Quanto si perde al limite della vista, di lato, con altre pecore in mezzo e mentre si bruca. */
+      far: 0.6,
+      side: 0.65,
+      sideDeg: 60,
+      covered: 0.6,
+      grazing: 0.5,
+      /** Compensa i dubbi qui sopra e i contesti che giustificano: alza il ritmo di tutta la partita. */
+      gain: 4.5,
+    },
+    /** Memoria: un comportamento che si ripete pesa di più, uno che dura a lungo aggiunge sempre meno. */
+    recall: {
+      /** Dopo questa pausa è un nuovo episodio (s). */
+      newEpisode: 6,
+      repeat: 0.35,
+      /** Restare fermi a più spaventi di fila: la prima volta può capitare, la terza no. */
+      repeatLate: 1.2,
+      repeatMax: 3,
+      saturate: 45,
+    },
+    /** Una pecora confusa nel gregge non si riconosce più: sono tutte uguali. Vale per tutte, agenti o no. */
+    tracking: {
+      /** È in mezzo alle altre se ne ha almeno tante entro questa distanza (m). */
+      crowd: 2,
+      mingle: 3,
+      /** Persa di vista così per questo tempo, può essere dimenticata del tutto (s, probabilità). */
+      lostAfter: 2.5,
+      forgetChance: 0.4,
+      /** Mentre la guarda in mezzo alle altre può scambiarla con la vicina: probabilità al secondo se la vede malissimo. */
+      mixPerSecond: 0.05,
+      /** Se la sta seguendo apposta sbaglia di meno. */
+      watched: 0.3,
+    },
+    /** Correggersi: chi si comporta bene in uno spavento, o visto da vicino, torna meno sospetto. */
+    amends: { panic: 0.88, closeLook: 0.75 },
+    /** Chi spara più volte dalla stessa zona si fa trovare. */
+    source: {
+      /** Per quanto ricorda da dove si è sparato, e quanto vicini devono essere due spari per dire «ancora lui» (s, m). */
+      remember: 60,
+      sameSpot: 10,
+      /** Ogni sparo in più dalla stessa zona invoglia ad andarci, anche i prudenti. */
+      pull: 0.6,
+      pullMax: 3,
+      /** Sparo lontano dal gregge: chi l'ha fatto è quasi allo scoperto (m). */
+      awayFromFlock: 14,
+      away: 0.4,
+      /** Chi è entro questa distanza dal punto è un possibile tiratore, per questo tempo (m, s). */
+      nearDist: 6,
+      nearTime: 14,
+      /** Va giudicato da almeno così vicino (m). */
+      judgeDist: 26,
+      approachTime: 14,
+    },
+    /** Rischio di sparare adesso: chi guarda, chi c'è sulla traiettoria, quanta confusione c'è. */
+    risk: {
+      /** Una pecora entro questa distanza che guarda verso il bot può scoprirlo; se è sospetta pesa di più. */
+      eyesDist: 15,
+      eyesDeg: 40,
+      eye: 0.07,
+      suspectEye: 0.25,
+      /** Senza nessuno accanto non può confondersi dopo il colpo. */
+      alone: 0.25,
+      aloneDist: 4,
+      /** Pecore a meno di così dalla traiettoria, anche dietro al bersaglio (m): quanto pesa ognuna. */
+      laneWidth: 1,
+      laneBehind: 8,
+      lane: 0.15,
+      /** Nella confusione di uno spavento nessuno bada a uno sparo (s). */
+      chaos: 0.5,
+      chaosTime: 6,
+      /** Con la pistola del bersaglio in vista non c'è tempo da perdere. */
+      certain: 0.4,
+      /** Rischio accettato: oltre questo cambia posto o aspetta. */
+      accept: 0.2,
+      /** Aspettando un momento migliore il rischio pesa sempre meno, fino a zero (s): prima o poi spara. */
+      patience: 12,
+      /** Con la pistola non ancora puntata, sopra questo rischio rinuncia. */
+      abort: 0.75,
+      abortPause: 3,
+      /** Cambia posto: quanto lontano, per quanto tempo al massimo, quanti punti valuta. */
+      moveDist: 6,
+      moveTime: 6,
+      spots: 8,
+      /** Quanto conta il caso nella scelta tra più sospettati. */
+      whim: 0.35,
+    },
+    /** Sicurezza prima di sparare: quanto valgono le prove, quanto erano chiare e di quanti tipi. */
+    confidence: {
+      /** Sicurezza con le prove appena sufficienti, poche e viste male. */
+      base: 0.25,
+      clarity: 0.35,
+      variety: 0.3,
+      /** Sospetto oltre la soglia. */
+      excess: 0.4,
+      /** Da quanto sospetto in su un tipo di indizio conta come prova a sé. */
+      cueCounts: 3,
+    },
     /** Se nessuno spara, i bot si fanno meno esigenti e vanno a cercare. */
     hunt: {
       /** Quiete dopo cui cresce la voglia di agire, e in quanto arriva al massimo (s). */
@@ -423,6 +541,8 @@ export const CONFIG = {
       jumping: 60,
       /** Balletto: anche questo solo degli agenti. Guardarlo tutto vale una condanna. */
       dancing: 25,
+      /** Trovarsi dove si è appena sparato: si divide tra tutte le pecore che erano lì. */
+      nearShot: 45,
       isolation: 3,
       isolationDist: 6,
       /** Dopo tanto tempo (s) da sola una pecora diventa molto sospetta. */
@@ -455,7 +575,7 @@ export const CONFIG = {
         stareChance: 0.3, wanderOffChance: 0.12, straightWalkChance: 0.2,
         threshold: 55, fireRange: 22, aimErrorDeg: 2.5,
         decisionDelay: 1.0, perception: 0.85, waitForPanic: false, cooldown: 10,
-        warmupMin: 40, warmupMax: 105, isolationWeight: 1.2,
+        warmupMin: 40, warmupMax: 90, isolationWeight: 1.2,
       },
       hard: {
         reactMin: 0.25, reactMax: 0.95,
