@@ -373,6 +373,18 @@ button {
   display: block;
 }
 
+/* Solo il puntino: la pistola è ancora nascosta. */
+#crosshair.idle {
+  display: block;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+#crosshair.idle i {
+  box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.45);
+  opacity: 0.8;
+}
+
 #crosshair.ready {
   border-color: #ffd84a;
 }
@@ -539,10 +551,81 @@ button {
 }
 
 /* Con il puntatore catturato il pulsante non si può cliccare. */
-@media (pointer: fine) {
-  #spec-end::after {
-    content: ' (Invio)';
+.pc #spec-end::after {
+  content: ' (Invio)';
+}
+
+/* Su PC niente pulsanti da toccare: una fila in basso ricorda i tasti e si accende quando sono attivi. */
+kbd {
+  padding: 1px 7px;
+  border: 2px solid var(--wood);
+  border-radius: 7px;
+  background: #fff;
+  color: var(--wood);
+  font: inherit;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+body:not(.pc) kbd,
+body:not(.pc) .pc-only {
+  display: none;
+}
+
+.pc #buttons {
+  right: 0;
+  left: 0;
+  bottom: 14px;
+  width: auto;
+  height: auto;
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+
+.pc #buttons .act {
+  position: static;
+  flex-direction: row;
+  gap: 6px;
+  width: auto;
+  height: auto;
+  padding: 4px 6px 4px 10px;
+  border-width: 2px;
+  border-radius: 12px;
+  box-shadow: none;
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.pc #buttons .act svg {
+  display: none;
+}
+
+/* Finestre strette. */
+@media (max-width: 860px) {
+  .pc #buttons {
+    gap: 4px;
   }
+
+  .pc #buttons .act {
+    padding: 3px 4px 3px 6px;
+    font-size: 10px;
+  }
+}
+
+#capture {
+  position: absolute;
+  left: 50%;
+  top: 62%;
+  transform: translateX(-50%);
+  padding: 8px 18px;
+  border: 3px solid var(--wood);
+  border-radius: 14px;
+  background: var(--cream);
+  font-size: 17px;
+  font-weight: 800;
+  white-space: nowrap;
 }
 
 #joy {

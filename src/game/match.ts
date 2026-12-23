@@ -110,6 +110,7 @@ export class Match {
     const edges = firstSub ? this.input.consumeEdges() : { bleat: false, fire: false, jump: false, dance: false };
     const aiming = this.input.aiming && !isJumping(p, this.cfg);
     const fire = this.trigger.tick(edges.fire, this.input.aiming, aiming && p.agent!.aimT >= this.cfg.agent.drawTime - 1e-6);
+    if (fire) this.input.shotFired();
     const lookAt = yawOf(this.aimProbe.x - p.x, this.aimProbe.z - p.z);
     const gaze = this.head.tick({
       bodyYaw: p.yaw, cameraYaw: rig.yaw, cameraPitch: rig.pitch, moving: Math.hypot(mv.x, mv.y) > 0.05, running: mv.run,
@@ -153,7 +154,7 @@ export class Match {
     }
 
     const look = this.input.consumeLook();
-    const sens = this.cfg.camera.lookSensitivity * (this.input.aiming ? 0.55 : 1);
+    const sens = this.cfg.camera.lookSensitivity * (this.input.aiming && !this.spectator.active ? 0.55 : 1);
     const live = !this.paused && !this.finished;
     if (live && this.spectator.active) {
       this.spectator.tick(dt, this.sim.sheep, this.input.getMove(), { dx: look.dx * sens, dy: look.dy * sens, zoom: look.zoom });
