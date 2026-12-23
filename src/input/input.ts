@@ -48,6 +48,10 @@ export class Input {
   private lockedAt = 0;
   /** Il browser non concede l'aggancio: si gioca senza e non lo si chiede più. */
   private lockRefused = false;
+  /** L'aggancio l'ha tolto il gioco, non chi gioca: non deve mettere in pausa. */
+  private letGo = false;
+  /** Eliminati o a partita finita: il mouse torna una freccia per premere i pulsanti. */
+  private watching = false;
   private joyId: number | null = null;
   private joyOX = 0;
   private joyOY = 0;
@@ -84,6 +88,10 @@ export class Input {
     });
     window.addEventListener('mousemove', (e) => {
       if (!this.enabled || !device.pc) return;
+      if (this.watching) {
+        this.dragLook(e);
+        return;
+      }
       if (this.captured) {
         this.lookDX += e.movementX * MOUSE_LOOK;
         this.lookDY += e.movementY * MOUSE_LOOK;
@@ -92,6 +100,10 @@ export class Input {
     window.addEventListener('mousedown', (e) => {
       // Senza aggancio vale lo stesso, purché non si stia premendo un pulsante.
       if (!this.enabled || !(this.captured || (device.pc && e.target === this.layer))) return;
+      if (this.watching) {
+        this.mouse = { x: e.clientX, y: e.clientY };
+        return;
+      }
       if (e.button === 2) this.mouseAim = true;
       if (e.button === 0) this.quickFire();
     });
@@ -102,7 +114,11 @@ export class Input {
     document.documentElement.addEventListener('mouseleave', () => (this.mouse = null));
     document.addEventListener('pointerlockchange', () => {
       this.mouse = null;
-      if (this.captured) this.lockedAt = performance.now();
+      if (!this.captured) return;
+      this.letGo = false;
+      this.lockedAt = performance.now();
+      // Concesso in ritardo, quando ormai si guarda soltanto.
+      if (this.watching) this.releasePointerLock();
     });
     window.addEventListener('contextmenu', (e) => e.preventDefault());
     window.addEventListener('wheel', (e) => {
@@ -182,11 +198,20 @@ export class Input {
     this.mouse = { x: e.clientX, y: e.clientY };
   }
 
+  /** Mentre si guarda, la visuale gira solo trascinando: andare verso un pulsante non deve spostarla. */
+  private dragLook(e: MouseEvent): void {
+    if (!e.buttons) this.mouse = null;
+    if (!this.mouse) return;
+    this.lookDX += (e.clientX - this.mouse.x) * TOUCH_LOOK;
+    this.lookDY += (e.clientY - this.mouse.y) * TOUCH_LOOK;
+    this.mouse = { x: e.clientX, y: e.clientY };
+  }
+
   private edgeTurn(): void {
     const now = performance.now();
     const dt = Math.min(0.1, (now - this.edgeAt) / 1000);
     this.edgeAt = now;
-    if (!this.mouse || !this.enabled || !device.pc || this.captured) return;
+    if (!this.mouse || !this.enabled || !device.pc || this.captured || this.watching) return;
     const w = window.innerWidth;
     const band = w * EDGE;
     const { x, y } = this.mouse;
@@ -200,7 +225,7 @@ export class Input {
    * rifiutare o non rispondere, quindi mira e sparo non devono mai dipenderne.
    */
   capture(): void {
-    if (!device.pc || this.captured || this.lockRefused || !this.canvas.requestPointerLock) return;
+    if (!device.pc || this.watching || this.captured || this.lockRefused || !this.canvas.requestPointerLock) return;
     try {
       const r = this.canvas.requestPointerLock() as unknown;
       if (r instanceof Promise) r.catch(() => undefined);
@@ -217,6 +242,7 @@ export class Input {
   lockEndedByPlayer(): boolean {
     const held = this.lockedAt > 0 && performance.now() - this.lockedAt >= LOCK_MIN;
     this.lockedAt = 0;
+    if (this.letGo) return false;
     if (!held) this.lockRefused = true;
     return held;
   }
@@ -371,8 +397,8 @@ export class Input {
         return;
       }
       if (!this.keys.has(k)) {
-        if (k === 'KeyE' || k === 'KeyQ') this.press('bleat');
-        if (k === 'KeyG' || k === 'KeyC') this.press('graze');
+        if (k === 'KeyE') this.press('bleat');
+        if (k === 'KeyQ' || k === 'KeyC') this.press('graze');
         if (k === 'Space') this.press('jump');
         if (k === 'KeyB') this.press('dance');
         if (k === 'KeyR') this.press('aim');
@@ -453,7 +479,17 @@ export class Input {
     this.joyBase.style.display = 'none';
   }
 
+  /** Vero da quando si guarda soltanto (eliminati, finale), falso quando si torna a giocare. */
+  watch(on: boolean): void {
+    this.watching = on;
+    this.mouse = null;
+    document.body.classList.toggle('watching', on);
+    if (on) this.releasePointerLock();
+  }
+
   releasePointerLock(): void {
-    if (document.pointerLockElement) document.exitPointerLock();
+    if (!document.pointerLockElement) return;
+    this.letGo = true;
+    document.exitPointerLock();
   }
 }
