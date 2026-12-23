@@ -11,6 +11,7 @@ Gioco 3D nel browser (TypeScript, Three.js, Vite): agenti segreti travestiti da 
 - `node scripts/prova-online.mjs`: tre browser nella stessa stanza (richiede `playwright`)
 - `node scripts/prova-mouse.mjs`: mira e sparo da PC con l'aggancio del mouse concesso, rifiutato, senza risposta o tolto subito
 - `npm run simula -- 100`: gioca 100 partite per ogni livello e tipo di giocatore, in parallelo, e misura vittorie, sopravvivenza e falsi positivi, anche per carattere dei bot (`-- --aiuto` per le opzioni; `npm run bilancia` è lo stesso comando). Le statistiche finiscono in `simulazioni.json`
+- `npm run simula -- --semi 30 --livello medium`: rigioca le stesse partenze con bot diversi e trova i seed e le situazioni che favoriscono qualcuno; i sospetti li rigioca da capo prima di chiamarli sbilanciati
 
 Prima di un commit: `npm test && npm run build`.
 
@@ -47,7 +48,7 @@ Prima di un commit: `npm test && npm run build`.
 - `src/render/sunShadow.ts`: luce del tramonto e ombre lunghe, schiacciate a terra invece che calcolate con una shadow map, per l'iPhone. Un oggetto nuovo la vuole con `sunShadow`. Il renderer deve restare con `stencil: true`, o le ombre sovrapposte si scuriscono due volte.
 - Peso dei colpi: `Renderer.shot` (rinculo, scintille, volo all'indietro di chi è colpito). È solo grafica: il rinculo si muove lungo la linea di mira e non deve spostare il mirino.
 - `src/game/freshness.ts`: ricarica la pagina dal menu quando online c'è una versione nuova. Safari tiene aperte le schede per giorni. La versione è scritta nel menu: chiedila quando un difetto già corretto sembra tornare.
-- `src/lab/`: partite simulate senza schermo, usate da `scripts/simula.ts`. `LabMatch` mette in campo gli stessi bot del gioco con lo stesso seed; `summary.ts` riassume. Il formato è `MatchStats` (`src/sim/matchStats.ts`), lo stesso del pannello: non crearne un altro. Le percentuali hanno un intervallo: due misure con intervalli che si toccano possono essere uguali. Il gioco non importa mai questa cartella.
+- `src/lab/`: partite simulate senza schermo, usate da `scripts/simula.ts`. `LabMatch` mette in campo gli stessi bot del gioco con lo stesso seed; `summary.ts` riassume, `fairness.ts` confronta i seed. Il formato è `MatchStats` (`src/sim/matchStats.ts`), lo stesso del pannello: non crearne un altro. Le percentuali hanno un intervallo: due misure con intervalli che si toccano possono essere uguali. Il gioco non importa mai questa cartella.
 - `src/config.ts`: tutti i parametri di bilanciamento.
 
 ## Regole da non rompere

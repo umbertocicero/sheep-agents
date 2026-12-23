@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { cloneConfig } from '../src/config';
 import { LabMatch } from '../src/lab/labMatch';
 import { runMatch } from '../src/lab/run';
+import { chanceOf, seedReports, situations, spread } from '../src/lab/fairness';
 import { share, summarize } from '../src/lab/summary';
 import { createBots } from '../src/bots/botBrain';
-import { parseMatchStats } from '../src/sim/matchStats';
+import { parseMatchStats, type AgentStats, type MatchStats } from '../src/sim/matchStats';
+import { Rng } from '../src/sim/rng';
 
 describe('partite simulate', () => {
   it('la stessa partita dà sempre le stesse statistiche, nel formato comune', () => {
@@ -68,4 +70,38 @@ describe('partite simulate', () => {
     expect(s.player!.played).toBe(1);
     expect(s.bots.played).toBe(5);
   }, 60_000);
+});
+
+describe('bilanciamento per seed', () => {
+  /** Una partita finta tra 6 agenti in fila, uno ogni 2 m, vinta da `winner`. */
+  const fake = (seed: number, winner: number): MatchStats => ({
+    seed, duration: 100, agents: Array.from({ length: 6 }, (_, i) => ({ won: i === winner, innocent: 0, start: { x: i * 2, z: 0 }, diedAt: i === winner ? null : 50 } as AgentStats)),
+  } as MatchStats);
+
+  it('trova la partenza in cui vince quasi sempre lo stesso', () => {
+    const fair = [0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 4, 5].map((w) => fake(1, w));
+    const unfair = [2, 2, 2, 2, 2, 2, 2, 2, 2, 0, 1, 5].map((w) => fake(2, w));
+    const [worst, best] = seedReports([...fair, ...unfair]);
+    expect([worst.seed, worst.best, worst.wins[2]]).toEqual([2, 2, 9]);
+    expect(worst.chance).toBeLessThan(0.001);
+    expect(best.chance).toBeGreaterThan(0.99);
+  });
+
+  it('se decide il caso la partenza non conta e pochi seed sembrano sbilanciati', () => {
+    const rng = new Rng(3);
+    const all = Array.from({ length: 200 * 12 }, (_, i) => fake(i % 200, rng.int(6)));
+    const reports = seedReports(all);
+    expect(spread(reports)).toBeGreaterThan(0.85);
+    expect(spread(reports)).toBeLessThan(1.15);
+    expect(reports.filter((r) => r.chance < 0.05).length).toBeLessThan(20);
+    expect(chanceOf(0, 12, 6, rng)).toBe(1);
+  });
+
+  it('confronta chi parte in mezzo e chi al bordo', () => {
+    const [middle, , edge] = situations(Array.from({ length: 30 }, () => fake(1, 0)), { x: 0, z: 0 }, 240);
+    expect([middle.from, edge.to]).toEqual([0, 10]);
+    expect(middle.wins.value).toBeCloseTo(0.5);
+    expect(edge.wins.value).toBe(0);
+    expect(edge.early.value).toBe(1);
+  });
 });

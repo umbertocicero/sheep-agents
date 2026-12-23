@@ -5,9 +5,11 @@ import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { CONFIG, type Difficulty } from '../src/config';
+import { seedReports, situations, spread } from '../src/lab/fairness';
 import { PLAYER_STYLES, type LabSetup, type PlayerStyle } from '../src/lab/labMatch';
 import { runMatch, type LabStats } from '../src/lab/run';
 import { summarize, type AgentSummary, type BatchSummary, type Share } from '../src/lab/summary';
+import { World } from '../src/sim/world';
 
 const HELP = `npm run simula -- [partite] [opzioni]
 
@@ -17,6 +19,9 @@ const HELP = `npm run simula -- [partite] [opzioni]
                          bot: un bot come gli altri; imita: si confonde e non spara; fermo: bruca e basta
   --da N               primo seed (1000)
   --processi N         partite in parallelo (uno in meno dei processori)
+  --semi N             bilanciamento per seed: N partenze, ognuna rigiocata tante volte con bot diversi,
+                       per trovare quelle che favoriscono qualcuno. Vale per un livello solo (medium)
+  --volte N            quante volte si rigioca ogni partenza (12)
   --file F             dove salvare le statistiche, nel formato di MatchStats (simulazioni.json)
 `;
 
@@ -107,6 +112,37 @@ function report(title: string, s: BatchSummary): void {
   for (const [name, a] of Object.entries(s.profiles)) console.log(row(name, a));
 }
 
+/** I seed peggiori del primo giro si rigiocano da capo: tra tanti, qualcuno sembra sbilanciato per caso. */
+const RECHECK = 5;
+const RECHECK_TIMES = 5;
+
+async function seedTest(seeds: number, times: number, from: number, difficulty: Difficulty, play: (s: LabSetup[]) => Promise<LabStats[]>): Promise<LabStats[]> {
+  const variants = (seed: number, first: number, n: number): LabSetup[] =>
+    Array.from({ length: n }, (_, i) => ({ seed, botSeed: first + i, difficulty, player: 'bot' }));
+  const all = await play(Array.from({ length: seeds }, (_, i) => from + i).flatMap((seed) => variants(seed, 0, times)));
+  const reports = seedReports(all);
+  const sides = all[0].agents.length;
+
+  console.log(`\n${seeds} partenze rigiocate ${times} volte (${difficulty}). Se fossero tutte eque ogni agente vincerebbe il ${Math.round(100 / sides)}%.`);
+  console.log(`Quanto conta la partenza: ${spread(reports).toFixed(2)} (1 = niente, è tutto caso)`);
+  console.log('\nSituazione                 misura       vince         eliminato prima dei fulmini');
+  for (const x of situations(all, new World(CONFIG).flockStart, CONFIG.sim.matchDuration)) {
+    console.log(`  ${x.name.padEnd(24)} ${`${x.from.toFixed(1)}-${x.to.toFixed(1)} m`.padEnd(12)} ${pct(x.wins).padEnd(13)} ${pct(x.early)}`);
+  }
+
+  const worst = reports.slice(0, RECHECK);
+  console.error(`Rigioco da capo i ${worst.length} seed più sbilanciati`);
+  const again = await play(worst.flatMap((r) => variants(r.seed, times, times * RECHECK_TIMES)));
+  console.log(`\nI più sbilanciati, rigiocati da capo altre ${times * RECHECK_TIMES} volte:`);
+  console.log('  seed        vittorie di ogni agente   il migliore vince   sarebbe un caso');
+  // Con più seed controllati insieme, uno sotto il 5% capita da sé: la soglia si divide per quanti sono.
+  for (const r of seedReports(again)) {
+    const verdict = r.chance < 0.05 / worst.length ? 'SBILANCIATO' : 'nella norma';
+    console.log(`  ${String(r.seed).padEnd(11)} ${r.wins.join(' ').padEnd(25)} ${pct(r.bestShare).padEnd(19)} ${(r.chance * 100).toFixed(1)}% ${verdict}`);
+  }
+  return [...all, ...again];
+}
+
 async function main(): Promise<void> {
   let args;
   try {
@@ -114,7 +150,7 @@ async function main(): Promise<void> {
       allowPositionals: true,
       options: {
         livello: { type: 'string' }, giocatore: { type: 'string' }, da: { type: 'string' },
-        processi: { type: 'string' }, file: { type: 'string', default: 'simulazioni.json' }, aiuto: { type: 'boolean' },
+        processi: { type: 'string' }, semi: { type: 'string' }, volte: { type: 'string' }, file: { type: 'string', default: 'simulazioni.json' }, aiuto: { type: 'boolean' },
       },
     });
   } catch (e) {
@@ -131,9 +167,17 @@ async function main(): Promise<void> {
   const levels = choices(values.livello, DIFFICULTIES, 'livello');
   const players = choices<PlayerStyle>(values.giocatore, PLAYER_STYLES, 'giocatore');
 
+  const version = gameVersion();
+  if (values.semi !== undefined) {
+    if (values.livello?.includes(',')) fail('--semi vale per un livello solo');
+    const all = await seedTest(count(values.semi, 30, '--semi'), count(values.volte, 12, '--volte', 2), from, values.livello ? levels[0] : 'medium',
+      (setups) => playAll(setups, workers, version));
+    writeFileSync(values.file, JSON.stringify(all));
+    console.log(`\nStatistiche di ogni partita in ${values.file}`);
+    return;
+  }
   const setups = players.flatMap((player) => levels.flatMap((difficulty) =>
     Array.from({ length: games }, (_, i): LabSetup => ({ seed: from + i, difficulty, player }))));
-  const version = gameVersion();
   console.log(`Versione ${version}, ${setups.length} partite`);
   const all = await playAll(setups, workers, version);
   writeFileSync(values.file, JSON.stringify(all));
