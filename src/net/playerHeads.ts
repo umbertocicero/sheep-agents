@@ -1,4 +1,6 @@
-import { leadPoints, pointsLabel, pointsNumber } from '../sim/score';
+import { pointsLabel } from '../game/texts';
+import { tr } from '../i18n';
+import { leadPoints, pointsNumber } from '../sim/score';
 
 /** Un colore per giocatore, tutti abbastanza chiari per il testo scuro. */
 export const PLAYER_COLORS = ['#ff7f6e', '#5fb4ff', '#ffdf4a', '#74d656', '#c99cff', '#ffa733', '#3fd3c6', '#ff9fd8'];
@@ -67,7 +69,7 @@ export class PlayerStrip {
       if (players.some((p) => p.id === id) || row.classList.contains('out')) continue;
       row.classList.remove('away', 'lead');
       row.classList.add('out');
-      row.setAttribute('aria-label', `${row.querySelector('span')!.textContent}, uscito`);
+      row.setAttribute('aria-label', `${row.querySelector('span')!.textContent}, ${tr('left', 'uscito')}`);
     }
     const lead = leadPoints(players);
     for (const p of players) {
@@ -86,7 +88,7 @@ export class PlayerStrip {
       row.classList.toggle('out', p.out);
       row.classList.toggle('away', p.away);
       row.classList.toggle('lead', !p.out && p.points === lead);
-      const state = p.out ? ', eliminato' : p.away ? ', scollegato' : '';
+      const state = p.out ? `, ${tr('eliminated', 'eliminato')}` : p.away ? `, ${tr('offline', 'scollegato')}` : '';
       row.setAttribute('aria-label', `${p.name}, ${pointsLabel(p.points)}${state}`);
     }
     this.list.style.setProperty('--n', String(this.rows.size));

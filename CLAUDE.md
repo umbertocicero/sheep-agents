@@ -2,7 +2,7 @@
 
 Gioco 3D nel browser (TypeScript, Three.js, Vite): agenti segreti travestiti da pecore in un gregge di 50. Si gioca da soli contro bot o in stanze online da 2 a 8 persone. Gratis, senza login. Titolo provvisorio.
 
-**Rispondi in italiano.** Testi del gioco, commenti, commit e documenti sono in italiano; i nomi nel codice in inglese.
+**Rispondi in italiano.** I testi del gioco sono in inglese e in italiano; commenti, commit e documenti sono in italiano; i nomi nel codice in inglese.
 
 ## Comandi
 
@@ -35,6 +35,7 @@ Prima di un commit: `npm test && npm run build`.
 - `src/render/droppings.ts`: cacca a pallini colorati che poi svanisce. Dipende solo da numero della pecora e tempo di gioco, mai dal ruolo; online tutti vedono la stessa. Solo grafica.
 - `src/sim/storm.ts`: a tempo scaduto online, fulmini a ondate sulle sole pecore vere, poi scontro finale a tempo (`CONFIG.storm`). Da soli la partita finisce ancora allo scadere.
 - `src/game/tutorial.ts`: tutorial a figure (carosello), una frase corta per figura: niente paragrafi. Le figure 3-6 e lo sfondo di «Ruota il telefono» (`ruota`) si rifanno con `node scripts/tutorial/crea.mjs` (richiede `playwright`).
+- `src/i18n.ts`: inglese (predefinito) o italiano, secondo la lingua del browser; `?lang=en` o `?lang=it` la forza. Ogni testo nuovo va in entrambe: nel codice `tr('inglese', 'italiano')`; in `index.html` in inglese, con la traduzione in `PAGE_IT` (un test controlla). Nei testi del CSS si usa `:lang(it)`. Il server e `src/sim/` non contengono frasi da mostrare.
 - `src/sim/score.ts`: punti e classifica, usati sia per decidere chi vince a tempo scaduto sia nelle schermate finali.
 - `src/game/freshness.ts`: ricarica la pagina dal menu quando online c'è una versione nuova. Safari tiene aperte le schede per giorni. La versione è scritta nel menu: chiedila quando un difetto già corretto sembra tornare.
 - `src/config.ts`: tutti i parametri di bilanciamento.

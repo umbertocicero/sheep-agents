@@ -2,16 +2,17 @@ import { bleatVoices } from '../audio/bleats';
 import type { Sfx } from '../audio/sfx';
 import { CONFIG, cloneConfig, type Config } from '../config';
 import { HeadLook } from '../game/headLook';
+import { agentDownText, innocentText } from '../game/texts';
 import { paintHud, playDamage, playDogDown, playLanding, playPanic, playShot, type Hud } from '../game/hud';
 import { DirectionHints } from '../game/directionHint';
 import { Spectator } from '../game/spectator';
 import { Trigger } from '../game/trigger';
+import { tr } from '../i18n';
 import type { Input } from '../input/input';
 import { NO_AIM, type AimProbe, type GameRenderer } from '../render/renderer';
 import { dancePhase, lerpDance, stepDance } from '../sim/dance';
 import { isJumping, jumpPhase, lerpPhase, newJump } from '../sim/jump';
 import { approach, clamp, wrapAngle, yawOf } from '../sim/math';
-import { pointsLabel } from '../sim/score';
 import type { SimEvent } from '../sim/types';
 import { World } from '../sim/world';
 import { NetWorld } from './netWorld';
@@ -89,7 +90,7 @@ export class OnlineMatch {
     renderer.sheep.showAgents = false;
     renderer.rig.pitch = this.cfg.camera.pitch;
     this.spectator = new Spectator(this.cfg, renderer.rig);
-    if (sheepId === null) this.toast('Partita in corso: giochi la prossima', 4);
+    if (sheepId === null) this.toast(tr("Match in progress: you're in the next one", 'Partita in corso: giochi la prossima'), 4);
   }
 
   /** Guida davvero una pecora viva. */
@@ -354,7 +355,7 @@ export class OnlineMatch {
           this.toast(playDogDown(this.sfx, this.renderer, e, this.sheepId), 2.6);
           break;
         case 'storm':
-          this.toast('Tempo scaduto! I fulmini colpiscono le pecore vere', 4);
+          this.toast(tr("Time's up! Lightning strikes the real sheep", 'Tempo scaduto! I fulmini colpiscono le pecore vere'), 4);
           break;
         case 'lightning':
           this.renderer.lightning(e.x, e.z);
@@ -362,14 +363,17 @@ export class OnlineMatch {
           break;
         case 'final':
           this.finalEnd = e.end;
-          this.toast(`Restano solo agenti! ${CONFIG.storm.finalTime} secondi, poi contano i punti`, 4);
+          this.toast(tr(
+            `Only agents left! ${CONFIG.storm.finalTime} seconds, then points decide`,
+            `Restano solo agenti! ${CONFIG.storm.finalTime} secondi, poi contano i punti`,
+          ), 4);
           break;
         case 'eliminated':
           fx.woolPuff(e.x, e.z, 26, 0.9, 1.2);
           this.sfx.poof(e.x, e.z);
-          if (e.id === this.sheepId) this.toast('Sei stato eliminato! Ora guardi la partita', 4);
-          else if (e.wasAgent) this.toast(e.by === this.sheepId ? `Agente eliminato! +${pointsLabel(CONFIG.score.agent)}` : 'Un agente è caduto!', 2.2);
-          else if (e.by === this.sheepId) this.toast(`Era una pecora vera! ${pointsLabel(-CONFIG.score.innocent)}, rivelato +5 s`, 2.6);
+          if (e.id === this.sheepId) this.toast(tr("You're out! Now you're watching", 'Sei stato eliminato! Ora guardi la partita'), 4);
+          else if (e.wasAgent) this.toast(agentDownText(e.by === this.sheepId), 2.2);
+          else if (e.by === this.sheepId) this.toast(`${innocentText()}, ${tr('revealed +5 s', 'rivelato +5 s')}`, 2.6);
           break;
       }
     }

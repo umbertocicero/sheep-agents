@@ -13,9 +13,9 @@ const check = (ok, what) => {
 };
 
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-async function phone(name, url = base) {
+async function phone(name, url = base, locale = 'it-IT') {
   // Senza scheda video tre partite in 3D saturano il processore: un quarto dei pixel basta.
-  const ctx = await browser.newContext({ viewport: { width: 667, height: 331 }, hasTouch: true, isMobile: true, deviceScaleFactor: 0.5 });
+  const ctx = await browser.newContext({ viewport: { width: 667, height: 331 }, hasTouch: true, isMobile: true, deviceScaleFactor: 0.5, locale });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
   // La pecora assegnata dal server a ogni ingresso in partita.
@@ -90,9 +90,10 @@ try {
   await bruno.page.keyboard.up('KeyW');
   await anna.page.screenshot({ path: `${out}/3-partita.png` });
 
-  // Carla arriva tardi.
-  const carla = await phone('Carla', `${base}/r/${code}`);
+  // Carla arriva tardi, con il telefono in tedesco: per lei il gioco è in inglese.
+  const carla = await phone('Carla', `${base}/r/${code}`, 'de-DE');
   await wait(carla, 'mp-enter');
+  check((await text(carla, 'mp-enter')) === 'Join the room' && (await text(bruno, 'b-jump')).includes('SALTA'), 'ognuno vede il gioco nella sua lingua');
   await carla.page.fill('#mp-name', 'Carla');
   await carla.page.click('#mp-enter');
   await wait(carla, 'hud');
@@ -129,7 +130,7 @@ try {
   await wait(carla, 'results');
   await carla.page.screenshot({ path: `${out}/4-risultati.png` });
   check((await carla.page.locator('#results-agents li').count()) === 2, 'risultati con le sole 2 persone, niente bot');
-  check((await text(carla, 'results-agents')).includes('uscito'), 'chi ha abbandonato risulta uscito');
+  check((await text(carla, 'results-agents')).includes('left'), 'chi ha abbandonato risulta uscito');
   await bruno.page.click('#results-room');
   await wait(bruno, 'lobby');
   await bruno.page.click('#lobby-leave');

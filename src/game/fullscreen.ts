@@ -1,6 +1,8 @@
 // Pulsanti "schermo intero". Dove il browser non lo permette (iPhone) il
 // pulsante del menu spiega come aggiungere il gioco alla schermata Home.
 
+import { tr } from '../i18n';
+
 // Safari su iPad meno recenti conosce solo i nomi con prefisso.
 type FsDocument = Document & {
   webkitFullscreenEnabled?: boolean;
@@ -29,8 +31,9 @@ export function setupFullscreen(buttons: HTMLElement[], showHelp: () => void): v
   const refresh = () => {
     const on = isOn();
     for (const b of buttons) {
-      b.setAttribute('aria-label', on ? 'Esci da schermo intero' : 'Schermo intero');
-      b.title = on ? 'Esci da schermo intero' : 'Schermo intero';
+      const label = on ? tr('Exit full screen', 'Esci da schermo intero') : tr('Full screen', 'Schermo intero');
+      b.setAttribute('aria-label', label);
+      b.title = label;
       b.querySelector('path')?.setAttribute('d', on ? ICON.exit : ICON.enter);
     }
   };

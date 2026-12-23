@@ -1,7 +1,8 @@
 import { bleatVoices } from '../audio/bleats';
 import type { Sfx } from '../audio/sfx';
 import { BotBrain } from '../bots/botBrain';
-import { CONFIG, cloneConfig, type Config, type Difficulty } from '../config';
+import { cloneConfig, type Config, type Difficulty } from '../config';
+import { tr } from '../i18n';
 import type { Input } from '../input/input';
 import { PLAYER_COLORS, PlayerStrip } from '../net/playerHeads';
 import { NO_AIM, type AimProbe, type GameRenderer } from '../render/renderer';
@@ -9,13 +10,14 @@ import { isJumping } from '../sim/jump';
 import { clamp, yawOf } from '../sim/math';
 import { ClassicMode } from '../sim/modes/classic';
 import { Rng, deriveSeed } from '../sim/rng';
-import { points, pointsLabel } from '../sim/score';
+import { points } from '../sim/score';
 import { Simulation } from '../sim/simulation';
 import type { Command, MatchResult, PanicKind, SimEvent } from '../sim/types';
 import { Coach } from './coach';
 import { HeadLook } from './headLook';
 import { Spectator } from './spectator';
 import { Trigger } from './trigger';
+import { agentDownText, innocentText } from './texts';
 import { fmtTime, paintHud, playDamage, playDogDown, playLanding, playPanic, playShot, type Hud } from './hud';
 import { DirectionHints } from './directionHint';
 
@@ -39,7 +41,10 @@ export interface MatchSummary {
 }
 
 /** Nomi dei bot nell'elenco: cambiano a ogni partita e non dicono nulla sulla loro pecora. */
-const BOT_NAMES = ['Fiocco', 'Nuvola', 'Ricciolo', 'Batuffolo', 'Trifoglio', 'Merletto', 'Zoccolo', 'Bottone'];
+const BOT_NAMES = [
+  tr('Flake', 'Fiocco'), tr('Cloud', 'Nuvola'), tr('Curly', 'Ricciolo'), tr('Fluffy', 'Batuffolo'),
+  tr('Clover', 'Trifoglio'), tr('Lacey', 'Merletto'), tr('Hoofy', 'Zoccolo'), tr('Button', 'Bottone'),
+];
 
 /** Una partita: collega simulazione, bot, input, rendering, audio e HUD. */
 export class Match {
@@ -113,7 +118,7 @@ export class Match {
       const me = id === this.sim.playerId;
       return { id, name, color, me, out: !alive, away: false, points: points({ kills: agent!.kills, innocent: agent!.innocentHits }) };
     };
-    this.strip.sync([row(this.sim.playerId, 'Tu', 0), ...this.bots.map((b, i) => row(b.id, this.names[i], i + 1))]);
+    this.strip.sync([row(this.sim.playerId, tr('You', 'Tu'), 0), ...this.bots.map((b, i) => row(b.id, this.names[i], i + 1))]);
   }
 
   private playerCommand(firstSub: boolean): Command {
@@ -260,14 +265,14 @@ export class Match {
           fx.woolPuff(e.x, e.z, 26, 0.9, 1.2);
           this.sfx.poof(e.x, e.z);
           if (e.id === p.id) this.playerDied();
-          else if (e.wasAgent) this.toast(e.by === p.id ? `Agente eliminato! +${pointsLabel(CONFIG.score.agent)}` : 'Un agente è caduto!', 2.2);
-          else if (e.by === p.id) this.toast(`Era una pecora vera! ${pointsLabel(-CONFIG.score.innocent)}`, 2.2);
+          else if (e.wasAgent) this.toast(agentDownText(e.by === p.id), 2.2);
+          else if (e.by === p.id) this.toast(innocentText(), 2.2);
           break;
         case 'dogDown':
           this.toast(playDogDown(this.sfx, this.renderer, e, p.id), 2.6);
           break;
         case 'penalty':
-          if (e.id === p.id) setTimeout(() => this.toast('Rivelato +5 s', 2.2), 900);
+          if (e.id === p.id) setTimeout(() => this.toast(tr('Revealed +5 s', 'Rivelato +5 s'), 2.2), 900);
           break;
         case 'end':
           break;
@@ -283,7 +288,7 @@ export class Match {
     this.input.reset();
     this.spectator.begin(p);
     this.renderer.sheep.marks = new Map(this.bots.map((b, i) => [b.id, PLAYER_COLORS[(i + 1) % PLAYER_COLORS.length]]));
-    this.toast('Sei stato eliminato!', 3);
+    this.toast(tr("You're out!", 'Sei stato eliminato!'), 3);
   }
 
   get watchingFreely(): boolean {
@@ -329,8 +334,14 @@ export class Match {
     const a = p.agent!;
     const playerWon = !result.draw && result.winnerId === p.id;
     const mistakes = this.coach.mistakes.map((m) => `${fmtTime(m.at)} — ${m.text}`);
-    if (a.innocentHits > 0) mistakes.unshift(`Hai colpito ${a.innocentHits} pecor${a.innocentHits > 1 ? 'e' : 'a'} innocent${a.innocentHits > 1 ? 'i' : 'e'}`);
-    if (this.coach.aims > 0) mistakes.unshift(`Hai estratto la pistola ${this.coach.aims} volt${this.coach.aims > 1 ? 'e' : 'a'} (ogni volta eri visibile)`);
+    if (a.innocentHits > 0) mistakes.unshift(tr(
+      `You shot ${a.innocentHits} innocent sheep`,
+      `Hai colpito ${a.innocentHits} pecor${a.innocentHits > 1 ? 'e' : 'a'} innocent${a.innocentHits > 1 ? 'i' : 'e'}`,
+    ));
+    if (this.coach.aims > 0) mistakes.unshift(tr(
+      `You drew your gun ${this.coach.aims} time${this.coach.aims > 1 ? 's' : ''} (visible every time)`,
+      `Hai estratto la pistola ${this.coach.aims} volt${this.coach.aims > 1 ? 'e' : 'a'} (ogni volta eri visibile)`,
+    ));
     const killer = p.alive ? null : this.sim.sheep[p.killedBy];
     const summary: MatchSummary = {
       result, playerId: p.id, playerWon, draw: result.draw && p.alive, died: !p.alive,
@@ -354,11 +365,11 @@ export class Match {
 
   debugInfo(): string {
     const sim = this.sim;
-    const lines = [`seed ${this.seed}`, `t ${sim.time.toFixed(1)}  prossimo evento ${Math.max(0, sim.nextEventAt - sim.time).toFixed(0)} s`];
-    if (sim.panic && sim.time < sim.panic.end) lines.push(`panico: ${sim.panic.kind}`);
+    const lines = [`seed ${this.seed}`, `t ${sim.time.toFixed(1)}  ${tr('next event', 'prossimo evento')} ${Math.max(0, sim.nextEventAt - sim.time).toFixed(0)} s`];
+    if (sim.panic && sim.time < sim.panic.end) lines.push(`${tr('panic', 'panico')}: ${sim.panic.kind}`);
     for (const b of this.bots) {
       const s = sim.sheep[b.id];
-      lines.push(`bot ${b.id}${s.alive ? '' : ' ✝'} colpi ${s.agent!.shotsFired} kill ${s.agent!.kills} sosp.te ${b.suspicionOf(sim.playerId).toFixed(0)}`);
+      lines.push(`bot ${b.id}${s.alive ? '' : ' ✝'} ${tr('shots', 'colpi')} ${s.agent!.shotsFired} kill ${s.agent!.kills} ${tr('suspects you', 'sosp.te')} ${b.suspicionOf(sim.playerId).toFixed(0)}`);
     }
     return lines.join('\n');
   }

@@ -27,7 +27,3 @@ export function leadPoints(list: readonly { points: number; out: boolean }[]): n
 export function pointsNumber(n: number): string {
   return `${n < 0 ? '−' : ''}${Math.abs(n)}`;
 }
-
-export function pointsLabel(n: number): string {
-  return `${pointsNumber(n)} ${Math.abs(n) === 1 ? 'punto' : 'punti'}`;
-}

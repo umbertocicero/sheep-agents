@@ -2,7 +2,6 @@
 export type Difficulty = 'easy' | 'medium' | 'hard';
 
 export interface BotDifficulty {
-  label: string;
   /** Ritardo con cui il bot imita una reazione di panico (s). */
   reactMin: number;
   reactMax: number;
@@ -261,7 +260,6 @@ export const CONFIG = {
     },
     difficulty: {
       easy: {
-        label: 'Facile',
         reactMin: 0.9, reactMax: 2.2,
         ignoreChance: 0.15, wrongReactChance: 0.2,
         stareChance: 0.5, wanderOffChance: 0.25, straightWalkChance: 0.4,
@@ -269,7 +267,6 @@ export const CONFIG = {
         decisionDelay: 1.6, perception: 0.6, waitForPanic: false, cooldown: 8,
       },
       medium: {
-        label: 'Normale',
         reactMin: 0.5, reactMax: 1.4,
         ignoreChance: 0.07, wrongReactChance: 0.1,
         stareChance: 0.3, wanderOffChance: 0.12, straightWalkChance: 0.2,
@@ -277,7 +274,6 @@ export const CONFIG = {
         decisionDelay: 1.0, perception: 0.85, waitForPanic: false, cooldown: 6,
       },
       hard: {
-        label: 'Difficile',
         reactMin: 0.25, reactMax: 0.95,
         ignoreChance: 0.03, wrongReactChance: 0.04,
         stareChance: 0.12, wanderOffChance: 0.05, straightWalkChance: 0.07,

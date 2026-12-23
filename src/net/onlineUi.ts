@@ -1,8 +1,10 @@
 import type { Sfx } from '../audio/sfx';
 import type { Hud } from '../game/hud';
+import { pointsLabel } from '../game/texts';
+import { tr } from '../i18n';
 import type { Input } from '../input/input';
 import type { GameRenderer } from '../render/renderer';
-import { compareTally, points, pointsLabel } from '../sim/score';
+import { compareTally, points } from '../sim/score';
 import type { EndReason } from '../sim/types';
 import { RoomClient, createRoom, roomsAvailable } from './client';
 import { Countdown } from './countdown';
@@ -28,18 +30,21 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getEl
 const NAME_KEY = 'sheep-agents-name';
 
 const ERRORS: Record<ErrorCode, string> = {
-  full: `La stanza è piena (massimo ${NET.maxPlayers}).`,
-  missing: 'Questa stanza non esiste più. Chiedi un nuovo link o creane una.',
-  replaced: 'Hai aperto la stanza in un’altra scheda.',
-  name: 'Scrivi il tuo nome per entrare.',
-  bad: 'Collegamento rifiutato.',
+  full: tr(`The room is full (${NET.maxPlayers} players max).`, `La stanza è piena (massimo ${NET.maxPlayers}).`),
+  missing: tr('This room no longer exists. Ask for a new link or create one.', 'Questa stanza non esiste più. Chiedi un nuovo link o creane una.'),
+  replaced: tr('You opened the room in another tab.', 'Hai aperto la stanza in un’altra scheda.'),
+  name: tr('Enter your name to join.', 'Scrivi il tuo nome per entrare.'),
+  bad: tr('Connection refused.', 'Collegamento rifiutato.'),
 };
 
 const REASONS: Partial<Record<EndReason, string>> = {
-  'last-standing': 'Ultimo agente rimasto nel pascolo.',
-  'timeout-points': 'Scontro finale scaduto: vince chi ha più punti o, se pari, più agenti eliminati.',
-  'timeout-draw': 'Scontro finale scaduto: parità in testa.',
-  'all-dead': 'Non è rimasto nessun agente.',
+  'last-standing': tr('Last agent left in the pasture.', 'Ultimo agente rimasto nel pascolo.'),
+  'timeout-points': tr(
+    'Final showdown over: most points wins or, if tied, most agents eliminated.',
+    'Scontro finale scaduto: vince chi ha più punti o, se pari, più agenti eliminati.',
+  ),
+  'timeout-draw': tr('Final showdown over: tied for first.', 'Scontro finale scaduto: parità in testa.'),
+  'all-dead': tr('No agents left.', 'Non è rimasto nessun agente.'),
 };
 
 function load(): string {
@@ -113,7 +118,7 @@ export class OnlineUi {
 
   private async open(code: string | null): Promise<void> {
     this.invited = code;
-    $('multi-title').textContent = code ? `Stanza ${code}` : 'Multigiocatore';
+    $('multi-title').textContent = code ? `${tr('Room', 'Stanza')} ${code}` : tr('Multiplayer', 'Multigiocatore');
     this.d.show('mp-choose', !code);
     this.d.show('mp-enter', !!code);
     this.error('');
@@ -158,7 +163,7 @@ export class OnlineUi {
     try {
       this.connect(await createRoom());
     } catch {
-      this.error('Non riesco a creare la stanza. Riprova tra poco.');
+      this.error(tr("Can't create the room. Try again shortly.", 'Non riesco a creare la stanza. Riprova tra poco.'));
     } finally {
       this.busy = false;
     }
@@ -166,7 +171,7 @@ export class OnlineUi {
 
   private join(raw: string): void {
     const code = raw.trim().toUpperCase();
-    if (!CODE_RE.test(code)) this.error('Il codice ha 5 caratteri, senza O, 0, I, 1 e L.');
+    if (!CODE_RE.test(code)) this.error(tr('The code has 5 characters, without O, 0, I, 1 or L.', 'Il codice ha 5 caratteri, senza O, 0, I, 1 e L.'));
     else this.connect(code);
   }
 
@@ -198,7 +203,7 @@ export class OnlineUi {
         } else {
           const lostSheep = m.sheep === null && !!this.match?.playing;
           this.begin(m.sheep, m.count, m.duration, m.voices ?? 0, m.damage ?? []);
-          if (lostSheep) this.match!.toast('Sei stato via troppo: giochi la prossima', 4);
+          if (lostSheep) this.match!.toast(tr("You were away too long: you're in the next match", 'Sei stato via troppo: giochi la prossima'), 4);
         }
         if (this.match) this.match.finalEnd = m.finalEnd ?? null;
         break;
@@ -264,10 +269,10 @@ export class OnlineUi {
     for (const old of before.players) {
       if (old.id === now.you || old.waiting || old.out) continue;
       const p = now.players.find((x) => x.id === old.id);
-      if (!p || p.waiting) this.match!.toast(`${old.name} è uscito dalla partita`, 3);
+      if (!p || p.waiting) this.match!.toast(tr(`${old.name} left the match`, `${old.name} è uscito dalla partita`), 3);
       else if (p.out) continue;
-      else if (old.online && !p.online) this.match!.toast(`${p.name} si è scollegato`, 3);
-      else if (!old.online && p.online) this.match!.toast(`${p.name} è tornato!`, 2.2);
+      else if (old.online && !p.online) this.match!.toast(tr(`${p.name} went offline`, `${p.name} si è scollegato`), 3);
+      else if (!old.online && p.online) this.match!.toast(tr(`${p.name} is back!`, `${p.name} è tornato!`), 2.2);
     }
   }
 
@@ -291,7 +296,7 @@ export class OnlineUi {
       const name = document.createElement('span');
       name.textContent = p.name;
       li.append(sheepHead(p.color), name);
-      const notes = [p.host ? 'host' : '', p.id === r.you ? 'tu' : '', p.online ? '' : 'scollegato'].filter(Boolean);
+      const notes = [p.host ? 'host' : '', p.id === r.you ? tr('you', 'tu') : '', p.online ? '' : tr('offline', 'scollegato')].filter(Boolean);
       if (notes.length) {
         const small = document.createElement('small');
         small.textContent = ` (${notes.join(', ')})`;
@@ -305,21 +310,21 @@ export class OnlineUi {
     if (r.players.length < NET.maxPlayers) {
       const free = document.createElement('li');
       free.className = 'free';
-      free.textContent = `Posti liberi: ${NET.maxPlayers - r.players.length}`;
+      free.textContent = `${tr('Free spots', 'Posti liberi')}: ${NET.maxPlayers - r.players.length}`;
       $('lobby-players').append(free);
     }
     const host = r.players.find((p) => p.host);
     const enough = online >= NET.minPlayers;
     const counting = r.phase === 'countdown';
     $('lobby-status').textContent = counting
-      ? `Si parte tra ${r.countdown}…`
+      ? tr(`Starting in ${r.countdown}…`, `Si parte tra ${r.countdown}…`)
       : !enough
-        ? 'Manca almeno un amico.'
+        ? tr('You need at least one friend.', 'Manca almeno un amico.')
         : this.isHost
-          ? `${online} agenti nel gregge: solo voi, niente bot.`
-          : `In attesa che ${host?.name ?? 'l’host'} prema Start.`;
+          ? tr(`${online} agents in the flock: just you, no bots.`, `${online} agenti nel gregge: solo voi, niente bot.`)
+          : tr(`Waiting for ${host?.name ?? 'the host'} to press Start.`, `In attesa che ${host?.name ?? 'l’host'} prema Start.`);
     const start = $<HTMLButtonElement>('lobby-start');
-    start.textContent = counting ? 'Annulla' : 'Start';
+    start.textContent = counting ? tr('Cancel', 'Annulla') : 'Start';
     start.disabled = !counting && !enough;
     this.d.show('lobby-start', this.isHost);
     $('lobby-leave').parentElement!.classList.toggle('guest', !this.isHost);
@@ -333,16 +338,16 @@ export class OnlineUi {
     const label = (t: string): void => {
       $('lobby-share').textContent = t;
       clearTimeout(this.shareTimer);
-      this.shareTimer = setTimeout(() => ($('lobby-share').textContent = 'Invia il link'), 2000);
+      this.shareTimer = setTimeout(() => ($('lobby-share').textContent = tr('Send the link', 'Invia il link')), 2000);
     };
     try {
-      if (navigator.share) await navigator.share({ title: 'Sheep Agents', text: 'Entra nel gregge:', url });
+      if (navigator.share) await navigator.share({ title: 'Sheep Agents', text: tr('Join the flock:', 'Entra nel gregge:'), url });
       else {
         await navigator.clipboard.writeText(url);
-        label('Link copiato');
+        label(tr('Link copied', 'Link copiato'));
       }
     } catch (e) {
-      if ((e as Error).name !== 'AbortError') label('Detta il codice');
+      if ((e as Error).name !== 'AbortError') label(tr('Read out the code', 'Detta il codice'));
     }
   }
 
@@ -421,7 +426,7 @@ export class OnlineUi {
     const me = agents.find((a) => a.you);
     const winner = agents.find((a) => a.winner);
     const title = $('results-title');
-    title.textContent = me?.winner ? 'Vittoria!' : winner ? `Vince ${winner.name}` : 'Pareggio';
+    title.textContent = me?.winner ? tr('Victory!', 'Vittoria!') : winner ? tr(`${winner.name} wins`, `Vince ${winner.name}`) : tr('Draw', 'Pareggio');
     title.className = me?.winner ? 'win' : '';
     $('results-reason').textContent = REASONS[reason] ?? '';
     const sorted = [...agents].sort((a, b) => Number(b.winner) - Number(a.winner) || compareTally(a, b) || Number(b.alive) - Number(a.alive));
@@ -430,13 +435,13 @@ export class OnlineUi {
       const who = document.createElement('span');
       who.className = 'who';
       const name = document.createElement('span');
-      name.textContent = a.you ? `${a.name} (tu)` : a.name;
+      name.textContent = a.you ? `${a.name} (${tr('you', 'tu')})` : a.name;
       who.append(sheepHead(a.color, !a.alive), name);
       const what = document.createElement('span');
       const parts = [pointsLabel(points(a))];
-      if (a.kills) parts.push(a.kills === 1 ? '1 agente' : `${a.kills} agenti`);
-      if (a.innocent) parts.push(a.innocent === 1 ? '1 pecora vera' : `${a.innocent} pecore vere`);
-      parts.push(a.left ? 'uscito' : a.alive ? 'vivo' : 'eliminato');
+      if (a.kills) parts.push(a.kills === 1 ? tr('1 agent', '1 agente') : tr(`${a.kills} agents`, `${a.kills} agenti`));
+      if (a.innocent) parts.push(tr(`${a.innocent} real sheep`, a.innocent === 1 ? '1 pecora vera' : `${a.innocent} pecore vere`));
+      parts.push(a.left ? tr('left', 'uscito') : a.alive ? tr('alive', 'vivo') : tr('eliminated', 'eliminato'));
       what.textContent = parts.join(' · ');
       li.append(who, what);
       li.classList.toggle('me', a.you);

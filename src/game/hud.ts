@@ -1,4 +1,5 @@
 import type { Sfx } from '../audio/sfx';
+import { tr } from '../i18n';
 import { device } from '../input/device';
 import type { Input } from '../input/input';
 import type { GameRenderer } from '../render/renderer';
@@ -111,7 +112,9 @@ export function playDogDown(sfx: Sfx, renderer: GameRenderer, e: Extract<SimEven
   sfx.hush();
   sfx.poof(e.x, e.z);
   renderer.fx.woolPuff(e.x, e.z, 20, 0.7, 1.1, 0x4a4650);
-  return e.by === selfId ? 'Hai colpito il cane! Nessuno abbaia più' : 'Il cane è stato colpito: nessuno abbaia più';
+  return e.by === selfId
+    ? tr('You shot the dog! No more barking', 'Hai colpito il cane! Nessuno abbaia più')
+    : tr('The dog was shot: no more barking', 'Il cane è stato colpito: nessuno abbaia più');
 }
 
 /** Un colpo ha rovinato o distrutto un oggetto. `world` ne conosce già i danni. */

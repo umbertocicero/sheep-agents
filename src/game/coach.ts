@@ -1,30 +1,39 @@
 import type { BotBrain, CueName } from '../bots/botBrain';
+import { tr } from '../i18n';
 import { yawOf, wrapAngle } from '../sim/math';
 import type { Simulation } from '../sim/simulation';
 import type { PanicEvent, PanicKind } from '../sim/types';
 
 export const PANIC_LABEL: Record<PanicKind, string> = {
-  bark: "all'abbaio",
-  thunder: 'al tuono',
-  shot: 'allo sparo',
+  bark: tr('to the bark', "all'abbaio"),
+  thunder: tr('to the thunder', 'al tuono'),
+  shot: tr('to the gunshot', 'allo sparo'),
 };
 
 export const CUE_LABEL: Record<CueName, string> = {
-  revealed: 'ti hanno visto con occhiali e pistola',
-  late: 'hai reagito in ritardo al panico',
-  wrongPanic: 'sei scappato nella direzione sbagliata',
-  calmRun: 'hai corso a gregge calmo',
-  stare: 'hai fissato qualcuno troppo a lungo',
-  isolated: 'eri lontano dal gregge',
-  nonstop: 'hai camminato troppo senza fermarti',
-  jump: 'ti hanno visto saltare, e lo fanno solo gli agenti',
-  dance: 'ti hanno visto ballare, e lo fanno solo gli agenti',
+  revealed: tr('they saw you with shades and gun', 'ti hanno visto con occhiali e pistola'),
+  late: tr('you reacted late to a panic', 'hai reagito in ritardo al panico'),
+  wrongPanic: tr('you fled the wrong way', 'sei scappato nella direzione sbagliata'),
+  calmRun: tr('you ran while the flock was calm', 'hai corso a gregge calmo'),
+  stare: tr('you stared at someone too long', 'hai fissato qualcuno troppo a lungo'),
+  isolated: tr('you were far from the flock', 'eri lontano dal gregge'),
+  nonstop: tr('you walked too long without stopping', 'hai camminato troppo senza fermarti'),
+  jump: tr('they saw you jump, and only agents do that', 'ti hanno visto saltare, e lo fanno solo gli agenti'),
+  dance: tr('they saw you dance, and only agents do that', 'ti hanno visto ballare, e lo fanno solo gli agenti'),
 };
 
 export interface Mistake {
   text: string;
   at: number;
 }
+
+/** Descrizione di ogni comportamento durato `d` secondi. */
+const EPISODE_TEXT = {
+  calmRun: (d: number) => tr(`You ran while the flock was calm (${d.toFixed(1)} s)`, `Hai corso a gregge calmo (${d.toFixed(1)} s)`),
+  stare: (d: number) => tr(`You stared at the same sheep for ${d.toFixed(1)} s`, `Hai fissato la stessa pecora per ${d.toFixed(1)} s`),
+  isolated: (d: number) => tr(`You stayed away from the flock for ${d.toFixed(0)} s`, `Sei rimasto lontano dal gregge per ${d.toFixed(0)} s`),
+  nonstop: (d: number) => tr(`You walked without stopping for ${d.toFixed(0)} s`, `Hai camminato senza fermarti per ${d.toFixed(0)} s`),
+};
 
 interface Episode {
   t: number;
@@ -88,16 +97,16 @@ export class Coach {
       } else ok = sp > 2;
       if (ok) {
         pr.reacted = true;
-        if (since > 1.3) this.add(`Hai reagito tardi ${PANIC_LABEL[pr.ev.kind]} (${since.toFixed(1)} s)`);
+        if (since > 1.3) this.add(`${tr('You reacted late', 'Hai reagito tardi')} ${PANIC_LABEL[pr.ev.kind]} (${since.toFixed(1)} s)`);
       } else if (since > Math.min(6, pr.ev.end - pr.ev.start)) {
         pr.reacted = true;
-        this.add(`Non hai reagito ${PANIC_LABEL[pr.ev.kind]}`);
+        this.add(`${tr("You didn't react", 'Non hai reagito')} ${PANIC_LABEL[pr.ev.kind]}`);
       }
     }
     this.pending = this.pending.filter((x) => !x.reacted);
 
     const calm = now - this.lastPanicAt > 9;
-    this.episode(this.calmRun, calm && sp > 3.2, dt, 0.6, (d) => `Hai corso a gregge calmo (${d.toFixed(1)} s)`);
+    this.episode(this.calmRun, calm && sp > 3.2, dt, 0.6, EPISODE_TEXT.calmRun);
 
     // Sguardo fisso
     const hy = p.yaw + p.headYaw;
@@ -119,15 +128,15 @@ export class Coach {
       this.episode(this.stare, false, dt, 2.5, () => '');
       this.stareTarget = target;
     }
-    this.episode(this.stare, target >= 0 && !p.grazing, dt, 2.5, (d) => `Hai fissato la stessa pecora per ${d.toFixed(1)} s`);
+    this.episode(this.stare, target >= 0 && !p.grazing, dt, 2.5, EPISODE_TEXT.stare);
 
     let nearest = Infinity;
     for (const o of sim.sheep) {
       if (o === p || !o.alive) continue;
       nearest = Math.min(nearest, Math.hypot(o.x - p.x, o.z - p.z));
     }
-    this.episode(this.isolated, nearest > 7.5, dt, 4, (d) => `Sei rimasto lontano dal gregge per ${d.toFixed(0)} s`);
-    this.episode(this.nonstop, sp > 0.5 && calm, dt, 9, (d) => `Hai camminato senza fermarti per ${d.toFixed(0)} s`);
+    this.episode(this.isolated, nearest > 7.5, dt, 4, EPISODE_TEXT.isolated);
+    this.episode(this.nonstop, sp > 0.5 && calm, dt, 9, EPISODE_TEXT.nonstop);
   }
 
   private episode(e: Episode, cond: boolean, dt: number, min: number, msg: (d: number) => string): void {
@@ -153,10 +162,10 @@ export class Coach {
   /** Chiude gli episodi aperti a fine partita. */
   finish(): void {
     for (const [e, min, msg] of [
-      [this.calmRun, 0.6, (d: number) => `Hai corso a gregge calmo (${d.toFixed(1)} s)`],
-      [this.stare, 2.5, (d: number) => `Hai fissato la stessa pecora per ${d.toFixed(1)} s`],
-      [this.isolated, 4, (d: number) => `Sei rimasto lontano dal gregge per ${d.toFixed(0)} s`],
-      [this.nonstop, 9, (d: number) => `Hai camminato senza fermarti per ${d.toFixed(0)} s`],
+      [this.calmRun, 0.6, EPISODE_TEXT.calmRun],
+      [this.stare, 2.5, EPISODE_TEXT.stare],
+      [this.isolated, 4, EPISODE_TEXT.isolated],
+      [this.nonstop, 9, EPISODE_TEXT.nonstop],
     ] as [Episode, number, (d: number) => string][]) {
       this.episode(e, false, 0, min, msg);
     }
