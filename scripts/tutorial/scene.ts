@@ -10,7 +10,7 @@ const W = 1280;
 const H = 720;
 const NOW = 101;
 /** Un punto del pascolo senza tronchi davanti. */
-const SPOT: [number, number] = [-4, -8];
+const SPOT: [number, number] = [-4, -12];
 const WOOD = '#3a2a1e';
 const ORANGE = '#f08a2c';
 const RED = '#e0452b';
@@ -214,151 +214,217 @@ function panic(boom: string, baa: string): HTMLCanvasElement {
   return out;
 }
 
-const SCENES: Record<string, () => HTMLCanvasElement> = {
-  '3-comandi': () => {
-    const back = render({
-      sheep: [{ x: 0, z: 0, spy: true }, { x: -2.6, z: -2.4, yaw: 0.7 }, { x: 2.7, z: -2.2, yaw: -0.7 }],
-      cam: [0, 1.0, 4.1], look: [0, 0.42, 0], fov: 35,
-    });
-    const inside = render({
-      sheep: [
-        { x: 0, z: 0, yaw: Math.PI, vx: 0, vz: -1.2 }, { x: -3.6, z: -4, yaw: 1.2, grazing: true, headPitch: -1 },
-        { x: 3.4, z: -5, yaw: -0.6 }, { x: 1.2, z: -8, yaw: 0.4 }, { x: -1.6, z: -9, yaw: 2 },
-      ],
-      cam: [0, 2.7, 5], look: [0, 0.8, -1.5], fov: 45,
-    });
-    const c = back.getContext('2d')!;
-    const [x, y, w, h] = [215, 218, 850, 372];
-    ink(c, '#23201f', 8, () => c.roundRect(x - 26, y - 20, w + 52, h + 40, 52), true);
+/** La propria pecora di spalle, in mezzo al pascolo. */
+const walking = (): HTMLCanvasElement => render({
+  sheep: [
+    { x: 1.1, z: 0, yaw: Math.PI, vx: 0, vz: -1.2 }, { x: -3.6, z: -5, yaw: 1.2, grazing: true, headPitch: -1 },
+    { x: 3.9, z: -4, yaw: -0.6 }, { x: 1.4, z: -8, yaw: 0.4 }, { x: -1.6, z: -9, yaw: 2 },
+  ],
+  cam: [0, 2.5, 5.2], look: [0, 0.35, -1.5], fov: 42,
+});
+
+/** Il gregge visto da sopra la spalla: il mirino sta al centro. */
+const aiming = (): HTMLCanvasElement => render({
+  sheep: [
+    { x: -1.3, z: 1.2, yaw: Math.PI }, { x: 0, z: -4, yaw: 0.5 }, { x: 2.6, z: -5, yaw: -0.8, grazing: true, headPitch: -1 },
+    { x: -3.2, z: -5.5, yaw: 1.1 }, { x: 1.4, z: -9, yaw: 2 },
+  ],
+  cam: [0, 1.9, 5.2], look: [0, 0.45, -3], fov: 40,
+});
+
+/** Una spia ne colpisce un'altra: le saltano via gli occhiali. */
+function shooting(): HTMLCanvasElement {
+  const flying = new THREE.Mesh(glassesGeometry(), flatMat());
+  flying.position.set(0.72, 2.12, 0.7);
+  flying.scale.setScalar(1.25);
+  flying.rotation.set(0.2, -0.3, -0.45);
+  const out = render({
+    sheep: [
+      { x: -2.3, z: 0.8, yaw: 0.95, spy: true, agent: { aimT: 1 } },
+      { x: 0.7, z: 0.3, yaw: -0.5, spy: true, reveal: false, dance: UP, bleatUntil: NOW + 1 },
+      { x: 3.7, z: -3, yaw: -0.5, grazing: true, headPitch: -1 }, { x: -3.9, z: -2.6, yaw: 0.6 },
+    ],
+    cam: [0, 1.4, 7], look: [0, 0.8, 0], fov: 29,
+    extra: [flying],
+  });
+  const c = out.getContext('2d')!;
+  c.setLineDash([26, 26]);
+  ink(c, ORANGE, 11, () => {
+    c.moveTo(460, 330);
+    c.lineTo(640, 330);
+  });
+  c.setLineDash([]);
+  crosshair(c, 790, 318, 105);
+  return out;
+}
+
+/** Frecce ai lati del mirino: si sposta con lo sguardo. */
+function sweep(c: Ctx, x: number, y: number): void {
+  arrow(c, x - 125, y, Math.PI, 70, RED, 16);
+  arrow(c, x + 125, y, 0, 70, RED, 16);
+}
+
+/** Mouse con la rotella; `click` accende il tasto sinistro. */
+function mouse(c: Ctx, x: number, y: number, click: boolean): void {
+  const [w, h] = [84, 128];
+  ink(c, '#fff6e4', 9, () => c.roundRect(x - w, y - h, w * 2, h * 2, w), true);
+  if (click) {
+    ink(c, RED, 9, () => {
+      c.moveTo(x, y - h);
+      c.arcTo(x - w, y - h, x - w, y - h + w, w);
+      c.lineTo(x - w, y - 22);
+      c.lineTo(x, y - 22);
+      c.closePath();
+    }, true);
+    for (const [a, r] of [[-2.7, 120], [-2.25, 150], [-1.8, 160]]) {
+      ink(c, '#ffd23f', 14, () => {
+        c.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
+        c.lineTo(x + Math.cos(a) * (r + 46), y + Math.sin(a) * (r + 46));
+      });
+    }
+  }
+  ink(c, WOOD, 1, () => {
+    c.moveTo(x - w + 4, y - 22);
+    c.lineTo(x + w - 4, y - 22);
+    c.moveTo(x, y - h + 4);
+    c.lineTo(x, y - 22);
+  });
+  ink(c, '#cbb99a', 7, () => c.roundRect(x - 15, y - 96, 30, 54, 15), true);
+}
+
+/** Vince chi resta in piedi, anche se chi è a terra aveva più punti. */
+function win(points: string): HTMLCanvasElement {
+  const out = render({
+    sheep: [
+      { x: -1.3, z: 0, yaw: 0.15, spy: true, dance: UP },
+      { x: 1.75, z: 0.6, yaw: -0.7, spy: true, alive: false },
+      { x: -3.6, z: -2.4, yaw: 0.6, grazing: true }, { x: 3.4, z: -2.6, yaw: -0.6 },
+    ],
+    cam: [0, 1.5, 7], look: [0, 0.72, 0], fov: 33,
+    extra: [cup(-1.3, 1.92, 0.3)],
+  });
+  const c = out.getContext('2d')!;
+  const colors = [ORANGE, '#ffd23f', RED, '#6fa83c', '#3fa9ff', '#c86ad6'];
+  for (let i = 0; i < 26; i++) {
     c.save();
-    c.beginPath();
-    c.roundRect(x, y, w, h, 30);
-    c.clip();
-    c.drawImage(inside, 0, 100, W, (W * h) / w, x, y, w, h);
+    c.translate((i * 397) % 700, (i * 151) % 290);
+    c.rotate(i);
+    c.fillStyle = colors[i % colors.length];
+    c.fillRect(-9, -5, 18, 10);
     c.restore();
-    // Levetta e quattro direzioni.
-    const [jx, jy] = [x + 165, y + 190];
-    ink(c, 'rgba(255,246,228,.6)', 7, () => c.arc(jx, jy, 92, 0, 7), true);
+  }
+  word(c, `4 ${points}`, 590, 90, 62, '#ffd23f', -0.05);
+  word(c, `6 ${points}`, 990, 235, 62, '#fff', 0.05);
+  return out;
+}
+
+const SCENES: Record<string, () => HTMLCanvasElement> = {
+  '2-cammina': () => {
+    const out = walking();
+    const c = out.getContext('2d')!;
+    // Metà sinistra dello schermo: è lì che nasce la levetta.
+    c.fillStyle = 'rgba(240,138,44,.25)';
+    c.fillRect(0, 0, W / 2, H);
+    const [x, y] = [320, 280];
+    ink(c, 'rgba(255,246,228,.7)', 8, () => c.arc(x, y, 150, 0, 7), true);
     for (let i = 0; i < 4; i++) {
       const a = (i * Math.PI) / 2;
-      arrow(c, jx + Math.cos(a) * 60, jy + Math.sin(a) * 60, a, 62, ORANGE, 15);
+      arrow(c, x + Math.cos(a) * 88, y + Math.sin(a) * 88, a, 100, ORANGE, 20);
     }
-    ink(c, '#fff6e4', 7, () => c.arc(jx, jy, 42, 0, 7), true);
-    // Dito che scorre: l'occhio dice che si guarda intorno.
-    const [ex, ey] = [x + w - 170, y + 190];
-    arrow(c, ex - 20, ey + 20, Math.PI, 105, ORANGE);
-    arrow(c, ex + 20, ey + 20, 0, 105, ORANGE);
-    ink(c, '#fff', 7, () => c.ellipse(ex, ey - 95, 62, 40, 0, 0, 7), true);
-    c.fillStyle = WOOD;
-    c.beginPath();
-    c.arc(ex, ey - 95, 23, 0, 7);
-    c.fill();
-    c.fillStyle = '#fff';
-    c.beginPath();
-    c.arc(ex + 8, ey - 103, 8, 0, 7);
-    c.fill();
-    hoof(c, jx, jy - 4, 150, 760);
-    hoof(c, ex, ey + 12, 1130, 760);
-    return back;
+    ink(c, '#fff6e4', 8, () => c.arc(x, y, 62, 0, 7), true);
+    hoof(c, x, y - 6, 210, 800);
+    return out;
   },
-  '3-comandi-pc': () => {
-    const out = render({
-      sheep: [
-        { x: 0, z: 0, yaw: Math.PI, vx: 0, vz: -1.2 }, { x: -3.6, z: -4, yaw: 1.2, grazing: true, headPitch: -1 },
-        { x: 3.4, z: -5, yaw: -0.6 }, { x: 1.2, z: -8, yaw: 0.4 }, { x: -1.6, z: -9, yaw: 2 },
-      ],
-      cam: [0, 2.7, 5], look: [0, 0.5, -1.5], fov: 45,
-    });
+  '2-cammina-pc': () => {
+    const out = walking();
     const c = out.getContext('2d')!;
     const key = (label: string, x: number, y: number): void => {
-      ink(c, '#cbb99a', 8, () => c.roundRect(x - 50, y - 40, 100, 100, 20), true);
-      ink(c, '#fff6e4', 8, () => c.roundRect(x - 50, y - 50, 100, 94, 20), true);
-      c.font = "900 50px 'Arial Black', 'DejaVu Sans', sans-serif";
+      ink(c, '#cbb99a', 9, () => c.roundRect(x - 62, y - 48, 124, 122, 24), true);
+      ink(c, '#fff6e4', 9, () => c.roundRect(x - 62, y - 62, 124, 116, 24), true);
+      c.font = "900 62px 'Arial Black', 'DejaVu Sans', sans-serif";
       c.textAlign = 'center';
       c.textBaseline = 'middle';
       c.fillStyle = WOOD;
       c.fillText(label, x, y);
     };
-    const [kx, ky] = [270, 270];
-    key('W', kx, ky);
-    key('A', kx - 116, ky + 120);
-    key('S', kx, ky + 120);
-    key('D', kx + 116, ky + 120);
-    arrow(c, kx, ky - 80, -Math.PI / 2, 62, ORANGE, 15);
-    arrow(c, kx, ky + 200, Math.PI / 2, 50, ORANGE, 15);
-    arrow(c, kx - 186, ky + 120, Math.PI, 55, ORANGE, 15);
-    arrow(c, kx + 186, ky + 120, 0, 55, ORANGE, 15);
-    // Mouse con la rotella, e l'occhio che dice che ci si guarda intorno.
-    const [mx, my] = [1000, 350];
-    arrow(c, mx - 115, my, Math.PI, 85, ORANGE);
-    arrow(c, mx + 115, my, 0, 85, ORANGE);
-    ink(c, '#fff6e4', 9, () => c.roundRect(mx - 82, my - 125, 164, 250, 82), true);
-    ink(c, WOOD, 1, () => {
-      c.moveTo(mx - 78, my - 25);
-      c.lineTo(mx + 78, my - 25);
-      c.moveTo(mx, my - 120);
-      c.lineTo(mx, my - 25);
-    });
-    ink(c, ORANGE, 7, () => c.roundRect(mx - 15, my - 96, 30, 54, 15), true);
-    ink(c, '#fff', 7, () => c.ellipse(mx, my - 200, 62, 40, 0, 0, 7), true);
-    c.fillStyle = WOOD;
-    c.beginPath();
-    c.arc(mx, my - 200, 23, 0, 7);
-    c.fill();
-    c.fillStyle = '#fff';
-    c.beginPath();
-    c.arc(mx + 8, my - 208, 8, 0, 7);
-    c.fill();
+    const [x, y] = [320, 205];
+    key('W', x, y);
+    key('A', x - 142, y + 146);
+    key('S', x, y + 146);
+    key('D', x + 142, y + 146);
+    arrow(c, x, y - 90, -Math.PI / 2, 68, ORANGE, 18);
+    arrow(c, x, y + 246, Math.PI / 2, 40, ORANGE, 18);
+    arrow(c, x - 226, y + 146, Math.PI, 58, ORANGE, 18);
+    arrow(c, x + 226, y + 146, 0, 58, ORANGE, 18);
     return out;
   },
-  '4-panico': () => panic('BUUM!', 'BEEE!'),
-  '4-panico-en': () => panic('BOOM!', 'BAAA!'),
-  '5-spara': () => {
-    // Smascherata: le saltano via gli occhiali.
-    const flying = new THREE.Mesh(glassesGeometry(), flatMat());
-    flying.position.set(1.72, 2.12, 0.7);
-    flying.scale.setScalar(1.25);
-    flying.rotation.set(0.2, -0.3, -0.45);
-    const out = render({
-      sheep: [
-        { x: -1.75, z: 0.8, yaw: 0.95, spy: true, agent: { aimT: 1 } },
-        { x: 1.7, z: 0.3, yaw: -0.5, spy: true, reveal: false, dance: UP, bleatUntil: NOW + 1 },
-        { x: 3.7, z: -3, yaw: -0.5, grazing: true, headPitch: -1 }, { x: -3.9, z: -2.6, yaw: 0.6 },
-      ],
-      cam: [0, 1.4, 7], look: [0, 0.8, 0], fov: 29,
-      extra: [flying],
-    });
+  '3-mira': () => {
+    const out = aiming();
     const c = out.getContext('2d')!;
-    c.setLineDash([26, 26]);
-    ink(c, ORANGE, 11, () => {
-      c.moveTo(560, 330);
-      c.lineTo(850, 330);
-    });
-    c.setLineDash([]);
-    crosshair(c, 1012, 318, 112);
-    return out;
-  },
-  '6-vinci': () => {
-    const out = render({
-      sheep: [
-        { x: 0, z: 0, spy: true, dance: UP },
-        { x: -2, z: 0.9, yaw: 0.9, spy: true, alive: false }, { x: 2, z: 0.9, yaw: -0.9, spy: true, alive: false },
-        { x: -2.9, z: -1.8, yaw: 0.6, grazing: true }, { x: 2.9, z: -1.8, yaw: -0.6, grazing: true },
-      ],
-      cam: [0, 1.5, 7], look: [0, 0.78, 0], fov: 35,
-      extra: [cup(0, 1.95, 0.3)],
-    });
-    const c = out.getContext('2d')!;
-    for (const side of [-1, 1]) for (const k of [0, 1, 2]) star(c, 640 + side * (165 + k * 34), 500 - k * 62, 25, k * 0.3);
-    const colors = [ORANGE, '#ffd23f', RED, '#6fa83c', '#3fa9ff', '#c86ad6'];
-    for (let i = 0; i < 46; i++) {
-      c.save();
-      c.translate((i * 397) % W, (i * 151) % 290);
-      c.rotate(i);
-      c.fillStyle = colors[i % colors.length];
-      c.fillRect(-9, -5, 18, 10);
-      c.restore();
+    c.fillStyle = 'rgba(240,138,44,.25)';
+    c.fillRect(W / 2, 0, W / 2, H);
+    crosshair(c, 640, 250, 74);
+    sweep(c, 640, 250);
+    const [x, y] = [1000, 330];
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2;
+      arrow(c, x + Math.cos(a) * 62, y + Math.sin(a) * 62, a, 72, ORANGE, 18);
     }
+    hoof(c, x, y, 1120, 800);
+    return out;
+  },
+  '3-mira-pc': () => {
+    const out = aiming();
+    const c = out.getContext('2d')!;
+    crosshair(c, 640, 250, 74);
+    sweep(c, 640, 250);
+    mouse(c, 1040, 300, false);
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2;
+      arrow(c, 1040 + Math.cos(a) * (i % 2 ? 138 : 98), 300 + Math.sin(a) * 138, a, 62, ORANGE, 18);
+    }
+    return out;
+  },
+  '4-spara': () => {
+    const out = shooting();
+    const c = out.getContext('2d')!;
+    // Il pulsante si trascina per mirare; lasciandolo parte il colpo.
+    const [x, y] = [1090, 330];
+    ink(c, RED, 10, () => c.arc(x, y, 92, 0, 7), true);
+    ink(c, '#fff', 9, () => {
+      c.arc(x, y, 38, 0, 7);
+      for (let i = 0; i < 4; i++) {
+        const a = (i * Math.PI) / 2;
+        c.moveTo(x + Math.cos(a) * 24, y + Math.sin(a) * 24);
+        c.lineTo(x + Math.cos(a) * 58, y + Math.sin(a) * 58);
+      }
+    });
+    arrow(c, x - 105, y, Math.PI, 72, ORANGE, 20);
+    arrow(c, x, y - 105, -Math.PI / 2, 72, ORANGE, 20);
+    hoof(c, x + 14, y + 30, 1190, 820);
+    return out;
+  },
+  '4-spara-pc': () => {
+    const out = shooting();
+    mouse(out.getContext('2d')!, 1090, 290, true);
+    return out;
+  },
+  '6-panico': () => panic('BUUM!', 'BEEE!'),
+  '6-panico-en': () => panic('BOOM!', 'BAAA!'),
+  '7-vinci': () => win('PUNTI'),
+  '7-vinci-en': () => win('POINTS'),
+  '8-punti': () => {
+    const out = render({
+      sheep: [
+        { x: -1.6, z: 0, yaw: 1.05, spy: true, headYaw: -0.5 }, { x: 1.6, z: 0, yaw: 1.05, headYaw: -0.5, bleatUntil: NOW + 1 },
+        { x: 0.1, z: -4, yaw: 0.3, grazing: true, headPitch: -1 }, { x: -4.4, z: -4, yaw: 0.8 }, { x: 4.4, z: -4, yaw: -0.7 },
+      ],
+      cam: [0, 1.5, 7], look: [0, 0.82, 0], fov: 31,
+    });
+    const c = out.getContext('2d')!;
+    for (const x of [265, 895]) crosshair(c, x, 385, 78);
+    word(c, '+3', 325, 120, 150, '#8fe04a', -0.06);
+    word(c, '−1', 955, 120, 150, '#ff6a4d', 0.06);
     return out;
   },
   // Sfondo della schermata «Ruota il telefono», in verticale: in alto resta il cielo per la scritta e il telefono.
