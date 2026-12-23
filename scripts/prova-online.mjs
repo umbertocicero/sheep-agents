@@ -39,12 +39,15 @@ async function phone(name, url = base, locale = 'it-IT') {
   // e gli altri telefoni superano i tempi d'attesa anche se il gioco funziona.
   await page.addInitScript(() => {
     const raf = window.requestAnimationFrame.bind(window);
-    window.requestAnimationFrame = (f) => setTimeout(() => raf(f), 500);
+    window.drawEvery = 500;
+    window.requestAnimationFrame = (f) => setTimeout(() => raf(f), window.drawEvery);
   });
   // Con le partite degli altri già in corso il processore è pieno anche mentre la pagina si apre.
   await page.goto(url, { timeout: 60000 });
   return { page, name, ctx, sheep, mute: (on) => (muted = on) };
 }
+/** Ogni quanti millisecondi disegna un telefono. */
+const pace = (p, ms) => p.page.evaluate((x) => { window.drawEvery = x; }, ms);
 const text = (p, id) => p.page.locator(`#${id}`).innerText();
 const visible = (p, id) => p.page.locator(`#${id}`).isVisible();
 const wait = (p, id, state = 'visible', timeout = 60000) => p.page.locator(`#${id}`).waitFor({ state, timeout });
@@ -97,12 +100,15 @@ try {
   await anna.page.screenshot({ path: `${out}/3-partita.png` });
 
   // Carla arriva tardi, con il telefono in tedesco: per lei il gioco è in inglese.
+  // Mentre entra, gli altri due disegnano di rado: su GitHub le toglievano il processore per oltre un minuto.
+  await Promise.all([pace(anna, 4000), pace(bruno, 4000)]);
   const carla = await phone('Carla', `${base}/r/${code}`, 'de-DE');
   await wait(carla, 'mp-enter');
   check((await text(carla, 'mp-enter')) === 'Join the room' && (await text(bruno, 'b-jump')).includes('SALTA'), 'ognuno vede il gioco nella sua lingua');
   await carla.page.fill('#mp-name', 'Carla');
   await carla.page.click('#mp-enter');
   await wait(carla, 'hud');
+  await Promise.all([pace(anna, 500), pace(bruno, 500)]);
   check(!(await visible(carla, 'buttons')), 'chi arriva tardi guarda soltanto');
   await wait(carla, 'spectator');
   check(!(await visible(carla, 'spec-end')), 'online chi guarda non può chiudere la partita');
