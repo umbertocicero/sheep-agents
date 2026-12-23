@@ -7,6 +7,7 @@ import type { GameRenderer } from '../render/renderer';
 import type { PanicKind, SimEvent } from '../sim/types';
 import type { World } from '../sim/world';
 import type { DirectionHints } from './directionHint';
+import { TELL_LABEL, type TellName } from './suspicion';
 
 export interface Hud {
   timer: HTMLElement;
@@ -14,6 +15,8 @@ export interface Hud {
   /** Elenco degli agenti in partita con i punti. */
   players: HTMLElement;
   toast: HTMLElement;
+  /** Etichetta in basso: cosa sta rendendo sospetto chi gioca. */
+  tell: HTMLElement;
   crosshair: HTMLElement;
   /** Contiene le lunette che dicono da dove arrivano gli spari. */
   hints: HTMLElement;
@@ -43,6 +46,8 @@ export interface HudState {
   ready: boolean;
   alive: boolean;
   dancing: boolean;
+  /** Cosa lo sta rendendo sospetto, se c'è. */
+  tell: TellName | null;
   /** Il colpo prenderà la pecora sotto il mirino. */
   onTarget: boolean;
   /** SPARA toccato durante l'estrazione: il colpo partirà appena pronto. */
@@ -63,6 +68,9 @@ export function paintHud(hud: Hud, input: Input, s: HudState, force = false): vo
   }
   const agents = String(s.agents);
   if (hud.agents.textContent !== agents) hud.agents.textContent = agents;
+  // Il testo resta mentre svanisce.
+  if (s.tell && hud.tell.textContent !== TELL_LABEL[s.tell]) hud.tell.textContent = TELL_LABEL[s.tell];
+  hud.tell.classList.toggle('on', s.tell !== null && !s.watching);
   hud.buttons.classList.toggle('hidden', s.watching);
   hud.spectator.classList.toggle('hidden', !s.watching);
   hud.spectator.classList.toggle('marked', s.marked);

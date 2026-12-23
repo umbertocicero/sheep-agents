@@ -141,10 +141,11 @@ export class FlockArrow {
     const row = b.width > hud.width / 2;
     const top = list.top - hud.top + PAD - 10;
     const left = list.right - hud.left + PAD - 10;
+    // I pulsanti stanno 14 px sopra il margine di sicurezza dell'iPhone, da cui parte anche l'etichetta.
     const area: Box = {
       left: Math.min(left, hud.width / 3), top,
       right: hud.width - (hud.right - b.right) - (row ? PAD : PAD - 10),
-      bottom: Math.max(top, (row ? b.top - hud.top : hud.height) - PAD - LABEL),
+      bottom: Math.max(top, (row ? b.top : b.bottom + 14) - hud.top - PAD - LABEL),
     };
     const corner = row ? null : { left: b.left - hud.left - PAD, top: clamp(b.top - hud.top - PAD + 12, PAD, area.bottom), right: area.right, bottom: area.bottom };
     return { area, corner };
