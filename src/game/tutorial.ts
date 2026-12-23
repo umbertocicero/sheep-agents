@@ -9,7 +9,6 @@ import bruca from '../assets/tutorial/5-bruca.webp';
 import panico from '../assets/tutorial/6-panico.webp';
 import panicoEn from '../assets/tutorial/6-panico-en.webp';
 import vinci from '../assets/tutorial/7-vinci.webp';
-import vinciEn from '../assets/tutorial/7-vinci-en.webp';
 import punti from '../assets/tutorial/8-punti.webp';
 import { tr } from '../i18n';
 import { device } from '../input/device';
@@ -23,7 +22,7 @@ const SLIDES: Slide[] = [
   { img: spara, text: tr('Drag, aim, let go!', 'Trascina, mira e lascia!'), keys: ['fire'], pc: { img: sparaPc, text: tr('Aim and click!', 'Mira e clicca!') } },
   { img: bruca, text: tr('Act natural', 'Fai finta di niente'), keys: ['graze', 'bleat'] },
   { img: tr(panicoEn, panico), text: tr('They run? You run too!', 'Scappano? Scappa anche tu!'), keys: ['run'] },
-  { img: tr(vinciEn, vinci), text: tr('Last spy alive wins!', "Vince l'ultima spia viva!") },
+  { img: vinci, text: tr('Last spy alive wins!', "Vince l'ultima spia viva!") },
   { img: punti, text: tr('Shoot spies, not sheep!', 'Colpisci le spie, non le pecore!') },
 ];
 
@@ -34,7 +33,25 @@ const SETTLE = 0.6;
 /** Trascinamento minimo, in pixel, per cambiare figura col dito. */
 const SWIPE = 40;
 
+/** Quanto, in pixel, il dito può uscire da un pulsante senza perdere il tocco. */
+const SLACK = 24;
+
 const $ = (id: string) => document.getElementById(id)!;
+
+/**
+ * Pulsante che risponde anche se il dito si sposta un po' mentre tocca: con il solo `click`
+ * il browser lo prende per un trascinamento e non succede niente.
+ */
+function onTap(el: HTMLElement, act: () => void): void {
+  el.addEventListener('click', act);
+  el.addEventListener('touchend', (e) => {
+    // Senza il `click` che seguirebbe, il tocco non passa a ciò che compare sotto.
+    e.preventDefault();
+    const t = e.changedTouches[0];
+    const r = el.getBoundingClientRect();
+    if (t.clientX > r.left - SLACK && t.clientX < r.right + SLACK && t.clientY > r.top - SLACK && t.clientY < r.bottom + SLACK) act();
+  });
+}
 
 /** Tutorial a figure: scorre da solo fino all'ultima e lì si ferma, si sfoglia con frecce, dito o tastiera. */
 export class Tutorial {
@@ -48,11 +65,12 @@ export class Tutorial {
   private lastLabel = '';
   private swipe: { id: number; x: number } | null = null;
 
-  constructor(private onClose: () => void, private onTurn: () => void) {
-    $('tut-prev').addEventListener('click', () => this.turn(-1));
-    $('tut-next').addEventListener('click', () => this.turn(1));
-    $('tut-close').addEventListener('click', () => this.close());
-    $('tut-skip').addEventListener('click', () => this.close());
+  /** `onClose` riceve true se si è chiuso con la X: chi la tocca vuole uscire, non giocare. */
+  constructor(private onClose: (exit: boolean) => void, private onTurn: () => void) {
+    onTap($('tut-prev'), () => this.turn(-1));
+    onTap($('tut-next'), () => this.turn(1));
+    onTap($('tut-close'), () => this.close(true));
+    onTap($('tut-skip'), () => this.close(false));
 
     const stage = $('tut-stage');
     stage.addEventListener('pointerdown', (e) => {
@@ -69,7 +87,7 @@ export class Tutorial {
       if (!this.open || e.repeat) return;
       if (e.code === 'ArrowLeft') this.turn(-1);
       else if (e.code === 'ArrowRight') this.turn(1);
-      else if (e.code === 'Escape') this.close();
+      else if (e.code === 'Escape') this.close(true);
     });
   }
 
@@ -102,11 +120,11 @@ export class Tutorial {
     this.go(to);
   }
 
-  private close(): void {
+  private close(exit: boolean): void {
     if (!this.open) return;
     this.open = false;
     this.swipe = null;
-    this.onClose();
+    this.onClose(exit);
   }
 
   /** Le figure si scaricano solo quando il tutorial si apre davvero. */
