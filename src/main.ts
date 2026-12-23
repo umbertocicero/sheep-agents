@@ -12,6 +12,7 @@ import { tr, translatePage } from './i18n';
 import { watchDevice } from './input/device';
 import { Input, type ButtonAction } from './input/input';
 import { OnlineUi } from './net/onlineUi';
+import { Telemetry, randomId } from './net/telemetry';
 import { GameRenderer } from './render/renderer';
 import type { GameMode } from './sim/modes/gameMode';
 import { randomSeed } from './sim/rng';
@@ -124,7 +125,17 @@ for (const b of Array.from(document.querySelectorAll<HTMLElement>('#difficulty b
   });
 }
 
+const telemetry = new Telemetry();
+let matchId = '';
+/** Racconta la partita in corso; se poi continua, il racconto successivo sostituisce questo. */
+function tellMatch(): void {
+  if (match) telemetry.match(matchId, match.stats(freshness.version));
+}
+
 function goMenu(): void {
+  if (match && !match.finished) tellMatch();
+  // Dopo una partita online si resta nella stanza: lì conta il server.
+  telemetry.moved(online.inRoom ? null : 'menu');
   state = 'menu';
   match?.stop();
   match = null;
@@ -146,6 +157,7 @@ if (freshness.version) $('version').textContent = `${tr('version', 'versione')} 
 
 const online = new OnlineUi({
   renderer, input, sfx, hud, show,
+  joined: () => telemetry.moved(null),
   enter: () => {
     state = 'online';
     match = null;
@@ -214,12 +226,12 @@ function startTutorial(thenPlay: boolean): void {
   tutorial.start(thenPlay ? tr('Play!', 'Gioca!') : tr('Done', 'Fine'));
 }
 
-function endTutorial(): void {
+function endTutorial(exit: boolean): void {
   settings.tutorialSeen = true;
   save();
   sfx.ui();
   show('tutorial', false);
-  if (tutThenPlay) startMatch();
+  if (tutThenPlay && !exit) startMatch();
   else goMenu();
 }
 
@@ -229,6 +241,9 @@ function startMatch(): void {
   const seed = fixed ?? randomSeed();
   input.reset();
   match = new Match(seed, settings.difficulty, renderer, input, sfx, hud);
+  matchId = randomId();
+  match.onDecided = tellMatch;
+  telemetry.moved('solo');
   match.showFps = showFps;
   renderer.sheep.showAgents = showAgents;
   renderer.rig.distance = settings.dist;
@@ -242,6 +257,7 @@ function startMatch(): void {
   };
   state = 'playing';
   input.enabled = true;
+  input.watch(false);
   input.capture();
   for (const id of ['menu', 'tutorial', 'pausemenu', 'end', 'settings', 'credits', 'multi']) show(id, false);
   show('hud', true);
@@ -289,6 +305,8 @@ $('quit').addEventListener('click', goMenu);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     if (state === 'playing') pause();
+    // Su iPhone una scheda in secondo piano può chiudersi senza avvisare.
+    if (match && !match.finished) tellMatch();
     sfx.suspend();
   } else {
     sfx.resume();
