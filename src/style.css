@@ -1591,6 +1591,11 @@ input[type='text'] {
   color: #fff;
 }
 
+/* Alla prima e all'ultima figura non si va oltre; il posto resta, così la figura non si sposta. */
+.tut-arrow.off {
+  visibility: hidden;
+}
+
 #tut-close {
   position: absolute;
   top: 8px;
@@ -1608,6 +1613,11 @@ input[type='text'] {
   padding: 4px 12px;
   border-radius: 14px;
   font-size: 18px;
+}
+
+#tut-skip.last {
+  background: var(--green);
+  color: #fff;
 }
 
 @media (prefers-reduced-motion: reduce) {
