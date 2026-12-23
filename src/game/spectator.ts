@@ -19,6 +19,7 @@ export class Spectator {
   /** Segue il gregge da sola finché non si tocca il joystick. */
   private auto = true;
   private spin = true;
+  private where: (() => { x: number; z: number }) | null = null;
 
   constructor(private readonly cfg: Config, private readonly rig: CameraRig) {
     this.distance = rig.distance;
@@ -30,9 +31,13 @@ export class Spectator {
     return this.active && this.hold <= 0;
   }
 
-  /** Inizia dal corpo in (x, z), oppure dal gregge se non si ha una pecora. */
-  begin(body: { x: number; z: number } | null): void {
+  /**
+   * Inizia dal corpo in (x, z), oppure dal gregge se non si ha una pecora. `where` dice dove si vede
+   * il corpo adesso: il colpo lo fa volare via.
+   */
+  begin(body: { x: number; z: number } | null, where?: () => { x: number; z: number }): void {
     if (this.active) return;
+    this.where = where ?? null;
     this.active = true;
     this.x = body?.x ?? 0;
     this.z = body?.z ?? 0;
@@ -54,6 +59,11 @@ export class Spectator {
     if (look.zoom) this.far = clamp(this.far + look.zoom * 1.5, c.minDistance, c.maxDistance);
     if (this.hold > 0) {
       this.hold -= dt;
+      const at = this.where?.();
+      if (at) {
+        this.x = at.x;
+        this.z = at.z;
+      }
       // Un mezzo giro lento, per vedersi a zampe all'aria anche di fianco.
       if (this.spin) rig.yaw += dt * 0.4;
       return;

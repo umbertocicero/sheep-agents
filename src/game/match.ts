@@ -19,7 +19,8 @@ import { HeadLook } from './headLook';
 import { Spectator } from './spectator';
 import { Trigger } from './trigger';
 import { agentDownText, innocentText } from './texts';
-import { fmtTime, paintHud, playDamage, playDogDown, playLanding, playPanic, playShot, playStorm, type Hud } from './hud';
+import { Finale } from './finale';
+import { fmtTime, paintHud, playDamage, playDogDown, playDown, playLanding, playPanic, playShot, playStorm, type Hud } from './hud';
 import { DirectionHints } from './directionHint';
 import { FlockArrow } from './flockArrow';
 
@@ -56,6 +57,7 @@ export class Match {
   readonly cfg: Config;
   private readonly head: HeadLook;
   private readonly spectator: Spectator;
+  private readonly finale: Finale;
   /** Cosa pensavano i bot nel momento dell'eliminazione: poi se ne dimenticano. */
   private lastOpinion: MatchSummary['opinion'] | null = null;
   private acc = 0;
@@ -105,6 +107,7 @@ export class Match {
     this.bots = this.sim.agentIds
       .filter((id) => id !== this.sim.playerId)
       .map((id, i) => new BotBrain(id, diff, new Rng(deriveSeed(seed, 1000 + i)), this.cfg, this.sim.world));
+    this.finale = new Finale(this.cfg, this.sim.world, renderer, sfx);
     this.coach = new Coach(this.sim);
     this.voices = bleatVoices(this.sim.sheep.length, deriveSeed(seed, 500));
     renderer.resetMatch(this.sim.sheep.length, this.sim.world);
@@ -169,8 +172,21 @@ export class Match {
     };
   }
 
+  /** Si torna al menu: niente strisce del finale rimaste sullo schermo. */
+  stop(): void {
+    this.finale.close();
+  }
+
   frame(dt: number): void {
     this.wall += dt;
+    if (this.finale.active) {
+      this.input.consumeLook();
+      if (!this.paused) {
+        this.finale.frame();
+        this.sfx.tick(this.wall);
+      }
+      return;
+    }
     this.fpsFrames++;
     this.fpsTime += dt;
     if (this.fpsTime >= 0.5) {
@@ -213,6 +229,8 @@ export class Match {
           cmds.push(b.think(this.sim.botView(b.id), this.sim.dt));
         }
         const events = this.sim.step(cmds);
+        this.finale.record(this.sim);
+        for (const e of events) this.finale.note(e, this.sim.time);
         this.coach.tick();
         if (!this.skipping) this.handleEvents(events);
         if (events.some((e) => e.type === 'eliminated')) this.syncStrip();
@@ -282,8 +300,7 @@ export class Match {
           playStorm(this.sfx, this.renderer, e, (msg) => this.toast(msg, 4));
           break;
         case 'eliminated':
-          fx.woolPuff(e.x, e.z, 26, 0.9, 1.2);
-          this.sfx.poof(e.x, e.z);
+          playDown(this.sfx, this.renderer, e);
           if (e.id === p.id) this.playerDied();
           else if (e.wasAgent) this.toast(agentDownText(e.by === p.id), 2.2);
           else if (e.by === p.id) this.toast(innocentText(), 2.2);
@@ -306,7 +323,7 @@ export class Match {
     this.coach.finish();
     this.lastOpinion = this.coach.botOpinions(this.bots);
     this.input.reset();
-    this.spectator.begin(p);
+    this.spectator.begin(p, () => this.renderer.sheep.position(p.id));
     this.renderer.sheep.marks = new Map(this.bots.map((b, i) => [b.id, PLAYER_COLORS[(i + 1) % PLAYER_COLORS.length]]));
     this.toast(tr("You're out!", 'Sei stato eliminato!'), 3);
   }
@@ -382,9 +399,14 @@ export class Match {
     };
     this.input.aimToggle = false;
     if (this.skipping) this.hud.toast.classList.remove('on');
-    // Lascia vedere l'ultimo colpo, o la propria caduta, prima dei risultati.
-    const wait = this.skipping ? 0 : !p.alive && this.sim.time - p.deathTime < 1 ? 2200 : 1200;
-    setTimeout(() => this.onEnd?.(summary), wait);
+    const end = (): void => this.onEnd?.(summary);
+    if (this.skipping) {
+      // Ha chiesto i risultati: niente finale.
+      setTimeout(end, 0);
+      return;
+    }
+    const best = summary.standings.find((s) => s.winner);
+    if (!this.finale.begin(best ? { id: result.winnerId!, name: best.name, you: best.you } : null, end)) setTimeout(end, 1200);
   }
 
   forcePanic(kind: PanicKind): void {

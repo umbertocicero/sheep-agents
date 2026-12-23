@@ -105,9 +105,16 @@ export function playPanic(sfx: Sfx, renderer: GameRenderer, hints: DirectionHint
 /** Sparo di un agente. Quelli altrui lasciano fumo alla volata e una lunetta che ne indica la direzione. */
 export function playShot(sfx: Sfx, renderer: GameRenderer, hints: DirectionHints, e: Extract<SimEvent, { type: 'shot' }>, selfId: number | null): void {
   const other = e.id !== selfId;
-  renderer.fx.shot(e.x, e.z, e.tx, e.ty, e.tz, other);
+  renderer.shot(e, !other);
   sfx.shot(e.x, e.z);
   if (other) hints.add(e.id, e.x, e.z);
+}
+
+/** Una pecora è a terra: se è stato uno sparo, vola via con un ciuffo di lana. */
+export function playDown(sfx: Sfx, renderer: GameRenderer, e: Extract<SimEvent, { type: 'eliminated' }>): void {
+  if (e.by >= 0) renderer.fling(e.id, e.by, e.x, e.z);
+  renderer.fx.woolPuff(e.x, e.z, 26, 0.9, 1.2);
+  sfx.poof(e.x, e.z);
 }
 
 /** Il cane è stato abbattuto. Restituisce l'avviso da mostrare. */

@@ -39,7 +39,8 @@ async function phone(name, url = base, locale = 'it-IT') {
     const raf = window.requestAnimationFrame.bind(window);
     window.requestAnimationFrame = (f) => setTimeout(() => raf(f), 500);
   });
-  await page.goto(url);
+  // Con le partite degli altri già in corso il processore è pieno anche mentre la pagina si apre.
+  await page.goto(url, { timeout: 60000 });
   return { page, name, ctx, sheep, mute: (on) => (muted = on) };
 }
 const text = (p, id) => p.page.locator(`#${id}`).innerText();

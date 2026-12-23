@@ -8,9 +8,10 @@ import { clamp, lerp, wrapAngle } from '../sim/math';
 import { dancePose } from './dancePose';
 import { Droppings } from './droppings';
 import { Dust } from './dust';
+import { SUN, sunShadows } from './sunShadow';
 import {
-  EYE, LENS, MOUTH, crossGeometry, earpieceGeometry, eyeballGeometry, eyelidGeometry, flatMat, glassesGeometry, grinGeometry, gunGeometry, mouthGeometry, mouthfulGeometry, pupilGeometry,
-  sheepBodyGeometry, sheepCapGeometry, sheepHeadGeometry, sheepLegGeometry, sheepNeckGeometry, shadowGeometry, softMat, tongueGeometry,
+  EYE, LENS, MOUTH, ball, crossGeometry, earpieceGeometry, eyeballGeometry, eyelidGeometry, flatMat, glassesGeometry, grinGeometry, gunGeometry, mouthGeometry, mouthfulGeometry, pupilGeometry,
+  sheepBodyGeometry, sheepCapGeometry, sheepHeadGeometry, sheepHeadShadowGeometry, sheepLegGeometry, sheepLegShadowGeometry, sheepNeckGeometry, shadowGeometry, softMat, tongueGeometry,
 } from './geometry';
 
 /** Ciò che serve per disegnare una pecora: lo forniscono la simulazione locale e il client online. */
@@ -62,6 +63,8 @@ interface Anim {
   /** Quanto si vede il balletto (sfuma se interrotto) e ultimo passo. */
   danceK: number;
   danceAt: number;
+  /** Istante dell'ultimo sparo, per il contraccolpo. */
+  shotAt: number;
   tint: THREE.Color;
   face: Face;
 }
@@ -85,6 +88,13 @@ const FACES: Face[] = [
 
 /** Oltre questa distanza dalla telecamera basta il corpo con meno dettaglio (m). */
 const FAR = 9;
+
+/** Contraccolpo: quanto dura (s), di quanto si alza la zampa (rad) e indietreggia il corpo (m). */
+const RECOIL = { time: 0.34, lift: 0.75, rear: 0.2, back: 0.16 };
+
+/** Chi è colpito vola via: durata (s) e altezza (m). */
+const FLIGHT = 0.62;
+const FLIGHT_HEIGHT = 1.15;
 
 const LEGS: [number, number][] = [[0.2, 0.33], [-0.2, 0.33], [0.2, -0.36], [-0.2, -0.36]];
 
@@ -132,6 +142,12 @@ export class SheepRenderer {
   private readonly tongue: THREE.InstancedMesh;
   private readonly gun: THREE.InstancedMesh;
   private readonly shadow: THREE.InstancedMesh;
+  /** Ombre lunghe del corpo, una mesh per parte. */
+  private readonly castBody: THREE.InstancedMesh;
+  private readonly castHead: THREE.InstancedMesh;
+  private readonly castNeck: THREE.InstancedMesh;
+  private readonly castLegs: THREE.InstancedMesh;
+  private readonly castGun: THREE.InstancedMesh;
   private readonly markers: THREE.InstancedMesh;
   private readonly markerEdges: THREE.InstancedMesh;
   private readonly ring: THREE.InstancedMesh;
@@ -149,6 +165,13 @@ export class SheepRenderer {
   /** Freccetta sopra la propria pecora, 0..1: solo quando un'altra la copre. */
   private cover = 0;
 
+  /** Verso e distanza del volo di chi è stato colpito da uno sparo. */
+  private readonly flights = new Map<number, { dx: number; dz: number; dist: number }>();
+  private now = 0;
+
+  /** Nel finale: pecore tra la telecamera e la scena, da non disegnare. */
+  unseen: ReadonlySet<number> = new Set();
+
   private readonly mBody = new THREE.Matrix4();
   private readonly mTmp = new THREE.Matrix4();
   private readonly mHead = new THREE.Matrix4();
@@ -161,6 +184,8 @@ export class SheepRenderer {
   private readonly s = new THREE.Vector3();
   private readonly frustum = new THREE.Frustum();
   private readonly sphere = new THREE.Sphere(new THREE.Vector3(), 2.5);
+  /** Dove cade l'ombra: può essere inquadrata anche se la pecora non lo è. */
+  private readonly castSphere = new THREE.Sphere(new THREE.Vector3(), 3.5);
 
   constructor(count: number) {
     this.n = count;
@@ -191,9 +216,14 @@ export class SheepRenderer {
     this.gun = new THREE.InstancedMesh(gunGeometry(), flatMat(), count);
     this.shadow = new THREE.InstancedMesh(
       shadowGeometry(),
-      new THREE.MeshBasicMaterial({ color: 0x2a3a10, vertexColors: true, transparent: true, opacity: 0.5, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ color: 0x2a3a10, vertexColors: true, transparent: true, opacity: 0.28, depthWrite: false }),
       count,
     );
+    this.castBody = sunShadows(sheepBodyGeometry(2), count);
+    this.castHead = sunShadows(sheepHeadShadowGeometry(), count);
+    this.castNeck = sunShadows(ball(0, 0, 0, 0.4, 0.27, 0.27, 0.6, 1), count);
+    this.castLegs = sunShadows(sheepLegShadowGeometry(), count * 4);
+    this.castGun = sunShadows(this.gun.geometry, count);
     // Le frecce si vedono anche attraverso chiome e oggetti; il bordo scuro le stacca dal prato.
     const marker = (r: number, h: number, color: number, order: number): THREE.InstancedMesh => {
       const m = new THREE.InstancedMesh(
@@ -215,7 +245,7 @@ export class SheepRenderer {
     this.ring.name = 'self';
     this.meshes = [
       this.body, this.bodyFar, this.neck, this.head, this.cap, this.eyes, this.pupils, this.lids, this.crosses, this.mouth, this.mouthful, this.legs, this.glasses, this.earpiece, this.grin, this.tongue, this.gun,
-      this.shadow, this.ring, this.markerEdges, this.markers,
+      this.shadow, this.castBody, this.castHead, this.castNeck, this.castLegs, this.castGun, this.ring, this.markerEdges, this.markers,
     ];
     for (const m of this.meshes) {
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -233,8 +263,26 @@ export class SheepRenderer {
       const h = Math.sin(i * 12.9898) * 43758.5453;
       const r = h - Math.floor(h);
       c.setRGB(1, 1, 1).lerp(new THREE.Color(0xdccfba), r * 0.6);
-      this.anim.push({ phase: r * 10, speed: 0, x: 0, z: 0, yaw: 0, chew: 0, scare: 0, danceK: 0, danceAt: 0, tint: c.clone(), face: FACES[Math.floor(r * 997) % FACES.length] });
+      this.anim.push({ phase: r * 10, speed: 0, x: 0, z: 0, yaw: 0, chew: 0, scare: 0, danceK: 0, danceAt: 0, shotAt: -9, tint: c.clone(), face: FACES[Math.floor(r * 997) % FACES.length] });
     }
+  }
+
+  /** La pecora ha appena sparato: contraccolpo. */
+  recoil(id: number): void {
+    this.anim[id].shotAt = this.now;
+  }
+
+  /** La pecora colpita vola di `dist` metri verso (dx,dz). Solo grafica: per la simulazione resta dov'era. */
+  fling(id: number, dx: number, dz: number, dist: number): void {
+    this.flights.set(id, { dx, dz, dist });
+  }
+
+  /** Dove si vede il corpo di chi è caduto in (x,z), `t` secondi dopo il colpo. */
+  landing(id: number, x: number, z: number, t: number): { x: number; z: number } {
+    const f = this.flights.get(id);
+    if (!f || t <= 0) return { x, z };
+    const k = f.dist * (1 - (1 - Math.min(1, t / FLIGHT)) ** 2);
+    return { x: x + f.dx * k, z: z + f.dz * k };
   }
 
   /** Accoda una copia: si disegnano solo le parti che servono davvero. */
@@ -248,12 +296,16 @@ export class SheepRenderer {
     for (const m of this.meshes) m.count = 0;
     if (camera) this.frustum.setFromProjectionMatrix(this.mTmp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const now = sim.time;
+    this.now = now;
     const markerColor = new THREE.Color();
     for (let i = 0; i < this.n; i++) {
       const sh = sim.sheep[i];
       const a = this.anim[i];
-      const x = lerp(sh.px, sh.x, alpha);
-      const z = lerp(sh.pz, sh.z, alpha);
+      let x = lerp(sh.px, sh.x, alpha);
+      let z = lerp(sh.pz, sh.z, alpha);
+      const dead = sh.alive ? 0 : Math.max(0, now - sh.deathTime);
+      const flight = sh.alive ? undefined : this.flights.get(i);
+      if (flight) ({ x, z } = this.landing(i, x, z, dead));
       const simYaw = sh.pyaw + wrapAngle(sh.yaw - sh.pyaw) * alpha;
       const agent = sh.agent;
       const aimP = agent && sh.alive ? Math.min(1, agent.aimT / sim.cfg.agent.drawTime) : 0;
@@ -270,7 +322,10 @@ export class SheepRenderer {
 
       // Chi è fuori dall'inquadratura non si disegna. La telecamera è quella del fotogramma prima: il raggio è largo apposta.
       this.sphere.center.set(x, 0.8, z);
-      const hidden = i === hideId || (camera !== undefined && !this.frustum.intersectsSphere(this.sphere));
+      const skip = i === hideId || this.unseen.has(i);
+      const hidden = skip || (camera !== undefined && !this.frustum.intersectsSphere(this.sphere));
+      const cast = !skip && (camera === undefined
+        || this.frustum.intersectsSphere(this.castSphere.set(this.castSphere.center.set(x - SUN.x * 1.8, 0.5, z - SUN.z * 1.8), 3.5)));
       const moving = Math.min(1, a.speed / 1.2);
       const running = Math.min(1, Math.max(0, (a.speed - 2) / 2));
       let bob = Math.abs(Math.sin(a.phase)) * (0.04 * moving + 0.14 * running);
@@ -312,14 +367,29 @@ export class SheepRenderer {
       const rear = dance ? dance.rear * dk : 0;
       const bodyYaw = yaw + (dance ? dance.yaw * dk : 0);
       if (!sh.alive) {
-        const t = Math.max(0, now - sh.deathTime);
-        const k = Math.min(1, t / 0.45);
+        const t = dead;
+        const k = Math.min(1, t / (flight ? FLIGHT : 0.45));
         roll = Math.PI * k;
-        bob = Math.sin(k * Math.PI) * 0.7;
+        bob = Math.sin(k * Math.PI) * (flight ? FLIGHT_HEIGHT : 0.7);
+        if (flight) {
+          // Si ribalta dalla parte in cui vola: una capriola se è spinta avanti o indietro, di fianco altrimenti.
+          const ahead = flight.dx * Math.sin(yaw) + flight.dz * Math.cos(yaw);
+          const aside = flight.dx * Math.cos(yaw) - flight.dz * Math.sin(yaw);
+          roll *= aside > 0 ? -1 : 1;
+          if (Math.abs(ahead) > 0.5) flip = Math.sign(ahead) * Math.PI * 2 * k;
+        }
         drop = -0.18 * k;
         legSwingK = 0;
         rock = 0;
         legUp = Math.sin(t * 25) * Math.exp(-t * 2) * 0.5;
+      }
+
+      const kicked = now - a.shotAt;
+      const recoil = sh.alive && kicked >= 0 && kicked < RECOIL.time ? (1 - kicked / RECOIL.time) ** 2 : 0;
+      if (recoil > 0) {
+        rock -= RECOIL.rear * recoil;
+        x -= Math.sin(yaw) * RECOIL.back * recoil;
+        z -= Math.cos(yaw) * RECOIL.back * recoil;
       }
 
       // corpo
@@ -352,6 +422,7 @@ export class SheepRenderer {
       }
       const far = camera !== undefined && Math.hypot(camera.position.x - x, camera.position.z - z) > FAR;
       if (!hidden) this.put(far ? this.bodyFar : this.body, this.mBody, a.tint);
+      if (cast) this.put(this.castBody, this.mBody);
 
       // testa
       const curl = Math.max(0, tuck) / 1.5;
@@ -374,6 +445,7 @@ export class SheepRenderer {
         this.put(this.head, this.mHead);
         this.put(this.cap, this.mHead, a.tint);
       }
+      if (cast) this.put(this.castHead, this.mHead);
 
       // collo: teso dal petto alla nuca, così la testa non si stacca quando bruca
       const ny = headY - NECK_Y;
@@ -383,6 +455,7 @@ export class SheepRenderer {
       this.mTmp.compose(this.v.set(0, NECK_Y, NECK_Z), this.q, this.s.set(1, 1, Math.hypot(ny, nz)));
       this.mPart.multiply(this.mTmp);
       if (!hidden) this.put(this.neck, this.mPart, a.tint);
+      if (cast) this.put(this.castNeck, this.mPart);
 
       // zampe: da morta restano all'aria, divaricate e rigide
       const stiff = sh.alive ? 0 : Math.min(1, Math.max(0, now - sh.deathTime) / 0.45);
@@ -394,7 +467,7 @@ export class SheepRenderer {
         this.mPart.copy(this.mBody);
         if (l === GUN_LEG && aim > 0) {
           // La zampa si alza in avanti, un po' in fuori per non coprire il muso.
-          this.q.setFromEuler(this.e.set(lerp(swing, -AIM_LIFT - sh.headPitch * 0.6, aim), -0.12 * aim, 0, 'YXZ'));
+          this.q.setFromEuler(this.e.set(lerp(swing, -AIM_LIFT - sh.headPitch * 0.6 - recoil * RECOIL.lift, aim), -0.12 * aim, 0, 'YXZ'));
           this.mTmp.compose(this.v.set(lerp(lx, -0.33, aim), lerp(0.52, 0.72, aim), lerp(lz, 0.46, aim)), this.q, this.s.set(1, 1, 1));
           this.mPart.multiply(this.mTmp);
           this.mArm.copy(this.mPart);
@@ -405,6 +478,7 @@ export class SheepRenderer {
           this.mPart.multiply(this.mTmp);
         }
         if (!hidden) this.put(this.legs, this.mPart);
+        if (cast) this.put(this.castLegs, this.mPart);
       }
 
       // occhiali, auricolare e pistola (solo agenti rivelati)
@@ -471,13 +545,14 @@ export class SheepRenderer {
         this.put(this.earpiece, this.mPart);
         if (sh.alive) this.put(this.grin, this.mPart);
       }
-      if (gunS > 0.001 && !hidden) {
+      if (gunS > 0.001 && (!hidden || cast)) {
         // Stretta nello zoccolo: segue la zampa e resta parallela al terreno.
         this.mPart.copy(this.mArm);
         this.q.setFromEuler(this.e.set(AIM_LIFT, 0.12, 0, 'XYZ'));
         this.mTmp.compose(this.v.set(0, -0.52, 0.01), this.q, this.s.setScalar(gunS * 1.15));
         this.mPart.multiply(this.mTmp);
-        this.put(this.gun, this.mPart);
+        if (!hidden) this.put(this.gun, this.mPart);
+        if (cast) this.put(this.castGun, this.mPart);
       }
 
       // ombra

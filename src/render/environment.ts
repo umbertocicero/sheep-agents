@@ -3,6 +3,7 @@ import type { World } from '../sim/world';
 import { at, flatMat, merge, paint } from './geometry';
 import { Breakables, crownBox } from './breakables';
 import { SeeThrough, treeGeometries } from './props';
+import { SUNSET, sunShadow } from './sunShadow';
 import { tallGrass } from './tallGrass';
 
 export interface Environment {
@@ -25,6 +26,8 @@ function rand(seed: number): () => number {
 export function buildEnvironment(world: World): Environment {
   const root = new THREE.Group();
   const statics: THREE.BufferGeometry[] = [];
+  /** Ciò che getta un'ombra lunga sul prato, oltre agli oggetti che si rompono. */
+  const casters: THREE.BufferGeometry[] = [];
   const colliders: THREE.Box3[] = [];
   const R = rand(12345);
   const W = world.halfW;
@@ -95,10 +98,13 @@ export function buildEnvironment(world: World): Environment {
     colliders.push(new THREE.Box3(new THREE.Vector3(minX, 0, minZ), new THREE.Vector3(maxX, 1.3, maxZ)));
   }
 
+  casters.push(...statics);
+
   // ---------------- tutto ciò che si rompe: traverse, trattori, balle, cataste, alberi
   const breakables = new Breakables(world, R, rand(777));
 
   // ---------------- fienile
+  const beforeBarn = statics.length;
   const barn = world.boxes.find((b) => b.kind === 'barn')!;
   const bw = barn.maxX - barn.minX;
   const bd = barn.maxZ - barn.minZ;
@@ -164,6 +170,8 @@ export function buildEnvironment(world: World): Environment {
   root.add(water);
   colliders.push(boxOf(tr));
 
+  casters.push(...statics.slice(beforeBarn));
+
   // ---------------- alberi fuori dal recinto
   const see = new SeeThrough();
   const trunks: THREE.BufferGeometry[] = [];
@@ -172,6 +180,7 @@ export function buildEnvironment(world: World): Environment {
     statics.push(...crown);
     // I tronchi vicini non fermano la telecamera: si aprono per lasciar vedere la propria pecora.
     (near ? trunks : statics).push(...trunk);
+    if (near) casters.push(...crown);
     if (near) colliders.push(crownBox({ x, z, scale: s }, 0));
   };
   for (let i = 0; i < 70; i++) {
@@ -204,7 +213,9 @@ export function buildEnvironment(world: World): Environment {
   for (let i = 0; i < 22; i++) {
     const a = (i / 22) * Math.PI * 2 + R() * 0.2;
     const rr = 170 + R() * 40;
-    const h = 45 + R() * 55;
+    // Davanti al sole che tramonta le montagne si abbassano.
+    const west = Math.max(0, (Math.cos(a) * SUNSET.x + Math.sin(a) * SUNSET.z) / Math.hypot(SUNSET.x, SUNSET.z));
+    const h = (45 + R() * 55) * (1 - 0.72 * THREE.MathUtils.smoothstep(west, 0.72, 0.96));
     const r = 35 + R() * 30;
     const x = Math.cos(a) * rr;
     const z = Math.sin(a) * rr;
@@ -233,7 +244,7 @@ export function buildEnvironment(world: World): Environment {
   }
 
   const staticMesh = new THREE.Mesh(merge(statics), flatMat());
-  root.add(staticMesh);
+  root.add(staticMesh, sunShadow(merge(casters)));
 
   // ---------------- nuvole
   const cloudParts: THREE.BufferGeometry[] = [];
@@ -247,7 +258,7 @@ export function buildEnvironment(world: World): Environment {
       cloudParts.push(paint(at(new THREE.IcosahedronGeometry(4 + R() * 3, 0), x + k * 4.5, y + R() * 2, z + R() * 3), 0xfffaf0, 0.03, k));
     }
   }
-  const clouds = new THREE.Mesh(merge(cloudParts), flatMat({ fog: false }));
+  const clouds = new THREE.Mesh(merge(cloudParts), flatMat({ fog: false, emissive: 0x7a4438 }));
   root.add(clouds);
 
   let seenColliders: THREE.Box3[] | null = null;
