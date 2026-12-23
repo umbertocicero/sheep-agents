@@ -195,7 +195,11 @@ export class OnlineUi {
         if (this.match && this.match.sheepId === m.sheep) {
           this.match.resend();
           this.match.syncDamage(m.damage ?? []);
-        } else this.begin(m.sheep, m.count, m.duration, m.voices ?? 0, m.damage ?? []);
+        } else {
+          const lostSheep = m.sheep === null && !!this.match?.playing;
+          this.begin(m.sheep, m.count, m.duration, m.voices ?? 0, m.damage ?? []);
+          if (lostSheep) this.match!.toast('Sei stato via troppo: giochi la prossima', 4);
+        }
         if (this.match) this.match.finalEnd = m.finalEnd ?? null;
         break;
       case 'ev':
@@ -242,8 +246,23 @@ export class OnlineUi {
       this.countdown.show(r.countdown, this.isHost);
     } else if (r.phase === 'lobby') this.countdown.hide();
     // Con «playing» resta visibile fino al messaggio «match»: niente lampo della stanza.
-    if (this.match && r.phase === 'playing') this.strip.sync(r);
+    if (this.match && r.phase === 'playing') {
+      this.strip.sync(r);
+      if (before?.phase === 'playing') this.announce(before, r);
+    }
     this.paintRoom();
+  }
+
+  /** Dice chi si scollega, chi torna e chi esce. */
+  private announce(before: RoomInfo, now: RoomInfo): void {
+    for (const old of before.players) {
+      if (old.id === now.you || old.waiting || old.out) continue;
+      const p = now.players.find((x) => x.id === old.id);
+      if (!p || p.waiting) this.match!.toast(`${old.name} è uscito dalla partita`, 3);
+      else if (p.out) continue;
+      else if (old.online && !p.online) this.match!.toast(`${p.name} si è scollegato`, 3);
+      else if (!old.online && p.online) this.match!.toast(`${p.name} è tornato!`, 2.2);
+    }
   }
 
   private get link(): string {

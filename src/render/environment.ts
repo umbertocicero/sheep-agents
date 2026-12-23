@@ -3,6 +3,7 @@ import type { World } from '../sim/world';
 import { at, flatMat, merge, paint } from './geometry';
 import { Breakables, crownBox } from './breakables';
 import { SeeThrough, treeGeometries } from './props';
+import { tallGrass } from './tallGrass';
 
 export interface Environment {
   root: THREE.Group;
@@ -60,8 +61,9 @@ export function buildEnvironment(world: World): Environment {
   groundGeo.computeVertexNormals();
   const gpos = groundGeo.getAttribute('position') as THREE.BufferAttribute;
   const gcol = new Float32Array(gpos.count * 3);
-  const grassIn = new THREE.Color(0x9cc455);
-  const grassOut = new THREE.Color(0x7aa549);
+  // Stesso verde dentro e fuori dal recinto: fuori cambia solo l'erba, più alta.
+  const grass = new THREE.Color(0x9cc455);
+  const grassDark = new THREE.Color(0x7aa549);
   const rock = new THREE.Color(0x9a8f7f);
   const tmp = new THREE.Color();
   const drink = world.troughSpots[Math.floor(world.troughSpots.length / 2)];
@@ -69,9 +71,9 @@ export function buildEnvironment(world: World): Environment {
     const cx = (gpos.getX(i) + gpos.getX(i + 1) + gpos.getX(i + 2)) / 3;
     const cz = (gpos.getZ(i) + gpos.getZ(i + 1) + gpos.getZ(i + 2)) / 3;
     const cy = (gpos.getY(i) + gpos.getY(i + 1) + gpos.getY(i + 2)) / 3;
-    const inside = Math.abs(cx) < W && Math.abs(cz) < D;
-    if (inside) tmp.copy(grassIn).lerp(grassOut, R() * 0.35);
-    else tmp.copy(grassOut).lerp(rock, Math.min(1, cy / 25) * 0.8 + R() * 0.1);
+    tmp.copy(grass).lerp(grassDark, R() * 0.35);
+    // Solo le colline lontane sfumano verso la roccia.
+    tmp.lerp(rock, Math.min(1, Math.max(0, cy - 5) / 20) * 0.8);
     // Zona calpestata davanti al fienile e all'abbeveratoio
     const mud = Math.max(0, 1 - Math.hypot(cx - world.barnFront.x, cz - world.barnFront.z) / 5) + Math.max(0, 1 - Math.hypot(cx - drink.x, cz - drink.z) / 5);
     if (mud > 0) tmp.lerp(new THREE.Color(0xa58a5c), Math.min(0.7, mud));
@@ -80,6 +82,7 @@ export function buildEnvironment(world: World): Environment {
   groundGeo.setAttribute('color', new THREE.BufferAttribute(gcol, 3));
   const groundMesh = new THREE.Mesh(groundGeo, flatMat());
   root.add(groundMesh);
+  root.add(tallGrass(groundGeo, W, D, rand(4242)));
 
   // ---------------- recinzioni
   const wood = 0x8b5a34;
@@ -125,18 +128,19 @@ export function buildEnvironment(world: World): Environment {
   const bd = barn.maxZ - barn.minZ;
   const bcx = (barn.minX + barn.maxX) / 2;
   const bcz = (barn.minZ + barn.maxZ) / 2;
-  const wallH = 4.6;
+  const wallH = 3.1;
   statics.push(paint(at(new THREE.BoxGeometry(bw, wallH, bd), bcx, wallH / 2, bcz), 0xb8452f, 0.05, 21));
   // tetto a capanna, colmo lungo X
   const roof = new THREE.BufferGeometry();
-  const rh = 3.0;
+  const rh = 1.9;
   const ov = 0.5;
   const x0 = barn.minX - ov;
   const x1 = barn.maxX + ov;
   const z0 = barn.minZ - ov;
   const z1 = barn.maxZ + ov;
   const v = (x: number, y: number, z: number) => [x, y, z];
-  const tri = (...p: number[][]) => p.flat();
+  // Ogni falda ha due facce: la gronda si vede anche da sotto.
+  const tri = (a: number[], b: number[], c: number[]) => [...a, ...c, ...b, ...a, ...b, ...c];
   const ridge = wallH + rh;
   const roofVerts = [
     ...tri(v(x0, wallH, z0), v(x1, wallH, z0), v(x1, ridge, bcz)), ...tri(v(x0, wallH, z0), v(x1, ridge, bcz), v(x0, ridge, bcz)),
@@ -149,22 +153,25 @@ export function buildEnvironment(world: World): Environment {
   for (const gx of [barn.minX, barn.maxX]) {
     const gable = new THREE.BufferGeometry();
     const vs = gx === barn.minX
-      ? [gx, wallH, barn.maxZ, gx, wallH, barn.minZ, gx, ridge - 0.2, bcz]
-      : [gx, wallH, barn.minZ, gx, wallH, barn.maxZ, gx, ridge - 0.2, bcz];
+      ? [gx, wallH, barn.minZ, gx, wallH, barn.maxZ, gx, ridge - 0.2, bcz]
+      : [gx, wallH, barn.maxZ, gx, wallH, barn.minZ, gx, ridge - 0.2, bcz];
     gable.setAttribute('position', new THREE.Float32BufferAttribute(vs, 3));
     gable.computeVertexNormals();
     statics.push(paint(gable, 0xa93d29, 0, 23));
   }
   // portone sul lato ovest con croce bianca
-  const dz = world.barnFront.z;
-  statics.push(paint(at(new THREE.BoxGeometry(0.12, 3.4, 4.2), barn.minX - 0.05, 1.7, dz), 0x7c2c1f, 0.04, 24));
-  statics.push(paint(at(new THREE.BoxGeometry(0.16, 0.2, 4.4), barn.minX - 0.1, 3.45, dz), 0xf3ecd8, 0, 25));
-  statics.push(paint(at(new THREE.BoxGeometry(0.16, 3.5, 0.2), barn.minX - 0.1, 1.7, dz - 2.15), 0xf3ecd8, 0, 25));
-  statics.push(paint(at(new THREE.BoxGeometry(0.16, 3.5, 0.2), barn.minX - 0.1, 1.7, dz + 2.15), 0xf3ecd8, 0, 25));
-  statics.push(paint(at(new THREE.BoxGeometry(0.14, 0.18, 5.2), barn.minX - 0.1, 1.7, dz, 0.68), 0xf3ecd8, 0, 25));
-  statics.push(paint(at(new THREE.BoxGeometry(0.14, 0.18, 5.2), barn.minX - 0.1, 1.7, dz, -0.68), 0xf3ecd8, 0, 25));
+  const doorW = 2.8;
+  const doorH = 2.3;
+  const frame = (w: number, h: number, d: number, y: number, z: number, tilt = 0) =>
+    statics.push(paint(at(new THREE.BoxGeometry(w, h, d), barn.minX - 0.1, y, z, tilt), 0xf3ecd8, 0, 25));
+  statics.push(paint(at(new THREE.BoxGeometry(0.12, doorH, doorW), barn.minX - 0.05, doorH / 2, bcz), 0x7c2c1f, 0.04, 24));
+  frame(0.16, 0.16, doorW + 0.16, doorH, bcz);
+  for (const s of [-1, 1]) {
+    frame(0.16, doorH, 0.16, doorH / 2, bcz + (s * doorW) / 2);
+    frame(0.14, 0.14, Math.hypot(doorW, doorH) - 0.15, doorH / 2, bcz, s * Math.atan2(doorH, doorW));
+  }
   // finestrella del fieno
-  statics.push(paint(at(new THREE.BoxGeometry(0.12, 1.1, 1.3), barn.minX - 0.05, 5.4, bcz), 0x2a1a12, 0, 26));
+  statics.push(paint(at(new THREE.BoxGeometry(0.12, 0.8, 0.9), barn.minX - 0.05, 3.5, bcz), 0x2a1a12, 0, 26));
   colliders.push(new THREE.Box3(new THREE.Vector3(barn.minX - ov, 0, barn.minZ - ov), new THREE.Vector3(barn.maxX + ov, ridge, barn.maxZ + ov)));
 
   // ---------------- abbeveratoio

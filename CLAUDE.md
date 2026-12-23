@@ -19,15 +19,17 @@ Prima di un commit: `npm test && npm run build`.
 - `src/bots/`: i bot ricevono solo `BotView`, cioè ciò che vedono e sentono. Mai dare loro i ruoli.
 - `src/render/`: disegna una `SimView`, fornita dalla simulazione locale o da `src/net/netWorld.ts`.
 - `src/net/`: protocollo, collegamento, interpolazione, previsione del proprio movimento, schermate online.
-- `src/net/playerHeads.ts`: testine e colori dei giocatori. Il colore lo assegna il server, uno diverso per persona. L'elenco in partita non segnala chi è scollegato: tradirebbe la sua pecora ferma.
+- `src/net/playerHeads.ts`: testine e colori dei giocatori. Il colore lo assegna il server, uno diverso per persona. In partita chi è scollegato lampeggia nell'elenco (scelta voluta); perché la pecora ferma non lo tradisca, intanto si muove come una vera (`autopilot` in `simulation.ts`).
 - `src/net/countdown.ts`: conto alla rovescia online a tutto schermo, pensato per i bambini (numero enorme, colori da semaforo, «VIA!»).
 - `server/room.ts`: logica delle stanze, senza Cloudflare e quindi testabile. `server/worker.ts` è solo l'involucro.
 - `src/sim/world.ts`: mappa (oggetti, alberi), collisioni, `rayBlock` per vista e colpi, `avoid` per aggirare gli ostacoli. I modelli sono in `src/render/props.ts`.
 - Oggetti distruttibili: `World.props` e `setHits` tengono i danni (colpi necessari in `CONFIG.breaking`), `src/render/breakables.ts` li mostra. Online arrivano come evento `damage`, e per intero a chi entra dopo. Il `World` del renderer è quello della partita (`resetMatch`).
+- `src/render/tallGrass.ts`: erba alta fuori dal recinto. Il colore del prato è lo stesso dentro e fuori, scelta voluta.
 - `src/sim/shot.ts`: traiettoria di un colpo in tre dimensioni (altezza e pendenza), con `World.shotHit` per gli oggetti. La usano sia lo sparo sia il mirino (`aimProbe`): se ne cambi uno, l'altro segue.
 - `src/game/shotHint.ts`: lunetta attorno al mirino che dice da che parte arriva uno sparo altrui. Con `playShot` in `hud.ts` vale da soli e online.
 - `src/audio/bleats.ts`: assegna a ogni pecora un belato registrato, fisso per la partita e indipendente dal ruolo. Online il server manda lo stesso numero casuale a tutti.
 - `src/sim/dog.ts`: cane da pastore (`CONFIG.dog`), disegnato da `src/render/dogRenderer.ts`. Ogni abbaio (spavento `bark`) parte da lui. Un colpo lo uccide (evento `dogDown`, `hitId` = `DOG_ID`), senza punti né penalità, e da lì nessuno abbaia più. Non sposta le pecore: `predict.ts` non lo conosce. Online viaggia in coda all'istantanea.
+- `src/render/droppings.ts`: cacca a pallini colorati che poi svanisce. Dipende solo da numero della pecora e tempo di gioco, mai dal ruolo; online tutti vedono la stessa. Solo grafica.
 - `src/sim/storm.ts`: a tempo scaduto online, fulmini a ondate sulle sole pecore vere, poi scontro finale a tempo (`CONFIG.storm`). Da soli la partita finisce ancora allo scadere.
 - `src/game/tutorial.ts`: tutorial a figure (carosello), una frase corta per figura: niente paragrafi. Le figure 3-7 si rifanno con `node scripts/tutorial/crea.mjs` (richiede `playwright`).
 - `src/sim/score.ts`: punti e classifica, usati sia per decidere chi vince a tempo scaduto sia nelle schermate finali.

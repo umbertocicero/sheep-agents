@@ -9,7 +9,9 @@ export const NET = {
   countdown: 5,
   snapshotEvery: 2,
   nameMax: 16,
-  /** Senza messaggi per questo tempo, in partita la pecora bruca da sola (s). */
+  /** Ogni quanto il telefono si fa sentire e controlla che il server risponda (s). */
+  ping: 2,
+  /** Senza messaggi per questo tempo, in partita si risulta scollegati e la pecora si muove da sola (s). */
   silentNeutral: 3,
   /** In partita, dopo questo tempo scollegato si esce dal gioco e la pecora torna una pecora vera (s). */
   matchGrace: 30,
@@ -71,6 +73,7 @@ export interface RoomPlayer {
   name: string;
   /** Da 0 a `maxPlayers` - 1, diverso per ogni giocatore della stanza. */
   color: number;
+  /** Falso anche per chi in partita non dà segni di vita, pur col collegamento ancora aperto. */
   online: boolean;
   host: boolean;
   /** Entrato a partita iniziata: gioca la prossima. */

@@ -25,6 +25,8 @@ interface Player {
   heardAt: number;
   /** Quando si è scollegato (ms). */
   offlineSince: number;
+  /** In partita e muto da troppo: nell'elenco lampeggia e la sua pecora si muove da sola. */
+  away: boolean;
   waiting: boolean;
   // Partita in corso
   sheep: number | null;
@@ -107,7 +109,7 @@ export class Room {
 
   private newPlayer(id: number, token: string, name: string, now: number, color = this.freeColor()): Player {
     return {
-      id, token, name, color, conn: null, heardAt: now, offlineSince: now, waiting: false, sheep: null, out: false, cmd: null, shot: null, cmdTick: 0,
+      id, token, name, color, conn: null, heardAt: now, offlineSince: now, away: false, waiting: false, sheep: null, out: false, cmd: null, shot: null, cmdTick: 0,
       bleat: false, jumpUntil: -1, dance: false, fireUntil: -1, firedBefore: 0, windowAt: now, windowCount: 0,
     };
   }
@@ -227,6 +229,9 @@ export class Room {
     }
     p.conn = conn;
     p.heardAt = now;
+    this.setAway(p, false);
+    // Il comando di prima dello scollegamento non vale più: il telefono ne manda subito uno nuovo.
+    p.cmd = null;
     this.lastActivity = now;
     this.byConn.set(conn, p);
     this.send(p, { t: 'joined', token: p.token });
@@ -280,6 +285,14 @@ export class Room {
     p.offlineSince = now;
     if (this.phase === 'countdown' && this.online().length < NET.minPlayers) this.phase = 'lobby';
     this.broadcastRoom();
+  }
+
+  /** Cambia solo lo stato: chi chiama avvisa la stanza. */
+  private setAway(p: Player, away: boolean): boolean {
+    if (p.away === away) return false;
+    p.away = away;
+    if (p.sheep !== null) this.sim?.autopilot(p.sheep, away);
+    return true;
   }
 
   private remove(p: Player): void {
@@ -337,6 +350,10 @@ export class Room {
           this.deps.changed?.();
         }
       }
+      // Conta da quando tace, non da quando cade il collegamento: Safari in secondo piano non lo chiude,
+      // e chi si ricollega subito non deve far lampeggiare niente.
+      const inGame = this.phase === 'playing' && p.sheep !== null && !p.out;
+      if (this.setAway(p, inGame && (now - p.heardAt) / 1000 > NET.silentNeutral)) this.broadcastRoom();
     }
     if (this.phase === 'countdown') {
       const left = Math.ceil((this.startAt - now) / 1000);
@@ -479,6 +496,7 @@ export class Room {
     for (const p of this.players) {
       p.sheep = null;
       p.out = false;
+      p.away = false;
       p.cmd = null;
       p.waiting = false;
     }
@@ -489,9 +507,13 @@ export class Room {
 
   // ------------------------------------------------------------ invio
 
+  private present(p: Player): boolean {
+    return this.phase === 'playing' && p.sheep !== null && !p.out ? !p.away : !!p.conn;
+  }
+
   private broadcastRoom(): void {
     const players = this.players.map((p) => ({
-      id: p.id, name: p.name, color: p.color, online: !!p.conn, host: p.id === this.hostId, waiting: p.waiting, out: p.out,
+      id: p.id, name: p.name, color: p.color, online: this.present(p), host: p.id === this.hostId, waiting: p.waiting, out: p.out,
     }));
     for (const p of this.online()) {
       this.send(p, {
