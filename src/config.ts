@@ -436,7 +436,7 @@ export const CONFIG = {
       /** Con la pistola del bersaglio in vista non c'è tempo da perdere. */
       certain: 0.4,
       /** Rischio accettato: oltre questo cambia posto o aspetta. */
-      accept: 0.35,
+      accept: 0.2,
       /** Aspettando un momento migliore il rischio pesa sempre meno, fino a zero (s): prima o poi spara. */
       patience: 12,
       /** Con la pistola non ancora puntata, sopra questo rischio rinuncia. */
