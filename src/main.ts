@@ -12,6 +12,7 @@ import { CUE_LABEL } from './game/coach';
 import { tr, translatePage } from './i18n';
 import { watchDevice } from './input/device';
 import { Input, type ButtonAction } from './input/input';
+import { forgiveTaps } from './input/tap';
 import { OnlineUi } from './net/onlineUi';
 import { Telemetry, randomId } from './net/telemetry';
 import { GameRenderer } from './render/renderer';
@@ -32,6 +33,7 @@ document.addEventListener('touchmove', (e) => {
   const t = e.target as HTMLElement;
   if (!t.closest('.scroll')) e.preventDefault();
 }, { passive: false });
+forgiveTaps(document);
 
 interface Settings {
   difficulty: Difficulty;

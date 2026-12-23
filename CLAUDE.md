@@ -10,6 +10,7 @@ Gioco 3D nel browser (TypeScript, Three.js, Vite): agenti segreti travestiti da 
 - `npm run online`: build e server locale delle stanze su http://localhost:8787
 - `node scripts/prova-online.mjs`: tre browser nella stessa stanza (richiede `playwright`)
 - `node scripts/prova-mouse.mjs`: mira e sparo da PC con l'aggancio del mouse concesso, rifiutato, senza risposta o tolto subito
+- `node scripts/prova-tocchi.mjs`: pulsanti del menu toccati con un dito che si sposta un po'
 - `npm run simula -- 100`: gioca 100 partite per ogni livello e tipo di giocatore, in parallelo, e misura vittorie, sopravvivenza e falsi positivi, anche per carattere dei bot (`-- --aiuto` per le opzioni; `npm run bilancia` è lo stesso comando). Le statistiche finiscono in `simulazioni.json`
 - `npm run simula -- --semi 30 --livello medium`: rigioca le stesse partenze con bot diversi e trova i seed e le situazioni che favoriscono qualcuno; i sospetti li rigioca da capo prima di chiamarli sbilanciati
 - `npm run simula -- --registra 1000`: registra una partita simulata da guardare nel gioco. `-- --rigioca file.json`: rigioca una partita registrata, anche dal gioco, e racconta chi ha sparato a chi e quando
@@ -65,6 +66,7 @@ Prima di un commit: `npm test && npm run build`.
 - `src/sim/tape.ts`: registrazione di una partita da soli (seed, comandi di chi gioca e un'impronta ogni 5 s). Si rivede con «Rivedi la partita» nei risultati, si salva in un file e si riapre dal pannello di debug (`?debug`). Vale per la stessa versione del gioco: se poi la partita prende un'altra strada un avviso lo dice. Una partita rivista non va nelle statistiche (`replaying`).
 - `src/lab/`: partite simulate senza schermo, usate da `scripts/simula.ts`. `LabMatch` mette in campo gli stessi bot del gioco con lo stesso seed; `summary.ts` riassume, `fairness.ts` confronta i seed. Il formato è `MatchStats` (`src/sim/matchStats.ts`), lo stesso del pannello: non crearne un altro. Le percentuali hanno un intervallo: due misure con intervalli che si toccano possono essere uguali. Il gioco non importa mai questa cartella.
 - `src/style.css`: aspetto dell'interfaccia, con i colori in `:root`. Lana bianca per le finestre, nero degli occhiali (`--glass`) per ciò che sta sopra la partita, giallo del marchio auricolare con il foro solo per il pulsante principale e il codice della stanza; rosso solo per sparo e pericolo. Niente contorni spessi né emoji come icone. Titoli in Bagel Fat One, testi in Figtree (`src/assets/font/`). Si vede una finestra alla volta: quella sotto si nasconde (`:has(.screen…)`).
+- `src/input/tap.ts`: nelle schermate ogni pulsante risponde anche se il dito si sposta un po' mentre tocca. Vale da solo per i pulsanti nuovi.
 - `src/game/menuScene.ts`: sfondo del menu, un agente fermo in primo piano davanti al gregge al pascolo.
 - `src/config.ts`: tutti i parametri di bilanciamento.
 
