@@ -257,7 +257,8 @@ export class Simulation {
       end: now + this.rng.range(p.durationMin, p.durationMax), fromAgent,
     };
     this.panic = ev;
-    if (kind === 'bark') this.dog.bark(now);
+    if (kind === 'bark') this.dog.bark(now, ev.end);
+    else this.dog.stopHerding();
     this.panicHistory.push(ev);
     this.lastKind = kind;
     if (fromAgent === null) this.nextEventAt = now + this.rng.range(p.intervalMin, p.intervalMax);
@@ -296,10 +297,6 @@ export class Simulation {
         return outside();
       case 'thunder':
         return { x: 0, z: 0 };
-      case 'bucket': {
-        const b = this.rng.pick(w.bucketSpots);
-        return { x: b.x + this.rng.range(-1, 1), z: b.z + this.rng.range(-1, 1) };
-      }
     }
   }
 
@@ -434,7 +431,7 @@ export class Simulation {
         }
         centroid = n > 0 ? { x: cx / n, z: cz / n } : null;
       }
-      const d = panicDesire(ev!.kind, ev!, s, now - s.panicReactAt!, now, this.world, centroid, s.panicMem, this.rng, this.cfg);
+      const d = panicDesire(ev!.kind, ev!, s, now, this.world, centroid, s.panicMem, this.rng, this.cfg);
       const k = clamp(level, 0, 1);
       s.dvx = d.vx * k;
       s.dvz = d.vz * k;

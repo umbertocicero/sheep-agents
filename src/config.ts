@@ -81,6 +81,11 @@ export const CONFIG = {
     crowd: 4,
     crowdRange: 2.6,
     runSpeed: 5.4,
+    /** Dopo l'abbaio raduna il gregge: gli corre attorno a questa distanza dalla pecora più vicina (m). */
+    herdDistance: 1.7,
+    herdSpeed: 4.4,
+    /** Mentre raduna si lascia avvicinare di più prima di scappare (m). */
+    herdCrowdRange: 1.4,
     /** Soste tra un tratto e l'altro (s). */
     restMin: 2,
     restMax: 6,
@@ -147,7 +152,6 @@ export const CONFIG = {
     durationMax: 7,
     tailMax: 0.8,
     calmDuration: 3,
-    bucketFreeze: 1.0,
     headPitch: 0.15,
     shotZigMin: 0.5,
     shotZigMax: 1.2,
