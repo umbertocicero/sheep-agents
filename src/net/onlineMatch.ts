@@ -330,6 +330,7 @@ export class OnlineMatch {
     } else {
       if (!this.spectator.active) {
         this.input.reset();
+        this.input.watch(true);
         this.spectator.begin(mine, mine ? () => this.renderer.sheep.position(mine.id) : undefined);
       }
       if (this.agents) this.renderer.sheep.marks = this.agents;

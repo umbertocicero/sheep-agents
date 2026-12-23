@@ -510,6 +510,27 @@ describe('partita online', () => {
     expect(shot.ty).toBeGreaterThan(1.6);
   });
 
+  it('un colpo ben mirato arriva da un capo all\'altro del pascolo', () => {
+    const { bed, a, sa, sb } = playing();
+    const sim = (bed.room as unknown as { sim: Simulation }).sim;
+    sim.world.boxes.length = 0;
+    sim.world.trees.length = 0;
+    for (const s of sim.sheep) if (s.id !== sa && s.id !== sb) s.alive = false;
+    const place = () => {
+      Object.assign(sim.sheep[sa], { x: -26, z: -18, vx: 0, vz: 0 });
+      Object.assign(sim.sheep[sb], { x: 26, z: 18, vx: 0, vz: 0 });
+    };
+    place();
+    a.tell(still(1, FLAG.aim));
+    bed.run(1);
+    place();
+    bed.run(0.1);
+    const slope = (0.8 - 1.6) / Math.hypot(52, 36);
+    a.tell({ ...still(35, FLAG.aim | FLAG.fire), a: Math.atan2(52, 36), h: slope, o: [-26, 1.6, -18], r: sim.time });
+    bed.run(0.3);
+    expect(a.messages.flatMap((m) => (m.t === 'ev' ? m.e : [])).find((e) => e.type === 'shot' && e.id === sa)).toMatchObject({ hitId: sb });
+  });
+
   it('il salto premuto dal telefono parte una volta sola e lo vedono tutti', () => {
     const { bed, a, b, sa } = playing();
     const from = b.snaps.length;
@@ -634,6 +655,26 @@ describe('rete e previsione', () => {
       before = now;
     }
     expect(worst).toBeLessThan(0.25);
+  });
+
+  it('se la rete tace nessuna pecora cammina sul posto', () => {
+    const bed = new Bed();
+    const a = bed.join('Anna');
+    bed.join('Bruno');
+    bed.start(a);
+    bed.run(20);
+    const w = new NetWorld(cloneConfig(), 50);
+    const speeds = (): number => Math.max(...w.sheep.map((s) => Math.hypot(s.vx, s.vz)));
+    let i = 0;
+    let fastest = 0;
+    for (let f = 0; f < 60 * 10; f++) {
+      if (f % 4 === 0) w.push(a.snaps[i++]);
+      w.update(1 / 60);
+      fastest = Math.max(fastest, speeds());
+    }
+    expect(fastest).toBeGreaterThan(0.3);
+    for (let f = 0; f < 60 * 3; f++) w.update(1 / 60);
+    expect(speeds()).toBe(0);
   });
 
   it('il QR contiene link lunghi e rifiuta quelli troppo lunghi', () => {

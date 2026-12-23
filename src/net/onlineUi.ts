@@ -359,7 +359,8 @@ export class OnlineUi {
     this.d.enter();
     input.reset();
     input.enabled = true;
-    // Senza un clic recente il browser può rifiutare: allora lo si chiede sullo schermo.
+    // Chi arriva tardi guarda soltanto: il mouse gli resta libero.
+    input.watch(sheep === null);
     input.capture();
     this.menuOpen = false;
     this.match = new OnlineMatch(sheep, count, voices, damage, duration, renderer, input, sfx, hud, (c) => this.client?.send(c));
@@ -419,6 +420,7 @@ export class OnlineUi {
     title.className = me?.winner ? 'win' : '';
     $('results-reason').textContent = winReason(reason, agents);
     paintStandings($('results-agents'), agents.map((a) => ({ ...a, name: a.you ? `${a.name} (${tr('you', 'tu')})` : a.name })));
+    this.d.input.watch(true);
     if (this.menuOpen) this.closeMenu();
     this.d.input.enabled = false;
     this.d.input.reset();

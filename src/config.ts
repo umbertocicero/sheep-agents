@@ -217,7 +217,8 @@ export const CONFIG = {
     holsterTime: 0.25,
     revealAfterShot: 3,
     wrongTargetExtraReveal: 5,
-    range: 35,
+    /** Più della diagonale del pascolo (69 m): chi è nel mirino si prende da qualunque distanza. */
+    range: 80,
     hitRadius: 0.7,
     fireCooldown: 0.4,
     aimWalkFactor: 0.6,

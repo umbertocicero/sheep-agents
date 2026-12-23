@@ -195,12 +195,12 @@ function startTutorial(thenPlay: boolean): void {
   tutorial.start(thenPlay ? tr('Play!', 'Gioca!') : tr('Done', 'Fine'));
 }
 
-function endTutorial(): void {
+function endTutorial(exit: boolean): void {
   settings.tutorialSeen = true;
   save();
   sfx.ui();
   show('tutorial', false);
-  if (tutThenPlay) startMatch();
+  if (tutThenPlay && !exit) startMatch();
   else goMenu();
 }
 
@@ -223,6 +223,7 @@ function startMatch(): void {
   };
   state = 'playing';
   input.enabled = true;
+  input.watch(false);
   input.capture();
   for (const id of ['menu', 'tutorial', 'pausemenu', 'end', 'settings', 'credits', 'multi']) show(id, false);
   show('hud', true);
