@@ -25,6 +25,9 @@ export interface CalmOptions {
   wanderOffChance: number;
 }
 
+/** Da quanto lontano punta dritta all'acqua (m). */
+const DRINK_RUNUP = 1.4;
+
 type CalmState = 'graze' | 'idle' | 'walk' | 'drink';
 
 /**
@@ -40,7 +43,13 @@ export class CalmBrain {
   private lookUntil = 0;
   private headYaw = 0;
   private headPitch = 0;
-  private drinking = false;
+  /** Va a bere in due tempi: prima di fronte al posto scelto, poi dritta all'acqua, così ci arriva col muso. */
+  private drinkStep: 'go' | 'close' | 'sip' = 'go';
+  private spot: Vec2 = { x: 0, z: 0 };
+  /** Sosta lungo la strada: quando comincia e quando finisce. */
+  private rest = { from: 0, until: 0 };
+  /** Quante volte riprova se la strada è chiusa. */
+  private retries = 0;
   private straight = false;
   private readonly steering = newSteer();
   /** Quanto si è avvicinata alla meta, e quando: se è bloccata lascia perdere. */
@@ -52,7 +61,7 @@ export class CalmBrain {
   reset(now: number, state: CalmState = 'idle'): void {
     this.state = state;
     this.until = now + this.rng.range(this.cfg.behavior.idleMin, this.cfg.behavior.idleMax);
-    this.drinking = false;
+    this.drinkStep = 'go';
     this.lookUntil = 0;
   }
 
@@ -121,11 +130,11 @@ export class CalmBrain {
       else next = 'walk';
 
       const nearTrough = world.troughSpots.some((s) => Math.hypot(s.x - self.x, s.z - self.z) < b.drinkRange);
-      if (!isolated && nearTrough && this.rng.chance(b.drinkChance)) next = 'drink';
+      if (!isolated && nearTrough && this.rng.chance(b.drinkChance) && this.pickSpot(neighbors, world)) next = 'drink';
 
       if (next !== this.state && this.rng.chance(b.bleatOnChange)) bleat = true;
       this.state = next;
-      this.drinking = false;
+      this.drinkStep = 'go';
       this.straight = false;
       this.bestDist = Infinity;
       this.progressAt = now;
@@ -135,10 +144,11 @@ export class CalmBrain {
       } else if (next === 'idle') {
         this.until = now + this.rng.range(b.idleMin, b.idleMax);
       } else if (next === 'drink') {
-        const spot = this.rng.pick(world.troughSpots);
-        this.tx = spot.x + this.rng.range(-0.2, 0.2);
-        this.tz = spot.z;
-        this.until = now + 25;
+        this.tx = this.spot.x;
+        this.tz = this.spot.z - DRINK_RUNUP;
+        this.until = now + 35;
+        this.rest = { from: now + b.drinkLeg, until: 0 };
+        this.retries = 2;
         this.speedF = this.rng.range(b.walkSpeedMin, b.walkSpeedMax);
       } else {
         this.chooseWalk(now, self, isolated && total > 0, n > 0 ? cx : gx / Math.max(1, total), n > 0 ? cz : gz / Math.max(1, total), n > 0 || total > 0, world, opts);
@@ -151,7 +161,15 @@ export class CalmBrain {
     let vz = 0;
     let graze = false;
 
-    if (this.state === 'walk' || (this.state === 'drink' && !this.drinking)) {
+    const sipping = this.state === 'drink' && this.drinkStep === 'sip';
+    if (this.state === 'drink' && this.drinkStep === 'go' && now >= this.rest.from) {
+      if (this.rest.until === 0) this.rest.until = now + this.rng.range(b.drinkRestMin, b.drinkRestMax);
+      else if (now >= this.rest.until) this.rest = { from: now + b.drinkLeg, until: 0 };
+      this.progressAt = now;
+    }
+    const resting = this.state === 'drink' && this.rest.until > now;
+
+    if (this.state === 'walk' || (this.state === 'drink' && !sipping && !resting)) {
       const dx = this.tx - self.x;
       const dz = this.tz - self.z;
       const d = Math.hypot(dx, dz);
@@ -160,10 +178,25 @@ export class CalmBrain {
         this.progressAt = now;
       }
       const blocked = now - this.progressAt > b.giveUpTime;
-      if (d < 0.45 || now > this.until || blocked) {
-        if (this.state === 'drink' && !blocked) {
-          this.drinking = true;
+      const closing = this.state === 'drink' && this.drinkStep === 'close';
+      if (blocked && this.state === 'drink' && !closing && this.retries-- > 0) {
+        // Strada chiusa dalle altre: bruca un momento e riprova.
+        this.rest = { from: now, until: 0 };
+        this.bestDist = Infinity;
+        this.progressAt = now;
+      } else if (d < (closing ? 0.12 : 0.45) || now > this.until || blocked) {
+        const arrived = this.state === 'drink' && !blocked && now <= this.until;
+        if (arrived && closing) {
+          this.drinkStep = 'sip';
           this.until = now + this.rng.range(b.drinkMin, b.drinkMax);
+        } else if (arrived && this.pickSpot(neighbors, world, this.spot)) {
+          // Se intanto le hanno preso il posto ne ha scelto un altro, e ci va da davanti.
+          const taken = this.spot.x !== this.tx;
+          if (!taken) this.drinkStep = 'close';
+          this.tx = this.spot.x;
+          this.tz = this.spot.z - (taken ? DRINK_RUNUP : 0);
+          this.bestDist = Infinity;
+          this.progressAt = now;
         } else {
           this.state = 'idle';
           this.until = now + this.rng.range(b.idleMin, b.idleMax);
@@ -180,17 +213,17 @@ export class CalmBrain {
           vz = (vz / l) * max;
         }
       }
-    } else {
+    } else if (!sipping) {
       // Fermi: solo una leggera separazione per non sovrapporsi.
       vx = sepX * f.separationWeight * 0.35;
       vz = sepZ * f.separationWeight * 0.35;
     }
 
-    if (this.state === 'graze' || this.drinking) {
+    if (this.state === 'graze' || sipping || resting) {
       graze = true;
       this.headPitch = -1.0;
       if (now >= this.lookUntil) {
-        this.headYaw = this.rng.range(-0.25, 0.25);
+        this.headYaw = this.rng.range(-0.25, 0.25) * (sipping ? 0.4 : 1);
         this.lookUntil = now + this.rng.range(1.5, 4);
       }
     } else if (now >= this.lookUntil) {
@@ -206,6 +239,14 @@ export class CalmBrain {
     }
 
     return { vx, vz, graze, bleat, headYawRel: this.headYaw, headPitch: this.headPitch };
+  }
+
+  /** Sceglie un posto libero all'abbeveratoio, se può `keep`. Falso se sono tutti occupati. */
+  private pickSpot(neighbors: readonly NeighborLike[], world: World, keep?: Vec2): boolean {
+    const free = world.troughSpots.filter((s) => !neighbors.some((o) => Math.hypot(o.x - s.x, o.z - s.z) < 0.9));
+    if (!free.length) return false;
+    this.spot = keep && free.includes(keep) ? keep : this.rng.pick(free);
+    return true;
   }
 
   private chooseWalk(
