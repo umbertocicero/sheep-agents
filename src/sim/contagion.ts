@@ -1,3 +1,4 @@
+import * as Math from './exactMath';
 import type { Config } from '../config';
 import type { PanicMemory } from './behavior';
 import { clamp, wrapAngle, yawOf, type Vec2 } from './math';

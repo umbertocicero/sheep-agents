@@ -1,3 +1,4 @@
+import * as Math from './exactMath';
 export const TAU = Math.PI * 2;
 
 export function clamp(v: number, a: number, b: number): number {

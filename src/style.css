@@ -760,7 +760,8 @@ body:not(.pc) #tell {
   display: none;
 }
 
-#spec-end {
+#spec-end,
+#replay-speed {
   min-height: 44px;
   padding: 0 18px;
   border-radius: 999px;
@@ -1500,6 +1501,17 @@ input[type='text']::placeholder {
   border-radius: 999px;
 }
 
+/* Rivedere e salvare contano meno di «Gioca ancora». */
+.actions.tape {
+  grid-template-columns: 1fr 1fr;
+}
+
+.actions.tape button {
+  min-height: 40px;
+  padding: 4px 14px;
+  font-size: 14px;
+}
+
 .label {
   font-weight: 700;
 }
@@ -1918,6 +1930,15 @@ input[type='range']::-moz-range-thumb {
   max-width: 260px;
   max-height: 80vh;
   overflow: auto;
+}
+
+#debug input[type='file'] {
+  display: block;
+  width: 100%;
+}
+
+#debug label:has([type='file']) {
+  display: block;
 }
 
 #debug label {

@@ -17,6 +17,7 @@ import { Telemetry, randomId } from './net/telemetry';
 import { GameRenderer } from './render/renderer';
 import { randomSeed } from './sim/rng';
 import { PANIC_KINDS, type PanicKind } from './sim/types';
+import { parseTape, type Tape } from './sim/tape';
 import { World } from './sim/world';
 
 translatePage();
@@ -106,7 +107,8 @@ const telemetry = new Telemetry();
 let matchId = '';
 /** Racconta la partita in corso; se poi continua, il racconto successivo sostituisce questo. */
 function tellMatch(): void {
-  if (match) telemetry.match(matchId, match.stats(freshness.version));
+  // Una partita rivista è già stata contata.
+  if (match && !match.replaying) telemetry.match(matchId, match.stats(freshness.version));
 }
 
 function goMenu(): void {
@@ -217,11 +219,17 @@ function endTutorial(exit: boolean): void {
 }
 
 // ------------------------------------------------------------ partita
-function startMatch(): void {
+/** L'ultima partita giocata o aperta, da rivedere. */
+let tape: Tape | null = null;
+
+/** `watch`: rivede una partita invece di giocarne una nuova. */
+function startMatch(watch: Tape | null = null): void {
   const fixed = settings.seed && /^\d+$/.test(settings.seed) ? Number(settings.seed) >>> 0 : null;
-  const seed = fixed ?? randomSeed();
+  const seed = watch?.seed ?? fixed ?? randomSeed();
   input.reset();
-  match = new Match(seed, settings.difficulty, renderer, input, sfx, hud);
+  match = new Match(seed, (watch?.difficulty as Difficulty | undefined) ?? settings.difficulty, renderer, input, sfx, hud, freshness.version, watch);
+  setSpeed(1);
+  show('replay-speed', watch !== null);
   matchId = randomId();
   match.onDecided = tellMatch;
   telemetry.moved('solo');
@@ -238,8 +246,8 @@ function startMatch(): void {
   };
   state = 'playing';
   input.enabled = true;
-  input.watch(false);
-  input.capture();
+  input.watch(match.replaying);
+  if (!match.replaying) input.capture();
   for (const id of ['menu', 'tutorial', 'pausemenu', 'end', 'settings', 'credits', 'multi']) show(id, false);
   show('hud', true);
   show('spec-end', true);
@@ -311,6 +319,7 @@ function showEnd(s: MatchSummary): void {
   const title = $('end-title');
   title.className = s.playerWon ? 'win' : s.draw ? '' : 'lose';
   title.textContent = s.playerWon ? tr('Victory!', 'Vittoria!') : s.draw ? tr('Draw', 'Pareggio') : tr('Defeat', 'Sconfitta');
+  tape = s.tape;
   $('end-reason').textContent = winReason(s.result.reason, s.standings);
   paintStandings($('end-agents'), s.standings);
   const items: string[] = [];
@@ -344,6 +353,43 @@ $('again').addEventListener('click', () => {
   startMatch();
 });
 $('to-menu').addEventListener('click', goMenu);
+
+// ------------------------------------------------------------ rivedere una partita
+function setSpeed(n: number): void {
+  if (match) match.speed = n;
+  $('replay-speed').textContent = `${n}×`;
+}
+$('replay-speed').addEventListener('click', () => {
+  sfx.ui();
+  setSpeed(match && match.speed < 8 ? match.speed * 2 : 1);
+});
+$('watch-again').addEventListener('click', () => {
+  sfx.ui();
+  startMatch(tape);
+});
+$('save-tape').addEventListener('click', () => {
+  sfx.ui();
+  if (!tape) return;
+  const file = new File([JSON.stringify(tape)], `sheep-agents-${tape.seed}.json`, { type: 'application/json' });
+  // Dentro un'app della schermata Home l'iPhone non scarica: lì si passa dalla condivisione.
+  if (!document.body.classList.contains('pc') && navigator.canShare?.({ files: [file] })) {
+    navigator.share({ files: [file] }).catch(() => undefined);
+    return;
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file);
+  a.download = file.name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+});
+$('open-tape').addEventListener('change', async (e) => {
+  const box = e.target as HTMLInputElement;
+  const file = box.files?.[0];
+  const found = file ? parseTape(await file.text()) : null;
+  box.value = '';
+  $('open-tape-error').textContent = !file || found ? '' : tr('This file is not a saved match', 'Questo file non è una partita salvata');
+  if (found) startMatch(tape = found);
+});
 
 // ------------------------------------------------------------ debug nascosto
 let timerTaps: number[] = [];

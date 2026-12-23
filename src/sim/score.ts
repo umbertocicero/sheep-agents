@@ -1,3 +1,4 @@
+import * as Math from './exactMath';
 import { CONFIG } from '../config';
 
 export interface Tally {

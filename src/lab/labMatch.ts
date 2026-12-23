@@ -4,6 +4,7 @@ import { wrapAngle, yawOf } from '../sim/math';
 import { ClassicMode } from '../sim/modes/classic';
 import { Rng, deriveSeed } from '../sim/rng';
 import { Simulation, type Sheep } from '../sim/simulation';
+import { tidy } from '../sim/tape';
 import type { Command, SimEvent } from '../sim/types';
 
 /**
@@ -72,13 +73,17 @@ export class LabMatch {
     const { sim, setup } = this;
     return this.brains.filter((b) => sim.sheep[b.id].alive).map((b) => {
       const c = b.think(sim.botView(b.id), sim.dt);
-      if (b.id !== sim.playerId || setup.player !== 'fermo') return c;
-      return { ...c, moveX: 0, moveZ: 0, run: false, jump: false, aim: false, fire: false, graze: true };
+      if (b.id !== sim.playerId) return c;
+      // Arrotondato come nel gioco, così la partita si può registrare e rivedere.
+      if (setup.player !== 'fermo') return tidy(c);
+      return tidy({ ...c, moveX: 0, moveZ: 0, run: false, jump: false, aim: false, fire: false, graze: true });
     });
   }
 
-  step(): SimEvent[] {
+  /** `sent`: i comandi appena decisi, prima che la simulazione li esegua. */
+  step(sent?: (cmds: Command[]) => void): SimEvent[] {
     const cmds = this.think();
+    sent?.(cmds);
     for (const c of cmds) if (c.aim) this.noteTarget(c);
     return this.sim.step(cmds);
   }

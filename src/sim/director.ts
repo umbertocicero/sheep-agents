@@ -1,3 +1,4 @@
+import * as Math from './exactMath';
 import type { Config } from '../config';
 import type { Rng } from './rng';
 import type { PanicKind } from './types';
