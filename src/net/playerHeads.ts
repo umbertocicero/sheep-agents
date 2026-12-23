@@ -7,8 +7,8 @@ export const PLAYER_COLORS = ['#ff7f6e', '#5fb4ff', '#ffdf4a', '#74d656', '#c99c
 
 // Testina originale: muso scuro, ciuffo di lana e occhiali da agente. Da eliminata perde gli occhiali e viene sbarrata.
 const HEAD = `
-<circle class="disc" cx="32" cy="32" r="30" stroke="#3a2a1e" stroke-width="3"/>
-<g stroke="#3a2a1e" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">
+<circle class="disc" cx="32" cy="32" r="30" stroke="#221d29" stroke-width="3"/>
+<g stroke="#221d29" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">
   <path d="M18 29C9 25 4 29 4 34c5 5 11 4 16 0z" fill="#5b4f52"/>
   <path d="M46 29c9-4 14 0 14 5-5 5-11 4-16 0z" fill="#5b4f52"/>
   <path d="M32 19c10 0 15 6 14.500 15-.4 12-6 22-14.500 22S17.900 46 17.500 34C17 25 22 19 32 19z" fill="#5b4f52"/>
@@ -25,7 +25,7 @@ const HEAD = `
   <path d="M21.500 31l6 6m0-6l-6 6M36.500 31l6 6m0-6l-6 6" stroke="#fff" stroke-width="2.800"/>
   <path d="M28 52c2.500-2 5.500-2 8 0" stroke="#fff" stroke-width="2.200"/>
 </g>
-<path d="M17 28c-5 0-7-5-4-8-2-5 3-9 7-7 1-5 8-7 12-3 4-4 11-2 12 3 4-2 9 2 7 7 3 3 1 8-4 8-2 3-7 3-9 0-3 3-9 3-12 0-2 3-7 3-9 0z" fill="#fffaf0" stroke="#3a2a1e" stroke-width="2.400" stroke-linejoin="round"/>
+<path d="M17 28c-5 0-7-5-4-8-2-5 3-9 7-7 1-5 8-7 12-3 4-4 11-2 12 3 4-2 9 2 7 7 3 3 1 8-4 8-2 3-7 3-9 0-3 3-9 3-12 0-2 3-7 3-9 0z" fill="#fffaf0" stroke="#221d29" stroke-width="2.400" stroke-linejoin="round"/>
 <path d="M20 20c1-3 5-3 6 0M30 16c1-3 5-3 6 0M37 22c1-3 5-3 6 0" fill="none" stroke="#d9ccb8" stroke-width="2" stroke-linecap="round"/>
 <g class="slash" stroke-linecap="round">
   <path d="M11 53L53 11" stroke="#fff" stroke-width="10"/>

@@ -173,10 +173,14 @@ export const CONFIG = {
     bleatDuration: 1.2,
     /** Chi cammina e non avanza per questo tempo si ferma (s). */
     giveUpTime: 1.5,
-    drinkChance: 0.12,
+    drinkChance: 0.22,
     drinkRange: 16,
-    drinkMin: 3,
-    drinkMax: 7,
+    drinkMin: 4,
+    drinkMax: 9,
+    /** Andando a bere si ferma a brucare ogni tanto: una lunga camminata senza soste darebbe nell'occhio (s). */
+    drinkLeg: 8,
+    drinkRestMin: 1,
+    drinkRestMax: 2,
     lookMin: 0.8,
     lookMax: 2.6,
     lookRange: 1.2,
@@ -191,8 +195,27 @@ export const CONFIG = {
     intervalMax: 40,
     firstEventMin: 16,
     firstEventMax: 24,
+    /** Chi è vicino allo spavento reagisce da sé, con questo ritardo (s). */
     reactionMin: 0.2,
     reactionMax: 0.9,
+    /** Entro questa distanza dallo spavento si reagisce da sé (m); le altre imitano le vicine. */
+    directRadius: 7,
+    /** Quante almeno reagiscono da sé: uno sparo da fuori dal recinto è lontano da tutte. */
+    directMin: 4,
+    /** Il tuono non ha un punto: parte da poche pecore a caso. */
+    thunderDirect: 0.12,
+    /** Imita chi corre entro questa distanza (m) e sopra questa velocità (m/s), con questo ritardo (s). */
+    copyRadius: 5,
+    copySpeed: 1.6,
+    copyMin: 0.15,
+    copyMax: 0.6,
+    /** Di quanto la direzione copiata può scostarsi dalla fuga giusta (rad). */
+    copyTurn: 1.2,
+    /** Ha sentito il rumore ma non vede correre nessuno: dopo questo tempo scappa lo stesso (s). */
+    aloneMin: 2.2,
+    aloneMax: 2.7,
+    /** Chi è stato raggiunto tardi corre comunque almeno così (s). */
+    minRun: 2,
     dumbFraction: 0.05,
     dumbDelayMin: 1.8,
     dumbDelayMax: 4,
@@ -355,6 +378,8 @@ export const CONFIG = {
       /** Dopo questa pausa è un nuovo episodio (s). */
       newEpisode: 6,
       repeat: 0.35,
+      /** Restare fermi a più spaventi di fila: la prima volta può capitare, la terza no. */
+      repeatLate: 1.2,
       repeatMax: 3,
       saturate: 45,
     },
@@ -497,6 +522,8 @@ export const CONFIG = {
       /** Con due pecore, o il recinto, entro questa distanza chi è fermo non può scappare (m). */
       hemmedDist: 1.5,
       isolationLong: 11,
+      /** Chi beve si allontana per un buon motivo: per questo tempo stare soli all'abbeveratoio non conta (s). */
+      drinkGrace: 12,
       nonstopMove: 2.5,
       nonstopTime: 9,
       panicWindowStart: 1.3,

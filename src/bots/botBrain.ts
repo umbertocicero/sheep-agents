@@ -1,5 +1,6 @@
 import type { BotDifficulty, BotProfile, Config, ProfileName } from '../config';
 import { CalmBrain, newPanicMemory, panicDesire, panicSettled, type PanicMemory } from '../sim/behavior';
+import { LateWatch, alarmHeading, followHeading, witnesses } from '../sim/contagion';
 import { clamp, wrapAngle, yawOf, type Vec2 } from '../sim/math';
 import { Rng, deriveSeed } from '../sim/rng';
 import { PANIC_KINDS, emptyCommand, type BotView, type Command, type PanicKind, type PublicSheep } from '../sim/types';
@@ -22,6 +23,8 @@ export interface SuspicionRecord {
   stareT: number;
   aloneT: number;
   moveT: number;
+  /** Da quanto beve (s): vedi `drinkGrace`. Cala piano, così andare e venire non lo azzera. */
+  drinkT: number;
   lastSeen: number;
   /** Dove l'ha vista l'ultima volta. */
   x: number;
@@ -53,7 +56,12 @@ interface BotPanic {
   x: number;
   z: number;
   heardAt: number;
+  /** Quando comincia a scappare; Infinity finché lo spavento non lo raggiunge. */
   reactAt: number;
+  /** Ritardo con cui imita le vicine (s). */
+  delay: number;
+  /** Se non vede correre nessuno, scappa comunque a quest'ora. */
+  aloneAt: number;
   ignore: boolean;
   mem: PanicMemory;
   /** Ha già tolto un po' di sospetto a chi è scappato come le altre. */
@@ -88,7 +96,11 @@ function withProfile(d: BotDifficulty, p: BotProfile): BotDifficulty {
 export class BotBrain {
   readonly sus = new Map<number, SuspicionRecord>();
   private readonly calm: CalmBrain;
+  /** Ultimo spavento sentito. */
   private panic: BotPanic | null = null;
+  /** Spavento da cui sta scappando: resta il precedente finché il nuovo non lo raggiunge. */
+  private fleeing: BotPanic | null = null;
+  private readonly late: LateWatch;
   private lastPanicHeard = -99;
   private nextSense = 0;
   private aimTarget: number | null = null;
@@ -128,6 +140,7 @@ export class BotBrain {
     const d = withProfile(level, profile);
     this.d = d;
     this.calm = new CalmBrain(rng, cfg);
+    this.late = new LateWatch(cfg);
     this.calm.reset(0, rng.chance(0.6) ? 'graze' : 'idle');
     this.warmupUntil = rng.range(d.warmupMin, d.warmupMax);
     this.cooldownUntil = this.warmupUntil;
@@ -138,7 +151,7 @@ export class BotBrain {
     let r = this.sus.get(id);
     if (!r) {
       r = {
-        value: 0, stareT: 0, aloneT: 0, moveT: 0, lastSeen: 0, x: 0, z: 0, certainAt: -99, gunT: 0, seen: {}, clarity: 0, company: null, mingled: false,
+        value: 0, stareT: 0, aloneT: 0, moveT: 0, drinkT: 0, lastSeen: 0, x: 0, z: 0, certainAt: -99, gunT: 0, seen: {}, clarity: 0, company: null, mingled: false,
         cues: { revealed: 0, late: 0, wrongPanic: 0, calmRun: 0, stare: 0, isolated: 0, nonstop: 0, jump: 0, dance: 0, nearShot: 0 },
       };
       this.sus.set(id, r);
@@ -215,14 +228,16 @@ export class BotBrain {
     }
 
     // ---- movimento: imita il panico o la calma
-    const p = this.panic;
-    if (p && !p.ignore && now >= p.reactAt) {
+    this.catchPanic(self, visibleAlive, now);
+    const p = this.fleeing;
+    if (p) {
       const avgSpeed = visibleAlive.length
         ? visibleAlive.reduce((acc, v) => acc + Math.hypot(v.vx, v.vz), 0) / visibleAlive.length
         : 0;
       const elapsed = now - p.heardAt;
       if ((elapsed > 4 && avgSpeed < 1.0) || elapsed > 9) {
-        this.panic = null;
+        this.fleeing = null;
+        if (this.panic === p) this.panic = null;
         this.calm.reset(now, 'idle');
       } else {
         const centroid = this.centroid(self, visibleAlive, this.cfg.panic.compactRadius);
@@ -257,7 +272,8 @@ export class BotBrain {
     }
 
     if (!this.plan) {
-      if (this.rejoin(cmd, self, visibleAlive, now)) return cmd;
+      // Chi sta andando a bere, come le pecore vere, torna nel gregge dopo.
+      if (this.calm.state !== 'drink' && this.rejoin(cmd, self, visibleAlive, now)) return cmd;
       this.considerStalking(self, now);
     }
     if (this.plan) {
@@ -465,11 +481,31 @@ export class BotBrain {
       } else if (this.rng.chance(d.wrongReactChance)) {
         act = this.rng.pick(PANIC_KINDS.filter((k) => k !== h.kind));
       }
+      const p = this.cfg.panic;
+      // Lontano dallo spavento aspetta l'onda: partire prima delle vicine lo tradirebbe.
+      const direct = h.fromSelf || witnesses(h.kind, h, view.self, this.cfg) || (h.kind === 'thunder' && this.rng.chance(p.thunderDirect));
+      this.late.heard(h.kind, h.x, h.z, view.now);
       this.panic = {
-        kind: h.kind, act, x: h.x, z: h.z, heardAt: view.now, reactAt: view.now + delay, ignore,
+        kind: h.kind, act, x: h.x, z: h.z, heardAt: view.now, ignore, delay,
+        reactAt: direct ? view.now + delay : Infinity,
+        aloneAt: view.now + Math.max(delay, this.rng.range(p.aloneMin, p.aloneMax)),
         mem: newPanicMemory(this.rng, this.cfg), judged: false,
       };
     }
+  }
+
+  /** Comincia a scappare quando lo spavento lo raggiunge: da sé, o vedendo correre una vicina. */
+  private catchPanic(self: PublicSheep, vs: PublicSheep[], now: number): void {
+    const p = this.panic;
+    if (!p || p.ignore || this.fleeing === p) return;
+    if (p.reactAt === Infinity) {
+      const heading = alarmHeading(self, vs, this.cfg);
+      if (heading) {
+        p.reactAt = now + p.delay;
+        followHeading(p.mem, p, self, heading, p.reactAt, this.rng, this.cfg);
+      } else if (now >= p.aloneAt) p.reactAt = now;
+    }
+    if (now >= p.reactAt) this.fleeing = p;
   }
 
   /** Sente uno sparo altrui e decide: mimetizzarsi (null), indagare o rincorrere. */
@@ -540,7 +576,7 @@ export class BotBrain {
     // Peso dell'indizio, per quanto è insolito in quel momento (`context`), per quanto lo vede bene e per ciò che ricorda.
     const add = (rec: SuspicionRecord, cue: CueName, w: number, context = 1) => {
       if (context <= 0) return;
-      const { newEpisode, repeat, repeatMax, saturate } = this.cfg.bots.recall;
+      const { newEpisode, repeat, repeatLate, repeatMax, saturate } = this.cfg.bots.recall;
       const m = (rec.seen[cue] ??= { last: now, times: 0, amount: 0 });
       if (now - m.last > newEpisode) {
         m.times++;
@@ -549,7 +585,7 @@ export class BotBrain {
       m.last = now;
       // Salto e balletto li fanno solo gli agenti: valgono sempre per intero.
       const proof = cue === 'jump' || cue === 'dance';
-      const recall = proof ? 1 : (1 + repeat * Math.min(m.times, repeatMax)) / (1 + m.amount / saturate);
+      const recall = proof ? 1 : (1 + (cue === 'late' ? repeatLate : repeat) * Math.min(m.times, repeatMax)) / (1 + m.amount / saturate);
       const amount = w * context * recall * (proof ? 1 : clear * this.cfg.bots.reliability.gain) * dtSense * per * this.rng.range(0.6, 1.4);
       m.amount += amount;
       rec.value += amount;
@@ -592,12 +628,13 @@ export class BotBrain {
         rec.certainAt = now;
         rec.value = Math.max(rec.value, 150);
       }
+      const overdue = this.late.overdue(now, v, alive);
       const inPanicWindow = p !== null && sincePanic > c.panicWindowStart && sincePanic < c.panicWindowEnd;
       // Le pecore ferme per motivi "legittimi" (già al fienile, o lontane dal fulmine) non sono indizi.
       const arrived = p !== null && panicSettled(p.kind, p, v, this.world, this.cfg);
       if (inPanicWindow && p.kind !== 'bark' && !arrived) {
         if (sp < c.stillSpeed) {
-          if (!this.hemmedIn(v, alive)) add(rec, 'late', c.lateReaction);
+          if (overdue && !this.hemmedIn(v, alive)) add(rec, 'late', c.lateReaction);
         }
         else if (p.kind === 'thunder' && meanSpeed > 1.2) {
           const cos = (v.vx * mx + v.vz * mz) / (sp * meanSpeed);
@@ -636,10 +673,13 @@ export class BotBrain {
           mate = o;
         }
       }
+      const drinking = v.grazing && this.world.atTrough(v.x, v.z);
+      rec.drinkT = drinking ? rec.drinkT + dtSense : Math.max(0, rec.drinkT - dtSense / 4);
       if (nearest <= c.isolationDist) {
         rec.aloneT = 0;
         rec.company = { x: v.x, z: v.z, at: now };
       }
+      else if (drinking && rec.drinkT < c.drinkGrace) rec.aloneT = 0;
       else if (now - this.lastPanicHeard > c.isolationAfterPanic || this.atSource(v, now)) {
         const context = isolationContext(v, mate, rec.company, now, this.cfg);
         if (context === 1) rec.aloneT += dtSense;

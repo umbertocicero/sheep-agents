@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { inBreeze } from './breeze';
 
 /** Fascia d'erba alta fuori dal recinto (m): fitta fino a `FULL`, poi si dirada fino a `END`. */
 const CLEAR = 0.3;
@@ -52,6 +53,7 @@ export function tallGrass(ground: THREE.BufferGeometry, halfW: number, halfD: nu
   material.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;');
   };
+  inBreeze(material, 'grass');
   const geometry = tuft();
   const group = new THREE.Group();
   for (const { matrices, colors } of sectors) {
