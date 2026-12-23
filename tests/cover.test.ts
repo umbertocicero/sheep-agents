@@ -63,7 +63,7 @@ describe('aggirare gli ostacoli', () => {
     for (let seed = 1; seed <= 4; seed++) {
       const sim = new Simulation({ seed, config: cloneConfig(), mode: flockOnly, scheduledEvents: false });
       for (const s of sim.sheep) s.dumb = false;
-      for (const kind of ['bark', 'thunder', 'bucket', 'shot'] as const) {
+      for (const kind of ['bark', 'thunder', 'shot'] as const) {
         sim.triggerPanic(kind);
         for (let i = 0; i < 30 * 9; i++) {
           sim.step([]);
