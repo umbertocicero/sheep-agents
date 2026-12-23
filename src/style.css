@@ -498,6 +498,51 @@ body:not(.pc) #tell {
   stroke-linejoin: round;
 }
 
+/* Da che parte sta il gregge quando non si vede. La posizione la dà flockArrow.ts. */
+#flock {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+  transition: opacity 0.25s;
+  pointer-events: none;
+}
+
+#flock.on {
+  opacity: 0.9;
+}
+
+#flock svg {
+  display: block;
+  width: 56px;
+  height: 56px;
+  margin: -28px 0 0 -28px;
+}
+
+#flock circle,
+#flock .tip {
+  fill: var(--cream);
+  stroke: var(--wood);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+
+#flock .wool {
+  fill: #fff;
+  stroke: var(--wood);
+  stroke-width: 2;
+}
+
+#flock .face {
+  fill: var(--wood);
+}
+
+#flock .legs {
+  stroke: var(--wood);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
 #crosshair {
   position: absolute;
   left: 50%;
@@ -1581,6 +1626,11 @@ input[type='text'] {
   color: #fff;
 }
 
+/* Alla prima e all'ultima figura non si va oltre; il posto resta, così la figura non si sposta. */
+.tut-arrow.off {
+  visibility: hidden;
+}
+
 #tut-close {
   position: absolute;
   top: 8px;
@@ -1598,6 +1648,11 @@ input[type='text'] {
   padding: 4px 12px;
   border-radius: 14px;
   font-size: 18px;
+}
+
+#tut-skip.last {
+  background: var(--green);
+  color: #fff;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -105,6 +105,7 @@ export class Finale {
     this.enter('pause');
     this.replay.sample(this.replay.end, this.view, this.world);
     this.renderer.sheep.marks = new Map();
+    this.renderer.sheep.self = null;
     document.body.classList.add('finale');
     this.box.classList.remove('hidden');
     this.caption.textContent = '';

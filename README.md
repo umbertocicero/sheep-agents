@@ -179,8 +179,8 @@ tests/                  ← Vitest: regole, calca al fienile, stanze e rete
 | Colonna sonora (`src/assets/musica/`) | composta e suonata via codice, `node scripts/musica/crea.mjs` | MIT (originale) |
 | Altri suoni (tuono, sparo, ambiente) | sintetizzati in tempo reale con Web Audio | MIT (originali) |
 | Icona (`public/*.png`) | generata con IA (GPT Image tramite ElevenLabs) su descrizione originale | secondo i termini del servizio, non CC0 |
-| Figure del tutorial 1 e 2 (`src/assets/tutorial/`) | generate con IA (GPT Image tramite ElevenLabs) su descrizione originale | secondo i termini del servizio, non CC0 |
-| Figure del tutorial 3-6 (`src/assets/tutorial/`) | modelli del gioco in posa, `node scripts/tutorial/crea.mjs` | MIT (originali) |
+| Figure del tutorial 1 e 5 (`src/assets/tutorial/`) | generate con IA (GPT Image tramite ElevenLabs) su descrizione originale | secondo i termini del servizio, non CC0 |
+| Figure del tutorial 2-4 e 6-8 (`src/assets/tutorial/`) | modelli del gioco in posa, `node scripts/tutorial/crea.mjs` | MIT (originali) |
 | [Three.js](https://github.com/mrdoob/three.js) | dipendenza runtime | MIT |
 | Vite, TypeScript, Vitest | solo sviluppo | MIT / Apache-2.0 |
 

@@ -1,11 +1,16 @@
 import spie from '../assets/tutorial/1-spie.webp';
-import bruca from '../assets/tutorial/2-bruca.webp';
-import comandi from '../assets/tutorial/3-comandi.webp';
-import comandiPc from '../assets/tutorial/3-comandi-pc.webp';
-import panico from '../assets/tutorial/4-panico.webp';
-import panicoEn from '../assets/tutorial/4-panico-en.webp';
-import spara from '../assets/tutorial/5-spara.webp';
-import vinci from '../assets/tutorial/6-vinci.webp';
+import cammina from '../assets/tutorial/2-cammina.webp';
+import camminaPc from '../assets/tutorial/2-cammina-pc.webp';
+import mira from '../assets/tutorial/3-mira.webp';
+import miraPc from '../assets/tutorial/3-mira-pc.webp';
+import spara from '../assets/tutorial/4-spara.webp';
+import sparaPc from '../assets/tutorial/4-spara-pc.webp';
+import bruca from '../assets/tutorial/5-bruca.webp';
+import panico from '../assets/tutorial/6-panico.webp';
+import panicoEn from '../assets/tutorial/6-panico-en.webp';
+import vinci from '../assets/tutorial/7-vinci.webp';
+import vinciEn from '../assets/tutorial/7-vinci-en.webp';
+import punti from '../assets/tutorial/8-punti.webp';
 import { tr } from '../i18n';
 import { device } from '../input/device';
 
@@ -13,25 +18,31 @@ import { device } from '../input/device';
 interface Slide { img: string; text: string; keys?: string[]; pc?: { img?: string; text: string } }
 const SLIDES: Slide[] = [
   { img: spie, text: tr("You're a spy among sheep!", 'Sei una spia tra le pecore!') },
+  { img: cammina, text: tr('Drag on the left: walk', 'Trascina a sinistra: cammini'), pc: { img: camminaPc, text: tr('WASD keys: walk', 'Tasti WASD: cammini') } },
+  { img: mira, text: tr('Drag on the right: aim', 'Trascina a destra: miri'), pc: { img: miraPc, text: tr('Move the mouse: aim', 'Muovi il mouse: miri') } },
+  { img: spara, text: tr('Drag, aim, let go!', 'Trascina, mira e lascia!'), keys: ['fire'], pc: { img: sparaPc, text: tr('Aim and click!', 'Mira e clicca!') } },
   { img: bruca, text: tr('Act natural', 'Fai finta di niente'), keys: ['graze', 'bleat'] },
-  { img: comandi, text: tr('Left to walk, right to look', 'Sinistra cammini, destra guardi'), pc: { img: comandiPc, text: tr('WASD to walk, mouse to look', 'WASD cammini, il mouse guarda') } },
   { img: tr(panicoEn, panico), text: tr('They run? You run too!', 'Scappano? Scappa anche tu!'), keys: ['run'] },
-  { img: spara, text: tr('Drag, then let go', 'Trascina, poi lascia'), keys: ['aim', 'fire'], pc: { text: tr('Point the mouse and click', 'Punta col mouse e clicca') } },
-  { img: vinci, text: tr('Last spy standing wins!', "Vince l'ultima spia in piedi!") },
+  { img: tr(vinciEn, vinci), text: tr('Last spy alive wins!', "Vince l'ultima spia viva!") },
+  { img: punti, text: tr('Time up, two left? Points decide', 'Tempo finito in due? Contano i punti') },
 ];
 
 /** Secondi per figura quando scorre da solo. */
-const STEP = 5;
+const STEP = 6;
+/** Dopo uno scorrimento automatico, per questi secondi un clic non conta: era per la figura di prima e ne salterebbe una. */
+const SETTLE = 0.6;
 /** Trascinamento minimo, in pixel, per cambiare figura col dito. */
 const SWIPE = 40;
 
 const $ = (id: string) => document.getElementById(id)!;
 
-/** Tutorial a figure: scorre da solo in tondo, si sfoglia con frecce, dito o tastiera. */
+/** Tutorial a figure: scorre da solo fino all'ultima e lì si ferma, si sfoglia con frecce, dito o tastiera. */
 export class Tutorial {
   private index = 0;
   private elapsed = 0;
   private open = false;
+  /** Da quando qualcuno sfoglia, le figure non scorrono più da sole. */
+  private auto = true;
   /** Per quale dispositivo sono state preparate le figure. */
   private built: boolean | null = null;
   private lastLabel = '';
@@ -55,7 +66,7 @@ export class Tutorial {
     });
     window.addEventListener('pointercancel', () => (this.swipe = null));
     window.addEventListener('keydown', (e) => {
-      if (!this.open) return;
+      if (!this.open || e.repeat) return;
       if (e.code === 'ArrowLeft') this.turn(-1);
       else if (e.code === 'ArrowRight') this.turn(1);
       else if (e.code === 'Escape') this.close();
@@ -67,19 +78,28 @@ export class Tutorial {
     this.build();
     this.lastLabel = lastLabel;
     this.open = true;
+    this.auto = true;
     this.go(0);
   }
 
   update(dt: number): void {
     if (!this.open || this.swipe) return;
+    if (this.built !== device.pc) {
+      // Mouse o dito cambiati a tutorial aperto: figure giuste, stesso punto.
+      this.build();
+      this.go(this.index);
+    }
     this.elapsed += dt;
-    if (this.elapsed >= STEP) this.go(this.index + 1);
+    if (this.auto && this.elapsed >= STEP) this.go(this.index + 1);
   }
 
   private turn(by: number): void {
-    if (!this.open) return;
+    if (!this.open || (this.auto && this.index > 0 && this.elapsed < SETTLE)) return;
+    this.auto = false;
+    const to = this.index + by;
+    if (to < 0 || to >= SLIDES.length) return;
     this.onTurn();
-    this.go(this.index + by);
+    this.go(to);
   }
 
   private close(): void {
@@ -120,12 +140,15 @@ export class Tutorial {
   }
 
   private go(to: number): void {
-    this.index = (to + SLIDES.length) % SLIDES.length;
+    this.index = Math.max(0, Math.min(SLIDES.length - 1, to));
     this.elapsed = 0;
     const track = $('tut-track');
     track.style.transform = `translateX(${-100 * this.index}%)`;
     Array.from(track.children).forEach((el, i) => el.setAttribute('aria-hidden', String(i !== this.index)));
     Array.from($('tut-dots').children).forEach((el, i) => el.classList.toggle('on', i === this.index));
+    $('tut-prev').classList.toggle('off', this.index === 0);
+    $('tut-next').classList.toggle('off', this.index === SLIDES.length - 1);
+    $('tut-skip').classList.toggle('last', this.index === SLIDES.length - 1);
     $('tut-skip').textContent = this.index === SLIDES.length - 1 ? this.lastLabel : tr('Skip', 'Salta');
   }
 }

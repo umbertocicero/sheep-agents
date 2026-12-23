@@ -17,6 +17,8 @@ async function phone(name, url = base, locale = 'it-IT') {
   // Senza scheda video tre partite in 3D saturano il processore: un quarto dei pixel basta.
   const ctx = await browser.newContext({ viewport: { width: 667, height: 331 }, hasTouch: true, isMobile: true, deviceScaleFactor: 0.5, locale });
   const page = await ctx.newPage();
+  // Con tre partite in corso su GitHub il processore è pieno: anche un clic può aspettare oltre 30 s.
+  page.setDefaultTimeout(60000);
   page.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
   // La pecora assegnata dal server a ogni ingresso in partita.
   const sheep = [];
