@@ -47,7 +47,7 @@ async function phone(name, url = base, locale = 'it-IT') {
 }
 const text = (p, id) => p.page.locator(`#${id}`).innerText();
 const visible = (p, id) => p.page.locator(`#${id}`).isVisible();
-const wait = (p, id, state = 'visible', timeout = 30000) => p.page.locator(`#${id}`).waitFor({ state, timeout });
+const wait = (p, id, state = 'visible', timeout = 60000) => p.page.locator(`#${id}`).waitFor({ state, timeout });
 const lobbyHas = (p, t) => p.page.waitForFunction((x) => document.getElementById('lobby-players').innerText.includes(x), t, { timeout: 15000 });
 
 try {

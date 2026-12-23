@@ -21,7 +21,7 @@ function react(choice: ShotChoice): { min: number; max: number; end: number } {
   const cfg = cloneConfig();
   const p = cfg.bots.shotPlan;
   Object.assign(p, { noise: 0, blend: choice === 'blend' ? 9 : 0, investigate: choice === 'investigate' ? 9 : 0, chaseBold: 0, chaseNear: choice === 'chase' ? 9 : 0 });
-  Object.assign(cfg.bots.difficulty.medium, { ignoreChance: 0, wrongReactChance: 0 });
+  Object.assign(cfg.bots.difficulty.medium, { ignoreChance: 0, wrongReactChance: 0, warmupMin: 10, warmupMax: 20 });
   const sim = new Simulation({ seed: 4, config: cfg, mode: new ClassicMode(240, 1), scheduledEvents: false });
   sim.mode.evaluate = () => null;
   const w = sim.sheep.find((s) => s.role === 'bot')!;
