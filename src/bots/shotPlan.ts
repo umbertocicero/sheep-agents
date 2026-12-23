@@ -21,6 +21,8 @@ export interface ShotSituation {
   sawGun: boolean;
   /** Parte di partita già trascorsa, da 0 a 1. */
   progress: number;
+  /** Quanto quel punto merita una visita: spari ripetuti da lì, o lontani dal gregge. */
+  pull?: number;
 }
 
 export interface ShotPlan {
@@ -35,6 +37,8 @@ export interface ShotPlan {
   until: number;
   /** Da quando si guarda intorno sul posto, o null se non è ancora arrivato. */
   arrivedAt: number | null;
+  /** Ci va dritto, senza scappare agli altri spari: chi spara è sempre lì. */
+  direct?: boolean;
 }
 
 /**
@@ -48,10 +52,10 @@ export function chooseShotResponse(s: ShotSituation, rng: Rng, cfg: Config): Sho
   const near = Math.max(0, 1 - s.dist / c.nearDist);
   const noise = (): number => rng.range(0, c.noise);
   const blend = c.blend + (s.bias?.blend ?? 0) + noise();
-  const investigate = c.investigate + c.investigateBold * s.boldness + (s.bias?.investigate ?? 0) + noise();
+  const investigate = c.investigate + c.investigateBold * s.boldness + (s.bias?.investigate ?? 0) + (s.pull ?? 0) + noise();
   // Correre incontro a una pistola senza poter rispondere non conviene.
   const chase = s.ready
-    ? c.chaseBold * s.boldness + c.chaseNear * near + (s.sawGun ? c.chaseSaw : 0) + c.chaseLate * s.progress + (s.bias?.chase ?? 0) + noise()
+    ? c.chaseBold * s.boldness + c.chaseNear * near + (s.sawGun ? c.chaseSaw : 0) + c.chaseLate * s.progress + (s.bias?.chase ?? 0) + (s.pull ?? 0) + noise()
     : -Infinity;
   if (chase > blend && chase > investigate) return 'chase';
   return investigate > blend ? 'investigate' : 'blend';
