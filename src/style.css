@@ -753,6 +753,15 @@ body:not(.pc) #tell {
 }
 
 /* Con il puntatore catturato il pulsante non si può cliccare. */
+/* Eliminati mentre si clicca a raffica, il mouse può ricomparire proprio qui: un attimo di tregua. */
+.pc #spec-end {
+  animation: spec-end-rest 0.7s;
+}
+
+@keyframes spec-end-rest {
+  from, to { pointer-events: none; }
+}
+
 .pc #spec-end::after {
   content: ' (Enter)';
 }
@@ -803,9 +812,14 @@ body:not(.pc) .pc-only {
   white-space: nowrap;
 }
 
-/* Si mira col puntino al centro: la freccia compare solo sui pulsanti. */
-.pc #touch {
+/* Si mira col puntino al centro: la freccia compare solo sui pulsanti, o ovunque quando si guarda soltanto. */
+.pc:not(.watching) #touch {
   cursor: none;
+}
+
+/* Guardando la partita, la visuale si gira trascinando. */
+.pc.watching:not(.finale) #touch {
+  cursor: grab;
 }
 
 .pc #buttons .act svg {

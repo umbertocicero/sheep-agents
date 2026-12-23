@@ -137,6 +137,8 @@ export class DogRenderer {
   private phase = 0;
   private speed = 0;
   private wag = 0;
+  /** Secondi passati con la partita ferma. */
+  private idle = 0;
   /** Quanto gira in fretta (rad/s), misurato da ciò che si vede: vale anche online. */
   private spin = 0;
   private yaw: number | null = null;
@@ -179,19 +181,22 @@ export class DogRenderer {
     });
   }
 
-  update(dog: DogView | undefined, now: number, alpha: number, dt: number): void {
+  /** `still`: la partita è ferma, quindi il cane non corre né abbaia; ansima e scodinzola soltanto. */
+  update(dog: DogView | undefined, now: number, alpha: number, dt: number, still = false): void {
     this.group.visible = this.cast.visible = !!dog;
     if (!dog) return;
+    if (still) this.idle += dt;
+    const clock = now + this.idle;
     this.x = lerp(dog.px, dog.x, alpha);
     this.z = lerp(dog.pz, dog.z, alpha);
     this.group.position.set(this.x, 0, this.z);
     const yaw = dog.pyaw + wrapAngle(dog.yaw - dog.pyaw) * alpha;
-    const rate = this.yaw === null || dt < 1e-4 || !dog.alive ? 0 : clamp(wrapAngle(yaw - this.yaw) / dt, -8, 8);
+    const rate = this.yaw === null || dt < 1e-4 || !dog.alive || still ? 0 : clamp(wrapAngle(yaw - this.yaw) / dt, -8, 8);
     this.yaw = yaw;
     this.group.rotation.y = yaw;
     this.spin = lerp(this.spin, rate, Math.min(1, dt * 14));
 
-    this.speed = lerp(this.speed, dog.alive ? Math.hypot(dog.vx, dog.vz) : 0, Math.min(1, dt * 10));
+    this.speed = lerp(this.speed, dog.alive && !still ? Math.hypot(dog.vx, dog.vz) : 0, Math.min(1, dt * 10));
     const move = clamp(this.speed / 2.5, 0, 1);
     // Girando su sé stesso fa passetti di lato, tanto più svelti quanto più gira: i piedi non slittano.
     const pivot = clamp(Math.abs(this.spin) / 1.2, 0, 1) * (1 - move);
@@ -199,7 +204,7 @@ export class DogRenderer {
     this.wag += dt * (dog.alive ? 11 : 0);
     const t = dog.alive ? -1 : Math.max(0, now - dog.deathTime);
     const fall = clamp(t / 0.45, 0, 1);
-    const open = dog.alive ? barkOpen(now - dog.barkAt, dog.barks) : 0;
+    const open = dog.alive && !still ? barkOpen(now - dog.barkAt, dog.barks) : 0;
 
     // Da morto si ribalta a zampe all'aria, come le pecore.
     const hop = Math.abs(Math.sin(this.phase)) * 0.05 * move + open * 0.06 + Math.sin(fall * Math.PI) * 0.6 + Math.abs(Math.sin(this.phase)) * 0.018 * pivot;
@@ -212,9 +217,9 @@ export class DogRenderer {
 
     // A terra la testa resta appoggiata, non sotto il prato.
     this.head.position.y = HEAD[1] - 0.2 * fall;
-    this.head.rotation.set(-0.42 * open + Math.sin(this.phase * 2) * 0.05 * move + 0.6 * fall, clamp(this.spin * 0.2, -0.55, 0.55) * (1 - fall), Math.sin(now * 0.9) * 0.1 * (1 - move) * (1 - fall));
+    this.head.rotation.set(-0.42 * open + Math.sin(this.phase * 2) * 0.05 * move + 0.6 * fall, clamp(this.spin * 0.2, -0.55, 0.55) * (1 - fall), Math.sin(clock * 0.9) * 0.1 * (1 - move) * (1 - fall));
     // Fermo ansima appena, da morto resta con la lingua fuori.
-    const pant = 0.16 + Math.sin(now * 9) * 0.05;
+    const pant = 0.16 + Math.sin(clock * 9) * 0.05;
     this.jaw.rotation.x = Math.max(open * 0.75, dog.alive ? pant : 0.45);
     this.tail.rotation.set(0.35 + 0.35 * open - 0.5 * fall, Math.sin(this.wag) * 0.5 * (1 - fall), 0);
     const kick = t >= 0 ? Math.sin(t * 25) * Math.exp(-t * 2) * 0.5 : 0;

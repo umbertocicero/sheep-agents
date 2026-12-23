@@ -242,6 +242,7 @@ function startMatch(): void {
   };
   state = 'playing';
   input.enabled = true;
+  input.watch(false);
   input.capture();
   for (const id of ['menu', 'tutorial', 'pausemenu', 'end', 'settings', 'credits', 'multi']) show(id, false);
   show('hud', true);

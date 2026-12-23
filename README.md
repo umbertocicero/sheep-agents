@@ -114,7 +114,7 @@ Si entra con un QR, un link o un codice di 5 caratteri. Gli agenti sono solo le 
 | Zoom | pizzica | rotella |
 | Correre | **CORRI** | Shift |
 | Saltare | **SALTA** | Spazio |
-| Brucare | **BRUCA** | G |
+| Brucare | **BRUCA** | Q |
 | Belare | **BELA** | E |
 | Ballare | **BALLA** | B |
 | Mirare | **MIRA** | tieni premuto il tasto destro, oppure R |
