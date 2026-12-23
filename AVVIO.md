@@ -66,7 +66,7 @@ Su GitHub Pages funziona solo il giocatore singolo: le stanze hanno bisogno di u
 3. Comando di build: `npm run build`. Comando di deploy: `npx wrangler deploy`.
 4. A fine pubblicazione apri l'indirizzo `https://sheep-agents.<nome>.workers.dev`.
 
-Ogni PR ha un'anteprima giocabile, con stanze separate da quelle vere: l'indirizzo, pubblico, è nel controllo *Workers Builds*. Gli errori del server si leggono in Cloudflare: `sheep-agents` → *Observability*.
+Ogni PR ha un'anteprima giocabile, con stanze separate da quelle vere: l'indirizzo, pubblico, è nel commento di Cloudflare sulla PR. Gli errori del server si leggono in Cloudflare: `sheep-agents` → *Observability*.
 
 Il resto della configurazione è in `wrangler.jsonc`. In locale: `npm run online` → http://localhost:8787
 
