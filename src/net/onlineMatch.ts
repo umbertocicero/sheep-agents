@@ -1,6 +1,6 @@
 import { bleatVoices } from '../audio/bleats';
 import type { Sfx } from '../audio/sfx';
-import { cloneConfig, type Config } from '../config';
+import { CONFIG, cloneConfig, type Config } from '../config';
 import { HeadLook } from '../game/headLook';
 import { agentDownText, innocentText } from '../game/texts';
 import { paintHud, playDamage, playDogDown, playLanding, playPanic, playShot, playStorm, type Hud } from '../game/hud';
@@ -55,7 +55,7 @@ export class OnlineMatch {
   private events: { time: number; e: SimEvent }[] = [];
   private toastUntil = 0;
   private aimProbe: AimProbe = NO_AIM;
-  private readonly trigger = new Trigger();
+  private readonly trigger = new Trigger(CONFIG.agent.fireCooldown);
   private readonly hints: DirectionHints;
   private readonly spectator: Spectator;
   private frames = 0;

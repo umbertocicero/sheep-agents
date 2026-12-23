@@ -9,6 +9,7 @@ Gioco 3D nel browser (TypeScript, Three.js, Vite): agenti segreti travestiti da 
 - `npm ci` · `npm run dev` · `npm test` · `npm run build` (include il controllo dei tipi)
 - `npm run online`: build e server locale delle stanze su http://localhost:8787
 - `node scripts/prova-online.mjs`: tre browser nella stessa stanza (richiede `playwright`)
+- `node scripts/prova-mouse.mjs`: mira e sparo da PC con l'aggancio del mouse concesso, rifiutato, senza risposta o tolto subito
 - `npm run bilancia -- 100`: misura quante pecore vere uccidono i bot e quanto si sopravvive
 
 Prima di un commit: `npm test && npm run build`.
@@ -26,7 +27,7 @@ Prima di un commit: `npm test && npm run build`.
 - `src/sim/world.ts`: mappa (oggetti, alberi), collisioni, `rayBlock` per vista e colpi, `avoid` per aggirare gli ostacoli. Chi cammina usa `steer`, che ricorda la direzione presa: con `avoid` da solo, tra due ostacoli, si resta fermi a dondolare. I modelli sono in `src/render/props.ts`.
 - Oggetti distruttibili: `World.props` e `setHits` tengono i danni (colpi necessari in `CONFIG.breaking`), `src/render/breakables.ts` li mostra. Online arrivano come evento `damage`, e per intero a chi entra dopo. Il `World` del renderer è quello della partita (`resetMatch`).
 - `src/render/tallGrass.ts`: erba alta fuori dal recinto. Il colore del prato è lo stesso dentro e fuori, scelta voluta.
-- `src/input/device.ts`: PC o telefono (`device.pc`, classe `pc` su `body`). Su PC i pulsanti diventano una fila di tasti e il clic estrae, spara e rimette via (`quickFire` in `input.ts`); la telecamera sta sempre sulla spalla (`overShoulder` in `cameraRig.ts`), così estraendo la pistola il mirino resta sul punto puntato. C'è un test. Sul telefono non si mostrano mai tasti.
+- `src/input/device.ts`: PC o telefono (`device.pc`, classe `pc` su `body`). Su PC i pulsanti diventano una fila di tasti e il clic estrae, spara e rimette via (`quickFire` in `input.ts`); la telecamera sta sempre sulla spalla (`overShoulder` in `cameraRig.ts`), così estraendo la pistola il mirino resta sul punto puntato. C'è un test. L'aggancio del mouse è solo una comodità: il browser può rifiutarlo, quindi mira, clic e pulsanti devono funzionare anche senza (`freeLook`). Sul telefono non si mostrano mai tasti.
 - `src/sim/shot.ts`: traiettoria di un colpo in tre dimensioni (altezza e pendenza), con `World.shotHit` per gli oggetti. La usano sia lo sparo sia il mirino (`aimProbe`): se ne cambi uno, l'altro segue.
 - `src/game/directionHint.ts`: lunetta gialla attorno al mirino che dice da che parte arriva uno sparo altrui. La accendono `playShot` e `playPanic` in `hud.ts`, da soli e online.
 - `src/audio/bleats.ts`: assegna a ogni pecora un belato registrato, fisso per la partita e indipendente dal ruolo. Online il server manda lo stesso numero casuale a tutti.

@@ -65,7 +65,7 @@ renderer.rig.distance = settings.dist;
 
 const hud: Hud = {
   timer: $('timer'), agents: $('agents'), players: $('players'), toast: $('toast'),
-  crosshair: $('crosshair'), hints: $('hints'), fire: $('b-fire'), aim: $('b-aim'), run: $('b-run'), graze: $('b-graze'), jump: $('b-jump'), dance: $('b-dance'), buttons: $('buttons'), spectator: $('spectator'), capture: $('capture'), fps: $('fps'),
+  crosshair: $('crosshair'), hints: $('hints'), fire: $('b-fire'), aim: $('b-aim'), run: $('b-run'), graze: $('b-graze'), jump: $('b-jump'), dance: $('b-dance'), buttons: $('buttons'), spectator: $('spectator'), fps: $('fps'),
 };
 renderer.sight = hud.crosshair;
 watchDevice((pc) => {
@@ -295,7 +295,7 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 document.addEventListener('pointerlockchange', () => {
-  if (!document.pointerLockElement && (state === 'playing' || (state === 'online' && input.enabled))) {
+  if (!document.pointerLockElement && (state === 'playing' || (state === 'online' && input.enabled)) && input.lockEndedByPlayer()) {
     // Esc in pointer lock: il browser rilascia il puntatore, noi mettiamo in pausa.
     pause();
   }

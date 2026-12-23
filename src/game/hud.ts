@@ -26,8 +26,6 @@ export interface Hud {
   /** I pulsanti dell'agente e, al loro posto, i comandi di chi guarda. */
   buttons: HTMLElement;
   spectator: HTMLElement;
-  /** Su PC: chiede il clic che cattura il mouse. */
-  capture: HTMLElement;
   fps: HTMLElement;
 }
 
@@ -67,7 +65,6 @@ export function paintHud(hud: Hud, input: Input, s: HudState, force = false): vo
   hud.crosshair.classList.toggle('on', s.aiming && s.alive);
   // Su PC il centro è sempre segnato: si clicca anche con la pistola nascosta.
   hud.crosshair.classList.toggle('idle', device.pc && !s.aiming && s.alive);
-  hud.capture.classList.toggle('hidden', !input.needsClick);
   hud.crosshair.classList.toggle('ready', s.ready);
   hud.crosshair.classList.toggle('target', s.ready && s.onTarget);
   hud.fire.classList.toggle('ready', s.ready);

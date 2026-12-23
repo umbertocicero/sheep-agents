@@ -1,7 +1,7 @@
 import { bleatVoices } from '../audio/bleats';
 import type { Sfx } from '../audio/sfx';
 import { BotBrain } from '../bots/botBrain';
-import { cloneConfig, type Config, type Difficulty } from '../config';
+import { CONFIG, cloneConfig, type Config, type Difficulty } from '../config';
 import { tr } from '../i18n';
 import type { Input } from '../input/input';
 import { PLAYER_COLORS, PlayerStrip } from '../net/playerHeads';
@@ -65,7 +65,7 @@ export class Match {
   private toastUntil = 0;
   private wall = 0;
   private aimProbe: AimProbe = NO_AIM;
-  private readonly trigger = new Trigger();
+  private readonly trigger = new Trigger(CONFIG.agent.fireCooldown);
   private readonly hints: DirectionHints;
   private readonly strip: PlayerStrip;
   private readonly names: readonly string[];
