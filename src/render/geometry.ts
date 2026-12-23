@@ -218,6 +218,13 @@ export function sheepNeckGeometry(): THREE.BufferGeometry {
   ]));
 }
 
+/** Porta al suo posto un orecchio disteso lungo +Z; `sx` è il lato. */
+function placeEar(g: THREE.BufferGeometry, sx: number): THREE.BufferGeometry {
+  at(g, 0, 0, 0, 0, 0, sx * -1.1); // l'interno guarda avanti
+  at(g, 0, 0, 0, 0, sx * Math.PI / 2, 0);
+  return at(g, sx * 0.165, 0.09, 0.03, 0, sx * 0.3, sx * -0.24);
+}
+
 export function sheepHeadGeometry(): THREE.BufferGeometry {
   // Pivot alla nuca: il muso scende in avanti (+Z).
   const face = new THREE.Color(FACE);
@@ -246,17 +253,29 @@ export function sheepHeadGeometry(): THREE.BufferGeometry {
     // orecchie: larghe, orizzontali, rosa all'interno
     const ear = loft([[0, 0, 0.04, 0.026], [0.08, 0, 0.078, 0.03], [0.18, 0, 0.076, 0.026], [0.27, 0, 0.04, 0.017], [0.3, 0, 0.012, 0.008]], 8, solid(FACE));
     const inner = ball(PINK, 0, 0.02, 0.15, 0.047, 0.014, 0.1);
-    for (const g of [ear, inner]) {
-      at(g, 0, 0, 0, 0, 0, sx * -1.1); // l'interno guarda avanti
-      at(g, 0, 0, 0, 0, sx * Math.PI / 2, 0);
-      at(g, sx * 0.165, 0.09, 0.03, 0, sx * 0.3, sx * -0.24);
-      parts.push(g);
-    }
+    for (const g of [ear, inner]) parts.push(placeEar(g, sx));
   }
   return share(merge(parts));
 }
 
 /** Cuffia di riccioli sulla testa. */
+/** Sagoma leggera per le sole ombre: testa con orecchie e ciuffo, senza i dettagli che a terra non si vedono. */
+export function sheepHeadShadowGeometry(): THREE.BufferGeometry {
+  const parts = [
+    at(loft([[-0.12, 0, 0.09, 0.09], [0.03, 0.015, 0.2, 0.19], [0.43, 0, 0.158, 0.142], [0.522, 0, 0.075, 0.07]], 7, solid(FACE)), 0, 0, 0, SNOUT_TILT),
+    ball(FACE, 0, 0.245, 0.03, 0.27, 0.19, 0.24, 1),
+  ];
+  for (const sx of [-1, 1]) {
+    const ear = loft([[0, 0, 0.04, 0.026], [0.12, 0, 0.08, 0.03], [0.3, 0, 0.02, 0.01]], 5, solid(FACE));
+    parts.push(placeEar(ear, sx));
+  }
+  return merge(parts);
+}
+
+export function sheepLegShadowGeometry(): THREE.BufferGeometry {
+  return loft([[0.06, 0, 0.082, 0.088], [0.42, 0, 0.07, 0.076], [0.518, 0.01, 0.083, 0.09]], 5, solid(FACE)).rotateX(Math.PI / 2);
+}
+
 export function sheepCapGeometry(): THREE.BufferGeometry {
   return share(at(woolBlob(0.265, 0.19, 0.24, 17, 6), 0, 0.245, 0.03, 0.15));
 }

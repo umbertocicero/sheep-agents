@@ -39,6 +39,14 @@ export interface ShardStyle {
   gravity?: number;
 }
 
+/** Scintilla: una scia luminosa che segue la sua velocità e rimbalza a terra. */
+interface Spark {
+  p: THREE.Vector3;
+  v: THREE.Vector3;
+  t: number;
+  life: number;
+}
+
 interface Tracer {
   line: THREE.Line;
   flash: THREE.Mesh;
@@ -62,6 +70,10 @@ export class Fx {
   private readonly shardMesh: THREE.InstancedMesh;
   private readonly shards: Shard[] = [];
   private readonly maxShards = 260;
+  private readonly sparkMesh: THREE.InstancedMesh;
+  private readonly sparkList: Spark[] = [];
+  private readonly maxSparks = 160;
+  private readonly forward = new THREE.Vector3(0, 0, 1);
   private readonly c = new THREE.Color();
   private readonly turn = new THREE.Quaternion();
   private readonly tracers: Tracer[] = [];
@@ -84,7 +96,67 @@ export class Fx {
     // I colori per istanza vanno creati prima del primo disegno.
     this.puffMesh.setColorAt(0, this.c.set(0xffffff));
     this.shardMesh.setColorAt(0, this.c);
-    this.group.add(this.puffMesh, this.shardMesh);
+    this.sparkMesh = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(1, 1, 1),
+      new THREE.MeshBasicMaterial({ blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false }),
+      this.maxSparks,
+    );
+    this.sparkMesh.frustumCulled = false;
+    this.sparkMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.sparkMesh.count = 0;
+    this.sparkMesh.setColorAt(0, this.c);
+    this.group.add(this.puffMesh, this.shardMesh, this.sparkMesh);
+  }
+
+  /** Toglie tutto ciò che vola: si cambia scena. */
+  clear(): void {
+    this.puffs.length = this.shards.length = this.sparkList.length = 0;
+    for (const t of this.tracers) t.t = 9;
+    for (const b of this.bolts) b.t = 9;
+    this.update(0);
+  }
+
+  /** Scintille da (x,y,z), all'indietro rispetto al colpo (dx,dz). */
+  sparks(x: number, y: number, z: number, count: number, dx: number, dz: number): void {
+    for (let i = 0; i < count; i++) {
+      if (this.sparkList.length >= this.maxSparks) this.sparkList.shift();
+      const a = Math.random() * Math.PI * 2;
+      const sp = 1.5 + Math.random() * 5;
+      const back = 1 + Math.random() * 3.5;
+      this.sparkList.push({
+        p: new THREE.Vector3(x - dx * 0.15, Math.max(0.1, y), z - dz * 0.15),
+        v: new THREE.Vector3(Math.sin(a) * sp - dx * back, 0.5 + Math.random() * 5.5, Math.cos(a) * sp - dz * back),
+        t: 0, life: 0.25 + Math.random() * 0.55,
+      });
+    }
+  }
+
+  private updateSparks(dt: number): void {
+    for (let i = this.sparkList.length - 1; i >= 0; i--) {
+      const s = this.sparkList[i];
+      s.t += dt;
+      if (s.t >= s.life) {
+        this.sparkList.splice(i, 1);
+        continue;
+      }
+      s.v.y -= 13 * dt;
+      s.p.addScaledVector(s.v, dt);
+      if (s.p.y < 0.05) {
+        s.p.y = 0.05;
+        s.v.set(s.v.x * 0.6, Math.abs(s.v.y) * 0.45, s.v.z * 0.6);
+      }
+    }
+    this.sparkMesh.count = this.sparkList.length;
+    this.sparkList.forEach((s, i) => {
+      const k = 1 - s.t / s.life;
+      const speed = s.v.length();
+      this.q.setFromUnitVectors(this.forward, this.v.copy(s.v).divideScalar(speed || 1));
+      this.sparkMesh.setMatrixAt(i, this.m.compose(s.p, this.q, this.s.set(0.035, 0.035, 0.08 + speed * 0.05)));
+      // Dal bianco all'arancio, poi si spegne.
+      this.sparkMesh.setColorAt(i, this.c.setRGB(Math.min(1, k * 2.5), k * k * 1.1, k * k * k * 0.8));
+    });
+    this.sparkMesh.instanceMatrix.needsUpdate = true;
+    this.sparkMesh.instanceColor!.needsUpdate = true;
   }
 
   /** Pezzi che schizzano da (x,y,z), un po' all'indietro rispetto al colpo (dx,dz). */
@@ -262,6 +334,7 @@ export class Fx {
     this.puffMesh.instanceMatrix.needsUpdate = true;
     this.puffMesh.instanceColor!.needsUpdate = true;
     this.updateShards(dt);
+    this.updateSparks(dt);
 
     for (let i = this.tracers.length - 1; i >= 0; i--) {
       const t = this.tracers[i];

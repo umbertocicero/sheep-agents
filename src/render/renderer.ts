@@ -10,11 +10,18 @@ import { buildEnvironment, type Environment } from './environment';
 import { DogRenderer } from './dogRenderer';
 import { Fx, type ShardStyle } from './fx';
 import { liveryColor } from './props';
+import { SUN, SUNSET, setSunlight } from './sunShadow';
 import { SheepRenderer, type SimView } from './sheepRenderer';
 
 const WOOD: ShardStyle = { colors: [0xa8703f, 0x8b5a34, 0xe3c08d], size: [0.5, 0.06, 0.12] };
 const HAY: ShardStyle = { colors: [0xe2c25a, 0xcfa944, 0xf0da8a], size: [0.4, 0.05, 0.07], gravity: 6 };
 const LEAVES: ShardStyle = { colors: [0x5c9a3a, 0x37783f, 0x6aa843], size: [0.26, 0.03, 0.2], gravity: 3.5 };
+const SOIL: ShardStyle = { colors: [0x6b4a2c, 0x7a5a36, 0x7aa549], size: [0.13, 0.08, 0.12] };
+/** Forza del sole basso e della luce del cielo: il prato deve restare ben leggibile. */
+const SUNLIGHT = 3;
+const HEMI = 1.6;
+/** Quanto vola chi viene colpito (m). */
+const FLING = 2.6;
 const DUST = 0xdcc496;
 const SMOKE = 0x5a5550;
 
@@ -53,21 +60,20 @@ export class GameRenderer {
   sight: HTMLElement | null = null;
 
   constructor(canvas: HTMLCanvasElement, private world: World, private readonly cfg: Config, sheepCount: number) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: window.devicePixelRatio < 2, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ canvas, stencil: true, antialias: window.devicePixelRatio < 2, powerPreference: 'high-performance' });
     this.pixelRatio = Math.min(window.devicePixelRatio || 1, cfg.render.maxPixelRatio);
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
 
-    const sky = 0xf6c98a;
-    this.scene.background = new THREE.Color(0x9cc9e8);
+    this.scene.background = new THREE.Color(0xf2a86a);
     this.scene.fog = new THREE.Fog(this.fogClear.getHex(), 70, 230);
-    this.addSky(sky);
+    this.addSky();
 
-    const hemi = new THREE.HemisphereLight(0xfff1d6, 0x6b8f3a, 1.15);
+    const hemi = new THREE.HemisphereLight(0xffe9da, 0x76834a, HEMI);
     this.hemi = hemi;
     this.scene.add(hemi);
-    const sun = new THREE.DirectionalLight(0xffd9a0, 1.6);
-    sun.position.set(-40, 60, 30);
+    const sun = new THREE.DirectionalLight(0xffa552, SUNLIGHT);
+    sun.position.copy(SUN).multiplyScalar(80);
     this.sun = sun;
     this.scene.add(sun);
     this.scene.add(new THREE.AmbientLight(0xffffff, 0.15));
@@ -79,7 +85,7 @@ export class GameRenderer {
     this.scene.add(this.env.root);
     this.sheep = new SheepRenderer(sheepCount);
     this.scene.add(this.sheep.group);
-    this.scene.add(this.dog.group, this.fx.group);
+    this.scene.add(this.dog.group, this.dog.cast, this.fx.group);
     this.env.breakables.onLand = (x, z, x2, z2, scale) => {
       const n = Math.round(Math.hypot(x2 - x, z2 - z) / 1.2) + 1;
       for (let i = 0; i <= n; i++) this.fx.burst(lerp(x, x2, i / n), 0.8, lerp(z, z2, i / n), 6, LEAVES, 1.1);
@@ -115,6 +121,7 @@ export class GameRenderer {
     const n = gone ? (p.box ? 34 : 14) : 9;
     const power = gone ? 1.3 : 0.8;
     const fx = this.fx;
+    const sparks = (n: number) => fx.sparks(e.x, e.y, e.z, n, e.dx, e.dz);
     switch (p.kind) {
       case 'bale':
         fx.burst(cx, 0.9, cz, n, HAY, power, e.dx, e.dz);
@@ -123,17 +130,48 @@ export class GameRenderer {
       case 'trailer':
         fx.burst(cx, 1, cz, n, WOOD, power, e.dx, e.dz);
         fx.burst(cx, 1.5, cz, n, HAY, power, e.dx, e.dz);
+        sparks(12);
         break;
       case 'tractor':
         fx.burst(cx, 1, cz, n, { colors: [liveryColor(breakables.nth(p)), 0x33312f, 0x8c8c8c], size: [0.35, 0.05, 0.25] }, power * 1.1, e.dx, e.dz);
         fx.woolPuff(cx, cz, gone ? 18 : 5, 1.2, power * 0.8, SMOKE);
+        sparks(gone ? 60 : 34);
         break;
       case 'tree':
         fx.burst(e.x - e.dx * 0.1, e.y, e.z - e.dz * 0.1, n, WOOD, power, e.dx, e.dz);
+        sparks(10);
         break;
       default:
         fx.burst(cx, e.y, cz, n, WOOD, power, e.dx, e.dz);
+        sparks(12);
     }
+  }
+
+  /** Uno sparo: contraccolpo di chi spara e segno dove il colpo è arrivato. `own`: è di chi gioca. */
+  shot(e: Extract<SimEvent, { type: 'shot' }>, own: boolean): void {
+    this.fx.shot(e.x, e.z, e.tx, e.ty, e.tz, !own);
+    this.sheep.recoil(e.id);
+    if (own) this.rig.recoil(0.4);
+    if (e.hitId !== null) return;
+    const d = Math.hypot(e.tx - e.x, e.tz - e.z) || 1;
+    const dx = (e.tx - e.x) / d;
+    const dz = (e.tz - e.z) / d;
+    if (e.ty < 0.08) this.fx.burst(e.tx, 0.1, e.tz, 9, SOIL, 0.8, dx * 0.5, dz * 0.5);
+    // Muro del fienile o abbeveratoio: non si rompono, ma il colpo si vede. In cielo non c'è niente da colpire.
+    else if (d < this.cfg.agent.range - 3) this.fx.sparks(e.tx, e.ty, e.tz, 14, dx, dz);
+  }
+
+  /** Chi è stato colpito da `by` vola nella direzione dello sparo, senza uscire dal recinto né entrare negli oggetti. */
+  fling(id: number, by: number, x: number, z: number): void {
+    const from = this.sheep.position(by);
+    const d = Math.hypot(x - from.x, z - from.z);
+    if (d < 1e-3) return;
+    const dx = (x - from.x) / d;
+    const dz = (z - from.z) / d;
+    const { halfW, halfD } = this.world;
+    const room = (at: number, dir: number, half: number) => (Math.abs(dir) < 1e-3 ? Infinity : ((dir > 0 ? half : -half) - at) / dir);
+    const free = FLING * 1.5 * this.world.rayBlock(x, z, x + dx * FLING * 1.5, z + dz * FLING * 1.5);
+    this.sheep.fling(id, dx, dz, Math.max(0, Math.min(FLING, free - 0.7, room(x, dx, halfW) - 0.8, room(z, dz, halfD) - 0.8)));
   }
 
   /** I trattori distrutti fumano. */
@@ -149,23 +187,35 @@ export class GameRenderer {
 
   private smokeT = 0;
 
-  private addSky(horizon: number): void {
-    const geo = new THREE.SphereGeometry(400, 16, 10);
+  /** Tramonto: arancio all'orizzonte, viola in alto e un alone attorno al sole. */
+  private addSky(): void {
+    const geo = new THREE.SphereGeometry(400, 48, 24);
     const pos = geo.getAttribute('position');
     const cols = new Float32Array(pos.count * 3);
-    const top = new THREE.Color(0x6fb2e6);
-    const hor = new THREE.Color(horizon);
+    const top = new THREE.Color(0x5b7fc4);
+    const mid = new THREE.Color(0xe79a93);
+    const hor = new THREE.Color(0xffb765);
+    const glow = new THREE.Color(0xfff0b8);
+    const v = new THREE.Vector3();
     const c = new THREE.Color();
     for (let i = 0; i < pos.count; i++) {
       const y = pos.getY(i) / 400;
-      c.copy(hor).lerp(top, Math.min(1, Math.max(0, y * 2.2)));
+      c.copy(hor).lerp(mid, THREE.MathUtils.smoothstep(y, 0.02, 0.3)).lerp(top, THREE.MathUtils.smoothstep(y, 0.2, 0.75));
+      const near = Math.max(0, v.fromBufferAttribute(pos, i).normalize().dot(SUNSET));
+      c.lerp(glow, near ** 14 * 0.85);
       cols.set([c.r, c.g, c.b], i * 3);
     }
     geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
     this.sky = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false });
     const mesh = new THREE.Mesh(geo, this.sky);
     mesh.renderOrder = -10;
-    this.scene.add(mesh);
+    // Il disco del sole, dietro alle montagne ma davanti al cielo.
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(17, 40), new THREE.MeshBasicMaterial({ color: 0xfffbe2, fog: false, transparent: true, depthWrite: false }));
+    disc.position.copy(SUNSET).multiplyScalar(390);
+    disc.lookAt(0, 0, 0);
+    disc.renderOrder = -9;
+    this.disc = disc.material;
+    this.scene.add(mesh, disc);
   }
 
   /** Un fulmine cade in (x, z). La luce generale la dà il tuono, una volta per ondata: lampi troppo fitti danno fastidio. */
@@ -178,8 +228,9 @@ export class GameRenderer {
   /** Cielo scuro mentre cadono i fulmini. */
   stormy = false;
   private gloom = 0;
+  private disc!: THREE.MeshBasicMaterial;
   private sky!: THREE.MeshBasicMaterial;
-  private readonly fogClear = new THREE.Color(0xcfe0e6);
+  private readonly fogClear = new THREE.Color(0xeec3a0);
   private readonly fogStorm = new THREE.Color(0x56616f);
 
   private updateSky(dt: number): void {
@@ -188,7 +239,9 @@ export class GameRenderer {
     this.gloom = want > this.gloom ? Math.min(1, this.gloom + dt / 2) : Math.max(0, this.gloom - dt / 2);
     this.sky.color.setRGB(1, 1, 1).lerp(this.fogStorm, this.gloom);
     this.scene.fog!.color.copy(this.fogClear).lerp(this.fogStorm, this.gloom);
-    this.sun.intensity = 1.6 - this.gloom * 1.1;
+    this.sun.intensity = SUNLIGHT * (1 - this.gloom * 0.7);
+    this.disc.opacity = 1 - this.gloom;
+    setSunlight(1 - this.gloom * 0.75);
   }
 
   /** Lampo del tuono. */
@@ -221,6 +274,15 @@ export class GameRenderer {
     this.draw(dt, wallTime, p.x, p.z);
   }
 
+  /** Ridisegna `sim` lasciando la telecamera dov'è. */
+  redraw(sim: SimView, dt: number, wallTime: number): void {
+    this.sheep.update(sim, 1, dt, -1, this.camera);
+    this.dog.update(sim.dog, sim.time, 1, dt);
+    this.draw(dt, wallTime, this.watched.x, this.watched.z);
+  }
+
+  private readonly watched = { x: 0, z: 0 };
+
   /** Come render, ma guarda un punto qualsiasi del pascolo invece della propria pecora. */
   renderWatch(sim: SimView, alpha: number, dt: number, wallTime: number, at: { x: number; z: number; distance: number }): void {
     this.sheep.update(sim, alpha, dt, -1, this.camera);
@@ -232,12 +294,14 @@ export class GameRenderer {
   }
 
   private draw(dt: number, wallTime: number, x: number, z: number): void {
+    this.watched.x = x;
+    this.watched.z = z;
     this.updateSky(dt);
     this.env.update(wallTime, this.camera.position, x, z);
     this.env.breakables.update(dt);
     this.smoke(dt);
     this.fx.update(dt);
-    const base = 1.15 - this.gloom * 0.35;
+    const base = HEMI - this.gloom * 0.6;
     if (this.flashT > 0) {
       this.flashT = Math.max(0, this.flashT - dt * 2.5);
       const k = this.flashT > 0.6 || (this.flashT > 0.25 && this.flashT < 0.4) ? this.flashT : 0;
