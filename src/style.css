@@ -1413,22 +1413,113 @@ input[type='text'] {
 
 /* ---------------- orientamento */
 #rotate {
+  --grass: #9cbd3b;
+  /* Le pecore occupano il fondo della figura: scritta e telefono stanno nel cielo che resta sopra. */
+  --flock: max(72vw, 36dvh);
+  --turn: min(56vw, (100dvh - var(--flock) - var(--st)) * 0.62);
   position: fixed;
   inset: 0;
   z-index: 50;
-  background: var(--wood);
+  background: linear-gradient(transparent 92%, var(--grass)), url('./assets/tutorial/ruota.webp') bottom / cover var(--grass);
+  /* Dalla schermata Home l'iPhone lascia scoperta una striscia sotto la pagina: il prato prosegue anche lì. */
+  box-shadow: 0 100px 0 var(--grass);
   color: var(--cream);
   display: none;
-  align-items: center;
-  justify-content: center;
   text-align: center;
-  font-size: 24px;
-  font-weight: 800;
+}
+
+.rot-in {
+  position: absolute;
+  inset: var(--st) 0 var(--flock);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-evenly;
+}
+
+.rot-in p {
+  margin: 0;
+  font-size: min(10vw, 60px);
+  line-height: 1.1;
+  font-weight: 900;
+  -webkit-text-stroke: 0.2em var(--wood);
+  paint-order: stroke fill;
+}
+
+.rot-turn {
+  position: relative;
+  width: var(--turn);
+  height: var(--turn);
+}
+
+.rot-turn svg {
+  position: absolute;
+  inset: -9%;
+  overflow: visible;
+  fill: none;
+  stroke: var(--orange);
+  stroke-width: 9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 3px 0 var(--wood));
+}
+
+/* Disegnato in orizzontale: parte girato in verticale e si raddrizza, come deve fare chi guarda. */
+.rot-phone {
+  position: absolute;
+  inset: 25% 0;
+  border: calc(var(--turn) * 0.035) solid #23201f;
+  border-radius: calc(var(--turn) * 0.1);
+  background: url('./assets/tutorial/1-spie.webp') center / cover #23201f;
+  box-shadow: 0 0 0 3px var(--cream);
+  animation: rot-phone 3s ease-in-out infinite;
+}
+
+/* La fotocamera: in verticale sta in alto. */
+.rot-phone::after {
+  content: '';
+  position: absolute;
+  right: 3%;
+  top: 36%;
+  width: 4%;
+  height: 28%;
+  border-radius: 99px;
+  background: #23201f;
+}
+
+@keyframes rot-phone {
+  0%,
+  20% {
+    transform: rotate(-90deg);
+  }
+
+  50% {
+    transform: rotate(6deg);
+  }
+
+  57%,
+  88% {
+    transform: none;
+  }
+
+  100% {
+    transform: rotate(-90deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rot-phone {
+    animation: none;
+  }
 }
 
 @media (orientation: portrait) and (pointer: coarse) {
+  html {
+    background: #9cbd3b;
+  }
+
   #rotate {
-    display: flex;
+    display: block;
   }
 }
 

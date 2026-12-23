@@ -27,6 +27,8 @@ interface Shot {
   extra?: THREE.Object3D[];
   /** Spostamento del pascolo sullo sfondo. */
   at?: [number, number];
+  /** Larghezza e altezza della figura, se non è una figura del tutorial. */
+  size?: [number, number];
 }
 
 const cfg = cloneConfig();
@@ -34,10 +36,11 @@ const world = new World(cfg);
 const canvas = document.getElementById('gl') as HTMLCanvasElement;
 const game = new GameRenderer(canvas, world, cfg, 1);
 game.renderer.setPixelRatio(1);
-game.renderer.setSize(W, H, false);
 
 function render(shot: Shot): HTMLCanvasElement {
   const [ox, oz] = shot.at ?? SPOT;
+  const [w, h] = shot.size ?? [W, H];
+  game.renderer.setSize(w, h, false);
   const sheep = shot.sheep.map((p, id): SheepView => {
     const yaw = p.yaw ?? 0;
     const x = p.x + ox;
@@ -54,7 +57,7 @@ function render(shot: Shot): HTMLCanvasElement {
   game.resetMatch(sheep.length, world);
   const cam = game.camera;
   cam.fov = shot.fov ?? 35;
-  cam.aspect = W / H;
+  cam.aspect = w / h;
   cam.updateProjectionMatrix();
   cam.position.set(shot.cam[0] + ox, shot.cam[1], shot.cam[2] + oz);
   cam.lookAt(shot.look[0] + ox, shot.look[1], shot.look[2] + oz);
@@ -70,11 +73,11 @@ function render(shot: Shot): HTMLCanvasElement {
   game.renderer.render(game.scene, cam);
   game.scene.remove(group);
   const out = document.createElement('canvas');
-  out.width = W;
-  out.height = H;
+  out.width = w;
+  out.height = h;
   const c = out.getContext('2d')!;
   c.filter = 'saturate(1.12)';
-  c.drawImage(canvas, 0, 0, W, H);
+  c.drawImage(canvas, 0, 0, w, h);
   c.filter = 'none';
   return out;
 }
@@ -304,6 +307,16 @@ const SCENES: Record<string, () => HTMLCanvasElement> = {
     }
     return out;
   },
+  // Sfondo della schermata «Ruota il telefono», in verticale: in alto resta il cielo per la scritta e il telefono.
+  ruota: () => render({
+    sheep: [
+      { x: 0, z: 1.1, spy: true, headPitch: 0.2 },
+      { x: -1.25, z: -0.6, yaw: 0.35, headPitch: 0.4, headYaw: -0.2 }, { x: 1.3, z: -0.7, yaw: -0.4, headPitch: 0.4, bleatUntil: NOW + 1 },
+      { x: -0.2, z: -2.8, yaw: 0.2, headPitch: 0.4 }, { x: 2.3, z: -3.6, yaw: -0.9, grazing: true, headPitch: -1 },
+      { x: -2.4, z: -3.8, yaw: 0.8, headPitch: 0.3 }, { x: 0.9, z: -6.5, yaw: 1.3 }, { x: -1.5, z: -7.5, yaw: -1, grazing: true, headPitch: -1 },
+    ],
+    cam: [0, 1.7, 8], look: [0, 2.6, 0], fov: 50, size: [900, 1800],
+  }),
 };
 
 (window as unknown as { figure: unknown }).figure = (name: string) => SCENES[name]().toDataURL('image/webp', 0.82);
