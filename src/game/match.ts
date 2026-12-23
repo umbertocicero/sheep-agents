@@ -332,6 +332,7 @@ export class Match {
     this.coach.finish();
     this.lastOpinion = this.coach.botOpinions(this.bots);
     this.input.reset();
+    this.input.watch(true);
     this.spectator.begin(p, () => this.renderer.sheep.position(p.id));
     this.renderer.sheep.marks = new Map(this.bots.map((b, i) => [b.id, PLAYER_COLORS[(i + 1) % PLAYER_COLORS.length]]));
     this.toast(tr("You're out!", 'Sei stato eliminato!'), 3);
@@ -405,6 +406,7 @@ export class Match {
       seed: this.seed, difficulty: this.difficulty,
     };
     this.input.aimToggle = false;
+    this.input.watch(true);
     if (this.skipping) this.hud.toast.classList.remove('on');
     const end = (): void => this.onEnd?.(summary);
     if (this.skipping) {
