@@ -4,7 +4,7 @@ import { PAGE_IT, TEXT_ATTRS, pickLang } from '../src/i18n';
 
 /** Uguali nelle due lingue. */
 const SAME = [
-  'Sheep Agents', 'Tutorial', 'WASD', 'Mouse', 'Shift', 'zoom', 'Start', 'Volume', 'Menu', 'Debug',
+  'Sheep Agents', 'Tutorial', 'WASD', 'Mouse', 'Shift', 'zoom', 'Start', 'Menu', 'Debug',
   'Three.js', 'Vite', 'TypeScript', 'Vitest',
 ];
 
