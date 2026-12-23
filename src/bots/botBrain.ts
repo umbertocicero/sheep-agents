@@ -16,6 +16,8 @@ export interface SuspicionRecord {
   stareT: number;
   aloneT: number;
   moveT: number;
+  /** Da quanto beve (s): vedi `drinkGrace`. Cala piano, così andare e venire non lo azzera. */
+  drinkT: number;
   lastSeen: number;
   /** Dove l'ha vista l'ultima volta. */
   x: number;
@@ -126,7 +128,7 @@ export class BotBrain {
     let r = this.sus.get(id);
     if (!r) {
       r = {
-        value: 0, stareT: 0, aloneT: 0, moveT: 0, lastSeen: 0, x: 0, z: 0, certainAt: -99, gunT: 0,
+        value: 0, stareT: 0, aloneT: 0, moveT: 0, drinkT: 0, lastSeen: 0, x: 0, z: 0, certainAt: -99, gunT: 0,
         cues: { revealed: 0, late: 0, wrongPanic: 0, calmRun: 0, stare: 0, isolated: 0, nonstop: 0, jump: 0, dance: 0 },
       };
       this.sus.set(id, r);
@@ -241,7 +243,8 @@ export class BotBrain {
     }
 
     if (!this.plan) {
-      if (this.rejoin(cmd, self, visibleAlive, now)) return cmd;
+      // Chi sta andando a bere, come le pecore vere, torna nel gregge dopo.
+      if (this.calm.state !== 'drink' && this.rejoin(cmd, self, visibleAlive, now)) return cmd;
       this.considerStalking(self, now);
     }
     if (this.plan) {
@@ -635,7 +638,9 @@ export class BotBrain {
         const d = Math.hypot(o.x - v.x, o.z - v.z);
         if (d < nearest) nearest = d;
       }
-      if (nearest <= c.isolationDist) rec.aloneT = 0;
+      const drinking = v.grazing && this.world.atTrough(v.x, v.z);
+      rec.drinkT = drinking ? rec.drinkT + dtSense : Math.max(0, rec.drinkT - dtSense / 4);
+      if (nearest <= c.isolationDist || (drinking && rec.drinkT < c.drinkGrace)) rec.aloneT = 0;
       else if (sinceFright > c.isolationAfterPanic) {
         rec.aloneT += dtSense;
         add(rec, 'isolated', (rec.aloneT > c.isolationLongTime ? c.isolationLong : c.isolation) * this.d.isolationWeight);
