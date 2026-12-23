@@ -3,7 +3,7 @@ import { CalmBrain, newPanicMemory, panicDesire, type NeighborLike, type PanicMe
 import { DOG_ID, DOG_SHAPE, Dog } from './dog';
 import { dancePhase, stepDance, type Dancer } from './dance';
 import { isJumping, jumpPhase, newJump, stepJump, type Jumper } from './jump';
-import { approach, approachAngle, clamp, wrapAngle, yawOf } from './math';
+import { approach, approachAngle, clamp, turnsWithMotion, wrapAngle, yawOf } from './math';
 import type { GameMode } from './modes/gameMode';
 import { Rng, deriveSeed } from './rng';
 import { shotOrigin, traceShot, type ShotOrigin } from './shot';
@@ -661,8 +661,7 @@ export class Simulation {
     const f = this.cfg.flock;
     for (const s of alive) {
       const sp = Math.hypot(s.vx, s.vz);
-      const intended = Math.hypot(s.dvx, s.dvz);
-      if (sp > 0.25 && intended > 0.2) {
+      if (turnsWithMotion(s.vx, s.vz, s.dvx, s.dvz)) {
         s.yaw = approachAngle(s.yaw, yawOf(s.vx, s.vz), f.turnRate * dt * Math.min(1.5, 0.4 + sp / 1.5));
       }
       if (s.agent && !s.brain) {

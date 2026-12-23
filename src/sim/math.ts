@@ -34,3 +34,13 @@ export interface Vec2 {
   x: number;
   z: number;
 }
+
+/**
+ * Il corpo segue il movimento solo se si va davvero dove si vuole: chi è bloccato
+ * nella calca viene sballottato, e girandosi a ogni spinta sembrerebbe dire di no.
+ */
+export function turnsWithMotion(vx: number, vz: number, wantX: number, wantZ: number): boolean {
+  const want = Math.hypot(wantX, wantZ);
+  if (want <= 0.2 || Math.hypot(vx, vz) <= 0.25) return false;
+  return (vx * wantX + vz * wantZ) / want > want * 0.25;
+}

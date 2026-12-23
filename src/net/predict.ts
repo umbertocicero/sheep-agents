@@ -1,6 +1,6 @@
 import type { Config } from '../config';
 import { stepJump, type Jumper } from '../sim/jump';
-import { approachAngle, wrapAngle, yawOf } from '../sim/math';
+import { approachAngle, turnsWithMotion, wrapAngle, yawOf } from '../sim/math';
 import type { World } from '../sim/world';
 
 export interface Body extends Jumper {
@@ -68,7 +68,7 @@ export function predictStep(b: Body, c: LocalInput, others: readonly { x: number
   b.vz = k * ((b.z - pz) / dt) + (1 - k) * b.vz;
 
   const sp = Math.hypot(b.vx, b.vz);
-  if (sp > 0.25 && Math.hypot(dvx, dvz) > 0.2) {
+  if (turnsWithMotion(b.vx, b.vz, dvx, dvz)) {
     b.yaw = approachAngle(b.yaw, yawOf(b.vx, b.vz), f.turnRate * dt * Math.min(1.5, 0.4 + sp / 1.5));
   }
   if (Math.abs(wrapAngle(c.lookYaw - b.yaw)) > f.headYawLimit * 0.8 && sp < 0.25) {

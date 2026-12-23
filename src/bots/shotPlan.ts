@@ -22,7 +22,10 @@ export interface ShotSituation {
 }
 
 export interface ShotPlan {
-  choice: 'investigate' | 'chase';
+  /** `stalk`: nessuno sparo, va a guardare da vicino un sospettato. */
+  choice: 'investigate' | 'chase' | 'stalk';
+  /** Chi sta tenendo d'occhio (solo `stalk`). */
+  target?: number;
   /** Dove crede che sia chi ha sparato: si aggiorna se lo vede con la pistola in mano. */
   x: number;
   z: number;
