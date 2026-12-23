@@ -1,19 +1,24 @@
 /** Mette in posa le pecore del gioco per le figure del tutorial. Si usa con `node scripts/tutorial/crea.mjs`. */
 import * as THREE from 'three';
 import { cloneConfig } from '../../src/config';
-import { at, flatMat, glassesGeometry, merge, paint } from '../../src/render/geometry';
+import { at, flatMat, merge, paint } from '../../src/render/geometry';
 import { GameRenderer } from '../../src/render/renderer';
 import type { SheepView, SimView } from '../../src/render/sheepRenderer';
 import { World } from '../../src/sim/world';
+import cammina from './originali/cammina.webp';
+import mira from './originali/mira.webp';
+import spara from './originali/spara.webp';
 
 const W = 1280;
 const H = 720;
 const NOW = 101;
 /** Un punto del pascolo senza tronchi davanti. */
 const SPOT: [number, number] = [-4, -12];
-const WOOD = '#3a2a1e';
+const WOOD = '#221d29';
 const ORANGE = '#f08a2c';
 const RED = '#e0452b';
+/** Giallo del marchio auricolare, come i pulsanti. */
+const TAG = '#ffc72e';
 
 type Pose = Partial<SheepView> & { x: number; z: number; spy?: boolean; reveal?: boolean };
 type Ctx = CanvasRenderingContext2D;
@@ -88,7 +93,7 @@ function ink(c: Ctx, color: string, width: number, path: () => void, fill = fals
   c.beginPath();
   path();
   c.strokeStyle = WOOD;
-  c.lineWidth = fill ? width : width + 10;
+  c.lineWidth = fill ? width : width + 8;
   c.stroke();
   if (fill) {
     c.fillStyle = color;
@@ -214,54 +219,42 @@ function panic(boom: string, baa: string): HTMLCanvasElement {
   return out;
 }
 
-/** La propria pecora di spalle, in mezzo al pascolo. */
-const walking = (): HTMLCanvasElement => render({
-  sheep: [
-    { x: 1.1, z: 0, yaw: Math.PI, vx: 0, vz: -1.2 }, { x: -3.6, z: -5, yaw: 1.2, grazing: true, headPitch: -1 },
-    { x: 3.9, z: -4, yaw: -0.6 }, { x: 1.4, z: -8, yaw: 0.4 }, { x: -1.6, z: -9, yaw: 2 },
-  ],
-  cam: [0, 2.5, 5.2], look: [0, 0.35, -1.5], fov: 42,
-});
+/** Scena disegnata con l'IA (vedi README): qui si aggiungono solo i comandi. Il quarto in basso lo copre la didascalia. */
+async function drawn(url: string): Promise<HTMLCanvasElement> {
+  const img = new Image();
+  img.src = url;
+  await img.decode();
+  const out = document.createElement('canvas');
+  out.width = W;
+  out.height = H;
+  out.getContext('2d')!.drawImage(img, 0, 0, W, H);
+  return out;
+}
 
-/** Il gregge visto da sopra la spalla: il mirino sta al centro. */
-const aiming = (): HTMLCanvasElement => render({
-  sheep: [
-    { x: -1.3, z: 1.2, yaw: Math.PI }, { x: 0, z: -4, yaw: 0.5 }, { x: 2.6, z: -5, yaw: -0.8, grazing: true, headPitch: -1 },
-    { x: -3.2, z: -5.5, yaw: 1.1 }, { x: 1.4, z: -9, yaw: 2 },
-  ],
-  cam: [0, 1.9, 5.2], look: [0, 0.45, -3], fov: 40,
-});
+/** Metà dello schermo da toccare. */
+function half(c: Ctx, x: number): void {
+  c.fillStyle = 'rgba(255,199,46,.28)';
+  c.fillRect(x, 0, W / 2, H);
+}
 
-/** Una spia ne colpisce un'altra: le saltano via gli occhiali. */
-function shooting(): HTMLCanvasElement {
-  const flying = new THREE.Mesh(glassesGeometry(), flatMat());
-  flying.position.set(0.72, 2.12, 0.7);
-  flying.scale.setScalar(1.25);
-  flying.rotation.set(0.2, -0.3, -0.45);
-  const out = render({
-    sheep: [
-      { x: -2.3, z: 0.8, yaw: 0.95, spy: true, agent: { aimT: 1 } },
-      { x: 0.7, z: 0.3, yaw: -0.5, spy: true, reveal: false, dance: UP, bleatUntil: NOW + 1 },
-      { x: 3.7, z: -3, yaw: -0.5, grazing: true, headPitch: -1 }, { x: -3.9, z: -2.6, yaw: 0.6 },
-    ],
-    cam: [0, 1.4, 7], look: [0, 0.8, 0], fov: 29,
-    extra: [flying],
-  });
+/** Lo sparo: tratteggio dalla canna e mirino sulla spia scoperta. */
+async function shooting(): Promise<HTMLCanvasElement> {
+  const out = await drawn(spara);
   const c = out.getContext('2d')!;
-  c.setLineDash([26, 26]);
-  ink(c, ORANGE, 11, () => {
-    c.moveTo(460, 330);
-    c.lineTo(640, 330);
+  c.setLineDash([18, 22]);
+  ink(c, TAG, 9, () => {
+    c.moveTo(424, 246);
+    c.lineTo(478, 262);
   });
   c.setLineDash([]);
-  crosshair(c, 790, 318, 105);
+  crosshair(c, 590, 285, 92);
   return out;
 }
 
 /** Frecce ai lati del mirino: si sposta con lo sguardo. */
 function sweep(c: Ctx, x: number, y: number): void {
-  arrow(c, x - 125, y, Math.PI, 70, RED, 16);
-  arrow(c, x + 125, y, 0, 70, RED, 16);
+  arrow(c, x - 150, y, Math.PI, 70, RED, 16);
+  arrow(c, x + 150, y, 0, 70, RED, 16);
 }
 
 /** Mouse con la rotella; `click` accende il tasto sinistro. */
@@ -316,25 +309,24 @@ function win(): HTMLCanvasElement {
   return out;
 }
 
-const SCENES: Record<string, () => HTMLCanvasElement> = {
-  '2-cammina': () => {
-    const out = walking();
+const SCENES: Record<string, () => HTMLCanvasElement | Promise<HTMLCanvasElement>> = {
+  '2-cammina': async () => {
+    const out = await drawn(cammina);
     const c = out.getContext('2d')!;
     // Metà sinistra dello schermo: è lì che nasce la levetta.
-    c.fillStyle = 'rgba(240,138,44,.25)';
-    c.fillRect(0, 0, W / 2, H);
+    half(c, 0);
     const [x, y] = [320, 280];
     ink(c, 'rgba(255,246,228,.7)', 8, () => c.arc(x, y, 150, 0, 7), true);
     for (let i = 0; i < 4; i++) {
       const a = (i * Math.PI) / 2;
-      arrow(c, x + Math.cos(a) * 88, y + Math.sin(a) * 88, a, 100, ORANGE, 20);
+      arrow(c, x + Math.cos(a) * 88, y + Math.sin(a) * 88, a, 100, TAG, 20);
     }
     ink(c, '#fff6e4', 8, () => c.arc(x, y, 62, 0, 7), true);
     hoof(c, x, y - 6, 210, 800);
     return out;
   },
-  '2-cammina-pc': () => {
-    const out = walking();
+  '2-cammina-pc': async () => {
+    const out = await drawn(cammina);
     const c = out.getContext('2d')!;
     const key = (label: string, x: number, y: number): void => {
       ink(c, '#cbb99a', 9, () => c.roundRect(x - 62, y - 48, 124, 122, 24), true);
@@ -350,44 +342,43 @@ const SCENES: Record<string, () => HTMLCanvasElement> = {
     key('A', x - 142, y + 146);
     key('S', x, y + 146);
     key('D', x + 142, y + 146);
-    arrow(c, x, y - 90, -Math.PI / 2, 68, ORANGE, 18);
-    arrow(c, x, y + 246, Math.PI / 2, 40, ORANGE, 18);
-    arrow(c, x - 226, y + 146, Math.PI, 58, ORANGE, 18);
-    arrow(c, x + 226, y + 146, 0, 58, ORANGE, 18);
+    arrow(c, x, y - 90, -Math.PI / 2, 68, TAG, 18);
+    arrow(c, x, y + 246, Math.PI / 2, 40, TAG, 18);
+    arrow(c, x - 226, y + 146, Math.PI, 58, TAG, 18);
+    arrow(c, x + 226, y + 146, 0, 58, TAG, 18);
     return out;
   },
-  '3-mira': () => {
-    const out = aiming();
+  '3-mira': async () => {
+    const out = await drawn(mira);
     const c = out.getContext('2d')!;
-    c.fillStyle = 'rgba(240,138,44,.25)';
-    c.fillRect(W / 2, 0, W / 2, H);
-    crosshair(c, 640, 250, 74);
-    sweep(c, 640, 250);
+    half(c, W / 2);
+    crosshair(c, 640, 270, 100);
+    sweep(c, 640, 270);
     const [x, y] = [1000, 330];
     for (let i = 0; i < 4; i++) {
       const a = (i * Math.PI) / 2;
-      arrow(c, x + Math.cos(a) * 62, y + Math.sin(a) * 62, a, 72, ORANGE, 18);
+      arrow(c, x + Math.cos(a) * 62, y + Math.sin(a) * 62, a, 72, TAG, 18);
     }
     hoof(c, x, y, 1120, 800);
     return out;
   },
-  '3-mira-pc': () => {
-    const out = aiming();
+  '3-mira-pc': async () => {
+    const out = await drawn(mira);
     const c = out.getContext('2d')!;
-    crosshair(c, 640, 250, 74);
-    sweep(c, 640, 250);
+    crosshair(c, 640, 270, 100);
+    sweep(c, 640, 270);
     mouse(c, 1040, 300, false);
     for (let i = 0; i < 4; i++) {
       const a = (i * Math.PI) / 2;
-      arrow(c, 1040 + Math.cos(a) * (i % 2 ? 138 : 98), 300 + Math.sin(a) * 138, a, 62, ORANGE, 18);
+      arrow(c, 1040 + Math.cos(a) * (i % 2 ? 138 : 98), 300 + Math.sin(a) * 138, a, 62, TAG, 18);
     }
     return out;
   },
-  '4-spara': () => {
-    const out = shooting();
+  '4-spara': async () => {
+    const out = await shooting();
     const c = out.getContext('2d')!;
     // Il pulsante si trascina per mirare; lasciandolo parte il colpo.
-    const [x, y] = [1090, 330];
+    const [x, y] = [1010, 300];
     ink(c, RED, 10, () => c.arc(x, y, 92, 0, 7), true);
     ink(c, '#fff', 9, () => {
       c.arc(x, y, 38, 0, 7);
@@ -397,14 +388,14 @@ const SCENES: Record<string, () => HTMLCanvasElement> = {
         c.lineTo(x + Math.cos(a) * 58, y + Math.sin(a) * 58);
       }
     });
-    arrow(c, x - 105, y, Math.PI, 72, ORANGE, 20);
-    arrow(c, x, y - 105, -Math.PI / 2, 72, ORANGE, 20);
-    hoof(c, x + 14, y + 30, 1190, 820);
+    arrow(c, x - 105, y, Math.PI, 72, TAG, 20);
+    arrow(c, x, y - 105, -Math.PI / 2, 72, TAG, 20);
+    hoof(c, x + 14, y + 30, 1110, 820);
     return out;
   },
-  '4-spara-pc': () => {
-    const out = shooting();
-    mouse(out.getContext('2d')!, 1090, 290, true);
+  '4-spara-pc': async () => {
+    const out = await shooting();
+    mouse(out.getContext('2d')!, 1000, 290, true);
     return out;
   },
   '6-panico': () => panic('BUUM!', 'BEEE!'),
@@ -436,5 +427,5 @@ const SCENES: Record<string, () => HTMLCanvasElement> = {
   }),
 };
 
-(window as unknown as { figure: unknown }).figure = (name: string) => SCENES[name]().toDataURL('image/webp', 0.82);
+(window as unknown as { figure: unknown }).figure = async (name: string) => (await SCENES[name]()).toDataURL('image/webp', 0.82);
 (window as unknown as { names: unknown }).names = Object.keys(SCENES);
