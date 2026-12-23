@@ -244,6 +244,56 @@ const SCENES: Record<string, () => HTMLCanvasElement> = {
     hoof(c, ex, ey + 12, 1130, 760);
     return back;
   },
+  '3-comandi-pc': () => {
+    const out = render({
+      sheep: [
+        { x: 0, z: 0, yaw: Math.PI, vx: 0, vz: -1.2 }, { x: -3.6, z: -4, yaw: 1.2, grazing: true, headPitch: -1 },
+        { x: 3.4, z: -5, yaw: -0.6 }, { x: 1.2, z: -8, yaw: 0.4 }, { x: -1.6, z: -9, yaw: 2 },
+      ],
+      cam: [0, 2.7, 5], look: [0, 0.5, -1.5], fov: 45,
+    });
+    const c = out.getContext('2d')!;
+    const key = (label: string, x: number, y: number): void => {
+      ink(c, '#cbb99a', 8, () => c.roundRect(x - 50, y - 40, 100, 100, 20), true);
+      ink(c, '#fff6e4', 8, () => c.roundRect(x - 50, y - 50, 100, 94, 20), true);
+      c.font = "900 50px 'Arial Black', 'DejaVu Sans', sans-serif";
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillStyle = WOOD;
+      c.fillText(label, x, y);
+    };
+    const [kx, ky] = [270, 270];
+    key('W', kx, ky);
+    key('A', kx - 116, ky + 120);
+    key('S', kx, ky + 120);
+    key('D', kx + 116, ky + 120);
+    arrow(c, kx, ky - 80, -Math.PI / 2, 62, ORANGE, 15);
+    arrow(c, kx, ky + 200, Math.PI / 2, 50, ORANGE, 15);
+    arrow(c, kx - 186, ky + 120, Math.PI, 55, ORANGE, 15);
+    arrow(c, kx + 186, ky + 120, 0, 55, ORANGE, 15);
+    // Mouse con la rotella, e l'occhio che dice che ci si guarda intorno.
+    const [mx, my] = [1000, 350];
+    arrow(c, mx - 115, my, Math.PI, 85, ORANGE);
+    arrow(c, mx + 115, my, 0, 85, ORANGE);
+    ink(c, '#fff6e4', 9, () => c.roundRect(mx - 82, my - 125, 164, 250, 82), true);
+    ink(c, WOOD, 1, () => {
+      c.moveTo(mx - 78, my - 25);
+      c.lineTo(mx + 78, my - 25);
+      c.moveTo(mx, my - 120);
+      c.lineTo(mx, my - 25);
+    });
+    ink(c, ORANGE, 7, () => c.roundRect(mx - 15, my - 96, 30, 54, 15), true);
+    ink(c, '#fff', 7, () => c.ellipse(mx, my - 200, 62, 40, 0, 0, 7), true);
+    c.fillStyle = WOOD;
+    c.beginPath();
+    c.arc(mx, my - 200, 23, 0, 7);
+    c.fill();
+    c.fillStyle = '#fff';
+    c.beginPath();
+    c.arc(mx + 8, my - 208, 8, 0, 7);
+    c.fill();
+    return out;
+  },
   '4-panico': () => {
     const run = (x: number, z: number, jump = 0, more: Partial<Pose> = {}): Pose =>
       ({ x, z, yaw: 1.05, vx: 4.5, vz: 0.4, jump, bleatUntil: NOW + 1, ...more });

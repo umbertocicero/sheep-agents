@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { BARK_BEATS, BARK_TIME, type DogView } from '../sim/dog';
 import { clamp, lerp, wrapAngle } from '../sim/math';
-import { at, ball, loft, merge, paint, shadowGeometry, share, softMat } from './geometry';
+import { at, ball, crossGeometry, loft, merge, paint, shadowGeometry, share, softMat } from './geometry';
 
 const COAT = 0x2f2c35;
 const WHITE = 0xf8f5ef;
@@ -55,8 +55,6 @@ function headGeometry(): THREE.BufferGeometry {
   for (const sx of [-1, 1]) {
     parts.push(
       ball(0xffffff, sx * 0.088, 0.135, 0.165, 0.062, 0.068, 0.05, 2),
-      ball(0x1a1210, sx * 0.082, 0.137, 0.207, 0.03, 0.036, 0.016, 2),
-      ball(0xffffff, sx * 0.074, 0.152, 0.221, 0.01, 0.01, 0.005, 1),
       ball(TAN, sx * 0.083, 0.218, 0.13, 0.036, 0.02, 0.026, 1),
     );
     // Orecchie: dritte alla base, con la punta che ricade in avanti.
@@ -66,6 +64,22 @@ function headGeometry(): THREE.BufferGeometry {
     for (const g of [ear, tip]) parts.push(at(g, sx * 0.125, 0.19, 0.02, 0, sx * 0.25, sx * -0.35));
   }
   return share(merge(parts));
+}
+
+/** Pupille: a parte, perché da morto lasciano il posto alle X. */
+function pupilsGeometry(): THREE.BufferGeometry {
+  return share(merge([-1, 1].flatMap((sx) => [
+    ball(0x1a1210, sx * 0.082, 0.137, 0.207, 0.03, 0.036, 0.016, 2),
+    ball(0xffffff, sx * 0.074, 0.152, 0.221, 0.01, 0.01, 0.005, 1),
+  ])));
+}
+
+/** Occhi da morto: X da fumetto su un occhio un po' più grande, perché si legga da lontano. */
+function deadEyesGeometry(): THREE.BufferGeometry {
+  return share(merge([-1, 1].flatMap((sx) => [
+    ball(0xffffff, sx * 0.095, 0.14, 0.165, 0.085, 0.09, 0.06, 2),
+    at(crossGeometry(0.066, 0.056, 0.016, 0x0d0b0b).toNonIndexed(), sx * 0.095, 0.14, 0.165, 0, sx * 0.2),
+  ])));
 }
 
 /** Mandibola con la lingua: ruota aprendosi. */
@@ -111,6 +125,8 @@ export class DogRenderer {
   z = 0;
   private readonly model = new THREE.Group();
   private readonly head = new THREE.Group();
+  private readonly pupils: THREE.Mesh;
+  private readonly deadEyes: THREE.Mesh;
   private readonly jaw: THREE.Mesh;
   private readonly tail: THREE.Mesh;
   private readonly legs: THREE.Mesh[];
@@ -131,6 +147,9 @@ export class DogRenderer {
     this.head.rotation.order = 'YXZ';
     this.model.add(this.head);
     add(headGeometry(), this.head);
+    this.pupils = add(pupilsGeometry(), this.head);
+    this.deadEyes = add(deadEyesGeometry(), this.head);
+    this.deadEyes.name = 'deadEyes';
     this.jaw = add(jawGeometry(), this.head, 0, -0.035, 0.22);
     this.tail = add(tailGeometry(), this.model, ...TAIL);
     this.tail.rotation.order = 'YXZ';
@@ -168,6 +187,9 @@ export class DogRenderer {
     const roll = fall * Math.PI;
     this.model.rotation.set(-open * 0.1, 0, roll, 'YXZ');
     this.model.position.set(Math.sin(roll) * ROLL_Y, ROLL_Y * (1 - Math.cos(roll)) + hop - 0.05 * fall, 0);
+
+    this.pupils.visible = dog.alive;
+    this.deadEyes.visible = !dog.alive;
 
     // A terra la testa resta appoggiata, non sotto il prato.
     this.head.position.y = HEAD[1] - 0.2 * fall;

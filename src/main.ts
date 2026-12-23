@@ -7,6 +7,7 @@ import { fmtTime, type Hud } from './game/hud';
 import { Tutorial } from './game/tutorial';
 import { Match, type MatchSummary } from './game/match';
 import { CUE_LABEL } from './game/coach';
+import { watchDevice } from './input/device';
 import { Input, type ButtonAction } from './input/input';
 import { OnlineUi } from './net/onlineUi';
 import { GameRenderer } from './render/renderer';
@@ -58,9 +59,13 @@ renderer.rig.distance = settings.dist;
 
 const hud: Hud = {
   timer: $('timer'), agents: $('agents'), toast: $('toast'),
-  crosshair: $('crosshair'), hints: $('hints'), fire: $('b-fire'), aim: $('b-aim'), run: $('b-run'), graze: $('b-graze'), jump: $('b-jump'), dance: $('b-dance'), buttons: $('buttons'), spectator: $('spectator'), fps: $('fps'),
+  crosshair: $('crosshair'), hints: $('hints'), fire: $('b-fire'), aim: $('b-aim'), run: $('b-run'), graze: $('b-graze'), jump: $('b-jump'), dance: $('b-dance'), buttons: $('buttons'), spectator: $('spectator'), capture: $('capture'), fps: $('fps'),
 };
 renderer.sight = hud.crosshair;
+watchDevice((pc) => {
+  document.body.classList.toggle('pc', pc);
+  renderer.rig.overShoulder = pc;
+});
 for (const el of Array.from(document.querySelectorAll<HTMLElement>('#buttons .act'))) {
   if (el === hud.fire) input.bindFire(el);
   else input.bindButton(el, el.dataset.a as ButtonAction);
@@ -224,6 +229,7 @@ function startMatch(): void {
   };
   state = 'playing';
   input.enabled = true;
+  input.capture();
   for (const id of ['menu', 'tutorial', 'pausemenu', 'end', 'settings', 'credits', 'multi']) show(id, false);
   show('hud', true);
   show('spec-end', true);
@@ -247,6 +253,7 @@ function resume(): void {
   state = 'playing';
   match.paused = false;
   input.enabled = true;
+  input.capture();
   sfx.resume();
   show('pausemenu', false);
 }
@@ -276,7 +283,7 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 document.addEventListener('pointerlockchange', () => {
-  if (!document.pointerLockElement && (state === 'playing' || (state === 'online' && input.enabled)) && matchMedia('(pointer: fine)').matches) {
+  if (!document.pointerLockElement && (state === 'playing' || (state === 'online' && input.enabled))) {
     // Esc in pointer lock: il browser rilascia il puntatore, noi mettiamo in pausa.
     pause();
   }

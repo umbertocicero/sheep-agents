@@ -359,6 +359,8 @@ export class OnlineUi {
     this.d.enter();
     input.reset();
     input.enabled = true;
+    // Senza un clic recente il browser può rifiutare: allora lo si chiede sullo schermo.
+    input.capture();
     this.menuOpen = false;
     this.match = new OnlineMatch(sheep, count, voices, damage, duration, renderer, input, sfx, hud, (c) => this.client?.send(c));
     if (this.room) this.strip.sync(this.room);
@@ -389,6 +391,7 @@ export class OnlineUi {
   private closeMenu(): void {
     this.menuOpen = false;
     this.d.input.enabled = this.match !== null;
+    if (this.match) this.d.input.capture();
     this.d.show('online-menu', false);
   }
 

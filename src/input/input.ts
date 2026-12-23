@@ -1,7 +1,13 @@
+import { device } from './device';
+
 export type ButtonAction = 'run' | 'graze' | 'bleat' | 'aim' | 'fire' | 'jump' | 'dance';
 
 /** Quanto pesa il trascinamento del dito rispetto al mouse. */
 const TOUCH_LOOK = 1.4;
+/** Con il puntatore catturato il mouse fa molti più pixel di un dito: più lento, più preciso. */
+const MOUSE_LOOK = 0.45;
+/** Dopo il colpo sparato col clic la mira resta su ancora un attimo (ms). */
+const CLICK_LINGER = 500;
 /** Sotto questo spostamento il tocco su SPARA resta un tocco (px). */
 const FIRE_SLOP = 6;
 
@@ -24,6 +30,11 @@ export class Input {
   private zoomD = 0;
   private keys = new Set<string>();
   private mouseAim = false;
+  /** Tasto sinistro o F: estrae, spara appena pronta e rimette via da sola. */
+  private quickAim = false;
+  private quickHeld = false;
+  /** Quando il colpo del clic è partito, 0 se non ancora. */
+  private quickShotAt = 0;
   private joyId: number | null = null;
   private joyOX = 0;
   private joyOY = 0;
@@ -53,25 +64,34 @@ export class Input {
     window.addEventListener('pointercancel', (e) => this.up(e));
     window.addEventListener('keydown', (e) => this.key(e, true));
     window.addEventListener('keyup', (e) => this.key(e, false));
-    window.addEventListener('blur', () => this.keys.clear());
+    window.addEventListener('blur', () => {
+      this.keys.clear();
+      this.mouseAim = false;
+      this.quickHeld = false;
+    });
     window.addEventListener('mousemove', (e) => {
       if (document.pointerLockElement === this.canvas && this.enabled) {
-        this.lookDX += e.movementX;
-        this.lookDY += e.movementY;
+        this.lookDX += e.movementX * MOUSE_LOOK;
+        this.lookDY += e.movementY * MOUSE_LOOK;
       }
     });
     window.addEventListener('mousedown', (e) => {
       if (!this.enabled || document.pointerLockElement !== this.canvas) return;
       if (e.button === 2) this.mouseAim = true;
-      if (e.button === 0) this.fireEdge = true;
+      if (e.button === 0) this.quickFire();
     });
     window.addEventListener('mouseup', (e) => {
       if (e.button === 2) this.mouseAim = false;
+      if (e.button === 0) this.quickHeld = false;
     });
     window.addEventListener('contextmenu', (e) => e.preventDefault());
     window.addEventListener('wheel', (e) => {
-      if (this.enabled) this.zoomD += e.deltaY * 0.01;
-    }, { passive: true });
+      if (!this.enabled) return;
+      // Senza questo, sul touchpad si ingrandirebbe la pagina o si tornerebbe indietro.
+      e.preventDefault();
+      // Firefox conta in righe, gli altri in pixel.
+      this.zoomD += e.deltaY * (e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 0.33 : 0.01);
+    }, { passive: false });
   }
 
   bindButton(el: HTMLElement, action: ButtonAction): void {
@@ -114,6 +134,44 @@ export class Input {
     el.addEventListener('pointercancel', (e) => end(e, false));
   }
 
+  /** Spara dove punta il mouse, estraendo la pistola se serve. */
+  private quickFire(): void {
+    this.quickAim = true;
+    this.quickHeld = true;
+    this.quickShotAt = 0;
+    this.press('fire');
+  }
+
+  /** Il gioco avvisa che il colpo è partito. */
+  shotFired(): void {
+    this.quickShotAt = performance.now();
+  }
+
+  /** Il mouse muove la visuale solo con il puntatore catturato: serve un clic o quasi. */
+  capture(): void {
+    if (!device.pc || this.captured || !this.canvas.requestPointerLock) return;
+    try {
+      const r = this.canvas.requestPointerLock() as unknown;
+      if (r instanceof Promise) r.catch(() => undefined);
+    } catch {
+      /* il trascinamento resta come alternativa */
+    }
+  }
+
+  private get captured(): boolean {
+    return document.pointerLockElement === this.canvas;
+  }
+
+  /** Su PC il mouse non è ancora catturato: va chiesto un clic. */
+  get needsClick(): boolean {
+    return device.pc && this.enabled && !this.captured;
+  }
+
+  /** Si sta correndo, col pulsante o con Shift. */
+  get running(): boolean {
+    return this.runToggle || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+  }
+
   press(action: ButtonAction): void {
     switch (action) {
       case 'run':
@@ -149,14 +207,7 @@ export class Input {
   private down(e: PointerEvent): void {
     if (!this.enabled) return;
     if (e.pointerType === 'mouse') {
-      if (document.pointerLockElement !== this.canvas && this.canvas.requestPointerLock) {
-        try {
-          const r = this.canvas.requestPointerLock() as unknown;
-          if (r instanceof Promise) r.catch(() => undefined);
-        } catch {
-          /* il trascinamento resta come alternativa */
-        }
-      }
+      this.capture();
       this.looks.set(e.pointerId, { x: e.clientX, y: e.clientY });
       return;
     }
@@ -272,11 +323,14 @@ export class Input {
         if (k === 'Space') this.press('jump');
         if (k === 'KeyB') this.press('dance');
         if (k === 'KeyR') this.press('aim');
-        if (k === 'KeyF' || k === 'Enter') this.press('fire');
+        if (k === 'KeyF' || k === 'Enter') this.quickFire();
       }
       this.keys.add(k);
       if (k.startsWith('Arrow') || k === 'Space') e.preventDefault();
-    } else this.keys.delete(k);
+    } else {
+      this.keys.delete(k);
+      if (k === 'KeyF' || k === 'Enter') this.quickHeld = false;
+    }
   }
 
   /** Movimento combinato (x destra, y avanti), modulo 0..1. */
@@ -295,13 +349,14 @@ export class Input {
       x /= m;
       y /= m;
     }
-    const run = (this.runToggle || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) && m > 0.05;
+    const run = this.running && m > 0.05;
     if (m > 0.2 && this.grazeToggle) this.grazeToggle = false;
     return { x, y, run };
   }
 
   get aiming(): boolean {
-    return this.aimToggle || this.mouseAim;
+    if (this.quickAim && this.quickShotAt && !this.quickHeld && performance.now() - this.quickShotAt > CLICK_LINGER) this.quickAim = false;
+    return this.aimToggle || this.mouseAim || this.quickAim;
   }
 
   consumeLook(): { dx: number; dy: number; zoom: number } {
@@ -328,6 +383,8 @@ export class Input {
     this.grazeToggle = false;
     this.aimToggle = false;
     this.mouseAim = false;
+    this.quickAim = false;
+    this.quickHeld = false;
     this.jumpEdge = false;
     this.danceEdge = false;
     this.bleatEdge = false;

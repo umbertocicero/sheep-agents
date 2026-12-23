@@ -169,6 +169,7 @@ export class OnlineMatch {
     if (edges.dance) this.dance = true;
     if (this.trigger.tick(edges.fire, this.input.aiming, aiming && this.aimT >= ac.drawTime - 1e-6)) {
       this.fire = true;
+      this.input.shotFired();
       this.showShot();
     }
 
@@ -240,7 +241,7 @@ export class OnlineMatch {
     }
     this.view.update(dt);
     const look = this.input.consumeLook();
-    const sens = this.cfg.camera.lookSensitivity * (this.input.aiming ? 0.55 : 1);
+    const sens = this.cfg.camera.lookSensitivity * (this.input.aiming && !this.spectator.active ? 0.55 : 1);
     if (inputOn && !this.spectator.active) {
       this.renderer.rig.look(look.dx * sens, look.dy * sens);
       this.head.cameraMoved(look.dx * sens, look.dy * sens);
