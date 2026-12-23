@@ -20,6 +20,8 @@ const AFTER = 1.5;
 const DECISIVE = 0.3;
 /** Prima di questo tempo un tocco non salta: chi sta ancora premendo SPARA si perderebbe tutto (s). */
 const NO_SKIP = 0.7;
+/** Dura circa 9 s; un telefono che disegna un fotogramma ogni tanto non fa aspettare i risultati oltre questi. */
+const LONGEST = 12;
 /** Telecamera nelle due scene: distanza (m) e giro lento (rad/s). */
 const SHOT_DISTANCE = 4.3;
 const SHOT_TURN = 0.09;
@@ -109,11 +111,13 @@ export class Finale {
     window.addEventListener('pointerdown', this.onSkip, true);
     window.addEventListener('keydown', this.onSkip, true);
     this.drawnAt = performance.now();
+    this.deadline = window.setTimeout(() => this.finish(), LONGEST * 1000);
     return true;
   }
 
   /** Toglie strisce e ascoltatori. Il balletto prosegue dietro ai risultati finché si chiama `frame`. */
   close(): void {
+    window.clearTimeout(this.deadline);
     document.body.classList.remove('finale');
     this.box.classList.add('hidden');
     window.removeEventListener('pointerdown', this.onSkip, true);
@@ -142,11 +146,12 @@ export class Finale {
   }
 
   private drawnAt = 0;
+  private deadline = 0;
 
   /** Va avanti con l'orologio vero: anche se il telefono disegna piano i risultati non tardano. */
   frame(): void {
     const now = performance.now();
-    const dt = Math.min(0.5, (now - this.drawnAt) / 1000);
+    const dt = Math.min(2, (now - this.drawnAt) / 1000);
     this.drawnAt = now;
     this.advance(dt);
   }

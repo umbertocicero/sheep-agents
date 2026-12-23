@@ -61,7 +61,7 @@ export class OnlineMatch {
   private readonly spectator: Spectator;
   private readonly finale: Finale;
   /** Partita finita: chi ha vinto e cosa fare dopo il finale. */
-  private ending: { winner: { id: number; name: string; you: boolean } | null; done: () => void; wait: number } | null = null;
+  private ending: { winner: { id: number; name: string; you: boolean } | null; done: () => void; until: number } | null = null;
   private frames = 0;
   private fpsT = 0;
   showFps = false;
@@ -153,7 +153,7 @@ export class OnlineMatch {
 
   /** Il server ha chiuso la partita. Prima si finisce di vedere ciò che è successo, poi parte il finale. */
   end(winner: { id: number; name: string; you: boolean } | null, done: () => void): void {
-    this.ending = { winner, done, wait: 0.6 };
+    this.ending = { winner, done, until: performance.now() + 600 };
   }
 
   stop(): void {
@@ -161,12 +161,12 @@ export class OnlineMatch {
   }
 
   /** Ciò che si vede è in ritardo sul server: l'ultimo colpo va aspettato. */
-  private tryFinale(dt: number): void {
+  private tryFinale(): void {
     const e = this.ending;
     if (!e) return;
-    e.wait -= dt;
-    if (this.view.time < this.view.latest!.time && e.wait > 0) return;
-    if (e.wait <= 0) this.playEvents(Infinity);
+    const late = performance.now() >= e.until;
+    if (this.view.time < this.view.latest!.time && !late) return;
+    if (late) this.playEvents(Infinity);
     this.ending = null;
     this.finale.record(this.view);
     if (!this.finale.begin(e.winner, e.done)) setTimeout(e.done, 1200);
@@ -348,7 +348,7 @@ export class OnlineMatch {
       this.hud.toast.classList.remove('on');
       this.toastUntil = 0;
     }
-    this.tryFinale(dt);
+    this.tryFinale();
   }
 
   private playEvents(until = this.view.time): void {
