@@ -7,11 +7,11 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Sheep Agents" />
-    <meta name="theme-color" content="#3a2a1e" />
+    <meta name="theme-color" content="#221d29" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./favicon.png" type="image/png" sizes="64x64" />
     <link rel="apple-touch-icon" href="./icon-180.png?v=2" />
-    <title>Sheep Agents — prototype</title>
+    <title>Sheep Agents</title>
     <link rel="stylesheet" href="./src/style.css" />
   </head>
   <body>
@@ -20,10 +20,9 @@
 
     <div id="hud" class="hidden">
       <div class="top">
-        <div class="pill" id="agents-pill">Agents <b id="agents">6</b></div>
         <div class="pill timer" id="timer">4:00</div>
       </div>
-      <button id="pause" class="icon-btn" aria-label="Pause">❚❚</button>
+      <button id="pause" class="icon-btn" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.500 5.500v13M15.500 5.500v13"/></svg></button>
       <button class="icon-btn fs-btn hidden"></button>
       <ul id="players" aria-label="Agents and points"></ul>
       <div id="toast"></div>
@@ -54,15 +53,19 @@
     </div>
 
     <div id="menu" class="screen">
-      <button class="icon-btn fs-btn hidden"></button>
-      <div class="card menu-card">
-        <h1>Sheep&nbsp;Agents</h1>
-        <p class="sub">Spies in sheep's clothing · prototype</p>
+      <div class="corner">
+        <button class="icon-btn" id="open-tutorial" aria-label="Tutorial"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9a4 4 0 1 1 5.700 3.600c-1.100.5-1.700 1.200-1.700 2.400M12 19.200v.1"/></svg></button>
+        <button class="icon-btn" id="open-settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h7M17 7h3M4 17h3M13 17h7"/><circle cx="14" cy="7" r="2.800"/><circle cx="10" cy="17" r="2.800"/></svg></button>
+        <button class="icon-btn fs-btn hidden"></button>
+      </div>
+      <div class="menu-main">
+        <h1>Sheep Agents</h1>
+        <p class="sub">Spies in sheep's clothing</p>
         <div class="modes">
           <button class="primary" id="play">Single player<small>You against the bots</small></button>
           <button class="primary alt" id="open-multi">Multiplayer<small>With friends, via QR or link</small></button>
         </div>
-        <div class="row">
+        <div class="bots">
           <span class="label">Bots</span>
           <div class="seg" id="difficulty">
             <button data-d="easy">Easy</button>
@@ -70,13 +73,8 @@
             <button data-d="hard">Hard</button>
           </div>
         </div>
-        <div class="row small-btns">
-          <button id="open-tutorial">Tutorial</button>
-          <button id="open-settings">Settings</button>
-          <button id="open-credits">Licenses</button>
-        </div>
-        <p class="hint pc-only"><kbd>WASD</kbd> walk · <kbd>Mouse</kbd> look and aim · <kbd>Click</kbd> shoot · <kbd>Wheel</kbd> zoom</p>
       </div>
+      <p class="hint pc-only"><kbd>WASD</kbd> walk · <kbd>Mouse</kbd> look and aim · <kbd>Click</kbd> shoot · <kbd>Wheel</kbd> zoom</p>
       <span id="version"></span>
     </div>
 
@@ -134,16 +132,16 @@
         <h2 id="results-title"></h2>
         <p id="results-reason"></p>
         <ul id="results-agents" class="standings"></ul>
-        <div class="row">
-          <button class="primary" id="results-again">Play again</button>
+        <div class="actions">
           <button id="results-room">Back to the room</button>
+          <button class="primary" id="results-again">Play again</button>
         </div>
       </div>
     </div>
 
     <div id="online-menu" class="screen hidden">
       <button class="icon-btn fs-btn hidden"></button>
-      <div class="card">
+      <div class="card small-card">
         <h2>The match goes on</h2>
         <p>There's no pause online: your sheep stays in the pasture.</p>
         <button class="primary" id="online-resume">Resume</button>
@@ -160,9 +158,11 @@
         <label>Look sensitivity <input type="range" id="set-sens" min="0.4" max="2" step="0.1" /></label>
         <label>Master volume <input type="range" id="set-vol" min="0" max="1" step="0.05" /></label>
         <label>Music volume <input type="range" id="set-music" min="0" max="1" step="0.05" /></label>
-        <label class="check"><input type="checkbox" id="set-low" /> Light graphics (more fps)</label>
-        <label>Match seed (empty = random) <input type="text" id="set-seed" inputmode="numeric" placeholder="random" /></label>
-        <button class="primary" id="close-settings">Done</button>
+        <label class="check"><input type="checkbox" id="set-low" /> Light graphics</label>
+        <div class="actions">
+          <button id="open-credits">Licenses</button>
+          <button class="primary" id="close-settings">Done</button>
+        </div>
       </div>
     </div>
 
@@ -178,15 +178,16 @@
           <li><b>Three.js</b> — MIT license, © three.js authors.</li>
           <li><b>Vite</b>, <b>TypeScript</b>, <b>Vitest</b> (development only) — MIT / Apache-2.0.</li>
           <li><b>Tutorial pictures</b>: the first two made with AI (GPT Image via ElevenLabs), the others with the game's own sheep.</li>
+          <li><b>Fonts</b>: Bagel Fat One by JAMO TYPEFACE and Figtree by Erik Kennedy — SIL Open Font License 1.1.</li>
           <li><b>Statistics</b>: to improve the game we count matches and how they went, with no names, cookies or personal data.</li>
-          <li>No other third-party assets, no external fonts.</li>
+          <li>No other third-party assets.</li>
         </ul>
         <button class="primary" id="close-credits">Close</button>
       </div>
     </div>
 
     <div id="fs-help" class="screen hidden">
-      <div class="card">
+      <div class="card small-card">
         <h2>Full screen</h2>
         <p>In this browser, play without bars from the Home Screen:</p>
         <ol>
@@ -211,7 +212,7 @@
 
     <div id="pausemenu" class="screen hidden">
       <button class="icon-btn fs-btn hidden"></button>
-      <div class="card">
+      <div class="card small-card">
         <h2>Pause</h2>
         <button class="primary" id="resume">Resume</button>
         <button id="quit">Quit to menu</button>
@@ -223,15 +224,14 @@
         <h2 id="end-title"></h2>
         <p id="end-reason"></p>
         <ul id="end-agents" class="standings"></ul>
-        <div class="row">
-          <button class="primary" id="again">Play again</button>
+        <div class="actions">
           <button id="to-menu">Menu</button>
+          <button class="primary" id="again">Play again</button>
         </div>
         <details id="end-why">
           <summary>What gave you away</summary>
           <ul id="end-mistakes"></ul>
         </details>
-        <p class="hint" id="end-seed"></p>
       </div>
     </div>
 
@@ -239,6 +239,7 @@
       <b>Debug</b>
       <label><input type="checkbox" id="dbg-agents" /> Show agents</label>
       <label><input type="checkbox" id="dbg-fps" /> Show FPS</label>
+      <label>Match seed (empty = random) <input type="text" id="set-seed" inputmode="numeric" placeholder="random" /></label>
       <div class="dbg-events">
         <button data-ev="bark">Bark</button>
         <button data-ev="thunder">Thunder</button>

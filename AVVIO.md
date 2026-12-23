@@ -15,7 +15,7 @@ Opzioni utili nell'URL:
 |---|---|
 | `…/sheep-agents/?debug` | apre subito il pannello debug |
 
-Il seed della partita si imposta da *Impostazioni → Seed* (vuoto = casuale); a fine partita viene mostrato il seed usato, così una partita si può rigiocare identica.
+Il seed della partita si legge e si imposta nel pannello debug (vuoto = casuale), così una partita si può rigiocare identica.
 
 ## 2. In locale (sviluppo da PC)
 

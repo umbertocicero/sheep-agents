@@ -50,6 +50,8 @@ Prima di un commit: `npm test && npm run build`.
 - Partita ferma (pausa e risultati da soli): `still` in `render` e `renderWatch`. Pecore e cane fermano le zampe e fanno solo piccoli movimenti da fermi, scelta voluta: nella simulazione ferma le velocità restano quelle dell'ultimo istante. C'è un test.
 - Peso dei colpi: `Renderer.shot` (rinculo, scintille, volo all'indietro di chi è colpito). È solo grafica: il rinculo si muove lungo la linea di mira e non deve spostare il mirino.
 - `src/game/freshness.ts`: ricarica la pagina dal menu quando online c'è una versione nuova. Safari tiene aperte le schede per giorni. La versione è scritta nel menu: chiedila quando un difetto già corretto sembra tornare.
+- `src/style.css`: aspetto dell'interfaccia, con i colori in `:root`. Lana bianca per le finestre, nero degli occhiali (`--glass`) per ciò che sta sopra la partita, giallo del marchio auricolare con il foro solo per il pulsante principale e il codice della stanza; rosso solo per sparo e pericolo. Niente contorni spessi né emoji come icone. Titoli in Bagel Fat One, testi in Figtree (`src/assets/font/`). Si vede una finestra alla volta: quella sotto si nasconde (`:has(.screen…)`).
+- `src/game/menuScene.ts`: sfondo del menu, un agente fermo in primo piano davanti al gregge al pascolo.
 - `src/config.ts`: tutti i parametri di bilanciamento.
 
 ## Regole da non rompere
