@@ -1,6 +1,7 @@
 import { pointsLabel } from '../game/texts';
 import { tr } from '../i18n';
 import { compareTally, points } from '../sim/score';
+import type { EndReason } from '../sim/types';
 import { sheepHead } from './playerHeads';
 
 export interface Standing {
@@ -15,9 +16,30 @@ export interface Standing {
   winner: boolean;
 }
 
-/** Chi ha vinto per primo, anche con meno punti di altri; poi i punti e, a parità, chi è ancora vivo. */
+const inPlay = (a: Standing): boolean => a.alive && !a.left;
+
+/** Chi ha vinto per primo, poi gli altri ancora vivi, poi gli eliminati: tra i vivi e tra gli eliminati contano i punti. */
 export function sortStandings<T extends Standing>(list: readonly T[]): T[] {
-  return [...list].sort((a, b) => Number(b.winner) - Number(a.winner) || compareTally(a, b) || Number(b.alive) - Number(a.alive));
+  return [...list].sort((a, b) => Number(b.winner) - Number(a.winner) || Number(inPlay(b)) - Number(inPlay(a)) || compareTally(a, b));
+}
+
+/** Perché ha vinto chi ha vinto: chi ha più punti può perdere, e va detto. */
+export function winReason(reason: EndReason, agents: readonly Standing[]): string {
+  const w = agents.find((a) => a.winner);
+  if (reason === 'all-dead') return tr('No agents left alive: nobody wins.', 'Nessun agente è rimasto vivo: non vince nessuno.');
+  if (reason === 'timeout-draw' || !w) return tr('Time is up: the agents still alive are tied.', 'Tempo scaduto: gli agenti ancora vivi sono in parità.');
+  const beaten = agents.some((a) => points(a) > points(w));
+  if (reason === 'last-standing') {
+    const even = beaten ? tr(', even with fewer points', ', anche con meno punti') : '';
+    return w.you
+      ? tr(`You are the last agent alive, so you win${even}.`, `Sei l’ultimo agente vivo: vinci tu${even}.`)
+      : tr(`${w.name} is the last agent alive, so they win${even}.`, `${w.name} è l’ultimo agente vivo: vince${even}.`);
+  }
+  const tied = agents.some((a) => a !== w && inPlay(a) && points(a) === points(w));
+  const most = tied ? tr('most agents eliminated', 'più agenti eliminati, a pari punti') : tr('the most points', 'più punti');
+  return w.you
+    ? tr(`Time is up: among the agents still alive, you have ${most}.`, `Tempo scaduto: tra gli agenti ancora vivi, tu hai ${most}.`)
+    : tr(`Time is up: among the agents still alive, ${w.name} has ${most}.`, `Tempo scaduto: tra gli agenti ancora vivi, ${w.name} ha ${most}.`);
 }
 
 const CUP = `
@@ -55,10 +77,11 @@ export function paintStandings(list: HTMLElement, agents: readonly Standing[]): 
     const parts: string[] = [];
     if (a.kills) parts.push(a.kills === 1 ? tr('1 agent', '1 agente') : tr(`${a.kills} agents`, `${a.kills} agenti`));
     if (a.innocent) parts.push(tr(`${a.innocent} real sheep`, a.innocent === 1 ? '1 pecora vera' : `${a.innocent} pecore vere`));
-    if (a.left) parts.push(tr('left', 'uscito'));
+    parts.push(a.left ? tr('left', 'uscito') : a.alive ? tr('alive', 'vivo') : tr('eliminated', 'eliminato'));
     li.append(who, span('did', parts.join(' · ')), span('pts', pointsLabel(points(a))));
     li.classList.toggle('me', a.you);
     li.classList.toggle('winner', a.winner);
+    li.classList.toggle('gone', !inPlay(a));
     return li;
   }));
 }
