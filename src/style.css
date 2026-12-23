@@ -932,7 +932,22 @@ body:has(#credits:not(.hidden)) #settings {
 }
 
 .corner .icon-btn {
-  position: static;
+  position: relative;
+  top: auto;
+  left: auto;
+  width: 52px;
+  height: 52px;
+}
+
+/* Si tocca anche attorno al cerchio, fino al bordo dello schermo: è un angolo scomodo per il pollice. */
+.corner .icon-btn::after {
+  content: '';
+  position: absolute;
+  inset: -12px -4px;
+}
+
+.corner .icon-btn:last-child::after {
+  right: -12px;
 }
 
 .bots {
