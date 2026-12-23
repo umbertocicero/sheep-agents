@@ -5,6 +5,7 @@ import {
 } from '../src/net/protocol';
 import { clamp } from '../src/sim/math';
 import { OnlineMode } from '../src/sim/modes/online';
+import { points } from '../src/sim/score';
 import { Simulation } from '../src/sim/simulation';
 import { emptyCommand, type Command } from '../src/sim/types';
 
@@ -32,6 +33,8 @@ interface Player {
   sheep: number | null;
   /** Eliminato nella partita in corso. */
   out: boolean;
+  /** Punti nella partita in corso. */
+  points: number;
   cmd: NetCommand | null;
   cmdTick: number;
   /** Il comando con cui ha sparato: il colpo va dove puntava allora, anche se parte un attimo dopo. */
@@ -109,7 +112,7 @@ export class Room {
 
   private newPlayer(id: number, token: string, name: string, now: number, color = this.freeColor()): Player {
     return {
-      id, token, name, color, conn: null, heardAt: now, offlineSince: now, away: false, waiting: false, sheep: null, out: false, cmd: null, shot: null, cmdTick: 0,
+      id, token, name, color, conn: null, heardAt: now, offlineSince: now, away: false, waiting: false, sheep: null, out: false, points: 0, cmd: null, shot: null, cmdTick: 0,
       bleat: false, jumpUntil: -1, dance: false, fireUntil: -1, firedBefore: 0, windowAt: now, windowCount: 0,
     };
   }
@@ -380,6 +383,7 @@ export class Room {
     for (const p of this.players) {
       p.sheep = null;
       p.out = false;
+      p.points = 0;
       p.waiting = !p.conn;
     }
     this.entrants = humans.map((player, i) => ({ player, sheep: mode.humanIds[i], left: null }));
@@ -449,7 +453,7 @@ export class Room {
           if (mine.length) this.send(p, { t: 'ev', time: sim.time, e: mine });
         }
       }
-      this.markOut();
+      this.updateList();
       if (sim.tick % NET.snapshotEvery === 0 || sim.result) this.broadcastSnapshot();
       if (sim.result) {
         this.finish();
@@ -458,12 +462,19 @@ export class Room {
     }
   }
 
-  /** Chi è stato eliminato si vede nell'elenco dei giocatori: la sua pecora è già a terra. */
-  private markOut(): void {
+  /** L'elenco dei giocatori mostra subito i punti di tutti e chi è stato eliminato: la sua pecora è già a terra. */
+  private updateList(): void {
+    let changed = false;
+    for (const p of this.players) {
+      if (p.sheep === null) continue;
+      const a = this.sim!.sheep[p.sheep].agent!;
+      const now = points({ kills: a.kills, innocent: a.innocentHits });
+      if (now !== p.points) changed = true;
+      p.points = now;
+    }
     const fallen = this.players.filter((p) => !p.out && p.sheep !== null && !this.sim!.sheep[p.sheep].alive);
-    if (!fallen.length) return;
     for (const p of fallen) p.out = true;
-    this.broadcastRoom();
+    if (changed || fallen.length) this.broadcastRoom();
     for (const p of fallen) this.sendAgents(p);
   }
 
@@ -496,6 +507,7 @@ export class Room {
     for (const p of this.players) {
       p.sheep = null;
       p.out = false;
+      p.points = 0;
       p.away = false;
       p.cmd = null;
       p.waiting = false;
@@ -513,7 +525,7 @@ export class Room {
 
   private broadcastRoom(): void {
     const players = this.players.map((p) => ({
-      id: p.id, name: p.name, color: p.color, online: this.present(p), host: p.id === this.hostId, waiting: p.waiting, out: p.out,
+      id: p.id, name: p.name, color: p.color, online: this.present(p), host: p.id === this.hostId, waiting: p.waiting, out: p.out, points: p.points,
     }));
     for (const p of this.online()) {
       this.send(p, {
