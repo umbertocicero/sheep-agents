@@ -77,7 +77,7 @@ describe('cane', () => {
     sim.scheduledEvents = true;
     const kinds = new Set<string>();
     for (let i = 0; i < 30 * 1200; i++) for (const e of sim.step([])) if (e.type === 'panic') kinds.add(e.kind);
-    expect([...kinds].sort()).toEqual(['bucket', 'gate', 'shot', 'thunder']);
+    expect([...kinds].sort()).toEqual(['bucket', 'shot', 'thunder']);
     expect([sim.dog.x, sim.dog.z]).toEqual(at);
     // Il corpo a terra non ferma i colpi.
     expect(shoot().find((e) => e.type === 'shot')).not.toMatchObject({ hitId: DOG_ID });

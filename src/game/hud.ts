@@ -84,10 +84,6 @@ export function playPanic(sfx: Sfx, renderer: GameRenderer, kind: PanicKind, x: 
     case 'bucket':
       sfx.bucket(x, z);
       break;
-    case 'gate':
-      sfx.gateSlam(x, z);
-      renderer.env.slamGate(x);
-      break;
     case 'shot':
       if (fromAgent === null) sfx.shot(x, z);
       break;

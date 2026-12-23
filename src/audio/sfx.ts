@@ -341,37 +341,6 @@ export class Sfx {
     });
   }
 
-  gateSlam(x: number, z: number): void {
-    const out = this.out(x, z, 1.4, 30);
-    if (!out) return;
-    const ctx = this.ctx!;
-    const t = ctx.currentTime;
-    const o = ctx.createOscillator();
-    o.type = 'sine';
-    o.frequency.setValueAtTime(120, t);
-    o.frequency.exponentialRampToValueAtTime(45, t + 0.3);
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(1, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
-    o.connect(g).connect(out);
-    o.start(t);
-    o.stop(t + 0.45);
-    for (let i = 0; i < 4; i++) {
-      const tt = t + i * 0.07 + (i ? 0.05 : 0);
-      const n = this.noiseSrc();
-      const bp = ctx.createBiquadFilter();
-      bp.type = 'bandpass';
-      bp.frequency.value = i === 0 ? 1200 : 2600;
-      bp.Q.value = 2;
-      const ng = ctx.createGain();
-      ng.gain.setValueAtTime(i === 0 ? 1 : 0.3 / i, tt);
-      ng.gain.exponentialRampToValueAtTime(0.001, tt + 0.09);
-      n.connect(bp).connect(ng).connect(out);
-      n.start(tt);
-      n.stop(tt + 0.1);
-    }
-  }
-
   shot(x: number, z: number): void {
     const out = this.out(x, z, 1.6, 25);
     if (!out) return;
@@ -487,7 +456,7 @@ export class Sfx {
       // Scricchiola mentre cade, poi il tonfo.
       for (let i = 0; i < (gone ? 7 : 3); i++) this.knock(out, t + 0.2 + i * 0.11 + Math.random() * 0.05, 300 + Math.random() * 500, 0.35, 0.06, 5);
     }
-    if (gone && kind !== 'fence' && kind !== 'gate') this.knock(out, t + (kind === 'tree' ? 1.3 : 0.08), 110, 2.2, 0.45, 0.7);
+    if (gone && kind !== 'fence') this.knock(out, t + (kind === 'tree' ? 1.3 : 0.08), 110, 2.2, 0.45, 0.7);
   }
 
   /** Colpo di rumore filtrato attorno a `freq`. */

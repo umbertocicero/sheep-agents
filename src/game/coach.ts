@@ -7,7 +7,6 @@ export const PANIC_LABEL: Record<PanicKind, string> = {
   bark: "all'abbaio",
   thunder: 'al tuono',
   bucket: 'al secchio',
-  gate: 'al cancello',
   shot: 'allo sparo',
 };
 

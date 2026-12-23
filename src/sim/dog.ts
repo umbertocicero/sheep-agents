@@ -117,6 +117,24 @@ export class Dog implements DogView {
       const l = Math.hypot(ax, az) || 1;
       [wx, wz] = this.world.avoid(this.x, this.z, (ax / l) * c.speed, (az / l) * c.speed, this.goal.x, this.goal.z);
     }
+    // Se il gregge gli arriva addosso scappa di corsa, prima di finire nella calca.
+    let ax = 0;
+    let az = 0;
+    let crowd = 0;
+    for (const s of flock) {
+      const ox = this.x - s.x;
+      const oz = this.z - s.z;
+      const o = Math.hypot(ox, oz) || 1;
+      if (o > c.crowdRange) continue;
+      crowd++;
+      ax += ox / (o * o);
+      az += oz / (o * o);
+    }
+    if (crowd >= c.crowd) {
+      const l = Math.hypot(ax, az) || 1;
+      const [sx, sz] = this.world.slide(this.x, this.z, (ax / l) * c.runSpeed, (az / l) * c.runSpeed);
+      [wx, wz] = this.world.avoid(this.x, this.z, sx, sz, this.x + sx, this.z + sz);
+    }
     const ex = wx - this.vx;
     const ez = wz - this.vz;
     const step = Math.min(1, (c.accel * dt) / (Math.hypot(ex, ez) || 1));

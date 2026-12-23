@@ -77,6 +77,10 @@ export const CONFIG = {
     keepAway: 1.9,
     /** A che velocità massima lo spostano le pecore (m/s). */
     shoveSpeed: 6,
+    /** Con tante pecore così vicine (m) scappa a questa velocità. */
+    crowd: 4,
+    crowdRange: 2.6,
+    runSpeed: 5.4,
     /** Soste tra un tratto e l'altro (s). */
     restMin: 2,
     restMax: 6,
@@ -188,7 +192,6 @@ export const CONFIG = {
     tractor: 3,
     tree: 3,
     fence: 1,
-    gate: 1,
   },
   bots: {
     viewRange: 30,

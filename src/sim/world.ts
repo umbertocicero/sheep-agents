@@ -36,7 +36,7 @@ export interface Tree {
   blocksSight: boolean;
 }
 
-/** Un tratto di recinto fra due pali, o un cancello: si rompe da solo. */
+/** Un tratto di recinto fra due pali: si rompe da solo. */
 export interface Panel {
   ax: number;
   az: number;
@@ -44,7 +44,7 @@ export interface Panel {
   bz: number;
 }
 
-export type PropKind = Exclude<BoxKind, 'barn' | 'trough'> | 'tree' | 'fence' | 'gate';
+export type PropKind = Exclude<BoxKind, 'barn' | 'trough'> | 'tree' | 'fence';
 
 /** Qualcosa che gli spari possono rompere. */
 export interface Prop {
@@ -61,16 +61,13 @@ export interface Prop {
 /** 0 = intero, 1 = rovinato, 2 = distrutto. */
 export type PropStage = 0 | 1 | 2;
 
-/** Mezza larghezza dei cancelli sui lati corti (m). */
-const GATE_HALF = 2.2;
-
 /** Quanto i muri esterni del fienile superano il recinto (m). */
 const BARN_OUT = 0.3;
 
 /** Altezza da cui parte un colpo: la zampa con la pistola (m). */
 export const MUZZLE = 0.92;
 
-/** Altezza di staccionate e cancelli (m). */
+/** Altezza delle staccionate (m). */
 const FENCE_HEIGHT = 1.1;
 
 /**
@@ -142,7 +139,7 @@ function around(p: Vec2, goal: Vec2, r: Rect, pad: number, wide: number, turns: 
 
 /**
  * Layout statico del pascolo: un solo prato recintato, con il fienile
- * nell'angolo nord-est e due cancelli chiusi sui lati corti. Gli spari rompono
+ * nell'angolo nord-est e la staccionata tutt'intorno, senza aperture. Gli spari rompono
  * quasi tutto, ma il confine del prato resta invalicabile anche col recinto a pezzi.
  */
 export class World {
@@ -163,8 +160,6 @@ export class World {
   /** Centro del gregge a inizio partita. */
   readonly flockStart: Vec2 = { x: -6, z: 1 };
   readonly troughSpots: Vec2[];
-  /** Cancelli perimetrali (chiusi) usati dall'evento "cancello che sbatte". */
-  readonly outerGates: Vec2[];
   /** Fonti tipiche del secchio che cade. */
   readonly bucketSpots: Vec2[];
 
@@ -215,7 +210,6 @@ export class World {
     const breakable: Omit<Prop, 'id' | 'hits'>[] = [];
     for (const b of this.boxes) if (b.kind !== 'barn' && b.kind !== 'trough') breakable.push({ kind: b.kind, box: b });
     for (const tree of this.trees) breakable.push({ kind: 'tree', tree });
-    for (const x of [-this.halfW, this.halfW]) breakable.push({ kind: 'gate', panel: { ax: x, az: -GATE_HALF, bx: x, bz: GATE_HALF } });
     for (const panel of this.fences.flat()) breakable.push({ kind: 'fence', panel });
     this.props = breakable.map((p, id) => ({ ...p, id, hits: 0 }));
     this.solids = this.listSolids();
@@ -223,7 +217,6 @@ export class World {
     this.troughSpots = [];
     for (let i = 0; i < 5; i++) this.troughSpots.push({ x: -20.5 + i * 0.95, z: 13.7 });
 
-    this.outerGates = [{ x: -this.halfW, z: 0 }, { x: this.halfW, z: 0 }];
     this.bucketSpots = [{ x: 12, z: -7 }, { x: -18.5, z: 13 }, { x: 8, z: 10.5 }];
   }
 
@@ -234,7 +227,7 @@ export class World {
     const barn = this.boxes.find((b) => b.kind === 'barn')!;
     const sides: [number, number, number, number][] = [
       [-w, -d, barn.minX, -d], [-w, d, w, d],
-      [-w, -d, -w, -GATE_HALF], [-w, GATE_HALF, -w, d], [w, barn.maxZ, w, -GATE_HALF], [w, GATE_HALF, w, d],
+      [-w, -d, -w, d], [w, barn.maxZ, w, d],
     ];
     return sides.map(([ax, az, bx, bz]) => {
       const n = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) / 2.5));
