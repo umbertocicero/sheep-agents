@@ -1,5 +1,6 @@
 import type { BotBrain, CueName } from '../bots/botBrain';
 import { tr } from '../i18n';
+import { panicSettled } from '../sim/behavior';
 import { yawOf, wrapAngle } from '../sim/math';
 import type { Simulation } from '../sim/simulation';
 import type { PanicEvent, PanicKind } from '../sim/types';
@@ -8,6 +9,7 @@ export const PANIC_LABEL: Record<PanicKind, string> = {
   bark: tr('to the bark', "all'abbaio"),
   thunder: tr('to the thunder', 'al tuono'),
   shot: tr('to the gunshot', 'allo sparo'),
+  bolt: tr('to the lightning', 'al fulmine'),
 };
 
 export const CUE_LABEL: Record<CueName, string> = {
@@ -94,7 +96,7 @@ export class Coach {
           }
         }
         ok = sp > 0.8 || (n > 0 && Math.hypot(cx / n - p.x, cz / n - p.z) < 2.5);
-      } else ok = sp > 2;
+      } else ok = sp > 2 || panicSettled(pr.ev.kind, pr.ev, p, sim.world, sim.cfg);
       if (ok) {
         pr.reacted = true;
         if (since > 1.3) this.add(`${tr('You reacted late', 'Hai reagito tardi')} ${PANIC_LABEL[pr.ev.kind]} (${since.toFixed(1)} s)`);

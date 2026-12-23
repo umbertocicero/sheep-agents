@@ -2,8 +2,8 @@ import type { Sheep, Simulation } from './simulation';
 
 /**
  * Temporale a tempo scaduto, da soli e online: a ondate i fulmini abbattono le pecore vere,
- * mai gli agenti, che restano sempre più scoperti. Finite le pecore vere c'è un ultimo
- * scontro a tempo: così la partita finisce sempre.
+ * mai gli agenti, che restano sempre più scoperti. Finite le pecore vere non c'è più limite di tempo:
+ * si va avanti finché resta un solo agente.
  */
 export class Storm {
   private started = false;
@@ -11,8 +11,10 @@ export class Storm {
   private nextBoltAt = 0;
   /** Fulmini ancora da scaricare nell'ondata in corso. */
   private pending = 0;
-  /** Fine dello scontro finale; null finché restano pecore vere. */
-  finalEnd: number | null = null;
+  /** Dove è caduto il primo fulmine dell'ondata: da lì il gregge scappa a cerchio. */
+  private center = { x: 0, z: 0 };
+  /** Le pecore vere sono finite: restano solo agenti. */
+  private showdown = false;
 
   /** Da chiamare a ogni tick, da quando il tempo è scaduto. */
   update(sim: Simulation): void {
@@ -29,22 +31,24 @@ export class Storm {
       this.nextWaveAt = sim.time + cfg.waveEvery;
       this.pending = cfg.perWave;
       this.nextBoltAt = sim.time;
-      sim.triggerPanic('thunder');
+      const { x, z } = sim.rng.pick(realSheep(sim));
+      this.center = { x, z };
+      sim.triggerPanic('bolt', x, z);
     }
     if (this.pending > 0 && now >= this.nextBoltAt) {
+      const { x, z } = this.center;
+      const far = (s: Sheep) => Math.hypot(s.x - x, s.z - z);
+      const near = realSheep(sim).sort((a, b) => far(a) - far(b));
+      // Il primo colpisce il centro; gli altri a caso lì attorno, o chi resta in piedi in mezzo sarebbe di certo un agente.
+      const pool = near.slice(0, this.pending === cfg.perWave ? 1 : cfg.pool);
       this.pending--;
       this.nextBoltAt += cfg.boltEvery;
-      const targets = realSheep(sim);
-      if (targets.length) sim.strike(sim.rng.pick(targets));
+      if (pool.length) sim.strike(sim.rng.pick(pool));
     }
-    if (this.finalEnd === null && realSheep(sim).length === 0) {
-      this.finalEnd = sim.time + cfg.finalTime;
-      sim.emit({ type: 'final', end: this.finalEnd });
+    if (!this.showdown && realSheep(sim).length === 0) {
+      this.showdown = true;
+      sim.emit({ type: 'final' });
     }
-  }
-
-  over(sim: Simulation): boolean {
-    return this.finalEnd !== null && sim.time >= this.finalEnd - 1e-9;
   }
 }
 

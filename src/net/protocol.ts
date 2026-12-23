@@ -115,9 +115,8 @@ export type ServerMessage =
   /**
    * `voices`: numero casuale, estraneo al seed, da cui ogni client ricava lo stesso belato per ogni pecora.
    * `damage`: colpi già presi da ogni oggetto, per chi entra o si ricollega a partita iniziata.
-   * `finalEnd`: fine dello scontro finale, se è già cominciato.
    */
-  | { t: 'match'; sheep: number | null; count: number; duration: number; voices?: number; damage?: number[]; finalEnd?: number | null }
+  | { t: 'match'; sheep: number | null; count: number; duration: number; voices?: number; damage?: number[] }
   | { t: 'ev'; time: number; e: SimEvent[] }
   /** Solo a chi è stato eliminato: gli agenti ancora in gioco e il colore del giocatore. */
   | { t: 'agents'; agents: { sheep: number; color: number }[] }
@@ -146,6 +145,8 @@ export interface SnapSheep {
   revealed: boolean;
   /** Vero solo da morto: si scopre che era un agente. */
   deadAgent: boolean;
+  /** Uccisa da un fulmine. */
+  scorched: boolean;
   aim: number;
   /** Fase del salto, 0..2. */
   jump: number;
@@ -188,7 +189,7 @@ export function encodeSnapshot(
     v.setInt8(o + 6, Math.round(s.headYaw * 50));
     v.setInt8(o + 7, Math.round(s.headPitch * 50));
     v.setUint8(o + 8,
-      (s.grazing ? 1 : 0) | (s.bleating ? 2 : 0) | (s.alive ? 4 : 0) | (s.revealed ? 8 : 0) | (!s.alive && deadAgent(s.id) ? 16 : 0));
+      (s.grazing ? 1 : 0) | (s.bleating ? 2 : 0) | (s.alive ? 4 : 0) | (s.revealed ? 8 : 0) | (!s.alive && deadAgent(s.id) ? 16 : 0) | (s.scorched ? 32 : 0));
     v.setUint8(o + 9, Math.round(s.aimProgress * 255));
     v.setUint8(o + 10, Math.round(s.jump * 127));
     v.setUint8(o + 11, Math.round(s.dance * 255));
@@ -223,7 +224,7 @@ export function decodeSnapshot(buf: ArrayBuffer): Snapshot | null {
       yaw: v.getInt16(o + 4, true) / 10000,
       headYaw: v.getInt8(o + 6) / 50,
       headPitch: v.getInt8(o + 7) / 50,
-      grazing: !!(f & 1), bleating: !!(f & 2), alive: !!(f & 4), revealed: !!(f & 8), deadAgent: !!(f & 16),
+      grazing: !!(f & 1), bleating: !!(f & 2), alive: !!(f & 4), revealed: !!(f & 8), deadAgent: !!(f & 16), scorched: !!(f & 32),
       aim: v.getUint8(o + 9) / 255, jump: v.getUint8(o + 10) / 127, dance: v.getUint8(o + 11) / 255,
     });
   }

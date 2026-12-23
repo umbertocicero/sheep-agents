@@ -407,7 +407,6 @@ export class Room {
     const sim = this.sim!;
     this.send(p, {
       t: 'match', sheep: p.sheep, count: sim.sheep.length, duration: sim.mode.duration, voices: this.voices, damage: sim.world.damage,
-      finalEnd: (sim.mode as OnlineMode).storm.finalEnd,
     });
   }
 

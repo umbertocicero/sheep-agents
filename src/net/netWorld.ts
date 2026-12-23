@@ -91,6 +91,7 @@ export class NetWorld implements SimView {
       s.bleatUntil = now.bleating ? this.time + 0.1 : 0;
       if (s.alive && !now.alive) s.deathTime = this.time;
       s.alive = now.alive;
+      s.scorched = now.scorched;
       this.revealed[s.id] = now.revealed;
       const aim = lerp(p.aim, q.aim, k) * this.cfg.agent.drawTime;
       if (now.revealed || now.deadAgent || aim > 0) {

@@ -490,3 +490,19 @@ export function shadowGeometry(): THREE.BufferGeometry {
   g.scale(1, 1, 1.35);
   return g;
 }
+
+/** La stessa lana con chiazze di fumo, dappertutto: da morte le pecore stanno a pancia in su. */
+export function sootyGeometry(geo: THREE.BufferGeometry): THREE.BufferGeometry {
+  const out = geo.clone();
+  const pos = out.getAttribute('position');
+  const col = out.getAttribute('color');
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const blot = Math.sin(x * 6.1 + z * 2.3) + Math.sin(z * 5.3 - y * 4.1 + 1.7) + Math.sin(y * 6.7 + x * 3.1 + 0.6);
+    const k = 1 - 0.68 * THREE.MathUtils.smoothstep(blot, -0.2, 1.3);
+    col.setXYZ(i, col.getX(i) * k, col.getY(i) * k * 0.98, col.getZ(i) * k * 0.95);
+  }
+  return out;
+}

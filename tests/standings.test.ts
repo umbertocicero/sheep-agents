@@ -25,10 +25,4 @@ describe('classifica finale', () => {
     expect(winReason('last-standing', [last, agent('Leo', { kills: 2 })])).toBe('Bea is the last agent alive, so they win, even with fewer points.');
     expect(winReason('last-standing', [last, agent('Leo')])).not.toContain('fewer');
   });
-
-  it('a tempo scaduto dice che contano i punti dei vivi', () => {
-    const w = agent('Bea', { alive: true, kills: 2, innocent: 3, winner: true });
-    expect(winReason('timeout-points', [w, agent('Leo', { alive: true })])).toContain('Bea has the most points');
-    expect(winReason('timeout-points', [w, agent('Leo', { alive: true, kills: 1 })])).toContain('most agents eliminated');
-  });
 });

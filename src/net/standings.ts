@@ -26,20 +26,12 @@ export function sortStandings<T extends Standing>(list: readonly T[]): T[] {
 /** Perché ha vinto chi ha vinto: chi ha più punti può perdere, e va detto. */
 export function winReason(reason: EndReason, agents: readonly Standing[]): string {
   const w = agents.find((a) => a.winner);
-  if (reason === 'all-dead') return tr('No agents left alive: nobody wins.', 'Nessun agente è rimasto vivo: non vince nessuno.');
-  if (reason === 'timeout-draw' || !w) return tr('Time is up: the agents still alive are tied.', 'Tempo scaduto: gli agenti ancora vivi sono in parità.');
+  if (reason === 'all-dead' || !w) return tr('No agents left alive: nobody wins.', 'Nessun agente è rimasto vivo: non vince nessuno.');
   const beaten = agents.some((a) => points(a) > points(w));
-  if (reason === 'last-standing') {
-    const even = beaten ? tr(', even with fewer points', ', anche con meno punti') : '';
-    return w.you
-      ? tr(`You are the last agent alive, so you win${even}.`, `Sei l’ultimo agente vivo: vinci tu${even}.`)
-      : tr(`${w.name} is the last agent alive, so they win${even}.`, `${w.name} è l’ultimo agente vivo: vince${even}.`);
-  }
-  const tied = agents.some((a) => a !== w && inPlay(a) && points(a) === points(w));
-  const most = tied ? tr('most agents eliminated', 'più agenti eliminati, a pari punti') : tr('the most points', 'più punti');
+  const even = beaten ? tr(', even with fewer points', ', anche con meno punti') : '';
   return w.you
-    ? tr(`Time is up: among the agents still alive, you have ${most}.`, `Tempo scaduto: tra gli agenti ancora vivi, tu hai ${most}.`)
-    : tr(`Time is up: among the agents still alive, ${w.name} has ${most}.`, `Tempo scaduto: tra gli agenti ancora vivi, ${w.name} ha ${most}.`);
+    ? tr(`You are the last agent alive, so you win${even}.`, `Sei l’ultimo agente vivo: vinci tu${even}.`)
+    : tr(`${w.name} is the last agent alive, so they win${even}.`, `${w.name} è l’ultimo agente vivo: vince${even}.`);
 }
 
 const CUP = `
