@@ -200,18 +200,19 @@ export class Sfx {
     trem.stop(t + dur + 0.05);
   }
 
-  /** Tre «bau», mai due uguali di fila. */
-  bark(x: number, z: number): void {
+  /** Tre «bau», mai due uguali di fila; uno solo per un falso allarme. */
+  bark(x: number, z: number, barks: number = BARK_BEATS.length): void {
+    const beats = BARK_BEATS.slice(0, barks);
     const ctx = this.ctx;
     if (!ctx) return;
     this.hush();
     const ready = this.barks.filter((b) => b !== null);
     if (!ready.length) {
-      this.synthBark(ctx, x, z);
+      this.synthBark(ctx, x, z, beats);
       return;
     }
     const first = Math.floor(Math.random() * ready.length);
-    BARK_BEATS.forEach((at, i) => {
+    beats.forEach((at, i) => {
       const out = this.out(x, z, BARK_GAIN, 14);
       if (!out) return;
       const src = ctx.createBufferSource();
@@ -230,8 +231,8 @@ export class Sfx {
   }
 
   /** Riserva se le registrazioni non sono disponibili. */
-  private synthBark(ctx: AudioContext, x: number, z: number): void {
-    for (const at of BARK_BEATS) {
+  private synthBark(ctx: AudioContext, x: number, z: number, beats: readonly number[]): void {
+    for (const at of beats) {
       const out = this.out(x, z, 1.2, 30);
       if (!out) return;
       const t = ctx.currentTime + at;
@@ -263,8 +264,9 @@ export class Sfx {
     }
   }
 
-  thunder(): void {
-    const out = this.out(null, null, 1.3);
+  /** `far`: solo un brontolio lontano, senza lo schianto. */
+  thunder(far = false): void {
+    const out = this.out(null, null, far ? 0.5 : 1.3);
     if (!out) return;
     const ctx = this.ctx!;
     const t = ctx.currentTime;
@@ -273,7 +275,7 @@ export class Sfx {
     hp.type = 'highpass';
     hp.frequency.value = 1500;
     const ce = ctx.createGain();
-    ce.gain.setValueAtTime(0.5, t);
+    ce.gain.setValueAtTime(far ? 0.001 : 0.5, t);
     ce.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
     crack.connect(hp).connect(ce).connect(out);
     crack.start(t);
@@ -315,16 +317,17 @@ export class Sfx {
     crack.stop(t + 0.75);
   }
 
-  shot(x: number, z: number): void {
-    this.music.alarm();
-    const out = this.out(x, z, 1.6, 25);
+  /** `far`: un colpo sordo in lontananza (falso allarme). La musica non si fa tesa. */
+  shot(x: number, z: number, far = false): void {
+    if (!far) this.music.alarm();
+    const out = this.out(x, z, far ? 0.9 : 1.6, 25);
     if (!out) return;
     const ctx = this.ctx!;
     const t = ctx.currentTime;
     const n = this.noiseSrc();
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(6000, t);
+    lp.frequency.setValueAtTime(far ? 900 : 6000, t);
     lp.frequency.exponentialRampToValueAtTime(300, t + 0.35);
     const g = ctx.createGain();
     g.gain.setValueAtTime(1.4, t);

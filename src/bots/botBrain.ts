@@ -1,8 +1,9 @@
 import type { BotDifficulty, Config } from '../config';
-import { CalmBrain, newPanicMemory, panicDesire, panicSettled, type PanicMemory } from '../sim/behavior';
+import { CalmBrain, newPanicMemory, keepsFleeing, panicDesire, panicSettled, type PanicMemory } from '../sim/behavior';
 import { clamp, wrapAngle, yawOf, type Vec2 } from '../sim/math';
+import { PanicTrack } from '../sim/panicTrack';
 import { Rng } from '../sim/rng';
-import { PANIC_KINDS, emptyCommand, type BotView, type Command, type PanicKind, type PublicSheep } from '../sim/types';
+import { PANIC_KINDS, emptyCommand, type BotView, type Command, type HeardSound, type PanicKind, type PublicSheep } from '../sim/types';
 import { newSteer, type World } from '../sim/world';
 import { chooseShotResponse, guessOrigin, type ShotPlan } from './shotPlan';
 
@@ -30,6 +31,11 @@ interface BotPanic {
   z: number;
   heardAt: number;
   reactAt: number;
+  /** Falso allarme: quando smette, o null se scappa davvero. */
+  until: number | null;
+  /** Falso allarme: alza solo la testa. */
+  look: boolean;
+  faint: boolean;
   ignore: boolean;
   mem: PanicMemory;
 }
@@ -42,7 +48,7 @@ export class BotBrain {
   readonly sus = new Map<number, SuspicionRecord>();
   private readonly calm: CalmBrain;
   private panic: BotPanic | null = null;
-  private lastPanicHeard = -99;
+  private readonly track: PanicTrack;
   private nextSense = 0;
   private aimTarget: number | null = null;
   private engageAt = 0;
@@ -78,6 +84,7 @@ export class BotBrain {
     this.cooldownUntil = this.warmupUntil;
     this.lastShot = this.warmupUntil;
     this.boldness = rng.next();
+    this.track = new PanicTrack(cfg);
   }
 
   private record(id: number): SuspicionRecord {
@@ -159,12 +166,14 @@ export class BotBrain {
         ? visibleAlive.reduce((acc, v) => acc + Math.hypot(v.vx, v.vz), 0) / visibleAlive.length
         : 0;
       const elapsed = now - p.heardAt;
-      if ((elapsed > 4 && avgSpeed < 1.0) || elapsed > 9) {
+      if (p.until !== null ? now > p.until : (elapsed > 4 && avgSpeed < 1.0) || elapsed > 9) {
         this.panic = null;
         this.calm.reset(now, 'idle');
       } else {
         const centroid = this.centroid(self, visibleAlive, this.cfg.panic.compactRadius);
-        const des = panicDesire(p.act, p, self, now, this.world, centroid, p.mem, this.rng, this.cfg);
+        const des = p.look
+          ? { vx: 0, vz: 0, look: p }
+          : panicDesire(p.act, p, self, now, this.world, centroid, p.mem, this.rng, this.cfg);
         this.applyVelocity(cmd, des.vx, des.vz);
         cmd.lookYaw = des.look ? yawOf(des.look.x - self.x, des.look.z - self.z) : self.yaw;
         cmd.lookPitch = this.cfg.panic.headPitch;
@@ -381,15 +390,23 @@ export class BotBrain {
 
   private hear(view: BotView): void {
     for (const h of view.heard) {
+      this.track.hear(h.faint, view.now);
+      if (h.faint) {
+        this.hearFaint(h, view.now);
+        continue;
+      }
       if (h.kind === 'shot') this.plan = h.fromSelf ? null : this.planFor(view, h);
       // Passato lo spavento riprende la caccia.
       else if (this.plan?.choice === 'stalk') this.plan.until += this.cfg.panic.durationMax;
       else this.plan = null;
-      this.lastPanicHeard = view.now;
       if (h.kind === 'shot') {
         this.endTruce(h, view.now);
         this.lastShot = Math.max(this.warmupUntil, view.now);
       }
+      // Con due spaventi insieme fa come le pecore: a volte continua a seguire il primo.
+      const old = this.panic;
+      if (old && !old.faint && !old.ignore && !h.fromSelf && view.now - old.heardAt < this.cfg.panic.durationMin
+        && keepsFleeing(old, h, view.self, this.rng, this.cfg)) continue;
       const d = this.d;
       let act: PanicKind = h.kind;
       let ignore = false;
@@ -403,9 +420,23 @@ export class BotBrain {
       }
       this.panic = {
         kind: h.kind, act, x: h.x, z: h.z, heardAt: view.now, reactAt: view.now + delay, ignore,
-        mem: newPanicMemory(this.rng, this.cfg),
+        until: null, look: false, faint: false, mem: newPanicMemory(this.rng, this.cfg),
       };
     }
+  }
+
+  /** Falso allarme: scatta, alza la testa o lascia perdere come le pecore. Se ci casca scappa davvero, e si nota. */
+  private hearFaint(h: HeardSound, now: number): void {
+    if (this.panic && !this.panic.faint) return;
+    const e = this.cfg.panic.events;
+    const reactAt = now + this.rng.range(this.d.reactMin, this.d.reactMax);
+    const fooled = this.rng.chance(this.d.wrongReactChance);
+    const r = fooled ? 0 : this.rng.next();
+    this.panic = {
+      kind: h.kind, act: h.kind, x: h.x, z: h.z, heardAt: now, reactAt, faint: true,
+      until: fooled ? null : Math.max(reactAt + 0.3, now + this.rng.range(e.faintMin, e.faintMax) + e.faintCalm * 0.75),
+      look: r >= e.faintRun, ignore: r >= e.faintRun + e.faintLook, mem: newPanicMemory(this.rng, this.cfg),
+    };
   }
 
   /** Sente uno sparo altrui e decide: mimetizzarsi (null), indagare o rincorrere. */
@@ -479,6 +510,8 @@ export class BotBrain {
     }
     const meanSpeed = Math.hypot(mx, mz);
     const p = this.panic;
+    const mixed = this.track.mixed(now);
+    const sinceFright = this.track.since(now);
     const sincePanic = p ? now - p.heardAt : Infinity;
     const stareCos = Math.cos((c.stareAngleDeg * Math.PI) / 180);
 
@@ -501,7 +534,8 @@ export class BotBrain {
         rec.certainAt = now;
         rec.value = Math.max(rec.value, 150);
       }
-      const inPanicWindow = p !== null && sincePanic > c.panicWindowStart && sincePanic < c.panicWindowEnd;
+      // Con due spaventi insieme, o dopo un falso allarme, non c'è un modo giusto di scappare.
+      const inPanicWindow = p !== null && !p.faint && !mixed && sincePanic > c.panicWindowStart && sincePanic < c.panicWindowEnd;
       // Le pecore ferme per motivi "legittimi" (già al fienile, o lontane dal fulmine) non sono indizi.
       const arrived = p !== null && panicSettled(p.kind, p, v, this.world, this.cfg);
       if (inPanicWindow && p.kind !== 'bark' && !arrived) {
@@ -519,7 +553,7 @@ export class BotBrain {
           if (od > 4 && (v.vx * ox + v.vz * oz) / (sp * od) > 0.8) add(rec, 'wrongPanic', c.wrongPanic);
         }
       }
-      if (now - this.lastPanicHeard > c.calmAfterPanic && sp > c.runningSpeed) add(rec, 'calmRun', c.calmRunning);
+      if (sinceFright > c.calmAfterPanic && sp > c.runningSpeed) add(rec, 'calmRun', c.calmRunning);
 
       if (v.jump > 0) add(rec, 'jump', c.jumping);
       if (v.dance > 0) add(rec, 'dance', c.dancing);
@@ -542,13 +576,13 @@ export class BotBrain {
         if (d < nearest) nearest = d;
       }
       if (nearest <= c.isolationDist) rec.aloneT = 0;
-      else if (now - this.lastPanicHeard > c.isolationAfterPanic) {
+      else if (sinceFright > c.isolationAfterPanic) {
         rec.aloneT += dtSense;
         add(rec, 'isolated', (rec.aloneT > c.isolationLongTime ? c.isolationLong : c.isolation) * this.d.isolationWeight);
       }
 
       // Movimento continuo innaturale
-      if (sp > c.walkingSpeed && !(p && sincePanic < 9)) rec.moveT += dtSense;
+      if (sp > c.walkingSpeed && !(p && !p.faint && sincePanic < 9)) rec.moveT += dtSense;
       else rec.moveT = 0;
       if (rec.moveT > c.nonstopTime) add(rec, 'nonstop', c.nonstopMove);
     }
@@ -627,7 +661,7 @@ export class BotBrain {
       if (this.covered(self, v, vs)) continue;
       const score = certain ? 1000 - dist : rec.value;
       if (!certain && rec.value < threshold) continue;
-      if (!certain && this.d.waitForPanic && now - this.lastPanicHeard > 6 && rec.value < threshold + 25 * (1 - this.restlessness(now))) continue;
+      if (!certain && this.d.waitForPanic && this.track.since(now) > 6 && rec.value < threshold + 25 * (1 - this.restlessness(now))) continue;
       if (score > bestScore) {
         bestScore = score;
         best = v;

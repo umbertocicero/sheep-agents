@@ -498,6 +498,10 @@ body:not(.pc) #tell {
   stroke-linejoin: round;
 }
 
+#hints .bark path {
+  fill: #fff;
+}
+
 /* Da che parte sta il gregge quando non si vede. La posizione la dà flockArrow.ts. */
 #flock {
   position: absolute;

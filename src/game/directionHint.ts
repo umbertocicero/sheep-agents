@@ -13,7 +13,8 @@ const MAX = 3;
 const SHAPE = '<svg viewBox="-110 -110 220 220" aria-hidden="true"><path d="M-36-93Q0-122 36-93Q0-104-36-93Z"/></svg>';
 
 interface Hint {
-  shooter: number;
+  source: number;
+  faint: boolean;
   x: number;
   z: number;
   t: number;
@@ -33,27 +34,35 @@ export function bearing(x: number, z: number, px: number, pz: number, yaw: numbe
 }
 
 /**
- * Lunetta attorno al centro dello schermo che indica da dove è partito uno sparo altrui.
+ * Lunetta attorno al centro dello schermo che indica da dove arriva un rumore: gialla per gli spari
+ * altrui, bianca per l'abbaio, pallida per un falso allarme.
  * Dice solo la direzione, come già fa il suono, e resta giusta se intanto si gira lo sguardo.
  */
 export class DirectionHints {
   private readonly hints: Hint[] = [];
+  private noises = 0;
 
   constructor(private readonly root: HTMLElement) {
     root.replaceChildren();
   }
 
-  /** `shooter`: chi ha sparato, -1 se il colpo viene da fuori dal recinto. */
-  add(shooter: number, x: number, z: number): void {
+  /** Rumore che non viene da un agente. Ognuno ha la sua lunetta: due insieme si vedono entrambi. */
+  noise(kind: 'bark' | 'shot', x: number, z: number, faint: boolean): void {
+    this.add(-1 - this.noises++, x, z, kind === 'bark' ? 'bark' : '', faint);
+  }
+
+  /** `source`: chi ha sparato, negativo se il rumore non viene da un agente. */
+  add(source: number, x: number, z: number, look = '', faint = false): void {
     // Chi spara di nuovo aggiorna la sua lunetta.
-    const old = this.hints.findIndex((h) => h.shooter === shooter);
+    const old = this.hints.findIndex((h) => h.source === source);
     if (old >= 0) this.drop(old);
     else if (this.hints.length >= MAX) this.drop(0);
     const el = document.createElement('div');
+    el.className = look;
     el.innerHTML = SHAPE;
     el.style.opacity = '0';
     this.root.append(el);
-    this.hints.push({ shooter, x, z, t: 0, el });
+    this.hints.push({ source, faint, x, z, t: 0, el });
   }
 
   /** (px, pz) è la propria pecora, o il punto guardato da chi osserva. */
@@ -66,7 +75,7 @@ export class DirectionHints {
         continue;
       }
       const near = 1 - 0.45 * clamp(Math.hypot(h.x - px, h.z - pz) / FAR, 0, 1);
-      h.el.style.opacity = (near * clamp((LIFE - h.t) / (LIFE - HOLD), 0, 1)).toFixed(3);
+      h.el.style.opacity = ((h.faint ? 0.55 : 1) * near * clamp((LIFE - h.t) / (LIFE - HOLD), 0, 1)).toFixed(3);
       h.el.style.setProperty('--a', `${bearing(h.x, h.z, px, pz, yaw).toFixed(3)}rad`);
     }
   }

@@ -237,7 +237,7 @@ export class Match {
         for (const e of events) this.finale.note(e, this.sim.time);
         this.coach.tick();
         if (p.alive) {
-          for (const e of events) if (e.type === 'panic') this.suspicion.onPanic(e.kind, e.x, e.z, this.sim.time);
+          for (const e of events) if (e.type === 'panic') this.suspicion.onPanic(e.kind, e.x, e.z, this.sim.time, e.faint);
           this.tell = this.suspicion.tick(this.sim.dt, this.sim.time, this.sim.toPublic(p), this.sim.sheep,
             p.agent!.aimT > 0 || this.sim.onlyAgents);
         }
@@ -274,7 +274,7 @@ export class Match {
       switch (e.type) {
         case 'panic':
           this.coach.onPanic(this.sim.panic!);
-          playPanic(this.sfx, this.renderer, this.hints, e.kind, e.x, e.z, e.fromAgent);
+          playPanic(this.sfx, this.renderer, this.hints, e);
           break;
         case 'bleat':
           this.sfx.bleat(e.x, e.z, e.id, this.voices[e.id]);
@@ -416,12 +416,12 @@ export class Match {
     if (!this.finale.begin(best ? { id: result.winnerId!, name: best.name, you: best.you } : null, end)) setTimeout(end, 1200);
   }
 
-  forcePanic(kind: PanicKind): void {
+  forcePanic(kind: PanicKind, faint = false): void {
     if (kind === 'bark' && !this.sim.dog.alive) return;
-    this.sim.triggerPanic(kind);
-    this.coach.onPanic(this.sim.panic!);
-    this.suspicion.onPanic(kind, this.sim.panic!.x, this.sim.panic!.z, this.sim.time);
-    playPanic(this.sfx, this.renderer, this.hints, kind, this.sim.panic!.x, this.sim.panic!.z, null);
+    const ev = this.sim.triggerPanic(kind, undefined, undefined, null, faint);
+    this.coach.onPanic(ev);
+    this.suspicion.onPanic(kind, ev.x, ev.z, this.sim.time, faint);
+    playPanic(this.sfx, this.renderer, this.hints, ev);
   }
 
   debugInfo(): string {

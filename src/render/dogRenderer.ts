@@ -111,10 +111,10 @@ function tailGeometry(): THREE.BufferGeometry {
 }
 
 /** Quanto è spalancata la bocca `t` secondi dopo l'inizio di un abbaio: un colpo per ogni «bau». */
-export function barkOpen(t: number): number {
+export function barkOpen(t: number, barks: number = BARK_BEATS.length): number {
   if (t < 0 || t > BARK_TIME) return 0;
   let k = 0;
-  for (const b of BARK_BEATS) k = Math.max(k, 1 - Math.abs(t - b - 0.1) / 0.13);
+  for (const b of BARK_BEATS.slice(0, barks)) k = Math.max(k, 1 - Math.abs(t - b - 0.1) / 0.13);
   return k;
 }
 
@@ -199,7 +199,7 @@ export class DogRenderer {
     this.wag += dt * (dog.alive ? 11 : 0);
     const t = dog.alive ? -1 : Math.max(0, now - dog.deathTime);
     const fall = clamp(t / 0.45, 0, 1);
-    const open = dog.alive ? barkOpen(now - dog.barkAt) : 0;
+    const open = dog.alive ? barkOpen(now - dog.barkAt, dog.barks) : 0;
 
     // Da morto si ribalta a zampe all'aria, come le pecore.
     const hop = Math.abs(Math.sin(this.phase)) * 0.05 * move + open * 0.06 + Math.sin(fall * Math.PI) * 0.6 + Math.abs(Math.sin(this.phase)) * 0.018 * pivot;

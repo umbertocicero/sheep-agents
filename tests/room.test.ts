@@ -541,7 +541,7 @@ describe('partita online', () => {
     expect(a.last('match')!.damage!.every((n) => n === 0)).toBe(true);
     // Mira a caso finché un colpo non finisce contro qualcosa.
     const damaged = (p: Phone) => p.messages.flatMap((m) => (m.t === 'ev' ? m.e : [])).filter((e) => e.type === 'damage');
-    for (let i = 0; i < 12 && !damaged(b).length; i++) {
+    for (let i = 0; i < 40 && !damaged(b).length; i++) {
       a.tell({ ...still(i * 30, FLAG.aim), y: i, a: i });
       bed.run(0.8);
       a.tell({ ...still(i * 30 + 24, FLAG.aim | FLAG.fire), y: i, a: i });

@@ -12,7 +12,7 @@ const MAX_DELAY = 0.3;
 /** Il pascolo visto dal client: interpola le istantanee del server con un piccolo ritardo. */
 export class NetWorld implements SimView {
   readonly sheep: SheepView[] = [];
-  readonly dog: DogView = { x: 0, z: 0, px: 0, pz: 0, yaw: 0, pyaw: 0, vx: 0, vz: 0, alive: true, deathTime: -1, barkAt: -99 };
+  readonly dog: DogView = { x: 0, z: 0, px: 0, pz: 0, yaw: 0, pyaw: 0, vx: 0, vz: 0, alive: true, deathTime: -1, barkAt: -99, barks: 3 };
   private barking = false;
   /** Istante di simulazione mostrato a schermo. */
   time = 0;
@@ -111,6 +111,7 @@ export class NetWorld implements SimView {
     const now = k < 0.5 ? p : q;
     if (now.barking && !this.barking) d.barkAt = this.time;
     this.barking = now.barking;
+    d.barks = now.barks;
     if (d.alive && !now.alive) d.deathTime = this.time;
     d.alive = now.alive;
   }
