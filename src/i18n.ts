@@ -29,6 +29,7 @@ export function tr(en: string, it: string): string {
 export const PAGE_IT: Readonly<Record<string, string>> = {
   'Agents': 'Agenti',
   'Pause': 'Pausa',
+  'Tap to skip': 'Tocca per saltare',
   'Agents and points': 'Agenti e punti',
   'SHOOT': 'SPARA',
   'Click': 'Clic',

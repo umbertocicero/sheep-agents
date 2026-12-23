@@ -126,6 +126,7 @@ for (const b of Array.from(document.querySelectorAll<HTMLElement>('#difficulty b
 
 function goMenu(): void {
   state = 'menu';
+  match?.stop();
   match = null;
   input.enabled = false;
   input.reset();

@@ -3,7 +3,8 @@ import type { Sfx } from '../audio/sfx';
 import { CONFIG, cloneConfig, type Config } from '../config';
 import { HeadLook } from '../game/headLook';
 import { agentDownText, innocentText } from '../game/texts';
-import { paintHud, playDamage, playDogDown, playLanding, playPanic, playShot, playStorm, type Hud } from '../game/hud';
+import { Finale } from '../game/finale';
+import { paintHud, playDamage, playDogDown, playDown, playLanding, playPanic, playShot, playStorm, type Hud } from '../game/hud';
 import { DirectionHints } from '../game/directionHint';
 import { Spectator } from '../game/spectator';
 import { Trigger } from '../game/trigger';
@@ -58,6 +59,9 @@ export class OnlineMatch {
   private readonly trigger = new Trigger(CONFIG.agent.fireCooldown);
   private readonly hints: DirectionHints;
   private readonly spectator: Spectator;
+  private readonly finale: Finale;
+  /** Partita finita: chi ha vinto e cosa fare dopo il finale. */
+  private ending: { winner: { id: number; name: string; you: boolean } | null; done: () => void; until: number } | null = null;
   private frames = 0;
   private fpsT = 0;
   showFps = false;
@@ -90,6 +94,7 @@ export class OnlineMatch {
     renderer.sheep.showAgents = false;
     renderer.rig.pitch = this.cfg.camera.pitch;
     this.spectator = new Spectator(this.cfg, renderer.rig);
+    this.finale = new Finale(this.cfg, this.world, renderer, sfx);
     if (sheepId === null) this.toast(tr("Match in progress: you're in the next one", 'Partita in corso: giochi la prossima'), 4);
   }
 
@@ -144,6 +149,27 @@ export class OnlineMatch {
   syncDamage(damage: readonly number[]): void {
     damage.forEach((hits, prop) => this.world.setHits(prop, hits));
     this.renderer.env.breakables.reset(this.world);
+  }
+
+  /** Il server ha chiuso la partita. Prima si finisce di vedere ciò che è successo, poi parte il finale. */
+  end(winner: { id: number; name: string; you: boolean } | null, done: () => void): void {
+    this.ending = { winner, done, until: performance.now() + 600 };
+  }
+
+  stop(): void {
+    this.finale.close();
+  }
+
+  /** Ciò che si vede è in ritardo sul server: l'ultimo colpo va aspettato. */
+  private tryFinale(): void {
+    const e = this.ending;
+    if (!e) return;
+    const late = performance.now() >= e.until;
+    if (this.view.time < this.view.latest!.time && !late) return;
+    if (late) this.playEvents(Infinity);
+    this.ending = null;
+    this.finale.record(this.view);
+    if (!this.finale.begin(e.winner, e.done)) setTimeout(e.done, 1200);
   }
 
   private step(): void {
@@ -229,6 +255,12 @@ export class OnlineMatch {
 
   frame(dt: number, inputOn: boolean): void {
     this.wall += dt;
+    if (this.finale.active) {
+      this.input.consumeLook();
+      this.finale.frame();
+      this.sfx.tick(this.wall);
+      return;
+    }
     this.frames++;
     this.fpsT += dt;
     if (this.fpsT >= 0.5) {
@@ -280,6 +312,7 @@ export class OnlineMatch {
       }
       if (mine.agent) mine.agent.aimT = this.aimT;
     }
+    this.finale.record(this.view);
     this.playEvents();
     const storm = latest.time >= this.duration;
     this.renderer.stormy = storm;
@@ -290,7 +323,7 @@ export class OnlineMatch {
     } else {
       if (!this.spectator.active) {
         this.input.reset();
-        this.spectator.begin(mine);
+        this.spectator.begin(mine, mine ? () => this.renderer.sheep.position(mine.id) : undefined);
       }
       if (this.agents) this.renderer.sheep.marks = this.agents;
       const on = inputOn ? 1 : 0;
@@ -315,12 +348,14 @@ export class OnlineMatch {
       this.hud.toast.classList.remove('on');
       this.toastUntil = 0;
     }
+    this.tryFinale();
   }
 
-  private playEvents(): void {
+  private playEvents(until = this.view.time): void {
     const fx = this.renderer.fx;
-    while (this.events.length && this.events[0].time <= this.view.time) {
+    while (this.events.length && this.events[0].time <= until) {
       const { e } = this.events.shift()!;
+      this.finale.note(e, this.view.time);
       switch (e.type) {
         case 'panic':
           playPanic(this.sfx, this.renderer, this.hints, e.kind, e.x, e.z, e.fromAgent);
@@ -361,8 +396,7 @@ export class OnlineMatch {
           playStorm(this.sfx, this.renderer, e, (msg) => this.toast(msg, 4));
           break;
         case 'eliminated':
-          fx.woolPuff(e.x, e.z, 26, 0.9, 1.2);
-          this.sfx.poof(e.x, e.z);
+          playDown(this.sfx, this.renderer, e);
           if (e.id === this.sheepId) this.toast(tr("You're out! Now you're watching", 'Sei stato eliminato! Ora guardi la partita'), 4);
           else if (e.wasAgent) this.toast(agentDownText(e.by === this.sheepId), 2.2);
           else if (e.by === this.sheepId) this.toast(`${innocentText()}, ${tr('revealed +5 s', 'rivelato +5 s')}`, 2.6);
