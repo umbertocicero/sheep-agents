@@ -6,6 +6,8 @@ export default defineConfig({
   build: {
     target: 'es2020',
     chunkSizeWarningLimit: 1200,
+    // `index` deve chiamarsi così: `versionIn` legge la versione dal nome del file.
+    rollupOptions: { input: { index: 'index.html', panel: 'panel.html' } },
   },
   test: {
     include: ['tests/**/*.test.ts'],

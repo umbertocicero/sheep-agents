@@ -79,4 +79,8 @@ Il resto della configurazione è in `wrangler.jsonc`. In locale: `npm run online
 - In partita chi non dà segni di vita per 3 secondi lampeggia nell'elenco dei giocatori, e la sua pecora si muove come una vera. Ha 30 secondi per tornare e riprenderla; poi esce dalla partita e la sua pecora torna una pecora vera.
 - Una stanza inattiva si cancella dopo circa 30 minuti.
 
+**Pannello di controllo**
+
+Su `https://sheep-agents.<nome>.workers.dev/panel` si vede chi è collegato, com'è andata ogni partita e quali mosse si usano. È chiuso finché non si imposta la chiave: Cloudflare → `sheep-agents` → *Settings → Variables and Secrets* → segreto `PANEL_KEY`, una frase lunga a caso. Le anteprime delle PR non hanno la chiave, quindi lì resta chiuso. Con «Apri simulazioni…» gli stessi grafici mostrano un file di partite simulate.
+
 **Prova automatica:** `npm run online` in un terminale, poi `npm i --no-save playwright && npx playwright install chromium && node scripts/prova-online.mjs`. Su GitHub la esegue il workflow *Verifica*.
