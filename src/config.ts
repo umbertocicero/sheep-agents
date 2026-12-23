@@ -81,6 +81,10 @@ export const CONFIG = {
     crowd: 4,
     crowdRange: 2.6,
     runSpeed: 5.4,
+    /** Quanto gira in fretta su sé stesso, da fermo e in movimento, e quanto in fretta ci arriva (rad/s, rad/s²). */
+    standTurn: 2.4,
+    runTurn: 6.5,
+    turnAccel: 28,
     /** Dopo l'abbaio raduna il gregge: gli corre attorno a questa distanza dalla pecora più vicina (m). */
     herdDistance: 1.7,
     herdSpeed: 4.4,

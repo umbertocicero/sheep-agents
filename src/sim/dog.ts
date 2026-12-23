@@ -1,5 +1,5 @@
 import type { Config } from '../config';
-import { approachAngle, clamp, lerp, yawOf, type Vec2 } from './math';
+import { approach, clamp, lerp, wrapAngle, yawOf, type Vec2 } from './math';
 import type { Rng } from './rng';
 import type { TargetShape } from './shot';
 import type { World } from './world';
@@ -53,6 +53,9 @@ export class Dog implements DogView {
   /** Entro quando arrivare (altrimenti cambia meta) o fino a quando stare fermo. */
   private until: number;
   private resting = true;
+  /** Velocità con cui sta girando (rad/s), e se da fermo si sta voltando verso il gregge. */
+  private spin = 0;
+  private turning = false;
   /** Verso del giro attorno al gregge. */
   private side: number;
   /** Fino a quando raduna il gregge. */
@@ -160,6 +163,13 @@ export class Dog implements DogView {
       const v = c.speed / (Math.hypot(dx, dz) || 1);
       [wx, wz] = this.world.avoid(this.x, this.z, dx * v, dz * v, this.gap.x, this.gap.z);
     }
+    // Prima si volta, poi parte: chi scappa, sguscia via o ha una pecora addosso mentre raduna non aspetta.
+    const wants = Math.hypot(wx, wz) > 0.1;
+    if (wants && !this.gap && crowd < (herding ? 1 : c.crowd)) {
+      const k = clamp(Math.cos(wrapAngle(yawOf(wx, wz) - this.yaw)), 0.12, 1);
+      wx *= k;
+      wz *= k;
+    }
     const ex = wx - this.vx;
     const ez = wz - this.vz;
     const step = Math.min(1, (c.accel * dt) / (Math.hypot(ex, ez) || 1));
@@ -198,9 +208,13 @@ export class Dog implements DogView {
       this.vz /= over;
     }
 
-    const going = Math.hypot(this.vx, this.vz) > 0.4;
-    const look = going ? yawOf(this.vx, this.vz) : yawOf(mid.x - this.x, mid.z - this.z);
-    this.yaw = approachAngle(this.yaw, look, (going ? 7 : 3.5) * dt);
+    const look = wants ? yawOf(wx, wz) : yawOf(mid.x - this.x, mid.z - this.z);
+    const off = wrapAngle(look - this.yaw);
+    // Da fermo si volta con un giro solo, quando il gregge si è spostato abbastanza: non insegue ogni passo.
+    this.turning = !wants && Math.abs(off) > (this.turning ? 0.08 : 0.6);
+    const max = wants ? c.runTurn : this.turning ? c.standTurn : 0;
+    this.spin = approach(this.spin, clamp(off * 6, -max, max), c.turnAccel * dt);
+    this.yaw = wrapAngle(this.yaw + this.spin * dt);
   }
 
   /** Il posto più vicino senza pecore attorno. */
