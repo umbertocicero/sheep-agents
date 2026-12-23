@@ -1,6 +1,6 @@
 import { bleatVoices } from '../audio/bleats';
 import type { Sfx } from '../audio/sfx';
-import { BotBrain } from '../bots/botBrain';
+import { createBots, type BotBrain } from '../bots/botBrain';
 import { CONFIG, cloneConfig, type Config, type Difficulty } from '../config';
 import { tr } from '../i18n';
 import type { Input } from '../input/input';
@@ -107,9 +107,7 @@ export class Match {
       mode: this.mode,
     });
     const diff = this.cfg.bots.difficulty[difficulty];
-    this.bots = this.sim.agentIds
-      .filter((id) => id !== this.sim.playerId)
-      .map((id, i) => new BotBrain(id, diff, new Rng(deriveSeed(seed, 1000 + i)), this.cfg, this.sim.world));
+    this.bots = createBots(this.sim.agentIds.filter((id) => id !== this.sim.playerId), diff, seed, this.cfg, this.sim.world);
     this.finale = new Finale(this.cfg, this.sim.world, renderer, sfx);
     this.coach = new Coach(this.sim);
     this.suspicion = new Suspicion(this.cfg, this.sim.world);
