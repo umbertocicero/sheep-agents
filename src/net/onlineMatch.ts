@@ -5,6 +5,7 @@ import { HeadLook } from '../game/headLook';
 import { agentDownText, innocentText } from '../game/texts';
 import { paintHud, playDamage, playDogDown, playLanding, playPanic, playShot, playStorm, type Hud } from '../game/hud';
 import { DirectionHints } from '../game/directionHint';
+import { FlockArrow } from '../game/flockArrow';
 import { Spectator } from '../game/spectator';
 import { Trigger } from '../game/trigger';
 import { tr } from '../i18n';
@@ -57,6 +58,7 @@ export class OnlineMatch {
   private aimProbe: AimProbe = NO_AIM;
   private readonly trigger = new Trigger();
   private readonly hints: DirectionHints;
+  private readonly flock: FlockArrow;
   private readonly spectator: Spectator;
   private frames = 0;
   private fpsT = 0;
@@ -83,11 +85,13 @@ export class OnlineMatch {
   ) {
     this.view = new NetWorld(this.cfg, count);
     this.hints = new DirectionHints(hud.hints);
+    this.flock = new FlockArrow(hud.flock, hud.players, hud.buttons);
     this.world = new World(this.cfg);
     this.voices = bleatVoices(count, voices);
     damage.forEach((hits, prop) => this.world.setHits(prop, hits));
     renderer.resetMatch(count, this.world);
     renderer.sheep.showAgents = false;
+    renderer.sheep.self = sheepId;
     renderer.rig.pitch = this.cfg.camera.pitch;
     this.spectator = new Spectator(this.cfg, renderer.rig);
     if (sheepId === null) this.toast(tr("Match in progress: you're in the next one", 'Partita in corso: giochi la prossima'), 4);
@@ -301,6 +305,7 @@ export class OnlineMatch {
     }
     const eye = alive ? mine : this.spectator;
     this.hints.tick(dt, eye.x, eye.z, this.renderer.rig.yaw);
+    this.flock.tick(dt, this.view.sheep, alive ? mine : null, this.renderer.camera);
     this.sfx.tick(this.wall);
     this.sfx.dances(this.view.sheep);
 

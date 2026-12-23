@@ -134,6 +134,7 @@ export class SheepRenderer {
   private readonly shadow: THREE.InstancedMesh;
   private readonly markers: THREE.InstancedMesh;
   private readonly markerEdges: THREE.InstancedMesh;
+  private readonly ring: THREE.InstancedMesh;
   private readonly meshes: THREE.InstancedMesh[];
   private readonly anim: Anim[] = [];
   private readonly dust: Dust;
@@ -143,6 +144,10 @@ export class SheepRenderer {
   showAgents = false;
   /** Pecore con una freccia sopra e il suo colore. Solo per chi è stato eliminato e guarda. */
   marks: ReadonlyMap<number, string> = new Map();
+  /** La pecora guidata da chi gioca su questo schermo, con un cerchio a terra. Gli altri non lo vedono. */
+  self: number | null = null;
+  /** Freccetta sopra la propria pecora, 0..1: solo quando un'altra la copre. */
+  private cover = 0;
 
   private readonly mBody = new THREE.Matrix4();
   private readonly mTmp = new THREE.Matrix4();
@@ -201,9 +206,16 @@ export class SheepRenderer {
     };
     this.markerEdges = marker(0.4, 0.78, 0x3a2a1e, 10);
     this.markers = marker(0.28, 0.54, 0xffffff, 11);
+    this.markers.name = 'markers';
+    this.ring = new THREE.InstancedMesh(
+      new THREE.RingGeometry(0.86, 0.97, 40).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0xfff6dc, fog: false, transparent: true, opacity: 0.75, depthWrite: false }),
+      1,
+    );
+    this.ring.name = 'self';
     this.meshes = [
       this.body, this.bodyFar, this.neck, this.head, this.cap, this.eyes, this.pupils, this.lids, this.crosses, this.mouth, this.mouthful, this.legs, this.glasses, this.earpiece, this.grin, this.tongue, this.gun,
-      this.shadow, this.markerEdges, this.markers,
+      this.shadow, this.ring, this.markerEdges, this.markers,
     ];
     for (const m of this.meshes) {
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -474,6 +486,19 @@ export class SheepRenderer {
       this.mPart.compose(this.v.set(x, 0.03, z), this.q, this.s.set(sScale, 1, sScale));
       if (!hidden) this.put(this.shadow, this.mPart);
 
+      // il cerchio di chi gioca: resta a terra anche mentre salta
+      if (i === this.self && sh.alive && !hidden) {
+        this.put(this.ring, this.mPart.makeTranslation(x, 0.05, z));
+        // Se un'altra pecora la copre il cerchio non basta. In mira no: starebbe davanti al mirino.
+        const want = camera && aimP === 0 && this.covered(sim, i, camera) ? 1 : 0;
+        this.cover = clamp(this.cover + Math.sign(want - this.cover) * dt * 6, 0, 1);
+        if (this.cover > 0) {
+          this.mPart.compose(this.v.set(x, 1.95 + bob, z), this.q.identity(), this.s.setScalar(0.6 * this.cover));
+          this.put(this.markerEdges, this.mPart);
+          this.put(this.markers, this.mPart, markerColor.set(0xfff6dc));
+        }
+      }
+
       // frecce sugli agenti: per chi guarda, o dal pannello di debug
       const mark = this.marks.get(i) ?? (this.showAgents && agent ? (sh.role === 'player' ? '#3fa9ff' : '#ff3b3b') : undefined);
       if (mark && sh.alive && !hidden) {
@@ -491,6 +516,21 @@ export class SheepRenderer {
     }
     this.dust.update(dt);
     this.droppings.update(now);
+  }
+
+  /** Un'altra pecora viva sta tra la telecamera e la pecora `i`. */
+  private covered(sim: SimView, i: number, camera: THREE.Camera): boolean {
+    const me = this.anim[i];
+    const dx = me.x - camera.position.x;
+    const dz = me.z - camera.position.z;
+    const len = Math.hypot(dx, dz) || 1;
+    return sim.sheep.some((s) => {
+      if (s.id === i || !s.alive) return false;
+      const ox = s.x - camera.position.x;
+      const oz = s.z - camera.position.z;
+      const along = (ox * dx + oz * dz) / len;
+      return along > 0.5 && along < len - 0.3 && Math.abs(ox * dz - oz * dx) / len < 0.75;
+    });
   }
 
   /** Libera la memoria grafica: a ogni partita se ne crea uno nuovo. */
