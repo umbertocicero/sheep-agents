@@ -34,6 +34,8 @@ interface Settings {
   dist: number;
   sens: number;
   vol: number;
+  /** Volume della sola colonna sonora: parte basso, per non coprire spari e belati. */
+  music: number;
   low: boolean;
   seed: string;
   tutorialSeen: boolean;
@@ -42,7 +44,7 @@ interface Settings {
 const KEY = 'sheep-agents-settings-v1';
 const cfg = cloneConfig();
 const settings: Settings = {
-  difficulty: 'medium', dist: cfg.camera.distance, sens: 1, vol: 0.8, low: false, seed: '', tutorialSeen: false,
+  difficulty: 'medium', dist: cfg.camera.distance, sens: 1, vol: 0.8, music: 0.3, low: false, seed: '', tutorialSeen: false,
   ...(JSON.parse(localStorage.getItem(KEY) || '{}') as Partial<Settings>),
 };
 const save = () => localStorage.setItem(KEY, JSON.stringify(settings));
@@ -53,6 +55,7 @@ const renderer = new GameRenderer(canvas, world, cfg, cfg.flock.total);
 if (settings.low) renderer.setLowQuality(true);
 const sfx = new Sfx();
 sfx.setVolume(settings.vol);
+sfx.music.setVolume(settings.music);
 const input = new Input($('touch'), $('joy'), $('knob'), canvas);
 input.sensitivity = settings.sens;
 renderer.rig.distance = settings.dist;
@@ -165,14 +168,19 @@ $('open-settings').addEventListener('click', () => {
   ($('set-dist') as HTMLInputElement).value = String(settings.dist);
   ($('set-sens') as HTMLInputElement).value = String(settings.sens);
   ($('set-vol') as HTMLInputElement).value = String(settings.vol);
+  ($('set-music') as HTMLInputElement).value = String(settings.music);
   ($('set-low') as HTMLInputElement).checked = settings.low;
   ($('set-seed') as HTMLInputElement).value = settings.seed;
   show('settings', true);
 });
+// I volumi si sentono mentre si spostano.
+$('set-vol').addEventListener('input', (e) => sfx.setVolume(Number((e.target as HTMLInputElement).value)));
+$('set-music').addEventListener('input', (e) => sfx.music.setVolume(Number((e.target as HTMLInputElement).value)));
 $('close-settings').addEventListener('click', () => {
   settings.dist = Number(($('set-dist') as HTMLInputElement).value);
   settings.sens = Number(($('set-sens') as HTMLInputElement).value);
   settings.vol = Number(($('set-vol') as HTMLInputElement).value);
+  settings.music = Number(($('set-music') as HTMLInputElement).value);
   const low = ($('set-low') as HTMLInputElement).checked;
   if (low !== settings.low) renderer.setLowQuality(low);
   settings.low = low;
@@ -180,6 +188,7 @@ $('close-settings').addEventListener('click', () => {
   renderer.rig.distance = settings.dist;
   input.sensitivity = settings.sens;
   sfx.setVolume(settings.vol);
+  sfx.music.setVolume(settings.music);
   save();
   sfx.ui();
   show('settings', false);
