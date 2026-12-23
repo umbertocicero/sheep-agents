@@ -31,6 +31,11 @@ body {
   inset: 0;
 }
 
+/* La pagina è scritta in inglese: compare quando è nella lingua giusta (`translatePage`). */
+html:not(.ready) body > * {
+  visibility: hidden;
+}
+
 #c {
   position: fixed;
   inset: 0;
@@ -245,12 +250,16 @@ button {
 }
 
 #players li.away::after {
-  content: 'scollegato';
+  content: 'offline';
   padding: 0.15em 0.5em;
   background: var(--red);
   border-radius: 999px;
   color: #fff;
   font-size: 0.8em;
+}
+
+:lang(it) #players li.away::after {
+  content: 'scollegato';
 }
 
 @keyframes away {
@@ -552,6 +561,10 @@ button {
 
 /* Con il puntatore catturato il pulsante non si può cliccare. */
 .pc #spec-end::after {
+  content: ' (Enter)';
+}
+
+.pc:lang(it) #spec-end::after {
   content: ' (Invio)';
 }
 

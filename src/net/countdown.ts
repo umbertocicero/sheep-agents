@@ -1,4 +1,5 @@
 import type { Sfx } from '../audio/sfx';
+import { tr } from '../i18n';
 import { NET } from './protocol';
 
 const $ = (id: string): HTMLElement => document.getElementById(id)!;
@@ -24,7 +25,7 @@ export class Countdown {
     if (left === this.left) return;
     this.left = left;
     this.root.className = left >= 3 ? 'red' : 'yellow';
-    $('countdown-title').textContent = 'Aspetta!';
+    $('countdown-title').textContent = tr('Wait!', 'Aspetta!');
     this.number(String(left));
     $('countdown-dots').replaceChildren(...Array.from({ length: NET.countdown }, (_, i) => {
       const dot = document.createElement('i');
@@ -39,7 +40,7 @@ export class Countdown {
     if (!this.left) return;
     this.left = 0;
     this.root.className = 'go';
-    this.number('VIA!');
+    this.number(tr('GO!', 'VIA!'));
     this.sfx.count(true);
   }
 

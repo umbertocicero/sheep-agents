@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="it">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
@@ -11,7 +11,7 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./favicon.png" type="image/png" sizes="64x64" />
     <link rel="apple-touch-icon" href="./icon-180.png?v=2" />
-    <title>Sheep Agents — prototipo</title>
+    <title>Sheep Agents — prototype</title>
     <link rel="stylesheet" href="./src/style.css" />
   </head>
   <body>
@@ -20,28 +20,28 @@
 
     <div id="hud" class="hidden">
       <div class="top">
-        <div class="pill" id="agents-pill">Agenti <b id="agents">6</b></div>
+        <div class="pill" id="agents-pill">Agents <b id="agents">6</b></div>
         <div class="pill timer" id="timer">4:00</div>
       </div>
-      <button id="pause" class="icon-btn" aria-label="Pausa">❚❚</button>
+      <button id="pause" class="icon-btn" aria-label="Pause">❚❚</button>
       <button class="icon-btn fs-btn hidden"></button>
-      <ul id="players" aria-label="Giocatori"></ul>
+      <ul id="players" aria-label="Players"></ul>
       <div id="toast"></div>
       <div id="hints" aria-hidden="true"></div>
       <div id="crosshair"><i></i></div>
-      <div id="capture" class="hidden">Clicca per usare il mouse</div>
+      <div id="capture" class="hidden">Click to use the mouse</div>
       <div id="buttons">
-        <button class="act big" id="b-fire" data-a="fire"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2l2.2 5.1 4.9-2.2-2.2 4.9L22 12l-5.1 2.2 2.2 4.9-4.9-2.2L12 22l-2.2-5.1-4.9 2.2 2.2-4.9L2 12l5.1-2.2-2.2-4.9 4.9 2.2z"/></svg>SPARA<kbd>Clic</kbd></button>
-        <button class="act" id="b-aim" data-a="aim"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/></svg>MIRA<kbd>Tasto destro</kbd></button>
-        <button class="act" id="b-jump" data-a="jump"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19C4 4 17 3 19 15M13.5 12l5.5 3.5 3-5.8"/></svg>SALTA<kbd>Spazio</kbd></button>
-        <button class="act" id="b-run" data-a="run"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 5 7 7-7 7M13 5l7 7-7 7"/></svg>CORRI<kbd>Shift</kbd></button>
-        <button class="act small" id="b-dance" data-a="dance"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5" fill="currentColor"/><circle cx="17.5" cy="16" r="2.5" fill="currentColor"/></svg>BALLA<kbd>B</kbd></button>
-        <button class="act small" id="b-bleat" data-a="bleat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5ZM15.5 9a4.5 4.5 0 0 1 0 6M18.5 6a8.5 8.5 0 0 1 0 12"/></svg>BELA<kbd>E</kbd></button>
-        <button class="act small" id="b-graze" data-a="graze"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C12 13 12 9 14 4M10 21C9 15 7 12 3 10M14 21c1-6 3-9 7-10M3 21h18"/></svg>BRUCA<kbd>G</kbd></button>
+        <button class="act big" id="b-fire" data-a="fire"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2l2.2 5.1 4.9-2.2-2.2 4.9L22 12l-5.1 2.2 2.2 4.9-4.9-2.2L12 22l-2.2-5.1-4.9 2.2 2.2-4.9L2 12l5.1-2.2-2.2-4.9 4.9 2.2z"/></svg>SHOOT<kbd>Click</kbd></button>
+        <button class="act" id="b-aim" data-a="aim"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/></svg>AIM<kbd>Right click</kbd></button>
+        <button class="act" id="b-jump" data-a="jump"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19C4 4 17 3 19 15M13.5 12l5.5 3.5 3-5.8"/></svg>JUMP<kbd>Space</kbd></button>
+        <button class="act" id="b-run" data-a="run"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 5 7 7-7 7M13 5l7 7-7 7"/></svg>RUN<kbd>Shift</kbd></button>
+        <button class="act small" id="b-dance" data-a="dance"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5" fill="currentColor"/><circle cx="17.5" cy="16" r="2.5" fill="currentColor"/></svg>DANCE<kbd>B</kbd></button>
+        <button class="act small" id="b-bleat" data-a="bleat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5ZM15.5 9a4.5 4.5 0 0 1 0 6M18.5 6a8.5 8.5 0 0 1 0 12"/></svg>BAA<kbd>E</kbd></button>
+        <button class="act small" id="b-graze" data-a="graze"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C12 13 12 9 14 4M10 21C9 15 7 12 3 10M14 21c1-6 3-9 7-10M3 21h18"/></svg>GRAZE<kbd>G</kbd></button>
       </div>
       <div id="spectator" class="hidden">
-        <span><b>Stai guardando</b><i>Muoviti e guarda dove vuoi</i><i>Le frecce indicano gli agenti</i></span>
-        <button id="spec-end">Vai ai risultati</button>
+        <span><b>You are watching</b><i>Move and look wherever you like</i><i>Arrows point to the agents</i></span>
+        <button id="spec-end">Go to results</button>
       </div>
       <div id="joy"><div id="knob"></div></div>
       <div id="fps"></div>
@@ -51,65 +51,65 @@
       <button class="icon-btn fs-btn hidden"></button>
       <div class="card menu-card">
         <h1>Sheep&nbsp;Agents</h1>
-        <p class="sub">Spie sotto la lana · prototipo</p>
+        <p class="sub">Spies in sheep's clothing · prototype</p>
         <div class="modes">
-          <button class="primary" id="play">Giocatore singolo<small>Tu contro i bot</small></button>
-          <button class="primary alt" id="open-multi">Multigiocatore<small>Con gli amici, via QR o link</small></button>
+          <button class="primary" id="play">Single player<small>You against the bots</small></button>
+          <button class="primary alt" id="open-multi">Multiplayer<small>With friends, via QR or link</small></button>
         </div>
         <div class="row">
-          <span class="label">Bot</span>
+          <span class="label">Bots</span>
           <div class="seg" id="difficulty">
-            <button data-d="easy">Facile</button>
-            <button data-d="medium">Normale</button>
-            <button data-d="hard">Difficile</button>
+            <button data-d="easy">Easy</button>
+            <button data-d="medium">Normal</button>
+            <button data-d="hard">Hard</button>
           </div>
         </div>
         <div class="row small-btns">
           <button id="open-tutorial">Tutorial</button>
-          <button id="open-settings">Impostazioni</button>
-          <button id="open-credits">Licenze</button>
+          <button id="open-settings">Settings</button>
+          <button id="open-credits">Licenses</button>
         </div>
-        <p class="hint pc-only"><kbd>WASD</kbd> cammini · <kbd>Mouse</kbd> guardi e miri · <kbd>Clic</kbd> spari · <kbd>Rotella</kbd> zoom</p>
+        <p class="hint pc-only"><kbd>WASD</kbd> walk · <kbd>Mouse</kbd> look and aim · <kbd>Click</kbd> shoot · <kbd>Wheel</kbd> zoom</p>
       </div>
       <span id="version"></span>
     </div>
 
     <div id="multi" class="screen hidden">
       <div class="card scroll">
-        <h2 id="multi-title">Multigiocatore</h2>
+        <h2 id="multi-title">Multiplayer</h2>
         <div id="multi-soon" class="hidden">
-          <p>Le stanze online non sono ancora attive su questo sito.</p>
+          <p>Online rooms are not available on this site yet.</p>
         </div>
         <div id="multi-form">
-          <label class="name">Il tuo nome <input type="text" id="mp-name" maxlength="16" placeholder="Come ti chiami?" required autocomplete="off" autocapitalize="words" enterkeyhint="done" /></label>
+          <label class="name">Your name <input type="text" id="mp-name" maxlength="16" placeholder="What's your name?" required autocomplete="off" autocapitalize="words" enterkeyhint="done" /></label>
           <div id="mp-choose">
-            <button class="primary" id="mp-create">Crea una stanza</button>
+            <button class="primary" id="mp-create">Create a room</button>
             <div class="join">
-              <input type="text" id="mp-code" maxlength="5" placeholder="Codice" aria-label="Codice della stanza" autocomplete="off" autocapitalize="characters" spellcheck="false" />
-              <button id="mp-join">Entra</button>
+              <input type="text" id="mp-code" maxlength="5" placeholder="Code" aria-label="Room code" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+              <button id="mp-join">Join</button>
             </div>
           </div>
-          <button class="primary hidden" id="mp-enter">Entra nella stanza</button>
+          <button class="primary hidden" id="mp-enter">Join the room</button>
         </div>
         <p id="mp-error" role="alert"></p>
-        <button id="close-multi">Indietro</button>
+        <button id="close-multi">Back</button>
       </div>
     </div>
 
     <div id="lobby" class="screen hidden">
       <div class="card lobby">
-        <canvas id="lobby-qr" role="img" aria-label="Codice QR per entrare nella stanza"></canvas>
+        <canvas id="lobby-qr" role="img" aria-label="QR code to join the room"></canvas>
         <div class="people">
           <div class="invite">
-            <span>Inquadra il QR o usa il codice<b id="lobby-code"></b></span>
-            <button id="lobby-share">Invia il link</button>
+            <span>Scan the QR or use the code<b id="lobby-code"></b></span>
+            <button id="lobby-share">Send the link</button>
           </div>
           <ul id="lobby-players" class="scroll"></ul>
           <div class="lobby-info">
             <p id="lobby-status" role="status"></p>
           </div>
           <div class="lobby-actions">
-            <button id="lobby-leave">Esci</button>
+            <button id="lobby-leave">Leave</button>
             <button class="primary" id="lobby-start">Start</button>
           </div>
         </div>
@@ -120,7 +120,7 @@
       <p id="countdown-title"></p>
       <div id="countdown-number" aria-hidden="true"></div>
       <div id="countdown-dots" aria-hidden="true"></div>
-      <button id="countdown-cancel">Annulla</button>
+      <button id="countdown-cancel">Cancel</button>
     </div>
 
     <div id="results" class="screen hidden">
@@ -129,8 +129,8 @@
         <p id="results-reason"></p>
         <ul id="results-agents"></ul>
         <div class="row">
-          <button class="primary" id="results-again">Rigioca</button>
-          <button id="results-room">Torna alla stanza</button>
+          <button class="primary" id="results-again">Play again</button>
+          <button id="results-room">Back to the room</button>
         </div>
       </div>
     </div>
@@ -138,74 +138,74 @@
     <div id="online-menu" class="screen hidden">
       <button class="icon-btn fs-btn hidden"></button>
       <div class="card">
-        <h2>La partita continua</h2>
-        <p>Online non c'è pausa: la tua pecora resta nel pascolo.</p>
-        <button class="primary" id="online-resume">Riprendi</button>
-        <button id="online-leave">Esci dalla stanza</button>
+        <h2>The match goes on</h2>
+        <p>There's no pause online: your sheep stays in the pasture.</p>
+        <button class="primary" id="online-resume">Resume</button>
+        <button id="online-leave">Leave the room</button>
       </div>
     </div>
 
-    <div id="link-lost" class="hidden">Collegamento perso, riprovo…</div>
+    <div id="link-lost" class="hidden">Connection lost, retrying…</div>
 
     <div id="settings" class="screen hidden">
       <div class="card settings-card">
-        <h2>Impostazioni</h2>
-        <label>Distanza telecamera <input type="range" id="set-dist" min="2.5" max="11" step="0.5" /></label>
-        <label>Sensibilità sguardo <input type="range" id="set-sens" min="0.4" max="2" step="0.1" /></label>
+        <h2>Settings</h2>
+        <label>Camera distance <input type="range" id="set-dist" min="2.5" max="11" step="0.5" /></label>
+        <label>Look sensitivity <input type="range" id="set-sens" min="0.4" max="2" step="0.1" /></label>
         <label>Volume <input type="range" id="set-vol" min="0" max="1" step="0.05" /></label>
-        <label class="check"><input type="checkbox" id="set-low" /> Grafica leggera (più fps)</label>
-        <label>Seed partita (vuoto = casuale) <input type="text" id="set-seed" inputmode="numeric" placeholder="casuale" /></label>
-        <button class="primary" id="close-settings">Fatto</button>
+        <label class="check"><input type="checkbox" id="set-low" /> Light graphics (more fps)</label>
+        <label>Match seed (empty = random) <input type="text" id="set-seed" inputmode="numeric" placeholder="random" /></label>
+        <button class="primary" id="close-settings">Done</button>
       </div>
     </div>
 
     <div id="credits" class="screen hidden">
       <div class="card scroll">
-        <h2>Licenze</h2>
+        <h2>Licenses</h2>
         <ul class="credits">
-          <li><b>Modelli 3D</b>: generati via codice (procedurali), originali di questo progetto — MIT.</li>
-          <li><b>Belati</b>: registrazioni di pecore vere di Garuda1982, Yuval e Sheyvan (Freesound) — CC0.</li>
-          <li><b>Abbaio</b>: registrazione di un cane vero di livvy0221 (Freesound) — CC0.</li>
-          <li><b>Altri suoni</b>: sintetizzati in tempo reale con Web Audio (procedurali), originali — MIT.</li>
-          <li><b>Three.js</b> — licenza MIT, © three.js authors.</li>
-          <li><b>Vite</b>, <b>TypeScript</b>, <b>Vitest</b> (solo sviluppo) — MIT / Apache-2.0.</li>
-          <li><b>Figure del tutorial</b>: le prime due generate con IA (GPT Image tramite ElevenLabs), le altre con le pecore del gioco.</li>
-          <li>Nessun altro asset di terze parti, nessun font esterno.</li>
+          <li><b>3D models</b>: generated by code (procedural), original to this project — MIT.</li>
+          <li><b>Bleats</b>: recordings of real sheep by Garuda1982, Yuval and Sheyvan (Freesound) — CC0.</li>
+          <li><b>Barking</b>: recording of a real dog by livvy0221 (Freesound) — CC0.</li>
+          <li><b>Other sounds</b>: synthesized in real time with Web Audio (procedural), original — MIT.</li>
+          <li><b>Three.js</b> — MIT license, © three.js authors.</li>
+          <li><b>Vite</b>, <b>TypeScript</b>, <b>Vitest</b> (development only) — MIT / Apache-2.0.</li>
+          <li><b>Tutorial pictures</b>: the first two made with AI (GPT Image via ElevenLabs), the others with the game's own sheep.</li>
+          <li>No other third-party assets, no external fonts.</li>
         </ul>
-        <button class="primary" id="close-credits">Chiudi</button>
+        <button class="primary" id="close-credits">Close</button>
       </div>
     </div>
 
     <div id="fs-help" class="screen hidden">
       <div class="card">
-        <h2>Schermo intero</h2>
-        <p>Su questo browser si gioca senza barre dalla schermata Home:</p>
+        <h2>Full screen</h2>
+        <p>In this browser, play without bars from the Home Screen:</p>
         <ol>
-          <li>Tocca <b>Condividi</b> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4M8 11H5v10h14V11h-3" /></svg> (o prima •••)</li>
-          <li>Scegli <b>Aggiungi alla schermata Home</b></li>
-          <li>Apri il gioco dalla nuova icona</li>
+          <li>Tap <b>Share</b> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4M8 11H5v10h14V11h-3" /></svg> (or ••• first)</li>
+          <li>Choose <b>Add to Home Screen</b></li>
+          <li>Open the game from the new icon</li>
         </ol>
-        <button class="primary" id="close-fs-help">Ho capito</button>
+        <button class="primary" id="close-fs-help">Got it</button>
       </div>
     </div>
 
     <div id="tutorial" class="screen hidden">
-      <button id="tut-prev" class="tut-arrow" aria-label="Indietro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4 7 12l8 8"/></svg></button>
+      <button id="tut-prev" class="tut-arrow" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4 7 12l8 8"/></svg></button>
       <div id="tut-stage">
         <div id="tut-track"></div>
-        <button id="tut-close" aria-label="Chiudi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg></button>
+        <button id="tut-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg></button>
         <div id="tut-dots" aria-hidden="true"></div>
       </div>
-      <button id="tut-next" class="tut-arrow" aria-label="Avanti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 4 8 8-8 8"/></svg></button>
-      <button id="tut-skip">Salta</button>
+      <button id="tut-next" class="tut-arrow" aria-label="Next"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 4 8 8-8 8"/></svg></button>
+      <button id="tut-skip">Skip</button>
     </div>
 
     <div id="pausemenu" class="screen hidden">
       <button class="icon-btn fs-btn hidden"></button>
       <div class="card">
-        <h2>Pausa</h2>
-        <button class="primary" id="resume">Riprendi</button>
-        <button id="quit">Esci al menu</button>
+        <h2>Pause</h2>
+        <button class="primary" id="resume">Resume</button>
+        <button id="quit">Quit to menu</button>
       </div>
     </div>
 
@@ -214,10 +214,10 @@
         <h2 id="end-title"></h2>
         <p id="end-reason"></p>
         <div id="end-stats"></div>
-        <h3>Cosa ti ha tradito</h3>
+        <h3>What gave you away</h3>
         <ul id="end-mistakes"></ul>
         <div class="row">
-          <button class="primary" id="again">Rigioca</button>
+          <button class="primary" id="again">Play again</button>
           <button id="to-menu">Menu</button>
         </div>
         <p class="hint" id="end-seed"></p>
@@ -226,20 +226,20 @@
 
     <div id="debug" class="hidden">
       <b>Debug</b>
-      <label><input type="checkbox" id="dbg-agents" /> Mostra agenti</label>
-      <label><input type="checkbox" id="dbg-fps" /> Mostra FPS</label>
+      <label><input type="checkbox" id="dbg-agents" /> Show agents</label>
+      <label><input type="checkbox" id="dbg-fps" /> Show FPS</label>
       <div class="dbg-events">
-        <button data-ev="bark">Abbaio</button>
-        <button data-ev="thunder">Tuono</button>
-        <button data-ev="shot">Sparo</button>
+        <button data-ev="bark">Bark</button>
+        <button data-ev="thunder">Thunder</button>
+        <button data-ev="shot">Gunshot</button>
       </div>
       <pre id="dbg-info"></pre>
-      <button id="dbg-close">Chiudi</button>
+      <button id="dbg-close">Close</button>
     </div>
 
     <div id="rotate">
       <div class="rot-in">
-        <p>Ruota il telefono!</p>
+        <p>Rotate your phone!</p>
         <div class="rot-turn" aria-hidden="true">
           <svg viewBox="0 0 200 200"><g id="rot-arrow"><path d="M118 10A92 92 0 0 1 188 74M170 68l20 10 6-22" /></g><use href="#rot-arrow" transform="rotate(180 100 100)" /></svg>
           <div class="rot-phone"></div>

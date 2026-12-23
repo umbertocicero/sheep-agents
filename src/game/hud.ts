@@ -1,4 +1,6 @@
 import type { Sfx } from '../audio/sfx';
+import { CONFIG } from '../config';
+import { tr } from '../i18n';
 import { device } from '../input/device';
 import type { Input } from '../input/input';
 import type { GameRenderer } from '../render/renderer';
@@ -109,7 +111,9 @@ export function playDogDown(sfx: Sfx, renderer: GameRenderer, e: Extract<SimEven
   sfx.hush();
   sfx.poof(e.x, e.z);
   renderer.fx.woolPuff(e.x, e.z, 20, 0.7, 1.1, 0x4a4650);
-  return e.by === selfId ? 'Hai colpito il cane! Nessuno abbaia più' : 'Il cane è stato colpito: nessuno abbaia più';
+  return e.by === selfId
+    ? tr('You shot the dog! No more barking', 'Hai colpito il cane! Nessuno abbaia più')
+    : tr('The dog was shot: no more barking', 'Il cane è stato colpito: nessuno abbaia più');
 }
 
 /** Un colpo ha rovinato o distrutto un oggetto. `world` ne conosce già i danni. */
@@ -124,6 +128,23 @@ export function playDamage(sfx: Sfx, renderer: GameRenderer, world: World, e: Ex
 export function playLanding(sfx: Sfx, renderer: GameRenderer, x: number, z: number, roll: boolean): void {
   sfx.land(x, z, roll);
   if (roll) renderer.fx.woolPuff(x, z, 5, 0.25, 0.4);
+}
+
+/** Un agente è stato eliminato, da chi gioca (`mine`) o da altri. */
+export function agentDownText(mine: boolean): string {
+  return mine
+    ? `${tr('Agent eliminated!', 'Agente eliminato!')} +${pointsLabel(CONFIG.score.agent)}`
+    : tr('An agent is down!', 'Un agente è caduto!');
+}
+
+/** Chi gioca ha colpito una pecora vera. */
+export function innocentText(): string {
+  return `${tr('That was a real sheep!', 'Era una pecora vera!')} ${pointsLabel(-CONFIG.score.innocent)}`;
+}
+
+export function pointsLabel(n: number): string {
+  const unit = Math.abs(n) === 1 ? tr('point', 'punto') : tr('points', 'punti');
+  return `${n < 0 ? '−' : ''}${Math.abs(n)} ${unit}`;
 }
 
 export function fmtTime(t: number): string {

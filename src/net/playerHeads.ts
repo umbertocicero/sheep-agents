@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import type { RoomInfo } from './protocol';
 
 /** Un colore per giocatore, tutti abbastanza chiari per il testo scuro. */
@@ -53,7 +54,7 @@ export class PlayerStrip {
       if (playing.some((p) => p.id === id) || row.classList.contains('out')) continue;
       row.classList.remove('away');
       row.classList.add('out');
-      row.setAttribute('aria-label', `${row.querySelector('span')!.textContent}, uscito`);
+      row.setAttribute('aria-label', `${row.querySelector('span')!.textContent}, ${tr('left', 'uscito')}`);
     }
     for (const p of playing) {
       let row = this.rows.get(p.id);
@@ -70,7 +71,7 @@ export class PlayerStrip {
       row.classList.toggle('out', p.out);
       const away = !p.online && !p.out;
       row.classList.toggle('away', away);
-      row.setAttribute('aria-label', p.out ? `${p.name}, eliminato` : away ? `${p.name}, scollegato` : p.name);
+      row.setAttribute('aria-label', p.out ? `${p.name}, ${tr('eliminated', 'eliminato')}` : away ? `${p.name}, ${tr('offline', 'scollegato')}` : p.name);
     }
     this.list.style.setProperty('--n', String(this.rows.size));
   }

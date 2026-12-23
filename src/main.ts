@@ -3,20 +3,23 @@ import { Sfx } from './audio/sfx';
 import { cloneConfig, type Difficulty } from './config';
 import { Freshness } from './game/freshness';
 import { setupFullscreen } from './game/fullscreen';
-import { fmtTime, type Hud } from './game/hud';
+import { fmtTime, pointsLabel, type Hud } from './game/hud';
 import { Tutorial } from './game/tutorial';
 import { Match, type MatchSummary } from './game/match';
 import { CUE_LABEL } from './game/coach';
+import { tr, translatePage } from './i18n';
 import { watchDevice } from './input/device';
 import { Input, type ButtonAction } from './input/input';
 import { OnlineUi } from './net/onlineUi';
 import { GameRenderer } from './render/renderer';
 import type { GameMode } from './sim/modes/gameMode';
 import { randomSeed } from './sim/rng';
-import { points, pointsLabel } from './sim/score';
+import { points } from './sim/score';
 import { Simulation } from './sim/simulation';
 import { PANIC_KINDS, type PanicKind } from './sim/types';
 import { World } from './sim/world';
+
+translatePage();
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const show = (id: string, on: boolean) => $(id).classList.toggle('hidden', !on);
@@ -135,7 +138,7 @@ function goMenu(): void {
 /** Solo il menu, senza finestre aperte: si può ricaricare senza interrompere nessuno. */
 const freshness = new Freshness(() => state === 'menu' && !$('menu').classList.contains('hidden')
   && ['multi', 'settings', 'credits', 'fs-help'].every((id) => $(id).classList.contains('hidden')));
-if (freshness.version) $('version').textContent = `versione ${freshness.version.slice(0, 5)}`;
+if (freshness.version) $('version').textContent = `${tr('version', 'versione')} ${freshness.version.slice(0, 5)}`;
 
 const online = new OnlineUi({
   renderer, input, sfx, hud, show,
@@ -198,7 +201,7 @@ function startTutorial(thenPlay: boolean): void {
   tutThenPlay = thenPlay;
   show('menu', false);
   show('tutorial', true);
-  tutorial.start(thenPlay ? 'Gioca!' : 'Fine');
+  tutorial.start(thenPlay ? tr('Play!', 'Gioca!') : tr('Done', 'Fine'));
 }
 
 function endTutorial(): void {
@@ -291,10 +294,19 @@ document.addEventListener('pointerlockchange', () => {
 
 // ------------------------------------------------------------ fine partita
 const REASON: Record<string, string> = {
-  'last-standing': "Ultimo agente rimasto nel pascolo.",
-  'timeout-points': 'Tempo scaduto: vince chi ha più punti o, se pari, più agenti eliminati.',
-  'timeout-draw': 'Tempo scaduto: parità in testa.',
-  'all-dead': 'Non è rimasto nessun agente.',
+  'last-standing': tr('Last agent left in the pasture.', 'Ultimo agente rimasto nel pascolo.'),
+  'timeout-points': tr(
+    "Time's up: most points wins or, if tied, most agents eliminated.",
+    'Tempo scaduto: vince chi ha più punti o, se pari, più agenti eliminati.',
+  ),
+  'timeout-draw': tr("Time's up: tied for first.", 'Tempo scaduto: parità in testa.'),
+  'all-dead': tr('No agents left.', 'Non è rimasto nessun agente.'),
+};
+
+const DIFFICULTY_LABEL: Record<Difficulty, string> = {
+  easy: tr('easy', 'facile'),
+  medium: tr('normal', 'normale'),
+  hard: tr('hard', 'difficile'),
 };
 
 function showEnd(s: MatchSummary): void {
@@ -305,37 +317,43 @@ function showEnd(s: MatchSummary): void {
   show('hud', false);
   const title = $('end-title');
   title.className = s.playerWon ? 'win' : s.draw ? '' : 'lose';
-  title.textContent = s.playerWon ? 'Vittoria!' : s.draw ? 'Pareggio' : 'Sconfitta';
+  title.textContent = s.playerWon ? tr('Victory!', 'Vittoria!') : s.draw ? tr('Draw', 'Pareggio') : tr('Defeat', 'Sconfitta');
   let reason = REASON[s.result.reason] ?? '';
-  if (s.result.reason === 'timeout-points' && !s.playerWon) reason = 'Tempo scaduto: un altro agente è davanti in classifica.';
+  if (s.result.reason === 'timeout-points' && !s.playerWon) reason = tr("Time's up: another agent is ahead.", 'Tempo scaduto: un altro agente è davanti in classifica.');
   if (s.died) {
     const after: Record<string, string> = {
-      'last-standing': ' Ha vinto l’ultimo agente rimasto.',
-      'timeout-points': ' A tempo scaduto ha vinto chi aveva più punti.',
-      'timeout-draw': ' Gli altri hanno pareggiato.',
+      'last-standing': tr(' The last agent standing won.', ' Ha vinto l’ultimo agente rimasto.'),
+      'timeout-points': tr(' When time ran out, most points won.', ' A tempo scaduto ha vinto chi aveva più punti.'),
+      'timeout-draw': tr(' The others drew.', ' Gli altri hanno pareggiato.'),
     };
-    reason = `Sei finito a zampe all’aria.${after[s.result.reason] ?? ''}`;
+    reason = `${tr('You ended up with your hooves in the air.', 'Sei finito a zampe all’aria.')}${after[s.result.reason] ?? ''}`;
   }
   $('end-reason').textContent = reason;
   $('end-stats').innerHTML = [
     pointsLabel(points(s)),
-    `Sopravvissuto ${fmtTime(s.survived)}`,
-    `Agenti eliminati ${s.kills}`,
-    `Colpi sparati ${s.shotsUsed}`,
-    `Pecore innocenti ${s.innocent}`,
+    `${tr('Survived', 'Sopravvissuto')} ${fmtTime(s.survived)}`,
+    `${tr('Agents eliminated', 'Agenti eliminati')} ${s.kills}`,
+    `${tr('Shots fired', 'Colpi sparati')} ${s.shotsUsed}`,
+    `${tr('Innocent sheep', 'Pecore innocenti')} ${s.innocent}`,
   ].map((x) => `<span>${x}</span>`).join('');
   const items: string[] = [];
   if (s.died && s.opinion.topCue) {
-    items.push(`<li><b>Indizio principale per i bot: ${CUE_LABEL[s.opinion.topCue]}</b></li>`);
+    items.push(`<li><b>${tr('Main clue for the bots:', 'Indizio principale per i bot:')} ${CUE_LABEL[s.opinion.topCue]}</b></li>`);
   } else if (s.opinion.topCue && s.opinion.max > 20) {
-    items.push(`<li><b>I bot ti tenevano d'occhio soprattutto perché ${CUE_LABEL[s.opinion.topCue]}</b></li>`);
+    items.push(`<li><b>${tr('The bots kept an eye on you mostly because', "I bot ti tenevano d'occhio soprattutto perché")} ${CUE_LABEL[s.opinion.topCue]}</b></li>`);
   }
-  if (s.opinion.watchers > 0) items.push(`<li>${s.opinion.watchers === 1 ? '1 bot sospettava' : `${s.opinion.watchers} bot sospettavano`} di te ${s.died ? 'quando sei caduto' : 'a fine partita'}</li>`);
+  if (s.opinion.watchers > 0) {
+    const n = s.opinion.watchers;
+    items.push(`<li>${tr(
+      `${n} ${n === 1 ? 'bot' : 'bots'} suspected you ${s.died ? 'when you fell' : 'at the end'}`,
+      `${n} bot ${n === 1 ? 'sospettava' : 'sospettavano'} di te ${s.died ? 'quando sei caduto' : 'a fine partita'}`,
+    )}</li>`);
+  }
   for (const m of s.mistakes.slice(0, 12)) items.push(`<li>${m}</li>`);
-  if (s.mistakes.length > 12) items.push(`<li>…e altri ${s.mistakes.length - 12}</li>`);
-  if (items.length === 0) items.push('<li class="good">Mimetizzazione perfetta: nessun errore evidente!</li>');
+  if (s.mistakes.length > 12) items.push(`<li>${tr(`…and ${s.mistakes.length - 12} more`, `…e altri ${s.mistakes.length - 12}`)}</li>`);
+  if (items.length === 0) items.push('<li class="good">' + tr('Perfect disguise: no obvious mistakes!', 'Mimetizzazione perfetta: nessun errore evidente!') + '</li>');
   $('end-mistakes').innerHTML = items.join('');
-  $('end-seed').textContent = `Seed ${s.seed} · bot ${cfg.bots.difficulty[s.difficulty].label}`;
+  $('end-seed').textContent = `Seed ${s.seed} · ${tr('bots', 'bot')}: ${DIFFICULTY_LABEL[s.difficulty]}`;
   show('end', true);
 }
 $('again').addEventListener('click', () => {
@@ -402,7 +420,7 @@ function loop(t: number): void {
   else renderDemo(dt, wall);
   if (!$('debug').classList.contains('hidden') && wall > dbgNext) {
     dbgNext = wall + 0.25;
-    $('dbg-info').textContent = match ? match.debugInfo() : 'menu (gregge dimostrativo)';
+    $('dbg-info').textContent = match ? match.debugInfo() : tr('menu (demo flock)', 'menu (gregge dimostrativo)');
   }
 }
 requestAnimationFrame(loop);

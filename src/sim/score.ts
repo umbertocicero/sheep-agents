@@ -16,7 +16,3 @@ export function points(t: Tally): number {
 export function compareTally(a: Tally, b: Tally): number {
   return points(b) - points(a) || b.kills - a.kills;
 }
-
-export function pointsLabel(n: number): string {
-  return `${n < 0 ? '−' : ''}${Math.abs(n)} ${Math.abs(n) === 1 ? 'punto' : 'punti'}`;
-}

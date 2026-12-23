@@ -5,17 +5,18 @@ import comandiPc from '../assets/tutorial/3-comandi-pc.webp';
 import panico from '../assets/tutorial/4-panico.webp';
 import spara from '../assets/tutorial/5-spara.webp';
 import vinci from '../assets/tutorial/6-vinci.webp';
+import { tr } from '../i18n';
 import { device } from '../input/device';
 
 /** Una figura, un'idea, poche parole. `keys` sono i pulsanti di gioco da mostrare accanto, `pc` ciò che cambia con tastiera e mouse. */
 interface Slide { img: string; text: string; keys?: string[]; pc?: { img?: string; text: string } }
 const SLIDES: Slide[] = [
-  { img: spie, text: 'Sei una spia tra le pecore!' },
-  { img: bruca, text: 'Fai finta di niente', keys: ['graze', 'bleat'] },
-  { img: comandi, text: 'Sinistra cammini, destra guardi', pc: { img: comandiPc, text: 'WASD cammini, il mouse guarda' } },
-  { img: panico, text: 'Scappano? Scappa anche tu!', keys: ['run'] },
-  { img: spara, text: 'Trascina, poi lascia', keys: ['aim', 'fire'], pc: { text: 'Punta col mouse e clicca' } },
-  { img: vinci, text: "Vince l'ultima spia in piedi!" },
+  { img: spie, text: tr("You're a spy among sheep!", 'Sei una spia tra le pecore!') },
+  { img: bruca, text: tr('Act natural', 'Fai finta di niente'), keys: ['graze', 'bleat'] },
+  { img: comandi, text: tr('Left to walk, right to look', 'Sinistra cammini, destra guardi'), pc: { img: comandiPc, text: tr('WASD to walk, mouse to look', 'WASD cammini, il mouse guarda') } },
+  { img: panico, text: tr('They run? You run too!', 'Scappano? Scappa anche tu!'), keys: ['run'] },
+  { img: spara, text: tr('Drag, then let go', 'Trascina, poi lascia'), keys: ['aim', 'fire'], pc: { text: tr('Point the mouse and click', 'Punta col mouse e clicca') } },
+  { img: vinci, text: tr('Last spy standing wins!', "Vince l'ultima spia in piedi!") },
 ];
 
 /** Secondi per figura quando scorre da solo. */
@@ -32,7 +33,7 @@ export class Tutorial {
   private open = false;
   /** Per quale dispositivo sono state preparate le figure. */
   private built: boolean | null = null;
-  private lastLabel = 'Fine';
+  private lastLabel = '';
   private swipe: { id: number; x: number } | null = null;
 
   constructor(private onClose: () => void, private onTurn: () => void) {
@@ -124,6 +125,6 @@ export class Tutorial {
     track.style.transform = `translateX(${-100 * this.index}%)`;
     Array.from(track.children).forEach((el, i) => el.setAttribute('aria-hidden', String(i !== this.index)));
     Array.from($('tut-dots').children).forEach((el, i) => el.classList.toggle('on', i === this.index));
-    $('tut-skip').textContent = this.index === SLIDES.length - 1 ? this.lastLabel : 'Salta';
+    $('tut-skip').textContent = this.index === SLIDES.length - 1 ? this.lastLabel : tr('Skip', 'Salta');
   }
 }
