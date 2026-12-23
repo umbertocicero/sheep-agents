@@ -171,10 +171,14 @@ export const CONFIG = {
     bleatDuration: 1.2,
     /** Chi cammina e non avanza per questo tempo si ferma (s). */
     giveUpTime: 1.5,
-    drinkChance: 0.12,
+    drinkChance: 0.22,
     drinkRange: 16,
-    drinkMin: 3,
-    drinkMax: 7,
+    drinkMin: 4,
+    drinkMax: 9,
+    /** Andando a bere si ferma a brucare ogni tanto: una lunga camminata senza soste darebbe nell'occhio (s). */
+    drinkLeg: 8,
+    drinkRestMin: 1,
+    drinkRestMax: 2,
     lookMin: 0.8,
     lookMax: 2.6,
     lookRange: 1.2,
@@ -398,6 +402,8 @@ export const CONFIG = {
       /** Con due pecore, o il recinto, entro questa distanza chi è fermo non può scappare (m). */
       hemmedDist: 1.5,
       isolationLong: 11,
+      /** Chi beve si allontana per un buon motivo: per questo tempo stare soli all'abbeveratoio non conta (s). */
+      drinkGrace: 12,
       nonstopMove: 2.5,
       nonstopTime: 9,
       panicWindowStart: 1.3,

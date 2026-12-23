@@ -35,7 +35,7 @@ export function winReason(reason: EndReason, agents: readonly Standing[]): strin
 }
 
 const CUP = `
-<g stroke="#3a2a1e" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+<g stroke="#221d29" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
   <path d="M9 7H4c0 6 2 9 7 10M23 7h5c0 6-2 9-7 10" fill="none"/>
   <path d="M8 4h16v7c0 6-3 10-8 10s-8-4-8-10z" fill="#ffc928"/>
   <path d="M14 21h4v4h-4zM9 25h14v4H9z" fill="#f09a1a"/>
