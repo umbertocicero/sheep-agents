@@ -14,6 +14,8 @@ export interface SuspicionRecord {
   moveT: number;
   lastSeen: number;
   certainAt: number;
+  /** Da quanto vede bene la pistola in mano a questa pecora (s). */
+  gunT: number;
 }
 
 interface BotPanic {
@@ -62,7 +64,7 @@ export class BotBrain {
     let r = this.sus.get(id);
     if (!r) {
       r = {
-        value: 0, stareT: 0, moveT: 0, lastSeen: 0, certainAt: -99,
+        value: 0, stareT: 0, moveT: 0, lastSeen: 0, certainAt: -99, gunT: 0,
         cues: { revealed: 0, late: 0, wrongPanic: 0, calmRun: 0, stare: 0, isolated: 0, nonstop: 0, jump: 0, dance: 0 },
       };
       this.sus.set(id, r);
@@ -256,7 +258,10 @@ export class BotBrain {
       const rec = this.record(v.id);
       rec.lastSeen = now;
       const sp = Math.hypot(v.vx, v.vz);
-      if (v.revealed) {
+      const gun = v.revealed && this.seesGun(self, v, alive);
+      if (!v.revealed) rec.gunT = 0;
+      else if (gun) rec.gunT += dtSense;
+      if (gun && rec.gunT >= this.noticeTime(self, v)) {
         if (now - rec.certainAt > 1) rec.cues.revealed += 100;
         rec.certainAt = now;
         rec.value = Math.max(rec.value, 150);
@@ -306,6 +311,30 @@ export class BotBrain {
       rec.value -= rec.value * decay;
       if (!view.visible.some((v) => v.id === id && v.alive) && view.visible.some((v) => v.id === id && !v.alive)) rec.value = 0;
     }
+  }
+
+  /** Vede bene la pistola solo a testa alta, davanti a sé e senza pecore in mezzo. */
+  private seesGun(self: PublicSheep, v: PublicSheep, alive: PublicSheep[]): boolean {
+    const g = this.cfg.bots.gun;
+    if (self.grazing) return false;
+    const dx = v.x - self.x;
+    const dz = v.z - self.z;
+    const d = Math.hypot(dx, dz) || 1;
+    const off = Math.abs(wrapAngle(yawOf(dx, dz) - self.yaw - self.headYaw));
+    if (off > ((g.fovDeg / 2) * Math.PI) / 180) return false;
+    return !alive.some((o) => {
+      if (o.id === v.id) return false;
+      const ox = o.x - self.x;
+      const oz = o.z - self.z;
+      const along = (ox * dx + oz * dz) / d;
+      return along > 0 && along < d && Math.abs(ox * dz - oz * dx) / d < g.coverRadius;
+    });
+  }
+
+  /** Per quanto deve vedere la pistola prima di accorgersene: di più da lontano e ai livelli facili (s). */
+  private noticeTime(self: PublicSheep, v: PublicSheep): number {
+    const g = this.cfg.bots.gun;
+    return (g.noticeBase + g.noticePerMeter * Math.hypot(v.x - self.x, v.z - self.z)) / this.d.perception;
   }
 
   private topSuspect(vs: PublicSheep[]): { v: PublicSheep; rec: SuspicionRecord } | null {
