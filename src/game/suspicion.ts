@@ -1,6 +1,7 @@
 import type { CueName } from '../bots/botBrain';
 import type { Config } from '../config';
 import { tr } from '../i18n';
+import { panicSettled } from '../sim/behavior';
 import type { PanicKind } from '../sim/types';
 import type { World } from '../sim/world';
 
@@ -118,15 +119,15 @@ export class Suspicion {
     if (me.jump > 0) out.push('jump');
 
     if (p && p.kind !== 'bark' && n > 0 && since > c.panicWindowStart && since < c.panicWindowEnd) {
-      const { barnFront, halfW, halfD } = this.world;
-      const arrived = p.kind === 'thunder' && Math.hypot(me.x - barnFront.x, me.z - barnFront.z) < this.cfg.panic.barnHuddleRadius + 2;
+      const { halfW, halfD } = this.world;
+      const arrived = panicSettled(p.kind, p, me, this.world, this.cfg);
       const hemmed = close >= 2 || Math.abs(me.x) > halfW - c.hemmedDist || Math.abs(me.z) > halfD - c.hemmedDist;
       if (sp < c.stillSpeed) {
         if (!arrived && !hemmed && speed / n > FLEEING) out.push('late');
       } else if (!arrived && p.kind === 'thunder') {
         const mean = Math.hypot(mx, mz);
         if (mean / n > FLEEING && (me.vx * mx + me.vz * mz) / (sp * mean) < -0.17) out.push('wrongPanic');
-      } else if (p.kind === 'shot' && sp > c.towardShotSpeed) {
+      } else if (p.kind !== 'thunder' && sp > c.towardShotSpeed) {
         const ox = p.x - me.x;
         const oz = p.z - me.z;
         const od = Math.hypot(ox, oz);

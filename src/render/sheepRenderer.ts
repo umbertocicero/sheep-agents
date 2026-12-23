@@ -11,7 +11,7 @@ import { Dust } from './dust';
 import { SUN, sunShadows } from './sunShadow';
 import {
   EYE, LENS, MOUTH, ball, crossGeometry, earpieceGeometry, eyeballGeometry, eyelidGeometry, flatMat, glassesGeometry, grinGeometry, gunGeometry, mouthGeometry, mouthfulGeometry, pupilGeometry,
-  sheepBodyGeometry, sheepCapGeometry, sheepHeadGeometry, sheepHeadShadowGeometry, sheepLegGeometry, sheepLegShadowGeometry, sheepNeckGeometry, shadowGeometry, softMat, tongueGeometry,
+  sheepBodyGeometry, sheepCapGeometry, sheepHeadGeometry, sheepHeadShadowGeometry, sheepLegGeometry, sheepLegShadowGeometry, sheepNeckGeometry, shadowGeometry, softMat, sootyGeometry, tongueGeometry,
 } from './geometry';
 
 /** Ciò che serve per disegnare una pecora: lo forniscono la simulazione locale e il client online. */
@@ -31,6 +31,8 @@ export interface SheepView {
   grazing: boolean;
   alive: boolean;
   deathTime: number;
+  /** Uccisa da un fulmine: la lana resta sporca di fumo. */
+  scorched?: boolean;
   bleatUntil: number;
   /** Fase del salto a fine e a inizio tick: 0 = a terra, 0..1 = in aria, 1..2 = rotolata. */
   jump: number;
@@ -126,6 +128,8 @@ export class SheepRenderer {
   readonly group = new THREE.Group();
   private readonly body: THREE.InstancedMesh;
   private readonly bodyFar: THREE.InstancedMesh;
+  private readonly bodySooty: THREE.InstancedMesh;
+  private readonly capSooty: THREE.InstancedMesh;
   private readonly cap: THREE.InstancedMesh;
   private readonly eyes: THREE.InstancedMesh;
   private readonly pupils: THREE.InstancedMesh;
@@ -195,6 +199,11 @@ export class SheepRenderer {
     this.body = new THREE.InstancedMesh(sheepBodyGeometry(11), white, count);
     this.bodyFar = new THREE.InstancedMesh(sheepBodyGeometry(6), white, count);
     this.cap = new THREE.InstancedMesh(sheepCapGeometry(), white, count);
+    // La fuliggine non deve brillare come la lana pulita, o le macchie non si vedono.
+    const sooty = softMat({ emissive: 0x24252a });
+    this.bodySooty = new THREE.InstancedMesh(sootyGeometry(this.bodyFar.geometry), sooty, count);
+    this.bodySooty.name = 'sooty';
+    this.capSooty = new THREE.InstancedMesh(sootyGeometry(this.cap.geometry), sooty, count);
     this.eyes = new THREE.InstancedMesh(eyeballGeometry(), white, count * 2);
     this.pupils = new THREE.InstancedMesh(pupilGeometry(), mat, count * 2);
     this.lids = new THREE.InstancedMesh(eyelidGeometry(), mat, count * 2);
@@ -244,7 +253,7 @@ export class SheepRenderer {
     );
     this.ring.name = 'self';
     this.meshes = [
-      this.body, this.bodyFar, this.neck, this.head, this.cap, this.eyes, this.pupils, this.lids, this.crosses, this.mouth, this.mouthful, this.legs, this.glasses, this.earpiece, this.grin, this.tongue, this.gun,
+      this.body, this.bodyFar, this.bodySooty, this.capSooty, this.neck, this.head, this.cap, this.eyes, this.pupils, this.lids, this.crosses, this.mouth, this.mouthful, this.legs, this.glasses, this.earpiece, this.grin, this.tongue, this.gun,
       this.shadow, this.castBody, this.castHead, this.castNeck, this.castLegs, this.castGun, this.ring, this.markerEdges, this.markers,
     ];
     for (const m of this.meshes) {
@@ -421,7 +430,7 @@ export class SheepRenderer {
         this.mBody.multiply(this.mTmp);
       }
       const far = camera !== undefined && Math.hypot(camera.position.x - x, camera.position.z - z) > FAR;
-      if (!hidden) this.put(far ? this.bodyFar : this.body, this.mBody, a.tint);
+      if (!hidden) this.put(sh.scorched ? this.bodySooty : far ? this.bodyFar : this.body, this.mBody, a.tint);
       if (cast) this.put(this.castBody, this.mBody);
 
       // testa
@@ -443,7 +452,7 @@ export class SheepRenderer {
       this.mHead.multiply(this.mTmp);
       if (!hidden) {
         this.put(this.head, this.mHead);
-        this.put(this.cap, this.mHead, a.tint);
+        this.put(sh.scorched ? this.capSooty : this.cap, this.mHead, a.tint);
       }
       if (cast) this.put(this.castHead, this.mHead);
 

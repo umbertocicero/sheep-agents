@@ -168,6 +168,11 @@ export const CONFIG = {
     shotSpread: 0.9,
     compactRadius: 14,
     barnHuddleRadius: 6,
+    /** Fulmine: ogni pecora corre via dal punto colpito fino a una distanza sua, tra queste due (m). */
+    boltMin: 11,
+    boltMax: 18,
+    /** Di quanto può deviare dalla linea retta (rad). */
+    boltSpread: 0.3,
     minGapAfterAnyPanic: 8,
   },
   agent: {
@@ -180,7 +185,7 @@ export const CONFIG = {
     fireCooldown: 0.4,
     aimWalkFactor: 0.6,
   },
-  /** Punti: decidono chi vince a tempo scaduto. */
+  /** Punti: ordinano la classifica finale. Vince comunque l'ultimo vivo. */
   score: {
     agent: 3,
     /** Tolti per ogni pecora vera colpita. */
@@ -193,10 +198,10 @@ export const CONFIG = {
     /** Pecore vere abbattute a ogni ondata. */
     perWave: 5,
     waveEvery: 8,
+    /** Ogni ondata cade in un punto del gregge: i bersagli si pescano tra le pecore vere più vicine, tante così. */
+    pool: 10,
     /** Pausa tra due fulmini della stessa ondata (s): mai più di 3 lampi al secondo. */
     boltEvery: 0.4,
-    /** Rimasti solo gli agenti, dopo questo tempo decidono i punti (s). */
-    finalTime: 30,
   },
   /** Colpi necessari per distruggere ogni oggetto. Al primo gli alberi perdono la cima. */
   breaking: {
@@ -262,6 +267,13 @@ export const CONFIG = {
       stalkDist: 8,
       /** Pistola in pugno e pecore in mezzo: per quanto aspetta un varco (s). */
       holdFire: 2.5,
+    },
+    /** Finite le pecore vere: perlustra il pascolo di corsa finché non trova un altro agente. */
+    showdown: {
+      /** Si avvicina a chi vede fino a questa distanza (m). */
+      closeIn: 9,
+      /** Dopo questo tempo sceglie comunque un altro punto da controllare (s). */
+      patrolTime: 7,
     },
     /** Un bot rimasto solo torna nel gregge: da soli ci si fa notare. */
     rejoin: {

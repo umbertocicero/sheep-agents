@@ -195,7 +195,6 @@ export class OnlineUi {
           this.begin(m.sheep, m.count, m.duration, m.voices ?? 0, m.damage ?? []);
           if (lostSheep) this.match!.toast(tr("You were away too long: you're in the next match", 'Sei stato via troppo: giochi la prossima'), 4);
         }
-        if (this.match) this.match.finalEnd = m.finalEnd ?? null;
         break;
       case 'ev':
         this.match?.queue(m.time, m.e);

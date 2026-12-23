@@ -24,6 +24,8 @@ const HEMI = 1.6;
 const FLING = 2.6;
 const DUST = 0xdcc496;
 const SMOKE = 0x5a5550;
+/** Per quanto fuma una pecora fulminata (s). */
+const EMBER_TIME = 6;
 
 /** La linea che passa per il mirino e chi verrebbe colpito sparando adesso. */
 export interface AimProbe {
@@ -99,6 +101,7 @@ export class GameRenderer {
   resetMatch(count: number, world: World): void {
     this.world = world;
     this.stormy = false;
+    this.embers = [];
     this.env.breakables.reset(world);
     this.scene.remove(this.sheep.group);
     const show = this.sheep.showAgents;
@@ -174,11 +177,16 @@ export class GameRenderer {
     this.sheep.fling(id, dx, dz, Math.max(0, Math.min(FLING, free - 0.7, room(x, dx, halfW) - 0.8, room(z, dz, halfD) - 0.8)));
   }
 
-  /** I trattori distrutti fumano. */
+  /** I trattori distrutti e le pecore fulminate fumano. */
   private smoke(dt: number): void {
     this.smokeT -= dt;
     if (this.smokeT > 0) return;
     this.smokeT = 0.35;
+    for (const e of this.embers) {
+      e.left -= 0.35;
+      this.fx.smoke(e.x, e.z, SMOKE, 0.35);
+    }
+    this.embers = this.embers.filter((e) => e.left > 0);
     for (const p of this.world.props) {
       if (p.kind !== 'tractor' || this.world.stage(p) < 2) continue;
       this.fx.smoke((p.box!.minX + p.box!.maxX) / 2, (p.box!.minZ + p.box!.maxZ) / 2, SMOKE);
@@ -186,6 +194,8 @@ export class GameRenderer {
   }
 
   private smokeT = 0;
+  /** Pecore appena fulminate, che fumano ancora per un po'. */
+  private embers: { x: number; z: number; left: number }[] = [];
 
   /** Tramonto: arancio all'orizzonte, viola in alto e un alone attorno al sole. */
   private addSky(): void {
@@ -221,7 +231,8 @@ export class GameRenderer {
   /** Un fulmine cade in (x, z). La luce generale la dà il tuono, una volta per ondata: lampi troppo fitti danno fastidio. */
   lightning(x: number, z: number): void {
     this.fx.lightning(x, z);
-    for (let i = 0; i < 5; i++) this.fx.smoke(x, z, SMOKE);
+    for (let i = 0; i < 5; i++) this.fx.smoke(x, z, SMOKE, 0.6);
+    this.embers.push({ x, z, left: EMBER_TIME });
     if (Math.hypot(x - this.camera.position.x, z - this.camera.position.z) < 18) this.rig.addShake(0.08);
   }
 

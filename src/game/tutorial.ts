@@ -24,7 +24,7 @@ const SLIDES: Slide[] = [
   { img: bruca, text: tr('Act natural', 'Fai finta di niente'), keys: ['graze', 'bleat'] },
   { img: tr(panicoEn, panico), text: tr('They run? You run too!', 'Scappano? Scappa anche tu!'), keys: ['run'] },
   { img: tr(vinciEn, vinci), text: tr('Last spy alive wins!', "Vince l'ultima spia viva!") },
-  { img: punti, text: tr('Time up, two left? Points decide', 'Tempo finito in due? Contano i punti') },
+  { img: punti, text: tr('Shoot spies, not sheep!', 'Colpisci le spie, non le pecore!') },
 ];
 
 /** Secondi per figura quando scorre da solo. */

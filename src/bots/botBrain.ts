@@ -1,5 +1,5 @@
 import type { BotDifficulty, Config } from '../config';
-import { CalmBrain, newPanicMemory, panicDesire, type PanicMemory } from '../sim/behavior';
+import { CalmBrain, newPanicMemory, panicDesire, panicSettled, type PanicMemory } from '../sim/behavior';
 import { clamp, wrapAngle, yawOf, type Vec2 } from '../sim/math';
 import { Rng } from '../sim/rng';
 import { PANIC_KINDS, emptyCommand, type BotView, type Command, type PanicKind, type PublicSheep } from '../sim/types';
@@ -62,6 +62,8 @@ export class BotBrain {
   /** Da quando è solo, o null se ha qualcuno vicino. */
   private aloneSince: number | null = null;
   private rejoining = false;
+  /** Finale: punto del pascolo che sta andando a controllare, e fino a quando. */
+  private patrol = { x: 0, z: 0, until: 0 };
 
   constructor(
     readonly id: number,
@@ -137,6 +139,12 @@ export class BotBrain {
       }
     }
 
+    // ---- finale: solo agenti, inutile fingere
+    if (view.onlyAgents) {
+      this.hunt(cmd, self, visibleAlive, now);
+      return cmd;
+    }
+
     // ---- sparo altrui: rincorre subito chi ha sparato
     this.updatePlan(self, visibleAlive, now);
     if (this.plan?.choice === 'chase' && now >= this.plan.startAt) {
@@ -188,7 +196,7 @@ export class BotBrain {
 
     if (!this.plan) {
       if (this.rejoin(cmd, self, visibleAlive, now)) return cmd;
-      this.considerStalking(self, now, view.onlyAgents);
+      this.considerStalking(self, now);
     }
     if (this.plan) {
       // Passata la paura, chi indaga torna al passo verso il punto dello sparo.
@@ -293,13 +301,13 @@ export class BotBrain {
   }
 
   /** Se nessuno spara, si avvicina al passo al sospettato principale. */
-  private considerStalking(self: PublicSheep, now: number, showdown: boolean): void {
+  private considerStalking(self: PublicSheep, now: number): void {
     const h = this.cfg.bots.hunt;
     if (now < this.nextStalk || now < this.cooldownUntil) return;
     this.nextStalk = now + h.stalkEvery * this.rng.range(0.7, 1.5);
     const top = this.knownSuspect(now);
     // Chi è già molto sospetto ma fuori tiro si va a cercare subito, gli altri solo se la partita è ferma.
-    const idle = showdown || this.restlessness(now) > 0;
+    const idle = this.restlessness(now) > 0;
     if (!top || top.value < this.d.threshold * (idle ? h.stalkFrom : 1)) return;
     if (Math.hypot(top.x - self.x, top.z - self.z) < h.stalkDist) return;
     this.plan = { choice: 'stalk', target: top.id, x: top.x, z: top.z, startAt: now, until: now + h.stalkTime, arrivedAt: null };
@@ -313,6 +321,33 @@ export class BotBrain {
       best = { id, x: r.x, z: r.z, value: r.value };
     }
     return best;
+  }
+
+  /** Finale tra soli agenti: va verso il più vicino che vede, o perlustra il pascolo. */
+  private hunt(cmd: Command, self: PublicSheep, vs: PublicSheep[], now: number): void {
+    const c = this.cfg.bots.showdown;
+    const far = (p: Vec2): number => Math.hypot(p.x - self.x, p.z - self.z);
+    let to: Vec2 = this.patrol;
+    if (vs.length) {
+      to = vs.reduce((a, b) => (far(b) < far(a) ? b : a));
+      // Perso di vista, riparte da dove l'ha visto.
+      this.patrol = { x: to.x, z: to.z, until: now + c.patrolTime };
+      if (far(to) < c.closeIn && this.world.rayBlock(self.x, self.z, to.x, to.z) > 0.999) {
+        cmd.lookYaw = yawOf(to.x - self.x, to.z - self.z);
+        return;
+      }
+    } else if (now > this.patrol.until || far(this.patrol) < 2) {
+      const { halfW, halfD } = this.world;
+      to = this.world.clampInside(this.rng.range(-halfW, halfW), this.rng.range(-halfD, halfD), 2);
+      this.patrol = { x: to.x, z: to.z, until: now + c.patrolTime };
+    }
+    const dx = to.x - self.x;
+    const dz = to.z - self.z;
+    const d = Math.hypot(dx, dz) || 1;
+    const sp = this.cfg.flock.runSpeed;
+    const [vx, vz] = this.world.steer(this.steering, self.x, self.z, (dx / d) * sp, (dz / d) * sp, to.x, to.z);
+    this.applyVelocity(cmd, vx, vz);
+    cmd.lookYaw = yawOf(vx, vz);
   }
 
   /** Rimasto solo, torna al passo verso il gregge. */
@@ -467,17 +502,17 @@ export class BotBrain {
         rec.value = Math.max(rec.value, 150);
       }
       const inPanicWindow = p !== null && sincePanic > c.panicWindowStart && sincePanic < c.panicWindowEnd;
-      // Le pecore ferme per motivi "legittimi" (già al fienile) non sono indizi.
-      const arrived = p !== null && p.kind === 'thunder' && Math.hypot(v.x - this.world.barnFront.x, v.z - this.world.barnFront.z) < this.cfg.panic.barnHuddleRadius + 2;
+      // Le pecore ferme per motivi "legittimi" (già al fienile, o lontane dal fulmine) non sono indizi.
+      const arrived = p !== null && panicSettled(p.kind, p, v, this.world, this.cfg);
       if (inPanicWindow && p.kind !== 'bark' && !arrived) {
         if (sp < c.stillSpeed) {
           if (!this.hemmedIn(v, alive)) add(rec, 'late', c.lateReaction);
         }
-        else if (p.kind !== 'shot' && meanSpeed > 1.2) {
+        else if (p.kind === 'thunder' && meanSpeed > 1.2) {
           const cos = (v.vx * mx + v.vz * mz) / (sp * meanSpeed);
           if (cos < -0.17) add(rec, 'wrongPanic', c.wrongPanic);
-        } else if (p.kind === 'shot' && sp > c.towardShotSpeed) {
-          // Corre incontro allo sparo mentre tutti scappano.
+        } else if (p.kind !== 'thunder' && sp > c.towardShotSpeed) {
+          // Corre incontro allo sparo o al fulmine mentre tutti scappano.
           const ox = p.x - v.x;
           const oz = p.z - v.z;
           const od = Math.hypot(ox, oz);

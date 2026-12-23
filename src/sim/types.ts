@@ -1,7 +1,9 @@
 import type { ShotOrigin } from './shot';
 
-export type PanicKind = 'bark' | 'thunder' | 'shot';
+/** `bolt`: un fulmine caduto in mezzo al gregge, solo a tempo scaduto. */
+export type PanicKind = 'bark' | 'thunder' | 'shot' | 'bolt';
 
+/** Gli spaventi che capitano a caso durante la partita. */
 export const PANIC_KINDS: readonly PanicKind[] = ['bark', 'thunder', 'shot'];
 
 /**
@@ -65,6 +67,8 @@ export interface PublicSheep {
   revealed: boolean;
   /** 0..1 avanzamento estrazione occhiali/pistola. */
   aimProgress: number;
+  /** Uccisa da un fulmine: resta sporca di fumo. */
+  scorched: boolean;
   /** 0 = a terra, 0..1 = in aria, 1..2 = rotolata. */
   jump: number;
   /** 0 = non balla, poi fino a 1. */
@@ -98,14 +102,14 @@ export type SimEvent =
   | { type: 'storm' }
   /** Un fulmine cade su una pecora vera. */
   | { type: 'lightning'; x: number; z: number }
-  /** Restano solo agenti: all'istante `end` decidono i punti. */
-  | { type: 'final'; end: number }
+  /** Restano solo agenti. */
+  | { type: 'final' }
   /** `by` è -1 se è stato un fulmine. */
   | { type: 'eliminated'; id: number; by: number; wasAgent: boolean; x: number; z: number }
   | { type: 'penalty'; id: number }
   | { type: 'end' };
 
-export type EndReason = 'last-standing' | 'timeout-points' | 'timeout-draw' | 'all-dead';
+export type EndReason = 'last-standing' | 'all-dead';
 
 export interface MatchResult {
   winnerId: number | null;
