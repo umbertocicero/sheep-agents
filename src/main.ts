@@ -25,7 +25,7 @@ translatePage();
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const show = (id: string, on: boolean) => $(id).classList.toggle('hidden', !on);
 
-// Blocca zoom/scroll di Safari iOS.
+// Blocca zoom/scroll di Safari iOS. Bloccare il trascinamento ferma anche i cursori (`input range`): vanno dentro `.scroll`.
 for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, (e) => e.preventDefault());
 document.addEventListener('dblclick', (e) => e.preventDefault());
 document.addEventListener('touchmove', (e) => {
