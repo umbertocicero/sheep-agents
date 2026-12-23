@@ -22,6 +22,7 @@ import { agentDownText, innocentText } from './texts';
 import { Finale } from './finale';
 import { fmtTime, paintHud, playDamage, playDogDown, playDown, playLanding, playPanic, playShot, playStorm, type Hud } from './hud';
 import { DirectionHints } from './directionHint';
+import { Suspicion, type TellName } from './suspicion';
 
 export interface MatchSummary {
   result: MatchResult;
@@ -53,6 +54,8 @@ export class Match {
   private readonly mode: ClassicMode;
   readonly bots: BotBrain[];
   readonly coach: Coach;
+  private readonly suspicion: Suspicion;
+  private tell: TellName | null = null;
   readonly cfg: Config;
   private readonly head: HeadLook;
   private readonly spectator: Spectator;
@@ -106,6 +109,7 @@ export class Match {
       .map((id, i) => new BotBrain(id, diff, new Rng(deriveSeed(seed, 1000 + i)), this.cfg, this.sim.world));
     this.finale = new Finale(this.cfg, this.sim.world, renderer, sfx);
     this.coach = new Coach(this.sim);
+    this.suspicion = new Suspicion(this.cfg, this.sim.world);
     this.voices = bleatVoices(this.sim.sheep.length, deriveSeed(seed, 500));
     renderer.resetMatch(this.sim.sheep.length, this.sim.world);
     const p = this.sim.player!;
@@ -228,6 +232,11 @@ export class Match {
         this.finale.record(this.sim);
         for (const e of events) this.finale.note(e, this.sim.time);
         this.coach.tick();
+        if (p.alive) {
+          for (const e of events) if (e.type === 'panic') this.suspicion.onPanic(e.kind, e.x, e.z, this.sim.time);
+          this.tell = this.suspicion.tick(this.sim.dt, this.sim.time, this.sim.toPublic(p), this.sim.sheep,
+            p.agent!.aimT > 0 || this.mode.storm.finalEnd !== null);
+        }
         if (!this.skipping) this.handleEvents(events);
         if (events.some((e) => e.type === 'eliminated')) this.syncStrip();
         if (!this.skipping) this.acc -= this.sim.dt;
@@ -355,7 +364,7 @@ export class Match {
       left: Math.max(0, (finalEnd ?? this.mode.duration) - sim.time), agents,
       flock: this.storming && finalEnd === null ? sim.sheep.filter((s) => s.alive).length - agents : null,
       aiming: a.aimT > 0,
-      ready: a.aimT >= this.cfg.agent.drawTime - 1e-6, alive: p.alive, dancing: p.dance > 0,
+      ready: a.aimT >= this.cfg.agent.drawTime - 1e-6, alive: p.alive, dancing: p.dance > 0, tell: this.tell,
       onTarget: this.aimProbe.hitId !== null, queued: this.trigger.queued,
       watching: !p.alive, marked: !p.alive,
     }, force);
@@ -408,6 +417,7 @@ export class Match {
     if (kind === 'bark' && !this.sim.dog.alive) return;
     this.sim.triggerPanic(kind);
     this.coach.onPanic(this.sim.panic!);
+    this.suspicion.onPanic(kind, this.sim.panic!.x, this.sim.panic!.z, this.sim.time);
     playPanic(this.sfx, this.renderer, this.hints, kind, this.sim.panic!.x, this.sim.panic!.z, null);
   }
 

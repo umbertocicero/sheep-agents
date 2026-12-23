@@ -6,6 +6,7 @@ import { agentDownText, innocentText } from '../game/texts';
 import { Finale } from '../game/finale';
 import { paintHud, playDamage, playDogDown, playDown, playLanding, playPanic, playShot, playStorm, type Hud } from '../game/hud';
 import { DirectionHints } from '../game/directionHint';
+import { Suspicion } from '../game/suspicion';
 import { Spectator } from '../game/spectator';
 import { Trigger } from '../game/trigger';
 import { tr } from '../i18n';
@@ -58,6 +59,7 @@ export class OnlineMatch {
   private aimProbe: AimProbe = NO_AIM;
   private readonly trigger = new Trigger();
   private readonly hints: DirectionHints;
+  private readonly suspicion: Suspicion;
   private readonly spectator: Spectator;
   private readonly finale: Finale;
   /** Partita finita: chi ha vinto e cosa fare dopo il finale. */
@@ -88,6 +90,7 @@ export class OnlineMatch {
     this.view = new NetWorld(this.cfg, count);
     this.hints = new DirectionHints(hud.hints);
     this.world = new World(this.cfg);
+    this.suspicion = new Suspicion(this.cfg, this.world);
     this.voices = bleatVoices(count, voices);
     damage.forEach((hits, prop) => this.world.setHits(prop, hits));
     renderer.resetMatch(count, this.world);
@@ -341,6 +344,7 @@ export class OnlineMatch {
       left: Math.max(0, (this.finalEnd ?? this.duration) - latest.time), agents: latest.agentsAlive,
       flock: storm && this.finalEnd === null ? latest.sheep.filter((s) => s.alive).length - latest.agentsAlive : null,
       aiming: alive && this.aimT > 0, ready: this.aimT >= this.cfg.agent.drawTime - 1e-6, alive, dancing: this.dancer.danceT >= 0,
+      tell: alive ? this.suspicion.tick(dt, this.view.time, mine, this.view.sheep, this.aimT > 0 || this.finalEnd !== null) : null,
       onTarget: this.aimProbe.hitId !== null, queued: this.trigger.queued,
       watching: !alive, marked: this.agents !== null,
     });
@@ -358,6 +362,7 @@ export class OnlineMatch {
       this.finale.note(e, this.view.time);
       switch (e.type) {
         case 'panic':
+          this.suspicion.onPanic(e.kind, e.x, e.z, this.view.time);
           playPanic(this.sfx, this.renderer, this.hints, e.kind, e.x, e.z, e.fromAgent);
           break;
         case 'bleat':
