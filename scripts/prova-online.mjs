@@ -33,13 +33,14 @@ async function phone(name, url = base) {
       if (m.t === 'match') sheep.push(m.sheep);
     });
   });
-  // Due disegni al secondo invece di tutti quelli che riesce: lascia il processore a un altro telefono.
+  // Al massimo due disegni al secondo: senza scheda video tre partite in 3D saturano il processore,
+  // e gli altri telefoni superano i tempi d'attesa anche se il gioco funziona.
   await page.addInitScript(() => {
     const raf = window.requestAnimationFrame.bind(window);
-    window.requestAnimationFrame = (f) => (window.slowDrawing ? setTimeout(() => raf(f), 500) : raf(f));
+    window.requestAnimationFrame = (f) => setTimeout(() => raf(f), 500);
   });
   await page.goto(url);
-  return { page, name, ctx, sheep, mute: (on) => (muted = on), slow: (on) => page.evaluate((x) => { window.slowDrawing = x; }, on) };
+  return { page, name, ctx, sheep, mute: (on) => (muted = on) };
 }
 const text = (p, id) => p.page.locator(`#${id}`).innerText();
 const visible = (p, id) => p.page.locator(`#${id}`).isVisible();
@@ -111,16 +112,12 @@ try {
   await wait(bruno, 'link-lost', 'hidden');
   check(bruno.sheep.length === 2 && bruno.sheep[0] === bruno.sheep[1], 'e riprende la stessa pecora da solo');
 
-  // Bruno ricarica la pagina e riprende la sua pecora. Ha 30 s: gli altri due intanto disegnano poco.
-  await anna.slow(true);
-  await carla.slow(true);
+  // Bruno ricarica la pagina e riprende la sua pecora. Ha 30 s.
   await bruno.page.reload({ timeout: 60000 });
   await wait(bruno, 'mp-enter');
   await bruno.page.click('#mp-enter');
   await wait(bruno, 'hud');
   check(bruno.sheep.length === 3 && bruno.sheep[0] !== null && bruno.sheep[0] === bruno.sheep[2], 'dopo la ricarica si riprende la stessa pecora');
-  await anna.slow(false);
-  await carla.slow(false);
 
   // Anna esce: senza bot resta solo Bruno, che vince. Poi esce anche lui e Carla diventa host.
   await anna.page.keyboard.press('KeyP');
