@@ -20,6 +20,8 @@ export interface Hud {
   crosshair: HTMLElement;
   /** Contiene le lunette che dicono da dove arrivano gli spari. */
   hints: HTMLElement;
+  /** Freccia al bordo verso il gregge. */
+  flock: HTMLElement;
   fire: HTMLElement;
   aim: HTMLElement;
   run: HTMLElement;

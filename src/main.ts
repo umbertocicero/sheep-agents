@@ -65,7 +65,7 @@ renderer.rig.distance = settings.dist;
 
 const hud: Hud = {
   timer: $('timer'), agents: $('agents'), players: $('players'), toast: $('toast'), tell: $('tell'),
-  crosshair: $('crosshair'), hints: $('hints'), fire: $('b-fire'), aim: $('b-aim'), run: $('b-run'), graze: $('b-graze'), jump: $('b-jump'), dance: $('b-dance'), buttons: $('buttons'), spectator: $('spectator'), capture: $('capture'), fps: $('fps'),
+  crosshair: $('crosshair'), hints: $('hints'), flock: $('flock'), fire: $('b-fire'), aim: $('b-aim'), run: $('b-run'), graze: $('b-graze'), jump: $('b-jump'), dance: $('b-dance'), buttons: $('buttons'), spectator: $('spectator'), capture: $('capture'), fps: $('fps'),
 };
 renderer.sight = hud.crosshair;
 watchDevice((pc) => {

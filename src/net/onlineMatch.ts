@@ -6,6 +6,7 @@ import { agentDownText, innocentText } from '../game/texts';
 import { Finale } from '../game/finale';
 import { paintHud, playDamage, playDogDown, playDown, playLanding, playPanic, playShot, playStorm, type Hud } from '../game/hud';
 import { DirectionHints } from '../game/directionHint';
+import { FlockArrow } from '../game/flockArrow';
 import { Suspicion } from '../game/suspicion';
 import { Spectator } from '../game/spectator';
 import { Trigger } from '../game/trigger';
@@ -59,6 +60,7 @@ export class OnlineMatch {
   private aimProbe: AimProbe = NO_AIM;
   private readonly trigger = new Trigger();
   private readonly hints: DirectionHints;
+  private readonly flock: FlockArrow;
   private readonly suspicion: Suspicion;
   private readonly spectator: Spectator;
   private readonly finale: Finale;
@@ -89,12 +91,14 @@ export class OnlineMatch {
   ) {
     this.view = new NetWorld(this.cfg, count);
     this.hints = new DirectionHints(hud.hints);
+    this.flock = new FlockArrow(hud.flock, hud.players, hud.buttons);
     this.world = new World(this.cfg);
     this.suspicion = new Suspicion(this.cfg, this.world);
     this.voices = bleatVoices(count, voices);
     damage.forEach((hits, prop) => this.world.setHits(prop, hits));
     renderer.resetMatch(count, this.world);
     renderer.sheep.showAgents = false;
+    renderer.sheep.self = sheepId;
     renderer.rig.pitch = this.cfg.camera.pitch;
     this.spectator = new Spectator(this.cfg, renderer.rig);
     this.finale = new Finale(this.cfg, this.world, renderer, sfx);
@@ -337,6 +341,7 @@ export class OnlineMatch {
     }
     const eye = alive ? mine : this.spectator;
     this.hints.tick(dt, eye.x, eye.z, this.renderer.rig.yaw);
+    this.flock.tick(dt, this.view.sheep, alive ? mine : null, this.renderer.camera);
     this.sfx.tick(this.wall);
     this.sfx.dances(this.view.sheep);
 

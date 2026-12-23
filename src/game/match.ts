@@ -22,6 +22,7 @@ import { agentDownText, innocentText } from './texts';
 import { Finale } from './finale';
 import { fmtTime, paintHud, playDamage, playDogDown, playDown, playLanding, playPanic, playShot, playStorm, type Hud } from './hud';
 import { DirectionHints } from './directionHint';
+import { FlockArrow } from './flockArrow';
 import { Suspicion, type TellName } from './suspicion';
 
 export interface MatchSummary {
@@ -72,6 +73,7 @@ export class Match {
   private aimProbe: AimProbe = NO_AIM;
   private readonly trigger = new Trigger();
   private readonly hints: DirectionHints;
+  private readonly flock: FlockArrow;
   private readonly strip: PlayerStrip;
   private readonly names: readonly string[];
   private fpsFrames = 0;
@@ -96,6 +98,7 @@ export class Match {
     this.cfg = cloneConfig();
     this.head = new HeadLook(this.cfg);
     this.hints = new DirectionHints(hud.hints);
+    this.flock = new FlockArrow(hud.flock, hud.players, hud.buttons);
     this.spectator = new Spectator(this.cfg, renderer.rig);
     this.mode = new ClassicMode(this.cfg.sim.matchDuration, this.cfg.flock.botAgents);
     this.sim = new Simulation({
@@ -113,6 +116,7 @@ export class Match {
     this.voices = bleatVoices(this.sim.sheep.length, deriveSeed(seed, 500));
     renderer.resetMatch(this.sim.sheep.length, this.sim.world);
     const p = this.sim.player!;
+    renderer.sheep.self = p.id;
     renderer.rig.yaw = p.yaw;
     renderer.rig.pitch = this.cfg.camera.pitch;
     this.names = new Rng(deriveSeed(seed, 600)).shuffle([...BOT_NAMES]);
@@ -257,6 +261,7 @@ export class Match {
     const ear = this.spectator.active ? this.spectator : p;
     this.sfx.setListener(ear.x, ear.z, this.renderer.rig.yaw);
     this.hints.tick(this.paused ? 0 : dt, ear.x, ear.z, this.renderer.rig.yaw);
+    this.flock.tick(dt, this.sim.sheep, p.alive ? p : null, this.renderer.camera);
     this.sfx.tick(this.wall);
     this.sfx.dances(this.sim.sheep);
     this.updateHud(false);
