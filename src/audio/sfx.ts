@@ -3,6 +3,7 @@ import type { PropKind } from '../sim/world';
 import { BARK_BEATS } from '../sim/dog';
 import { BARK_URLS } from './barks';
 import { BLEAT_URLS } from './bleats';
+import { Music } from './music';
 
 /** Melodia del balletto: due note per battuta (semitoni dal La3), e il basso. */
 const DANCE_TUNE = [0, 7, 3, 7, 5, 8, 12, 8, 10, 7, 12, 15, 14, 10, 12, 12];
@@ -12,12 +13,15 @@ const DANCE_BASS = [0, 0, 5, 5, 3, 3, -2, 0];
 const BLEAT_GAIN = 0.35;
 /** L'abbaio si deve sentire da tutto il pascolo. */
 const BARK_GAIN = 0.75;
+/** Entro questa distanza la musica si fa da parte per quella di chi balla. */
+const DANCE_DUCK = 20;
 
 /**
- * Suoni procedurali (Web Audio API), tranne belati e abbaio che sono registrazioni vere.
+ * Suoni procedurali (Web Audio API), tranne belati e abbaio che sono registrazioni vere e la colonna sonora (`music`).
  * Ogni suono è spazializzato in modo semplice rispetto al giocatore.
  */
 export class Sfx {
+  readonly music = new Music();
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private noise: AudioBuffer | null = null;
@@ -53,6 +57,7 @@ export class Sfx {
       s.start(0);
       this.load(this.ctx, BLEAT_URLS, this.bleats);
       this.load(this.ctx, BARK_URLS, this.barks);
+      this.music.attach(this.ctx, this.master);
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume();
   }
@@ -290,6 +295,7 @@ export class Sfx {
 
   /** Schianto secco di un fulmine vicino; il brontolio lo fa `thunder`. */
   lightning(x: number, z: number): void {
+    this.music.alarm();
     const out = this.out(x, z, 0.9, 10);
     if (!out) return;
     const ctx = this.ctx!;
@@ -310,6 +316,7 @@ export class Sfx {
   }
 
   shot(x: number, z: number): void {
+    this.music.alarm();
     const out = this.out(x, z, 1.6, 25);
     if (!out) return;
     const ctx = this.ctx!;
@@ -382,6 +389,7 @@ export class Sfx {
   private danceBeat(x: number, z: number, beat: number): void {
     const out = this.out(x, z, 0.5, 8);
     if (!out) return;
+    if (Math.hypot(x - this.listener.x, z - this.listener.z) < DANCE_DUCK) this.music.duck(0.15, 0.6);
     const ctx = this.ctx!;
     const t = ctx.currentTime;
     const note = (type: OscillatorType, freq: number, at: number, gain: number, dur: number, to = freq): void => {
@@ -564,6 +572,7 @@ export class Sfx {
 
   /** Sottofondo: vento leggero + qualche uccellino. */
   startAmbient(): void {
+    this.music.calm();
     if (!this.ctx || this.ambient) return;
     const ctx = this.ctx;
     const src = this.noiseSrc(this.brown);
@@ -578,6 +587,7 @@ export class Sfx {
   }
 
   stopAmbient(): void {
+    this.music.calm();
     if (this.ambient) {
       this.ambient.stop();
       this.ambient = null;
@@ -585,6 +595,7 @@ export class Sfx {
   }
 
   tick(now: number): void {
+    this.music.tick();
     if (!this.ctx || !this.ambient) return;
     if (now < this.nextBird) return;
     this.nextBird = now + 4 + Math.random() * 9;

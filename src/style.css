@@ -1696,18 +1696,6 @@ input[type='text'] {
     padding: 4px 10px;
   }
 
-  .card.settings-card {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 6px 20px;
-    max-width: 680px;
-  }
-
-  .settings-card h2,
-  .settings-card .primary {
-    grid-column: 1 / -1;
-  }
-
   #lobby-players li {
     font-size: 14px;
     padding: 0 8px;
@@ -1727,5 +1715,20 @@ input[type='text'] {
     grid-template-columns: 1fr 1fr;
     gap: 2px 22px;
     font-size: 14px;
+  }
+}
+
+/* Impostazioni su due colonne: su un telefono in orizzontale il pulsante deve restare visibile. */
+@media (max-height: 460px) and (min-width: 560px) {
+  .card.settings-card {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px 20px;
+    max-width: 680px;
+  }
+
+  .settings-card h2,
+  .settings-card .primary {
+    grid-column: 1 / -1;
   }
 }
