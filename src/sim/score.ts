@@ -17,6 +17,17 @@ export function compareTally(a: Tally, b: Tally): number {
   return points(b) - points(a) || b.kills - a.kills;
 }
 
+/** Punti di chi è in testa tra i vivi; null finché nessuno è sopra lo zero. */
+export function leadPoints(list: readonly { points: number; out: boolean }[]): number | null {
+  const best = Math.max(0, ...list.filter((x) => !x.out).map((x) => x.points));
+  return best > 0 ? best : null;
+}
+
+/** Solo il numero, con il segno meno tipografico. */
+export function pointsNumber(n: number): string {
+  return `${n < 0 ? '−' : ''}${Math.abs(n)}`;
+}
+
 export function pointsLabel(n: number): string {
-  return `${n < 0 ? '−' : ''}${Math.abs(n)} ${Math.abs(n) === 1 ? 'punto' : 'punti'}`;
+  return `${pointsNumber(n)} ${Math.abs(n) === 1 ? 'punto' : 'punti'}`;
 }

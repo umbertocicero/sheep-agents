@@ -247,10 +247,16 @@ export class OnlineUi {
     } else if (r.phase === 'lobby') this.countdown.hide();
     // Con «playing» resta visibile fino al messaggio «match»: niente lampo della stanza.
     if (this.match && r.phase === 'playing') {
-      this.strip.sync(r);
+      this.syncStrip(r);
       if (before?.phase === 'playing') this.announce(before, r);
     }
     this.paintRoom();
+  }
+
+  private syncStrip(r: RoomInfo): void {
+    this.strip.sync(r.players.filter((p) => !p.waiting).map((p) => ({
+      id: p.id, name: p.name, color: p.color, me: p.id === r.you, out: p.out, away: !p.online && !p.out, points: p.points,
+    })));
   }
 
   /** Dice chi si scollega, chi torna e chi esce. */
@@ -363,7 +369,8 @@ export class OnlineUi {
     input.capture();
     this.menuOpen = false;
     this.match = new OnlineMatch(sheep, count, voices, damage, duration, renderer, input, sfx, hud, (c) => this.client?.send(c));
-    if (this.room) this.strip.sync(this.room);
+    this.strip.clear();
+    if (this.room) this.syncStrip(this.room);
     this.match.showFps = this.d.showFps();
     for (const id of ['menu', 'multi', 'lobby', 'results', 'online-menu']) show(id, false);
     show('hud', true);

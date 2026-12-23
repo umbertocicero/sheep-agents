@@ -189,7 +189,7 @@ button {
   max-width: min(560px, 100% - 108px);
 }
 
-/* Persone in partita: in colonna sotto la pausa, dove il joystick non viene coperto da niente di toccabile. */
+/* Agenti in partita, con i punti: in colonna sotto la pausa, dove il joystick non viene coperto da niente di toccabile. */
 #players {
   --h: min(34px, (100dvh - 84px - var(--st) - var(--sb)) / var(--n, 1) - 4px);
   position: absolute;
@@ -233,6 +233,24 @@ button {
   background: #cfc6b8;
   opacity: 0.85;
   animation: fallen 0.5s ease-out;
+}
+
+/* Punti: il numero resta leggibile su tutti i colori; dorato per chi è in testa. */
+#players li > b {
+  min-width: 1.7em;
+  margin-right: calc(var(--h) * -0.2);
+  padding: 0.18em 0.4em;
+  background: var(--wood);
+  border-radius: 999px;
+  color: #fff;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+#players li.lead > b {
+  background: #ffd23a;
+  box-shadow: 0 0 0 2px var(--wood);
+  color: var(--wood);
 }
 
 #players li.out > span {

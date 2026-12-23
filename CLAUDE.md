@@ -20,7 +20,7 @@ Prima di un commit: `npm test && npm run build`.
 - `src/bots/shotPlan.ts`: dopo uno sparo altrui ogni bot sceglie, a punteggio e con il suo carattere, se mimetizzarsi nella fuga, indagare o rincorrere (`CONFIG.bots.shotPlan`). Niente modelli linguistici: tutto gira nel gioco.
 - `src/render/`: disegna una `SimView`, fornita dalla simulazione locale o da `src/net/netWorld.ts`.
 - `src/net/`: protocollo, collegamento, interpolazione, previsione del proprio movimento, schermate online.
-- `src/net/playerHeads.ts`: testine e colori dei giocatori. Il colore lo assegna il server, uno diverso per persona. In partita chi è scollegato lampeggia nell'elenco (scelta voluta); perché la pecora ferma non lo tradisca, intanto si muove come una vera (`autopilot` in `simulation.ts`).
+- `src/net/playerHeads.ts`: testine, colori ed elenco degli agenti con i punti (`PlayerStrip`), lo stesso da soli e online; punti dorati a chi è in testa tra i vivi. Da soli i bot hanno un nome a caso (`BOT_NAMES` in `match.ts`). Online i punti arrivano nel messaggio `room`, senza dire quale pecora sia di chi. Il colore lo assegna il server, uno diverso per persona. In partita chi è scollegato lampeggia nell'elenco (scelta voluta); perché la pecora ferma non lo tradisca, intanto si muove come una vera (`autopilot` in `simulation.ts`).
 - `src/net/countdown.ts`: conto alla rovescia online a tutto schermo, pensato per i bambini (numero enorme, colori da semaforo, «VIA!»).
 - `server/room.ts`: logica delle stanze, senza Cloudflare e quindi testabile. `server/worker.ts` è solo l'involucro.
 - `src/sim/world.ts`: mappa (oggetti, alberi), collisioni, `rayBlock` per vista e colpi, `avoid` per aggirare gli ostacoli. I modelli sono in `src/render/props.ts`.

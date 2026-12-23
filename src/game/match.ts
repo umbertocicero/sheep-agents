@@ -3,12 +3,13 @@ import type { Sfx } from '../audio/sfx';
 import { BotBrain } from '../bots/botBrain';
 import { CONFIG, cloneConfig, type Config, type Difficulty } from '../config';
 import type { Input } from '../input/input';
+import { PLAYER_COLORS, PlayerStrip } from '../net/playerHeads';
 import { NO_AIM, type AimProbe, type GameRenderer } from '../render/renderer';
 import { isJumping } from '../sim/jump';
 import { clamp, yawOf } from '../sim/math';
 import { ClassicMode } from '../sim/modes/classic';
 import { Rng, deriveSeed } from '../sim/rng';
-import { pointsLabel } from '../sim/score';
+import { points, pointsLabel } from '../sim/score';
 import { Simulation } from '../sim/simulation';
 import type { Command, MatchResult, PanicKind, SimEvent } from '../sim/types';
 import { Coach } from './coach';
@@ -37,8 +38,8 @@ export interface MatchSummary {
   difficulty: Difficulty;
 }
 
-/** Freccia sugli agenti rimasti, per chi guarda. */
-const AGENT_MARK = '#ff7f6e';
+/** Nomi dei bot nell'elenco: cambiano a ogni partita e non dicono nulla sulla loro pecora. */
+const BOT_NAMES = ['Fiocco', 'Nuvola', 'Ricciolo', 'Batuffolo', 'Trifoglio', 'Merletto', 'Zoccolo', 'Bottone'];
 
 /** Una partita: collega simulazione, bot, input, rendering, audio e HUD. */
 export class Match {
@@ -58,6 +59,8 @@ export class Match {
   private aimProbe: AimProbe = NO_AIM;
   private readonly trigger = new Trigger();
   private readonly hints: DirectionHints;
+  private readonly strip: PlayerStrip;
+  private readonly names: readonly string[];
   private fpsFrames = 0;
   private fpsTime = 0;
   fps = 0;
@@ -96,7 +99,21 @@ export class Match {
     const p = this.sim.player!;
     renderer.rig.yaw = p.yaw;
     renderer.rig.pitch = this.cfg.camera.pitch;
+    this.names = new Rng(deriveSeed(seed, 600)).shuffle([...BOT_NAMES]);
+    this.strip = new PlayerStrip(hud.players);
+    this.strip.clear();
+    this.syncStrip();
     this.updateHud(true);
+  }
+
+  /** Lo stesso elenco dell'online: chi gioca per primo, poi i bot, con i punti di ciascuno. */
+  private syncStrip(): void {
+    const row = (id: number, name: string, color: number) => {
+      const { alive, agent } = this.sim.sheep[id];
+      const me = id === this.sim.playerId;
+      return { id, name, color, me, out: !alive, away: false, points: points({ kills: agent!.kills, innocent: agent!.innocentHits }) };
+    };
+    this.strip.sync([row(this.sim.playerId, 'Tu', 0), ...this.bots.map((b, i) => row(b.id, this.names[i], i + 1))]);
   }
 
   private playerCommand(firstSub: boolean): Command {
@@ -180,6 +197,7 @@ export class Match {
         const events = this.sim.step(cmds);
         this.coach.tick();
         this.handleEvents(events);
+        if (events.some((e) => e.type === 'eliminated')) this.syncStrip();
         this.acc -= this.sim.dt;
         steps++;
         if (this.sim.result) {
@@ -264,7 +282,7 @@ export class Match {
     this.lastOpinion = this.coach.botOpinions(this.bots);
     this.input.reset();
     this.spectator.begin(p);
-    this.renderer.sheep.marks = new Map(this.bots.map((b) => [b.id, AGENT_MARK]));
+    this.renderer.sheep.marks = new Map(this.bots.map((b, i) => [b.id, PLAYER_COLORS[(i + 1) % PLAYER_COLORS.length]]));
     this.toast('Sei stato eliminato!', 3);
   }
 

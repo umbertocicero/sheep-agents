@@ -9,6 +9,8 @@ import type { DirectionHints } from './directionHint';
 export interface Hud {
   timer: HTMLElement;
   agents: HTMLElement;
+  /** Elenco degli agenti in partita con i punti. */
+  players: HTMLElement;
   toast: HTMLElement;
   crosshair: HTMLElement;
   /** Contiene le lunette che dicono da dove arrivano gli spari. */

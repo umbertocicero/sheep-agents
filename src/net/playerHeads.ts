@@ -1,4 +1,4 @@
-import type { RoomInfo } from './protocol';
+import { leadPoints, pointsLabel, pointsNumber } from '../sim/score';
 
 /** Un colore per giocatore, tutti abbastanza chiari per il testo scuro. */
 export const PLAYER_COLORS = ['#ff7f6e', '#5fb4ff', '#ffdf4a', '#74d656', '#c99cff', '#ffa733', '#3fd3c6', '#ff9fd8'];
@@ -41,40 +41,58 @@ export function sheepHead(color: number, out = false): SVGSVGElement {
   return svg;
 }
 
-/** Elenco delle persone in partita: chi viene eliminato o esce resta, sbarrato; chi è scollegato lampeggia. */
+/** Una riga dell'elenco. */
+export interface StripRow {
+  id: number;
+  name: string;
+  color: number;
+  me: boolean;
+  out: boolean;
+  /** Scollegato: lampeggia. */
+  away: boolean;
+  points: number;
+}
+
+/**
+ * Elenco degli agenti in partita con i loro punti, da soli e online: chi viene eliminato o esce resta, sbarrato;
+ * chi è scollegato lampeggia; chi è in testa ha i punti dorati.
+ */
 export class PlayerStrip {
   private readonly rows = new Map<number, HTMLElement>();
 
   constructor(private readonly list: HTMLElement) {}
 
-  sync(room: RoomInfo): void {
-    const playing = room.players.filter((p) => !p.waiting);
+  sync(players: readonly StripRow[]): void {
     for (const [id, row] of this.rows) {
-      if (playing.some((p) => p.id === id) || row.classList.contains('out')) continue;
-      row.classList.remove('away');
+      if (players.some((p) => p.id === id) || row.classList.contains('out')) continue;
+      row.classList.remove('away', 'lead');
       row.classList.add('out');
       row.setAttribute('aria-label', `${row.querySelector('span')!.textContent}, uscito`);
     }
-    for (const p of playing) {
+    const lead = leadPoints(players);
+    for (const p of players) {
       let row = this.rows.get(p.id);
       if (!row) {
         row = document.createElement('li');
         row.style.setProperty('--c', PLAYER_COLORS[p.color % PLAYER_COLORS.length]);
         const name = document.createElement('span');
         name.textContent = p.name;
-        row.append(sheepHead(p.color), name);
-        row.classList.toggle('me', p.id === room.you);
+        row.append(sheepHead(p.color), name, document.createElement('b'));
+        row.classList.toggle('me', p.me);
         this.rows.set(p.id, row);
         this.list.append(row);
       }
+      row.querySelector('b')!.textContent = pointsNumber(p.points);
       row.classList.toggle('out', p.out);
-      const away = !p.online && !p.out;
-      row.classList.toggle('away', away);
-      row.setAttribute('aria-label', p.out ? `${p.name}, eliminato` : away ? `${p.name}, scollegato` : p.name);
+      row.classList.toggle('away', p.away);
+      row.classList.toggle('lead', !p.out && p.points === lead);
+      const state = p.out ? ', eliminato' : p.away ? ', scollegato' : '';
+      row.setAttribute('aria-label', `${p.name}, ${pointsLabel(p.points)}${state}`);
     }
     this.list.style.setProperty('--n', String(this.rows.size));
   }
 
+  /** Vuota l'elenco, anche dalle righe della partita precedente. */
   clear(): void {
     this.rows.clear();
     this.list.replaceChildren();
