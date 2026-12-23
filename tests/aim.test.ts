@@ -160,6 +160,22 @@ describe('grilletto', () => {
     expect(t.tick(false, true, true)).toBe(false);
   });
 
+  it('ogni pressione è un colpo vero, anche se si preme prima di poter risparare', () => {
+    const sim = new Simulation({ seed: 3, mode: new ClassicMode(240, 1) });
+    const p = sim.player!;
+    const t = new Trigger(cfg.agent.fireCooldown);
+    // La seconda pressione arriva pochi tick dopo il primo colpo, prima che si possa risparare.
+    let shots = 0;
+    for (let i = 0; i < 40; i++) {
+      const ready = p.agent!.aimT >= cfg.agent.drawTime - 1e-6;
+      const fire = t.tick(i === 0 || i === 21, true, ready);
+      if (fire) shots++;
+      sim.step([{ ...emptyCommand(p.id), aim: true, fire }]);
+    }
+    expect(shots).toBe(2);
+    expect(p.agent!.shotsFired).toBe(2);
+  });
+
   it('senza mira non spara', () => {
     expect(new Trigger().tick(true, false, true)).toBe(false);
   });

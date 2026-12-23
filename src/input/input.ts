@@ -4,8 +4,14 @@ export type ButtonAction = 'run' | 'graze' | 'bleat' | 'aim' | 'fire' | 'jump' |
 
 /** Quanto pesa il trascinamento del dito rispetto al mouse. */
 const TOUCH_LOOK = 1.4;
-/** Con il puntatore catturato il mouse fa molti più pixel di un dito: più lento, più preciso. */
+/** Il mouse fa molti più pixel di un dito: più lento, più preciso. */
 const MOUSE_LOOK = 0.45;
+/** Senza aggancio il mouse si ferma al bordo: in questa fascia (parte della larghezza) la visuale continua a girare. */
+const EDGE = 0.07;
+/** Quanto gira al bordo, in pixel di mouse al secondo. */
+const EDGE_SPEED = 900;
+/** Un aggancio perso così presto (ms) è un rifiuto del browser, non Esc. */
+const LOCK_MIN = 700;
 /** Dopo il colpo sparato col clic la mira resta su ancora un attimo (ms). */
 const CLICK_LINGER = 500;
 /** Sotto questo spostamento il tocco su SPARA resta un tocco (px). */
@@ -35,6 +41,13 @@ export class Input {
   private quickHeld = false;
   /** Quando il colpo del clic è partito, 0 se non ancora. */
   private quickShotAt = 0;
+  /** Dov'è il mouse sul pascolo quando il browser non lo aggancia. */
+  private mouse: { x: number; y: number } | null = null;
+  private edgeAt = 0;
+  /** Quando l'aggancio è stato ottenuto, 0 se non c'è. */
+  private lockedAt = 0;
+  /** Il browser non concede l'aggancio: si gioca senza e non lo si chiede più. */
+  private lockRefused = false;
   private joyId: number | null = null;
   private joyOX = 0;
   private joyOY = 0;
@@ -53,7 +66,7 @@ export class Input {
   private readonly joyRadius = 60;
 
   constructor(
-    layer: HTMLElement,
+    private readonly layer: HTMLElement,
     private readonly joyBase: HTMLElement,
     private readonly joyKnob: HTMLElement,
     private readonly canvas: HTMLCanvasElement,
@@ -70,19 +83,26 @@ export class Input {
       this.quickHeld = false;
     });
     window.addEventListener('mousemove', (e) => {
-      if (document.pointerLockElement === this.canvas && this.enabled) {
+      if (!this.enabled || !device.pc) return;
+      if (this.captured) {
         this.lookDX += e.movementX * MOUSE_LOOK;
         this.lookDY += e.movementY * MOUSE_LOOK;
-      }
+      } else this.freeLook(e);
     });
     window.addEventListener('mousedown', (e) => {
-      if (!this.enabled || document.pointerLockElement !== this.canvas) return;
+      // Senza aggancio vale lo stesso, purché non si stia premendo un pulsante.
+      if (!this.enabled || !(this.captured || (device.pc && e.target === this.layer))) return;
       if (e.button === 2) this.mouseAim = true;
       if (e.button === 0) this.quickFire();
     });
     window.addEventListener('mouseup', (e) => {
       if (e.button === 2) this.mouseAim = false;
       if (e.button === 0) this.quickHeld = false;
+    });
+    document.documentElement.addEventListener('mouseleave', () => (this.mouse = null));
+    document.addEventListener('pointerlockchange', () => {
+      this.mouse = null;
+      if (this.captured) this.lockedAt = performance.now();
     });
     window.addEventListener('contextmenu', (e) => e.preventDefault());
     window.addEventListener('wheel', (e) => {
@@ -117,15 +137,20 @@ export class Input {
       e.preventDefault();
       e.stopPropagation();
       if (!this.enabled || this.fireId !== null) return;
+      el.classList.add('pressed');
+      if (e.pointerType === 'mouse') {
+        this.quickFire();
+        return;
+      }
       el.setPointerCapture(e.pointerId);
       this.fireId = e.pointerId;
       this.fireX = e.clientX;
       this.fireY = e.clientY;
       this.fireDrag = false;
-      el.classList.add('pressed');
     });
     const end = (e: PointerEvent, fire: boolean) => {
       el.classList.remove('pressed');
+      this.quickHeld = false;
       if (e.pointerId !== this.fireId) return;
       this.fireId = null;
       if (fire && this.enabled) this.press('fire');
@@ -147,14 +172,40 @@ export class Input {
     this.quickShotAt = performance.now();
   }
 
-  /** Il mouse muove la visuale solo con il puntatore catturato: serve un clic o quasi. */
+  /** Il mouse libero muove la visuale con i suoi spostamenti, e al bordo la fa girare. */
+  private freeLook(e: MouseEvent): void {
+    const last = this.mouse;
+    if (last) {
+      this.lookDX += (e.clientX - last.x) * MOUSE_LOOK;
+      this.lookDY += (e.clientY - last.y) * MOUSE_LOOK;
+    } else this.edgeAt = performance.now();
+    this.mouse = { x: e.clientX, y: e.clientY };
+  }
+
+  private edgeTurn(): void {
+    const now = performance.now();
+    const dt = Math.min(0.1, (now - this.edgeAt) / 1000);
+    this.edgeAt = now;
+    if (!this.mouse || !this.enabled || !device.pc || this.captured) return;
+    const w = window.innerWidth;
+    const band = w * EDGE;
+    const { x, y } = this.mouse;
+    const side = x < band ? x / band - 1 : x > w - band ? 1 - (w - x) / band : 0;
+    // Sopra un pulsante si sta per premerlo, non si gira.
+    if (side && document.elementFromPoint(x, y) === this.layer) this.lookDX += side * EDGE_SPEED * MOUSE_LOOK * dt;
+  }
+
+  /**
+   * Chiede di agganciare il mouse, così non si ferma al bordo. È solo una comodità: il browser può
+   * rifiutare o non rispondere, quindi mira e sparo non devono mai dipenderne.
+   */
   capture(): void {
-    if (!device.pc || this.captured || !this.canvas.requestPointerLock) return;
+    if (!device.pc || this.captured || this.lockRefused || !this.canvas.requestPointerLock) return;
     try {
       const r = this.canvas.requestPointerLock() as unknown;
       if (r instanceof Promise) r.catch(() => undefined);
     } catch {
-      /* il trascinamento resta come alternativa */
+      /* si gioca con il mouse libero */
     }
   }
 
@@ -162,9 +213,12 @@ export class Input {
     return document.pointerLockElement === this.canvas;
   }
 
-  /** Su PC il mouse non è ancora catturato: va chiesto un clic. */
-  get needsClick(): boolean {
-    return device.pc && this.enabled && !this.captured;
+  /** L'aggancio è finito: vero se l'ha chiuso chi gioca (Esc), falso se il browser l'ha tolto subito. */
+  lockEndedByPlayer(): boolean {
+    const held = this.lockedAt > 0 && performance.now() - this.lockedAt >= LOCK_MIN;
+    this.lockedAt = 0;
+    if (!held) this.lockRefused = true;
+    return held;
   }
 
   /** Si sta correndo, col pulsante o con Shift. */
@@ -210,7 +264,6 @@ export class Input {
     if (!this.enabled) return;
     if (e.pointerType === 'mouse') {
       this.capture();
-      this.looks.set(e.pointerId, { x: e.clientX, y: e.clientY });
       return;
     }
     e.preventDefault();
@@ -274,9 +327,8 @@ export class Input {
     }
     const l = this.looks.get(e.pointerId);
     if (!l) return;
-    if (e.pointerType === 'mouse' && document.pointerLockElement === this.canvas) return;
     e.preventDefault();
-    if (this.looks.size === 2 && e.pointerType !== 'mouse') {
+    if (this.looks.size === 2) {
       l.x = e.clientX;
       l.y = e.clientY;
       const d = this.pinchDistance();
@@ -284,9 +336,8 @@ export class Input {
       this.pinchDist = d;
       return;
     }
-    const k = e.pointerType === 'mouse' ? 1 : TOUCH_LOOK;
-    this.lookDX += (e.clientX - l.x) * k;
-    this.lookDY += (e.clientY - l.y) * k;
+    this.lookDX += (e.clientX - l.x) * TOUCH_LOOK;
+    this.lookDY += (e.clientY - l.y) * TOUCH_LOOK;
     l.x = e.clientX;
     l.y = e.clientY;
   }
@@ -362,6 +413,7 @@ export class Input {
   }
 
   consumeLook(): { dx: number; dy: number; zoom: number } {
+    this.edgeTurn();
     const r = { dx: this.lookDX * this.sensitivity, dy: this.lookDY * this.sensitivity, zoom: this.zoomD };
     this.lookDX = 0;
     this.lookDY = 0;
@@ -397,6 +449,7 @@ export class Input {
     this.joyId = null;
     this.fireId = null;
     this.looks.clear();
+    this.mouse = null;
     this.joyBase.style.display = 'none';
   }
 
