@@ -10,10 +10,8 @@ export interface Environment {
   /** Box usati dalla telecamera per non attraversare gli oggetti. */
   readonly cameraColliders: THREE.Box3[];
   readonly breakables: Breakables;
-  outerGates: THREE.Group[];
   /** `camera` nulla: nessuna propria pecora da tenere in vista. */
   update(t: number, camera: THREE.Vector3 | null, x: number, z: number): void;
-  slamGate(x: number): void;
 }
 
 function rand(seed: number): () => number {
@@ -23,10 +21,6 @@ function rand(seed: number): () => number {
     return s / 2147483647;
   };
 }
-
-/** Durata (s) e ampiezza (rad) del cancello che sbatte: trema, ma non deve sembrare aperto. */
-const SLAM_TIME = 1.2;
-const SLAM_ANGLE = 0.12;
 
 export function buildEnvironment(world: World): Environment {
   const root = new THREE.Group();
@@ -103,24 +97,6 @@ export function buildEnvironment(world: World): Environment {
 
   // ---------------- tutto ciò che si rompe: traverse, trattori, balle, cataste, alberi
   const breakables = new Breakables(world, R, rand(777));
-
-  // Cancelli perimetrali (chiusi) che possono sbattere.
-  const outerGates: THREE.Group[] = [];
-  for (const p of world.props) {
-    if (p.kind !== 'gate') continue;
-    const { ax, az, bz } = p.panel!;
-    const leaf = new THREE.Group();
-    const whole = gateLeaf(bz - az, 0xd0a060, false);
-    const broken = gateLeaf(bz - az, 0xd0a060, true);
-    leaf.add(whole, broken);
-    leaf.position.set(0, 0, az);
-    const g = new THREE.Group();
-    g.add(leaf);
-    g.position.set(ax, 0, 0);
-    root.add(g);
-    outerGates.push(g);
-    breakables.addGate(p.id, whole, broken);
-  }
 
   // ---------------- fienile
   const barn = world.boxes.find((b) => b.kind === 'barn')!;
@@ -274,8 +250,6 @@ export function buildEnvironment(world: World): Environment {
   const clouds = new THREE.Mesh(merge(cloudParts), flatMat({ fog: false }));
   root.add(clouds);
 
-  /** `t0` si fissa al primo fotogramma: menu e partite hanno orologi diversi. */
-  const slams: { g: THREE.Group; t0: number | null }[] = [];
   let seenColliders: THREE.Box3[] | null = null;
   let allColliders = colliders;
   return {
@@ -288,46 +262,14 @@ export function buildEnvironment(world: World): Environment {
       return allColliders;
     },
     breakables,
-    outerGates,
     update(t, camera, x, z) {
       see.update(camera, x, z);
       clouds.rotation.y = t * 0.004;
       water.position.y = 0.64 + Math.sin(t * 2) * 0.01;
-      for (let i = slams.length - 1; i >= 0; i--) {
-        const s = slams[i];
-        const k = t - (s.t0 ??= t);
-        // Tempo negativo: è cominciata una partita e l'orologio è ripartito da zero. Il cancello torna chiuso.
-        const over = k < 0 || k >= SLAM_TIME;
-        s.g.children[0].rotation.y = over ? 0 : Math.sin(k * 22) * SLAM_ANGLE * Math.exp(-k * 3);
-        if (over) slams.splice(i, 1);
-      }
-    },
-    slamGate(x: number) {
-      const g = outerGates[x < 0 ? 0 : 1];
-      const existing = slams.find((s) => s.g === g);
-      if (existing) existing.t0 = null;
-      else slams.push({ g, t0: null });
     },
   };
 }
 
 function boxOf(b: { minX: number; maxX: number; minZ: number; maxZ: number; height: number }): THREE.Box3 {
   return new THREE.Box3(new THREE.Vector3(b.minX, 0, b.minZ), new THREE.Vector3(b.maxX, b.height, b.maxZ));
-}
-
-/** Anta di cancello lunga `len` lungo +Z, incernierata all'origine. Rotta: assi spezzate, ma ancora al suo posto. */
-function gateLeaf(len: number, color: number, broken: boolean): THREE.Mesh {
-  const parts: THREE.BufferGeometry[] = [];
-  if (broken) {
-    parts.push(paint(at(new THREE.BoxGeometry(0.07, 0.12, len), 0, 0.35, len / 2, 0.03), color, 0.08, 1));
-    parts.push(paint(at(new THREE.BoxGeometry(0.07, 0.12, len * 0.4), 0, 0.62, len * 0.19, 0.3), color, 0.08, 2));
-    parts.push(paint(at(new THREE.BoxGeometry(0.07, 0.12, len * 0.3), 0, 0.95, len * 0.86, -0.35), color, 0.08, 3));
-    parts.push(paint(at(new THREE.BoxGeometry(0.07, 0.12, len * 0.3), 0.3, 0.06, len * 0.5, 0, 0.8), color, 0.08, 4));
-  } else {
-    for (const y of [0.35, 0.75, 1.1]) parts.push(paint(at(new THREE.BoxGeometry(0.07, 0.12, len), 0, y, len / 2), color, 0.05, 1));
-    parts.push(paint(at(new THREE.BoxGeometry(0.06, 0.1, Math.hypot(len, 0.8)), 0, 0.72, len / 2, Math.atan2(0.8, len)), color, 0.05, 4));
-  }
-  parts.push(paint(at(new THREE.BoxGeometry(0.08, 1.15, 0.1), 0, 0.65, 0.05), color, 0.05, 2));
-  parts.push(paint(at(new THREE.BoxGeometry(0.08, 1.15, 0.1), 0, 0.65, len - 0.05), color, 0.05, 3));
-  return new THREE.Mesh(merge(parts), flatMat());
 }

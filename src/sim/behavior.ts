@@ -331,13 +331,6 @@ export function panicDesire(
       const [vx, vz] = flee(dx * sp, dz * sp);
       return { vx, vz, run: true, look: null };
     }
-    case 'gate': {
-      const tx = -Math.sign(ev.x || 1) * (world.halfW - 8 + mem.targetX * 3);
-      const tz = mem.targetZ * (world.halfD - 6);
-      const d = Math.hypot(tx - self.x, tz - self.z);
-      const [vx, vz] = toward(tx, tz, d < 4 ? f.trotSpeed : f.runSpeed);
-      return { vx, vz, run: true, look: null };
-    }
     case 'shot': {
       if (now >= mem.zigUntil) {
         mem.fleeAngle = rng.range(-p.shotSpread, p.shotSpread);

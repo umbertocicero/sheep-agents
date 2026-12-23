@@ -70,7 +70,7 @@ describe('salto', () => {
   it('le pecore vere non saltano mai, nemmeno nel panico', () => {
     const sim = new Simulation({ seed: 9, mode: { id: 't', name: 't', duration: 1e9, assignRoles: () => undefined, evaluate: () => null }, scheduledEvents: false });
     for (let i = 0; i < 30 * 60; i++) {
-      if (i % 450 === 0) sim.triggerPanic('gate');
+      if (i % 450 === 0) sim.triggerPanic('bark');
       expect(sim.step([]).some((e) => e.type === 'jump')).toBe(false);
     }
   });

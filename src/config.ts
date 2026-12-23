@@ -171,7 +171,6 @@ export const CONFIG = {
     tractor: 3,
     tree: 3,
     fence: 1,
-    gate: 1,
   },
   bots: {
     viewRange: 30,
