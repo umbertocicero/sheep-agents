@@ -47,7 +47,7 @@ export class BotBrain {
   private aimTarget: number | null = null;
   private engageAt = 0;
   private cooldownUntil = 0;
-  private readonly warmupUntil: number;
+  private warmupUntil: number;
   private stareAt: number | null = null;
   private stareUntil = 0;
   private nextStareRoll = 0;
@@ -269,6 +269,18 @@ export class BotBrain {
     this.applyVelocity(cmd, vx, vz);
   }
 
+  /**
+   * L'avvio tranquillo è una tregua: chi spara nel recinto prima che i bot possano farlo la rompe
+   * per tutti, altrimenti potrebbe colpirli senza rischiare niente.
+   */
+  private endTruce(shot: Vec2, now: number): void {
+    if (now >= this.d.warmupMin || Math.abs(shot.x) > this.world.halfW || Math.abs(shot.z) > this.world.halfD) return;
+    const until = now + this.rng.range(this.d.reactMin, this.d.reactMax);
+    if (until >= this.warmupUntil) return;
+    this.warmupUntil = until;
+    this.cooldownUntil = until;
+  }
+
   /** Quanto la partita è ferma, da 0 a 1. */
   private restlessness(now: number): number {
     const h = this.cfg.bots.hunt;
@@ -339,7 +351,10 @@ export class BotBrain {
       else if (this.plan?.choice === 'stalk') this.plan.until += this.cfg.panic.durationMax;
       else this.plan = null;
       this.lastPanicHeard = view.now;
-      if (h.kind === 'shot') this.lastShot = Math.max(this.warmupUntil, view.now);
+      if (h.kind === 'shot') {
+        this.endTruce(h, view.now);
+        this.lastShot = Math.max(this.warmupUntil, view.now);
+      }
       const d = this.d;
       let act: PanicKind = h.kind;
       let ignore = false;

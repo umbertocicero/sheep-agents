@@ -7,7 +7,7 @@ import { Simulation } from '../src/sim/simulation';
 import { emptyCommand } from '../src/sim/types';
 
 /** Un bot fermo e il giocatore solo a 14 m. Secondi prima che il bot spari. */
-function shotAfter(level: Difficulty, player: { aim: boolean }, limit: number, seed = 1): number | null {
+function shotAfter(level: Difficulty, player: { aim: boolean; fireAt?: number }, limit: number, seed = 1): number | null {
   const cfg = cloneConfig();
   const sim = new Simulation({ seed: 4, config: cfg, mode: new ClassicMode(240, 1), scheduledEvents: false });
   sim.mode.evaluate = () => null;
@@ -19,8 +19,10 @@ function shotAfter(level: Difficulty, player: { aim: boolean }, limit: number, s
     Object.assign(w, { x: 0, z: 0, yaw: Math.PI / 2, headYaw: 0 });
     Object.assign(p, { x: 14, z: 0 });
     const cmd = bot.think(sim.botView(w.id), sim.dt);
-    const ev = sim.step([cmd, { ...emptyCommand(p.id, -Math.PI / 2), aim: player.aim }]);
-    if (ev.some((e) => e.type === 'shot')) return sim.time;
+    // Il giocatore spara verso il recinto, non al bot.
+    const fire = player.fireAt !== undefined && Math.abs(sim.time - player.fireAt) < sim.dt / 2;
+    const ev = sim.step([cmd, { ...emptyCommand(p.id, -Math.PI / 2), aim: player.aim, aimYaw: Math.PI / 2, fire }]);
+    if (ev.some((e) => e.type === 'shot' && e.id === w.id)) return sim.time;
   }
   return null;
 }
@@ -30,6 +32,13 @@ describe('ritmo della partita', () => {
     for (const level of ['easy', 'medium'] as const) {
       const { warmupMin } = cloneConfig().bots.difficulty[level];
       for (let seed = 1; seed <= 5; seed++) expect(shotAfter(level, { aim: true }, warmupMin, seed)).toBeNull();
+    }
+  });
+
+  it('chi spara durante la tregua la rompe: i bot rispondono', () => {
+    for (const level of ['easy', 'medium'] as const) {
+      const { warmupMin } = cloneConfig().bots.difficulty[level];
+      for (let seed = 1; seed <= 5; seed++) expect(shotAfter(level, { aim: true, fireAt: 10 }, warmupMin, seed)).not.toBeNull();
     }
   });
 
