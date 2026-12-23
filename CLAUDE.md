@@ -31,7 +31,7 @@ Prima di un commit: `npm test && npm run build`.
 - `src/sim/dog.ts`: cane da pastore (`CONFIG.dog`), disegnato da `src/render/dogRenderer.ts`. Ogni abbaio (spavento `bark`) parte da lui. Un colpo lo uccide (evento `dogDown`, `hitId` = `DOG_ID`), senza punti né penalità, e da lì nessuno abbaia più. Non sposta le pecore: `predict.ts` non lo conosce. Online viaggia in coda all'istantanea.
 - `src/render/droppings.ts`: cacca a pallini colorati che poi svanisce. Dipende solo da numero della pecora e tempo di gioco, mai dal ruolo; online tutti vedono la stessa. Solo grafica.
 - `src/sim/storm.ts`: a tempo scaduto online, fulmini a ondate sulle sole pecore vere, poi scontro finale a tempo (`CONFIG.storm`). Da soli la partita finisce ancora allo scadere.
-- `src/game/tutorial.ts`: tutorial a figure (carosello), una frase corta per figura: niente paragrafi. Le figure 3-7 si rifanno con `node scripts/tutorial/crea.mjs` (richiede `playwright`).
+- `src/game/tutorial.ts`: tutorial a figure (carosello), una frase corta per figura: niente paragrafi. Le figure 3-7 e lo sfondo di «Ruota il telefono» (`ruota`) si rifanno con `node scripts/tutorial/crea.mjs` (richiede `playwright`).
 - `src/sim/score.ts`: punti e classifica, usati sia per decidere chi vince a tempo scaduto sia nelle schermate finali.
 - `src/game/freshness.ts`: ricarica la pagina dal menu quando online c'è una versione nuova. Safari tiene aperte le schede per giorni. La versione è scritta nel menu: chiedila quando un difetto già corretto sembra tornare.
 - `src/config.ts`: tutti i parametri di bilanciamento.
