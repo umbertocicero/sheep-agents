@@ -21,6 +21,7 @@ export function setupFullscreen(buttons: HTMLElement[], showHelp: () => void): v
   // Aperto dall'icona sulla schermata Home: le barre del browser non ci sono già più.
   const installed = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches
     || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  root.classList.toggle('installed', installed);
   if (installed) return;
 
   const isOn = () => Boolean(doc.fullscreenElement ?? doc.webkitFullscreenElement);
