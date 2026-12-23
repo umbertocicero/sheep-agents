@@ -48,6 +48,22 @@ describe('calca al fienile', () => {
   });
 });
 
+describe('fienile', () => {
+  it('chiude l\'angolo: nessuna pecora può stare dietro', () => {
+    const w = new Simulation({ seed: 1, config: cloneConfig(), mode: flockOnly, scheduledEvents: false }).world;
+    const barn = w.boxes.find((b) => b.kind === 'barn')!;
+    const r = w.sheepRadius;
+    for (let x = barn.minX; x <= w.halfW; x += 0.25) {
+      for (let z = -w.halfD; z <= barn.maxZ; z += 0.25) {
+        const p = { x, z };
+        for (let i = 0; i < 3; i++) w.resolveCircle(p, r);
+        expect(p.x <= barn.minX - r + 1e-6 || p.z >= barn.maxZ + r - 1e-6).toBe(true);
+        expect(Math.abs(p.x) <= w.halfW - r + 1e-6 && Math.abs(p.z) <= w.halfD - r + 1e-6).toBe(true);
+      }
+    }
+  });
+});
+
 describe('recinto unico', () => {
   it('nessuna barriera divide il prato e nessuno ne esce', () => {
     const sim = new Simulation({ seed: 7, config: cloneConfig(), mode: flockOnly, scheduledEvents: false });
