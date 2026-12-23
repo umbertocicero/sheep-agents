@@ -136,7 +136,8 @@ try {
   await wait(bruno, 'menu');
   await carla.page.click('#results-room');
   await wait(carla, 'lobby');
-  check(await visible(carla, 'lobby-start'), 'il ruolo di host è passato');
+  // L'uscita di Bruno arriva a Carla passando dal server: può servire un attimo.
+  check(await wait(carla, 'lobby-start', 'visible', 10000).then(() => true, () => false), 'il ruolo di host è passato');
 
   // Da soli si gioca ancora.
   await anna.page.click('#play');
