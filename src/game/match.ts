@@ -15,6 +15,7 @@ import { ClassicMode } from '../sim/modes/classic';
 import { Rng, deriveSeed } from '../sim/rng';
 import { points } from '../sim/score';
 import { Simulation } from '../sim/simulation';
+import { TapePlayer, TapeRecorder, tidy, type Tape } from '../sim/tape';
 import type { Command, MatchResult, PanicKind, SimEvent } from '../sim/types';
 import { BOT_NAMES } from './botNames';
 import { Coach } from './coach';
@@ -41,6 +42,8 @@ export interface MatchSummary {
   killerWasAgent: boolean;
   seed: number;
   difficulty: Difficulty;
+  /** Per rivedere la partita da capo. */
+  tape: Tape;
 }
 
 /** Millisecondi per fotogramma dedicati a finire in fretta la partita. */
@@ -85,6 +88,10 @@ export class Match {
   private readonly voices: number[];
   private perfCheckDone = false;
   private perfSamples: number[] = [];
+  private readonly taping: TapeRecorder;
+  private readonly replayed: TapePlayer | null;
+  /** Quanto si va in fretta rivedendo una partita. */
+  speed = 1;
   onEnd: ((s: MatchSummary) => void) | null = null;
   /** La partita è decisa: arriva prima del finale. */
   onDecided: (() => void) | null = null;
@@ -97,6 +104,9 @@ export class Match {
     private readonly input: Input,
     private readonly sfx: Sfx,
     private readonly hud: Hud,
+    version: string | null = null,
+    /** Rivede una partita già giocata: niente comandi, si guarda soltanto. */
+    tape: Tape | null = null,
   ) {
     this.cfg = cloneConfig();
     this.head = new HeadLook(this.cfg);
@@ -110,10 +120,13 @@ export class Match {
       mode: this.mode,
     });
     const diff = this.cfg.bots.difficulty[difficulty];
-    this.bots = createBots(this.sim.agentIds.filter((id) => id !== this.sim.playerId), diff, seed, this.cfg, this.sim.world);
-    const deal = dealProfiles(seed, this.cfg);
+    const botSeed = tape?.botSeed ?? seed;
+    this.bots = createBots(this.sim.agentIds.filter((id) => id !== this.sim.playerId), diff, botSeed, this.cfg, this.sim.world);
+    const deal = dealProfiles(botSeed, this.cfg);
     const profiles = new Map(this.bots.map((b, i) => [b.id, deal[i % deal.length]]));
     this.recorder = new MatchRecorder(this.sim, (id) => profiles.get(id) ?? null);
+    this.replayed = tape && new TapePlayer(tape);
+    this.taping = new TapeRecorder(this.sim, { version, seed, botSeed, difficulty });
     this.finale = new Finale(this.cfg, this.sim.world, renderer, sfx);
     this.coach = new Coach(this.sim);
     this.suspicion = new Suspicion(this.cfg, this.sim.world);
@@ -128,7 +141,26 @@ export class Match {
     this.strip.clear();
     clearMessages(hud);
     this.syncStrip();
+    if (tape) {
+      this.spectator.begin(null);
+      this.markAgents();
+    }
     this.updateHud(true);
+  }
+
+  get replaying(): boolean {
+    return this.replayed !== null;
+  }
+
+  /** Chi gioca ha ancora la sua pecora in mano. */
+  private get playing(): boolean {
+    return this.sim.player!.alive && !this.replayed;
+  }
+
+  private markAgents(): void {
+    const marks = new Map(this.bots.map((b, i) => [b.id, PLAYER_COLORS[(i + 1) % PLAYER_COLORS.length]]));
+    if (this.replayed) marks.set(this.sim.playerId, PLAYER_COLORS[0]);
+    this.renderer.sheep.marks = marks;
   }
 
   /** Gli agenti nell'ordine dell'elenco: chi gioca per primo, poi i bot. */
@@ -229,13 +261,15 @@ export class Match {
 
     const p = this.sim.player!;
     if (!this.paused && !this.finished) {
-      if (p.alive) this.aimProbe = this.renderer.aimProbe(this.sim, p.id, p.agent!.aimT > 0);
+      if (this.playing) this.aimProbe = this.renderer.aimProbe(this.sim, p.id, p.agent!.aimT > 0);
       const rushEnd = performance.now() + RUSH_MS;
-      this.acc += Math.min(dt, 0.25);
+      this.acc += Math.min(dt, 0.25) * this.speed;
+      const most = 5 * this.speed;
       let first = true;
       let steps = 0;
-      while (this.skipping ? performance.now() < rushEnd : this.acc >= this.sim.dt && steps < 5) {
-        const cmds: Command[] = p.alive ? [this.playerCommand(first)] : [];
+      while (this.skipping ? performance.now() < rushEnd : this.acc >= this.sim.dt && steps < most) {
+        const cmds: Command[] = p.alive ? [this.replayed ? this.replayed.command(p.id) : tidy(this.playerCommand(first))] : [];
+        if (cmds.length) this.taping.command(cmds[0]);
         first = false;
         for (const b of this.bots) {
           if (!this.sim.sheep[b.id].alive) continue;
@@ -243,10 +277,12 @@ export class Match {
         }
         const events = this.sim.step(cmds);
         this.recorder.tick(events);
+        this.taping.tick();
+        this.checkReplay();
         this.finale.record(this.sim);
         for (const e of events) this.finale.note(e, this.sim.time);
         this.coach.tick();
-        if (p.alive) {
+        if (this.playing) {
           for (const e of events) if (e.type === 'panic') this.suspicion.onPanic(e.kind, e.x, e.z, this.sim.time, e.faint);
           this.tell = this.suspicion.tick(this.sim.dt, this.sim.time, this.sim.toPublic(p), this.sim.sheep,
             p.agent!.aimT > 0 || this.sim.onlyAgents);
@@ -260,7 +296,7 @@ export class Match {
           break;
         }
       }
-      if (steps === 5) this.acc = 0;
+      if (steps === most) this.acc = 0;
     }
 
     this.renderer.stormy = this.storming;
@@ -272,10 +308,18 @@ export class Match {
     const ear = this.spectator.active ? this.spectator : p;
     this.sfx.setListener(ear.x, ear.z, this.renderer.rig.yaw);
     this.hints.tick(this.paused ? 0 : dt, ear.x, ear.z, this.renderer.rig.yaw);
-    this.flock.tick(dt, this.sim.sheep, p.alive ? p : null, this.renderer.camera);
+    this.flock.tick(dt, this.sim.sheep, this.playing ? p : null, this.renderer.camera);
     this.sfx.tick(this.wall);
     this.sfx.dances(this.sim.sheep);
     this.updateHud(false);
+  }
+
+  /** Se il gioco è cambiato da allora la partita prende un'altra strada: chi guarda deve saperlo. */
+  private checkReplay(): void {
+    const r = this.replayed;
+    if (!r || r.divergedAt !== null) return;
+    r.tick(this.sim);
+    if (r.divergedAt !== null) this.toast(tr('Not the same match any more: the game has changed since', 'Da qui non è più la stessa partita: il gioco è cambiato'), 6);
   }
 
   private handleEvents(events: SimEvent[]): void {
@@ -345,7 +389,7 @@ export class Match {
     this.input.reset();
     this.input.watch(true);
     this.spectator.begin(p, () => this.renderer.sheep.position(p.id));
-    this.renderer.sheep.marks = new Map(this.bots.map((b, i) => [b.id, PLAYER_COLORS[(i + 1) % PLAYER_COLORS.length]]));
+    this.markAgents();
     this.toast(tr("You're out!", 'Sei stato eliminato!'), 3);
   }
 
@@ -379,9 +423,9 @@ export class Match {
       left: Math.max(0, this.mode.duration - sim.time),
       storm: this.storming,
       aiming: a.aimT > 0,
-      ready: a.aimT >= this.cfg.agent.drawTime - 1e-6, alive: p.alive, dancing: p.dance > 0, tell: this.tell,
+      ready: a.aimT >= this.cfg.agent.drawTime - 1e-6, alive: this.playing, dancing: p.dance > 0, tell: this.tell,
       onTarget: this.aimProbe.hitId !== null, queued: this.trigger.queued,
-      watching: !p.alive, marked: !p.alive,
+      watching: !this.playing, marked: !this.playing,
     }, force);
     if (this.toastUntil && this.wall > this.toastUntil) {
       this.hud.toast.classList.remove('on');
@@ -422,7 +466,7 @@ export class Match {
         name, color, you: me, alive: !out, left: false, kills, innocent, winner: id === result.winnerId,
       })),
       mistakes, opinion: this.lastOpinion ?? this.coach.botOpinions(this.bots), killerWasAgent: !!killer?.agent,
-      seed: this.seed, difficulty: this.difficulty,
+      seed: this.seed, difficulty: this.difficulty, tape: this.taping.tape,
     };
     this.input.aimToggle = false;
     this.input.watch(true);

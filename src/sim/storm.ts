@@ -1,3 +1,4 @@
+import * as Math from './exactMath';
 import type { Sheep, Simulation } from './simulation';
 
 /**

@@ -1,6 +1,6 @@
 // Gioca centinaia di partite senza schermo e ne misura l'andamento: npm run simula -- --aiuto
 import { execSync, fork, type ChildProcess } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -8,6 +8,8 @@ import { CONFIG, type Difficulty } from '../src/config';
 import { seedReports, situations, spread } from '../src/lab/fairness';
 import { PLAYER_STYLES, type LabSetup, type PlayerStyle } from '../src/lab/labMatch';
 import { runMatch, type LabStats } from '../src/lab/run';
+import { recordMatch, tellTape } from '../src/lab/story';
+import { parseTape } from '../src/sim/tape';
 import { summarize, type AgentSummary, type BatchSummary, type Share } from '../src/lab/summary';
 import { World } from '../src/sim/world';
 
@@ -22,6 +24,10 @@ const HELP = `npm run simula -- [partite] [opzioni]
   --semi N             bilanciamento per seed: N partenze, ognuna rigiocata tante volte con bot diversi,
                        per trovare quelle che favoriscono qualcuno. Vale per un livello solo (medium)
   --volte N            quante volte si rigioca ogni partenza (12)
+  --registra SEED      registra una partita simulata in partita-SEED.json: si apre nel gioco dal pannello di debug (?debug).
+                       Con --semebot, --livello e --giocatore si sceglie quale (medium, bot)
+  --semebot N          carattere dei bot, dal campo \`botSeed\` delle statistiche (uguale al seed)
+  --rigioca F          rigioca una partita registrata, anche salvata dal gioco, e racconta cosa succede
   --file F             dove salvare le statistiche, nel formato di MatchStats (simulazioni.json)
 `;
 
@@ -150,7 +156,8 @@ async function main(): Promise<void> {
       allowPositionals: true,
       options: {
         livello: { type: 'string' }, giocatore: { type: 'string' }, da: { type: 'string' },
-        processi: { type: 'string' }, semi: { type: 'string' }, volte: { type: 'string' }, file: { type: 'string', default: 'simulazioni.json' }, aiuto: { type: 'boolean' },
+        processi: { type: 'string' }, semi: { type: 'string' }, volte: { type: 'string' },
+        registra: { type: 'string' }, semebot: { type: 'string' }, rigioca: { type: 'string' }, file: { type: 'string', default: 'simulazioni.json' }, aiuto: { type: 'boolean' },
       },
     });
   } catch (e) {
@@ -168,6 +175,26 @@ async function main(): Promise<void> {
   const players = choices<PlayerStyle>(values.giocatore, PLAYER_STYLES, 'giocatore');
 
   const version = gameVersion();
+  if (values.rigioca !== undefined) {
+    const tape = parseTape(readFileSync(values.rigioca, 'utf8'));
+    if (!tape) fail('--rigioca: non è una partita registrata');
+    const { lines, divergedAt, finished } = tellTape(tape);
+    console.log(`Seed ${tape.seed}, livello ${tape.difficulty}, registrata con la versione ${tape.version ?? 'di sviluppo'}\n`);
+    console.log(lines.join('\n'));
+    if (divergedAt !== null) console.log(`\nATTENZIONE: dal secondo ${divergedAt.toFixed(0)}, o fino a 5 s prima, non è più la stessa partita. Il gioco è cambiato da quando è stata registrata.`);
+    else console.log(`\nIdentica alla registrazione${finished ? '' : ', che si ferma qui'}.`);
+    return;
+  }
+  if (values.registra !== undefined) {
+    const seed = count(values.registra, 0, '--registra', 0);
+    const setup: LabSetup = {
+      seed, botSeed: count(values.semebot, seed, '--semebot', 0), difficulty: values.livello ? levels[0] : 'medium', player: values.giocatore ? players[0] : 'bot',
+    };
+    const file = `partita-${seed}.json`;
+    writeFileSync(file, JSON.stringify(recordMatch(setup, version)));
+    console.log(`Registrata in ${file}`);
+    return;
+  }
   if (values.semi !== undefined) {
     if (values.livello?.includes(',')) fail('--semi vale per un livello solo');
     const all = await seedTest(count(values.semi, 30, '--semi'), count(values.volte, 12, '--volte', 2), from, values.livello ? levels[0] : 'medium',
