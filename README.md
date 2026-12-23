@@ -114,15 +114,15 @@ Si entra con un QR, un link o un codice di 5 caratteri. Gli agenti sono solo le 
 | Azione | Touch (iPhone) | Tastiera e mouse |
 |---|---|---|
 | Muoversi | joystick a sinistra, appare dove appoggi il pollice | WASD / frecce |
-| Guardare | trascina a destra | mouse (click per catturare il puntatore) |
+| Guardare e puntare | trascina a destra | mouse |
 | Zoom | pizzica | rotella |
 | Correre | **CORRI** | Shift |
 | Saltare | **SALTA** | Spazio |
 | Brucare | **BRUCA** | G |
 | Belare | **BELA** | E |
 | Ballare | **BALLA** | B |
-| Mirare | **MIRA** | R o tasto destro |
-| Sparare | **SPARA** | F o click sinistro |
+| Mirare | **MIRA** | tieni premuto il tasto destro, oppure R |
+| Sparare | **SPARA** | click sinistro o F: estrae la pistola, spara e la rimette via |
 | Pausa | ❚❚ | Esc / P |
 
 Pannello debug, solo da soli: **tocca 3 volte il timer**, premi `` ` `` o F2, oppure aggiungi `?debug` all'indirizzo. Permette di forzare gli eventi, mostrare gli agenti e gli fps.

@@ -17,6 +17,13 @@ export class CameraRig {
   distance: number;
   private curDist: number;
   private aimBlend = 0;
+  /**
+   * Con il mouse si punta anche a pistola nascosta: la telecamera sta sempre sulla spalla,
+   * così la propria pecora non copre il mirino ed estraendo il punto mirato non si sposta.
+   */
+  overShoulder = false;
+  /** 0 alle spalle, 1 sulla spalla destra. */
+  private side = 0;
   private readonly ray = new THREE.Ray();
   private readonly hit = new THREE.Vector3();
   private readonly target = new THREE.Vector3();
@@ -46,13 +53,16 @@ export class CameraRig {
     this.shake = Math.max(this.shake, a);
   }
 
-  update(px: number, pz: number, aiming: boolean, colliders: THREE.Box3[], dt: number, distance = this.distance): void {
+  update(px: number, pz: number, aiming: boolean, colliders: THREE.Box3[], dt: number, distance?: number): void {
     this.aimBlend = lerp(this.aimBlend, aiming ? 1 : 0, Math.min(1, dt * 10));
-    const dist = lerp(distance, this.cfg.aimDistance, this.aimBlend);
+    // Chi guarda la partita (distanza propria) resta centrato.
+    const beside = aiming || (this.overShoulder && distance === undefined);
+    this.side = lerp(this.side, beside ? 1 : 0, Math.min(1, dt * 10));
+    const dist = lerp(distance ?? this.distance, this.cfg.aimDistance, this.aimBlend);
     const fx = Math.sin(this.yaw);
     const fz = Math.cos(this.yaw);
     this.right.set(-fz, 0, fx);
-    this.target.set(px, EYE_HEIGHT + this.aimBlend * 0.35, pz).addScaledVector(this.right, this.cfg.aimShoulder * this.aimBlend);
+    this.target.set(px, EYE_HEIGHT + this.side * 0.35, pz).addScaledVector(this.right, this.cfg.aimShoulder * this.side);
     const point = (pitch: number) => {
       const cp = Math.cos(pitch);
       this.dir.set(-fx * cp, Math.sin(pitch), -fz * cp).normalize();
@@ -61,9 +71,10 @@ export class CameraRig {
     const blockedByLow = () => colliders.some((b) => b.max.y < LOW && this.ray.intersectBox(b, this.hit) && this.hit.distanceTo(this.target) < dist);
 
     // Oggetto basso alle spalle (balla, catasta, trattore): si guarda da sopra invece di avvicinarsi.
+    // Non con il mouse: la visuale deve andare dove la si porta, o il mirino mente.
     let lift = 0;
     point(this.pitch);
-    while (!aiming && this.pitch + lift < MAX_LIFTED && blockedByLow()) {
+    while (!beside && this.pitch + lift < MAX_LIFTED && blockedByLow()) {
       lift += 0.06;
       point(this.pitch + lift);
     }

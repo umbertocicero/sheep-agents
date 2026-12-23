@@ -1,19 +1,22 @@
 import spie from '../assets/tutorial/1-spie.webp';
 import bruca from '../assets/tutorial/2-bruca.webp';
 import comandi from '../assets/tutorial/3-comandi.webp';
+import comandiPc from '../assets/tutorial/3-comandi-pc.webp';
 import panico from '../assets/tutorial/4-panico.webp';
 import balla from '../assets/tutorial/5-balla.webp';
 import spara from '../assets/tutorial/6-spara.webp';
 import vinci from '../assets/tutorial/7-vinci.webp';
+import { device } from '../input/device';
 
-/** Una figura, un'idea, poche parole. `keys` sono i pulsanti di gioco da mostrare accanto. */
-const SLIDES: { img: string; text: string; keys?: string[] }[] = [
+/** Una figura, un'idea, poche parole. `keys` sono i pulsanti di gioco da mostrare accanto, `pc` ciò che cambia con tastiera e mouse. */
+interface Slide { img: string; text: string; keys?: string[]; pc?: { img?: string; text: string } }
+const SLIDES: Slide[] = [
   { img: spie, text: 'Sei una spia tra le pecore!' },
   { img: bruca, text: 'Fai finta di niente', keys: ['graze', 'bleat'] },
-  { img: comandi, text: 'Sinistra cammini, destra guardi' },
+  { img: comandi, text: 'Sinistra cammini, destra guardi', pc: { img: comandiPc, text: 'WASD cammini, il mouse guarda' } },
   { img: panico, text: 'Scappano? Scappa anche tu!', keys: ['run'] },
   { img: balla, text: 'Così ti scoprono!', keys: ['jump', 'dance'] },
-  { img: spara, text: 'Trascina, poi lascia', keys: ['aim', 'fire'] },
+  { img: spara, text: 'Trascina, poi lascia', keys: ['aim', 'fire'], pc: { text: 'Punta col mouse e clicca' } },
   { img: vinci, text: "Vince l'ultima spia in piedi!" },
 ];
 
@@ -29,7 +32,8 @@ export class Tutorial {
   private index = 0;
   private elapsed = 0;
   private open = false;
-  private built = false;
+  /** Per quale dispositivo sono state preparate le figure. */
+  private built: boolean | null = null;
   private lastLabel = 'Fine';
   private swipe: { id: number; x: number } | null = null;
 
@@ -87,12 +91,15 @@ export class Tutorial {
 
   /** Le figure si scaricano solo quando il tutorial si apre davvero. */
   private build(): void {
-    if (this.built) return;
-    this.built = true;
+    if (this.built === device.pc) return;
+    this.built = device.pc;
+    $('tut-track').replaceChildren();
+    $('tut-dots').replaceChildren();
     for (const s of SLIDES) {
       const slide = document.createElement('figure');
       const img = document.createElement('img');
-      img.src = s.img;
+      const pc = device.pc ? s.pc : undefined;
+      img.src = pc?.img ?? s.img;
       img.alt = '';
       img.draggable = false;
       const caption = document.createElement('figcaption');
@@ -104,7 +111,7 @@ export class Tutorial {
         caption.append(chip);
       }
       const text = document.createElement('b');
-      text.textContent = s.text;
+      text.textContent = pc?.text ?? s.text;
       caption.append(text);
       slide.append(img, caption);
       $('tut-track').append(slide);

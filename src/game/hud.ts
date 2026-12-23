@@ -1,4 +1,5 @@
 import type { Sfx } from '../audio/sfx';
+import { device } from '../input/device';
 import type { Input } from '../input/input';
 import type { GameRenderer } from '../render/renderer';
 import type { PanicKind, SimEvent } from '../sim/types';
@@ -21,6 +22,8 @@ export interface Hud {
   /** I pulsanti dell'agente e, al loro posto, i comandi di chi guarda. */
   buttons: HTMLElement;
   spectator: HTMLElement;
+  /** Su PC: chiede il clic che cattura il mouse. */
+  capture: HTMLElement;
   fps: HTMLElement;
 }
 
@@ -58,16 +61,19 @@ export function paintHud(hud: Hud, input: Input, s: HudState, force = false): vo
   hud.spectator.classList.toggle('hidden', !s.watching);
   hud.spectator.classList.toggle('marked', s.marked);
   hud.crosshair.classList.toggle('on', s.aiming && s.alive);
+  // Su PC il centro è sempre segnato: si clicca anche con la pistola nascosta.
+  hud.crosshair.classList.toggle('idle', device.pc && !s.aiming && s.alive);
+  hud.capture.classList.toggle('hidden', !input.needsClick);
   hud.crosshair.classList.toggle('ready', s.ready);
   hud.crosshair.classList.toggle('target', s.ready && s.onTarget);
   hud.fire.classList.toggle('ready', s.ready);
   hud.fire.classList.toggle('queued', s.queued);
-  hud.fire.classList.toggle('disabled', !s.aiming);
+  hud.fire.classList.toggle('disabled', !s.aiming && !device.pc);
   hud.aim.classList.toggle('on', input.aiming);
   hud.jump.classList.toggle('disabled', input.aiming);
   hud.dance.classList.toggle('disabled', input.aiming);
   hud.dance.classList.toggle('on', s.dancing);
-  hud.run.classList.toggle('on', input.runToggle);
+  hud.run.classList.toggle('on', input.running);
   hud.graze.classList.toggle('on', input.grazeToggle);
 }
 
