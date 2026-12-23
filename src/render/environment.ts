@@ -23,6 +23,10 @@ function rand(seed: number): () => number {
   };
 }
 
+/** Durata (s) e ampiezza (rad) del cancello che sbatte: trema, ma non deve sembrare aperto. */
+const SLAM_TIME = 1.2;
+const SLAM_ANGLE = 0.12;
+
 export function buildEnvironment(world: World): Environment {
   const root = new THREE.Group();
   const statics: THREE.BufferGeometry[] = [];
@@ -263,8 +267,8 @@ export function buildEnvironment(world: World): Environment {
   const clouds = new THREE.Mesh(merge(cloudParts), flatMat({ fog: false }));
   root.add(clouds);
 
-  const slams: { g: THREE.Group; t0: number }[] = [];
-  let lastT = 0;
+  /** `t0` si fissa al primo fotogramma: menu e partite hanno orologi diversi. */
+  const slams: { g: THREE.Group; t0: number | null }[] = [];
   let seenColliders: THREE.Box3[] | null = null;
   let allColliders = colliders;
   return {
@@ -279,21 +283,23 @@ export function buildEnvironment(world: World): Environment {
     breakables,
     outerGates,
     update(t, camera, x, z) {
-      lastT = t;
       see.update(camera, x, z);
       clouds.rotation.y = t * 0.004;
       water.position.y = 0.64 + Math.sin(t * 2) * 0.01;
-      for (const s of slams) {
-        const k = t - s.t0;
-        const leaf = s.g.children[0];
-        leaf.rotation.y = k < 1.2 ? Math.sin(k * 22) * 0.35 * Math.exp(-k * 3) : 0;
+      for (let i = slams.length - 1; i >= 0; i--) {
+        const s = slams[i];
+        const k = t - (s.t0 ??= t);
+        // Tempo negativo: è cominciata una partita e l'orologio è ripartito da zero. Il cancello torna chiuso.
+        const over = k < 0 || k >= SLAM_TIME;
+        s.g.children[0].rotation.y = over ? 0 : Math.sin(k * 22) * SLAM_ANGLE * Math.exp(-k * 3);
+        if (over) slams.splice(i, 1);
       }
     },
     slamGate(x: number) {
       const g = outerGates[x < 0 ? 0 : 1];
       const existing = slams.find((s) => s.g === g);
-      if (existing) existing.t0 = lastT;
-      else slams.push({ g, t0: lastT });
+      if (existing) existing.t0 = null;
+      else slams.push({ g, t0: null });
     },
   };
 }
