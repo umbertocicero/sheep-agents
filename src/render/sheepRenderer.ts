@@ -11,7 +11,7 @@ import { Dust } from './dust';
 import { SUN, sunShadows } from './sunShadow';
 import {
   EYE, LENS, MOUTH, ball, crossGeometry, earpieceGeometry, eyeballGeometry, eyelidGeometry, flatMat, glassesGeometry, grinGeometry, gunGeometry, mouthGeometry, mouthfulGeometry, pupilGeometry,
-  sheepBodyGeometry, sheepCapGeometry, sheepHeadGeometry, sheepLegGeometry, sheepNeckGeometry, shadowGeometry, softMat, tongueGeometry,
+  sheepBodyGeometry, sheepCapGeometry, sheepHeadGeometry, sheepHeadShadowGeometry, sheepLegGeometry, sheepLegShadowGeometry, sheepNeckGeometry, shadowGeometry, softMat, tongueGeometry,
 } from './geometry';
 
 /** Ciò che serve per disegnare una pecora: lo forniscono la simulazione locale e il client online. */
@@ -214,10 +214,10 @@ export class SheepRenderer {
       new THREE.MeshBasicMaterial({ color: 0x2a3a10, vertexColors: true, transparent: true, opacity: 0.28, depthWrite: false }),
       count,
     );
-    this.castBody = sunShadows(sheepBodyGeometry(4), count);
-    this.castHead = sunShadows(this.head.geometry, count);
+    this.castBody = sunShadows(sheepBodyGeometry(2), count);
+    this.castHead = sunShadows(sheepHeadShadowGeometry(), count);
     this.castNeck = sunShadows(ball(0, 0, 0, 0.4, 0.27, 0.27, 0.6, 1), count);
-    this.castLegs = sunShadows(this.legs.geometry, count * 4);
+    this.castLegs = sunShadows(sheepLegShadowGeometry(), count * 4);
     this.castGun = sunShadows(this.gun.geometry, count);
     // Le frecce si vedono anche attraverso chiome e oggetti; il bordo scuro le stacca dal prato.
     const marker = (r: number, h: number, color: number, order: number): THREE.InstancedMesh => {
