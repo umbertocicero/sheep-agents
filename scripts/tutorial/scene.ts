@@ -292,8 +292,8 @@ function mouse(c: Ctx, x: number, y: number, click: boolean): void {
   ink(c, '#cbb99a', 7, () => c.roundRect(x - 15, y - 96, 30, 54, 15), true);
 }
 
-/** Vince chi resta in piedi, anche se chi è a terra aveva più punti. */
-function win(points: string): HTMLCanvasElement {
+/** Vince chi resta in piedi. Niente numeri: li ha fatti togliere Umberto. */
+function win(): HTMLCanvasElement {
   const out = render({
     sheep: [
       { x: -1.3, z: 0, yaw: 0.15, spy: true, dance: UP },
@@ -313,8 +313,6 @@ function win(points: string): HTMLCanvasElement {
     c.fillRect(-9, -5, 18, 10);
     c.restore();
   }
-  word(c, `4 ${points}`, 590, 90, 62, '#ffd23f', -0.05);
-  word(c, `6 ${points}`, 990, 235, 62, '#fff', 0.05);
   return out;
 }
 
@@ -411,8 +409,7 @@ const SCENES: Record<string, () => HTMLCanvasElement> = {
   },
   '6-panico': () => panic('BUUM!', 'BEEE!'),
   '6-panico-en': () => panic('BOOM!', 'BAAA!'),
-  '7-vinci': () => win('PUNTI'),
-  '7-vinci-en': () => win('POINTS'),
+  '7-vinci': win,
   '8-punti': () => {
     const out = render({
       sheep: [
