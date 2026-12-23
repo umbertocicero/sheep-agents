@@ -306,6 +306,32 @@ export function mouthGeometry(): THREE.BufferGeometry {
   ]));
 }
 
+/** Lingua a penzoloni da un lato, nello spazio della bocca. Da morto si è a testa in giù: ricade verso +Y. */
+export function tongueGeometry(): THREE.BufferGeometry {
+  const path = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, -0.02, 0.02), new THREE.Vector3(0.07, -0.022, 0.062), new THREE.Vector3(0.15, 0.005, 0.06), new THREE.Vector3(0.195, 0.085, 0.04),
+  ]);
+  const g = smoothSphere(4);
+  const pos = g.getAttribute('position');
+  const col = new Float32Array(pos.count * 3);
+  const pink = new THREE.Color(0xe8757d);
+  const groove = new THREE.Color(0xb94f5a);
+  const c = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const [u, v, w] = [pos.getX(i), pos.getY(i), pos.getZ(i)];
+    const p = path.getPoint((u + 1) / 2);
+    const t = path.getTangent((u + 1) / 2);
+    const k = Math.hypot(t.x, t.y);
+    pos.setXYZ(i, p.x - (t.y / k) * v * 0.046, p.y + (t.x / k) * v * 0.046, p.z + w * 0.018);
+    // Il solco in mezzo.
+    c.copy(pink).lerp(groove, w > 0 ? (1 - THREE.MathUtils.smoothstep(Math.abs(v), 0.04, 0.16)) * (1 - THREE.MathUtils.smoothstep(u, 0.4, 0.8)) : 0).toArray(col, i * 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  g.computeBoundingSphere();
+  return g;
+}
+
 /** Guance piene e fili d'erba: si gonfiano brucando. */
 export function mouthfulGeometry(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
@@ -335,7 +361,7 @@ export function sheepLegGeometry(): THREE.BufferGeometry {
 /** Centro della lente sinistra degli occhiali e sua inclinazione (la destra è speculare). */
 export const LENS = { x: 0.122, y: 0.09, z: 0.262, rx: 0.1, ry: 0.3 };
 
-/** Travestimento svelato: occhiali neri spessi, sopracciglia e ghigno. */
+/** Travestimento svelato: occhiali neri spessi e sopracciglia. Il ghigno è a parte. */
 export function glassesGeometry(): THREE.BufferGeometry {
   const FRAME = 0x17171b;
   const top = new THREE.Color(0x0c0d11);
@@ -372,7 +398,11 @@ export function glassesGeometry(): THREE.BufferGeometry {
     parts.push(paint(at(new THREE.BoxGeometry(0.13, 0.024, 0.03), sx * 0.115, 0.19, 0.285, 0, sx * 0.3, sx * 0.22), 0x2c2626));
   }
   parts.push(paint(at(new THREE.BoxGeometry(0.07, 0.026, 0.03), 0, 0.115, 0.302), FRAME));
-  // ghigno storto
+  return merge(parts);
+}
+
+/** Ghigno storto dell'agente svelato. Da morto lo perde. */
+export function grinGeometry(): THREE.BufferGeometry {
   const smile = (w: number, up: number, down: number, z: number, color: number) => {
     const sh = new THREE.Shape();
     sh.moveTo(-w, up);
@@ -387,8 +417,7 @@ export function glassesGeometry(): THREE.BufferGeometry {
     for (let i = 0; i < nor.count; i++) nor.setXYZ(i, 0, 0.8, 0.6);
     return at(g, 0, MOUTH.y - 0.005, MOUTH.z + 0.034, MOUTH.tilt, 0, 0.2);
   };
-  parts.push(smile(0.12, 0.048, 0.135, 0.012, 0x2b1c1e), smile(0.098, 0.032, 0.102, 0.018, 0xfffaf0));
-  return merge(parts);
+  return merge([smile(0.12, 0.048, 0.135, 0.012, 0x2b1c1e), smile(0.098, 0.032, 0.102, 0.018, 0xfffaf0)]);
 }
 
 /** Pistola: l'origine è l'impugnatura, la canna punta verso +Z. */
