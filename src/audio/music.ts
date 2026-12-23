@@ -6,7 +6,7 @@ export const TENSE_SECONDS = 14;
 /** Il file ha un po' di brano in più ai due capi: i decodificatori MP3 aggiungono silenzio, e così il giro non ha buchi. */
 export const LOOP_PAD = 0.5;
 /** Volume con il cursore al massimo. */
-const MUSIC_GAIN = 0.6;
+const MUSIC_GAIN = 1.4;
 const FADE_IN = 2.5;
 const TO_TENSE = 0.35;
 const TO_CALM = 2.5;

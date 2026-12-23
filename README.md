@@ -179,6 +179,7 @@ tests/                  ← Vitest: regole, calca al fienile, stanze e rete
 | Modelli 3D (pecore, cane, fienile, trattore, alberi, montagne…) | generati via codice (procedurali) | MIT (originali) |
 | Belati (`src/assets/belati/`) | registrazioni di pecore vere: [Sheyvan](https://freesound.org/people/Sheyvan/sounds/471162/) (1), [Garuda1982](https://freesound.org/people/Garuda1982/sounds/428103/) (2 e 5), [Yuval](https://freesound.org/people/Yuval/sounds/210511/) (3 e 4), ritagliate e convertite | CC0 |
 | Abbaio (`src/assets/abbaio/`) | registrazione di un cane vero di [livvy0221](https://freesound.org/people/livvy0221/sounds/467258/), quattro «bau» ritagliati e convertiti | CC0 |
+| Colonna sonora (`src/assets/musica/`) | composta e suonata via codice, `node scripts/musica/crea.mjs` | MIT (originale) |
 | Altri suoni (tuono, sparo, ambiente) | sintetizzati in tempo reale con Web Audio | MIT (originali) |
 | Icona (`public/*.png`) | generata con IA (GPT Image tramite ElevenLabs) su descrizione originale | secondo i termini del servizio, non CC0 |
 | Figure del tutorial 1 e 2 (`src/assets/tutorial/`) | generate con IA (GPT Image tramite ElevenLabs) su descrizione originale | secondo i termini del servizio, non CC0 |
