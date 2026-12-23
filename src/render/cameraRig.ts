@@ -31,6 +31,8 @@ export class CameraRig {
   private readonly dir = new THREE.Vector3();
   private readonly right = new THREE.Vector3();
   private shake = 0;
+  /** Rinculo del proprio sparo: la telecamera arretra lungo la linea del mirino, che così non si sposta (m). */
+  private back = 0;
   /** Quanto la telecamera si alza per guardare oltre un oggetto basso alle spalle. */
   private lift = 0;
 
@@ -53,11 +55,24 @@ export class CameraRig {
     this.shake = Math.max(this.shake, a);
   }
 
+  recoil(a: number): void {
+    this.back = a;
+  }
+
+  /** Stacco: alla prossima inquadratura si è già al proprio posto, senza movimenti. */
+  cut(): void {
+    this.snap = true;
+  }
+
+  private snap = false;
+
   update(px: number, pz: number, aiming: boolean, colliders: THREE.Box3[], dt: number, distance?: number): void {
-    this.aimBlend = lerp(this.aimBlend, aiming ? 1 : 0, Math.min(1, dt * 10));
+    const snap = this.snap;
+    this.snap = false;
+    this.aimBlend = lerp(this.aimBlend, aiming ? 1 : 0, snap ? 1 : Math.min(1, dt * 10));
     // Chi guarda la partita (distanza propria) resta centrato.
     const beside = aiming || (this.overShoulder && distance === undefined);
-    this.side = lerp(this.side, beside ? 1 : 0, Math.min(1, dt * 10));
+    this.side = lerp(this.side, beside ? 1 : 0, snap ? 1 : Math.min(1, dt * 10));
     const dist = lerp(distance ?? this.distance, this.cfg.aimDistance, this.aimBlend);
     const fx = Math.sin(this.yaw);
     const fz = Math.cos(this.yaw);
@@ -78,7 +93,7 @@ export class CameraRig {
       lift += 0.06;
       point(this.pitch + lift);
     }
-    this.lift = lerp(this.lift, lift, Math.min(1, dt * 8));
+    this.lift = lerp(this.lift, lift, snap ? 1 : Math.min(1, dt * 8));
     point(this.pitch + this.lift);
 
     // Collisione: accorcia il braccio se un oggetto è in mezzo.
@@ -93,9 +108,13 @@ export class CameraRig {
     }
     // Non scendere sotto il terreno.
     if (this.dir.y < 0) allowed = Math.min(allowed, (this.target.y - 0.25) / -this.dir.y);
-    this.curDist = allowed < this.curDist ? allowed : lerp(this.curDist, allowed, Math.min(1, dt * 3));
+    this.curDist = snap || allowed < this.curDist ? allowed : lerp(this.curDist, allowed, Math.min(1, dt * 3));
     this.desired.copy(this.target).addScaledVector(this.dir, this.curDist);
     this.camera.position.copy(this.desired);
+    if (dt > 0 && this.back > 0.001) {
+      this.camera.position.addScaledVector(this.dir, this.back);
+      this.back *= Math.exp(-dt * 11);
+    }
     // Con dt = 0 si prende solo la mira: niente scossone.
     if (dt > 0 && this.shake > 0.001) {
       this.camera.position.x += (Math.random() - 0.5) * this.shake;

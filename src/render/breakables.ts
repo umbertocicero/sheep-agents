@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { TREETOP, type Panel, type Prop, type PropStage, type World } from '../sim/world';
 import { at, flatMat, merge, paint } from './geometry';
+import { followShadow, sunShadow } from './sunShadow';
 import { brokenTreeGeometries, coverGeometries, treeGeometries } from './props';
 
 type Rand = () => number;
@@ -67,6 +68,7 @@ class Batch {
 interface Falling {
   pivot: THREE.Group;
   mesh: THREE.Mesh;
+  shadow: THREE.Mesh;
   axis: THREE.Vector3;
   dx: number;
   dz: number;
@@ -128,6 +130,8 @@ export class Breakables {
   build(trunkMaterial: THREE.Material, extraTrunks: THREE.BufferGeometry[]): void {
     this.trunks.add(-1, [0], extraTrunks);
     this.root.add(this.solid.build(flatMat()), this.trunks.build(trunkMaterial));
+    // Stesse geometrie: ciò che si rompe cambia anche ombra.
+    this.root.add(sunShadow(this.solid.mesh.geometry), sunShadow(this.trunks.mesh.geometry));
     this.reset(this.world);
   }
 
@@ -179,16 +183,17 @@ export class Breakables {
     const pivot = new THREE.Group();
     pivot.position.set(t.x, height, t.z);
     pivot.add(mesh);
-    this.root.add(pivot);
+    const shadow = sunShadow(geo);
+    this.root.add(pivot, shadow);
     this.falling.push({
-      pivot, mesh, dx, dz, top, size: top ? height : 5 * t.scale, scale: t.scale,
+      pivot, mesh, shadow, dx, dz, top, size: top ? height : 5 * t.scale, scale: t.scale,
       // Asse orizzontale perpendicolare al colpo: si cade nel verso dello sparo.
       axis: new THREE.Vector3(dz, 0, -dx).normalize(), v: top ? 0 : 0.35, angle: 0, landed: -1,
     });
   }
 
   private drop(f: Falling): void {
-    this.root.remove(f.pivot);
+    this.root.remove(f.pivot, f.shadow);
     f.mesh.geometry.dispose();
   }
 
@@ -224,6 +229,11 @@ export class Breakables {
         this.onLand?.(o.x, o.z, o.x + f.dx * reach, o.z + f.dz * reach, f.scale);
       }
       f.pivot.quaternion.setFromAxisAngle(f.axis, f.angle);
+    }
+    for (const f of this.falling) {
+      f.shadow.visible = f.landed <= REST;
+      f.pivot.updateMatrixWorld();
+      followShadow(f.shadow, f.mesh);
     }
   }
 
