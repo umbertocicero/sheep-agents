@@ -37,6 +37,7 @@ Prima di un commit: `npm test && npm run build`.
 - `src/game/tutorial.ts`: tutorial a figure (carosello), una frase corta per figura: niente paragrafi. Le figure 3-6 e lo sfondo di «Ruota il telefono» (`ruota`) si rifanno con `node scripts/tutorial/crea.mjs` (richiede `playwright`).
 - `src/i18n.ts`: inglese (predefinito) o italiano, secondo la lingua del browser; `?lang=en` o `?lang=it` la forza. Ogni testo nuovo va in entrambe: nel codice `tr('inglese', 'italiano')`; in `index.html` in inglese, con la traduzione in `PAGE_IT` (un test controlla). Nei testi del CSS si usa `:lang(it)`. Il server e `src/sim/` non contengono frasi da mostrare.
 - `src/sim/score.ts`: punti e classifica, usati sia per decidere chi vince a tempo scaduto sia nelle schermate finali.
+- `src/net/standings.ts`: classifica finale con la coppa a chi ha vinto, la stessa da soli e online. «Cosa ti ha tradito» sta chiuso sotto un pulsante; niente tempo di sopravvivenza né colpi sparati, scelta voluta. Da eliminati, «Vai ai risultati» gioca in fretta il resto della partita (`skipping` in `match.ts`) per sapere chi vince.
 - `src/game/freshness.ts`: ricarica la pagina dal menu quando online c'è una versione nuova. Safari tiene aperte le schede per giorni. La versione è scritta nel menu: chiedila quando un difetto già corretto sembra tornare.
 - `src/config.ts`: tutti i parametri di bilanciamento.
 

@@ -1,10 +1,8 @@
 import type { Sfx } from '../audio/sfx';
 import type { Hud } from '../game/hud';
-import { pointsLabel } from '../game/texts';
 import { tr } from '../i18n';
 import type { Input } from '../input/input';
 import type { GameRenderer } from '../render/renderer';
-import { compareTally, points } from '../sim/score';
 import type { EndReason } from '../sim/types';
 import { RoomClient, createRoom, roomsAvailable } from './client';
 import { Countdown } from './countdown';
@@ -12,6 +10,7 @@ import { OnlineMatch } from './onlineMatch';
 import { PLAYER_COLORS, PlayerStrip, sheepHead } from './playerHeads';
 import { CODE_RE, NET, cleanName, type EndAgent, type ErrorCode, type RoomInfo, type ServerMessage } from './protocol';
 import { drawQr } from './qr';
+import { paintStandings } from './standings';
 
 export interface OnlineDeps {
   renderer: GameRenderer;
@@ -429,24 +428,7 @@ export class OnlineUi {
     title.textContent = me?.winner ? tr('Victory!', 'Vittoria!') : winner ? tr(`${winner.name} wins`, `Vince ${winner.name}`) : tr('Draw', 'Pareggio');
     title.className = me?.winner ? 'win' : '';
     $('results-reason').textContent = REASONS[reason] ?? '';
-    const sorted = [...agents].sort((a, b) => Number(b.winner) - Number(a.winner) || compareTally(a, b) || Number(b.alive) - Number(a.alive));
-    $('results-agents').replaceChildren(...sorted.map((a) => {
-      const li = document.createElement('li');
-      const who = document.createElement('span');
-      who.className = 'who';
-      const name = document.createElement('span');
-      name.textContent = a.you ? `${a.name} (${tr('you', 'tu')})` : a.name;
-      who.append(sheepHead(a.color, !a.alive), name);
-      const what = document.createElement('span');
-      const parts = [pointsLabel(points(a))];
-      if (a.kills) parts.push(a.kills === 1 ? tr('1 agent', '1 agente') : tr(`${a.kills} agents`, `${a.kills} agenti`));
-      if (a.innocent) parts.push(tr(`${a.innocent} real sheep`, a.innocent === 1 ? '1 pecora vera' : `${a.innocent} pecore vere`));
-      parts.push(a.left ? tr('left', 'uscito') : a.alive ? tr('alive', 'vivo') : tr('eliminated', 'eliminato'));
-      what.textContent = parts.join(' · ');
-      li.append(who, what);
-      li.classList.toggle('me', a.you);
-      return li;
-    }));
+    paintStandings($('results-agents'), agents.map((a) => ({ ...a, name: a.you ? `${a.name} (${tr('you', 'tu')})` : a.name })));
     // Lascia vedere l'ultimo colpo prima dei risultati.
     this.d.input.enabled = false;
     clearTimeout(this.endTimer);
