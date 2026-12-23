@@ -3,15 +3,15 @@ import type { Input } from '../input/input';
 import type { GameRenderer } from '../render/renderer';
 import type { PanicKind, SimEvent } from '../sim/types';
 import type { World } from '../sim/world';
-import type { ShotHints } from './shotHint';
+import type { DirectionHints } from './directionHint';
 
 export interface Hud {
   timer: HTMLElement;
   agents: HTMLElement;
   toast: HTMLElement;
   crosshair: HTMLElement;
-  /** Contiene le lunette che dicono da dove arrivano gli spari. */
-  shots: HTMLElement;
+  /** Contiene le segnali che dicono da dove arrivano spari e rumori. */
+  hints: HTMLElement;
   fire: HTMLElement;
   aim: HTMLElement;
   run: HTMLElement;
@@ -71,8 +71,8 @@ export function paintHud(hud: Hud, input: Input, s: HudState, force = false): vo
   hud.graze.classList.toggle('on', input.grazeToggle);
 }
 
-/** Suono ed effetto di un evento di panico. */
-export function playPanic(sfx: Sfx, renderer: GameRenderer, kind: PanicKind, x: number, z: number, fromAgent: number | null): void {
+/** Suono ed effetto di un evento di panico. Se il gregge scappa da un punto, un segnale dice da che parte sta. */
+export function playPanic(sfx: Sfx, renderer: GameRenderer, hints: DirectionHints, kind: PanicKind, x: number, z: number, fromAgent: number | null): void {
   switch (kind) {
     case 'bark':
       sfx.bark(x, z);
@@ -83,19 +83,24 @@ export function playPanic(sfx: Sfx, renderer: GameRenderer, kind: PanicKind, x: 
       break;
     case 'bucket':
       sfx.bucket(x, z);
+      renderer.dropBucket(x, z);
+      hints.add('bucket', x, z);
       break;
     case 'shot':
-      if (fromAgent === null) sfx.shot(x, z);
+      // Quello di un agente arriva già come evento `shot`.
+      if (fromAgent !== null) break;
+      sfx.shot(x, z);
+      hints.add('shot', x, z);
       break;
   }
 }
 
 /** Sparo di un agente. Quelli altrui lasciano fumo alla volata e una lunetta che ne indica la direzione. */
-export function playShot(sfx: Sfx, renderer: GameRenderer, hints: ShotHints, e: Extract<SimEvent, { type: 'shot' }>, selfId: number | null): void {
+export function playShot(sfx: Sfx, renderer: GameRenderer, hints: DirectionHints, e: Extract<SimEvent, { type: 'shot' }>, selfId: number | null): void {
   const other = e.id !== selfId;
   renderer.fx.shot(e.x, e.z, e.tx, e.ty, e.tz, other);
   sfx.shot(e.x, e.z);
-  if (other) hints.add(e.id, e.x, e.z);
+  if (other) hints.add('shot', e.x, e.z, e.id);
 }
 
 /** Un colpo ha rovinato o distrutto un oggetto. `world` ne conosce già i danni. */

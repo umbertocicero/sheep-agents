@@ -26,7 +26,7 @@ Prima di un commit: `npm test && npm run build`.
 - Oggetti distruttibili: `World.props` e `setHits` tengono i danni (colpi necessari in `CONFIG.breaking`), `src/render/breakables.ts` li mostra. Online arrivano come evento `damage`, e per intero a chi entra dopo. Il `World` del renderer è quello della partita (`resetMatch`).
 - `src/render/tallGrass.ts`: erba alta fuori dal recinto. Il colore del prato è lo stesso dentro e fuori, scelta voluta.
 - `src/sim/shot.ts`: traiettoria di un colpo in tre dimensioni (altezza e pendenza), con `World.shotHit` per gli oggetti. La usano sia lo sparo sia il mirino (`aimProbe`): se ne cambi uno, l'altro segue.
-- `src/game/shotHint.ts`: lunetta attorno al mirino che dice da che parte arriva uno sparo altrui. Con `playShot` in `hud.ts` vale da soli e online.
+- `src/game/directionHint.ts`: segnali attorno al mirino che dicono da che parte arriva uno sparo altrui (lunetta gialla) o un rumore da cui il gregge scappa (tondo azzurro: secchio). Li accendono `playShot` e `playPanic` in `hud.ts`, da soli e online.
 - `src/audio/bleats.ts`: assegna a ogni pecora un belato registrato, fisso per la partita e indipendente dal ruolo. Online il server manda lo stesso numero casuale a tutti.
 - `src/render/droppings.ts`: cacca a pallini colorati che poi svanisce. Dipende solo da numero della pecora e tempo di gioco, mai dal ruolo; online tutti vedono la stessa. Solo grafica.
 - `src/sim/storm.ts`: a tempo scaduto online, fulmini a ondate sulle sole pecore vere, poi scontro finale a tempo (`CONFIG.storm`). Da soli la partita finisce ancora allo scadere.

@@ -16,7 +16,7 @@ import { HeadLook } from './headLook';
 import { Spectator } from './spectator';
 import { Trigger } from './trigger';
 import { fmtTime, paintHud, playDamage, playLanding, playPanic, playShot, type Hud } from './hud';
-import { ShotHints } from './shotHint';
+import { DirectionHints } from './directionHint';
 
 export interface MatchSummary {
   result: MatchResult;
@@ -57,7 +57,7 @@ export class Match {
   private wall = 0;
   private aimProbe: AimProbe = NO_AIM;
   private readonly trigger = new Trigger();
-  private readonly hints: ShotHints;
+  private readonly hints: DirectionHints;
   private fpsFrames = 0;
   private fpsTime = 0;
   fps = 0;
@@ -79,7 +79,7 @@ export class Match {
   ) {
     this.cfg = cloneConfig();
     this.head = new HeadLook(this.cfg);
-    this.hints = new ShotHints(hud.shots);
+    this.hints = new DirectionHints(hud.hints);
     this.spectator = new Spectator(this.cfg, renderer.rig);
     this.sim = new Simulation({
       seed,
@@ -208,7 +208,7 @@ export class Match {
       switch (e.type) {
         case 'panic':
           this.coach.onPanic(this.sim.panic!);
-          playPanic(this.sfx, this.renderer, e.kind, e.x, e.z, e.fromAgent);
+          playPanic(this.sfx, this.renderer, this.hints, e.kind, e.x, e.z, e.fromAgent);
           break;
         case 'bleat':
           this.sfx.bleat(e.x, e.z, e.id, this.voices[e.id]);
@@ -326,7 +326,7 @@ export class Match {
   forcePanic(kind: PanicKind): void {
     this.sim.triggerPanic(kind);
     this.coach.onPanic(this.sim.panic!);
-    playPanic(this.sfx, this.renderer, kind, this.sim.panic!.x, this.sim.panic!.z, null);
+    playPanic(this.sfx, this.renderer, this.hints, kind, this.sim.panic!.x, this.sim.panic!.z, null);
   }
 
   debugInfo(): string {
