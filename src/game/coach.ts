@@ -1,6 +1,7 @@
 import type { BotBrain, CueName } from '../bots/botBrain';
 import { tr } from '../i18n';
 import { panicSettled } from '../sim/behavior';
+import { LateWatch } from '../sim/contagion';
 import { yawOf, wrapAngle } from '../sim/math';
 import { PanicTrack } from '../sim/panicTrack';
 import type { Simulation } from '../sim/simulation';
@@ -50,7 +51,7 @@ const ep = (): Episode => ({ t: 0, active: false, count: 0, total: 0 });
 /** Osserva il giocatore e annota i comportamenti che lo tradiscono. */
 export class Coach {
   readonly mistakes: Mistake[] = [];
-  private pending: { ev: PanicEvent; reacted: boolean }[] = [];
+  private pending: { ev: PanicEvent; late: LateWatch; reacted: boolean }[] = [];
   private readonly track: PanicTrack;
   private calmRun = ep();
   private stare = ep();
@@ -66,7 +67,9 @@ export class Coach {
   onPanic(ev: PanicEvent): void {
     this.track.hear(ev.faint, ev.start);
     if (ev.faint || ev.fromAgent === this.sim.playerId) return;
-    this.pending.push({ ev, reacted: false });
+    const late = new LateWatch(this.sim.cfg);
+    late.heard(ev.kind, ev.x, ev.z, ev.start);
+    this.pending.push({ ev, late, reacted: false });
   }
 
   onDraw(): void {
@@ -85,6 +88,8 @@ export class Coach {
     for (const pr of this.pending) {
       if (pr.reacted) continue;
       const since = now - pr.ev.start;
+      // Il ritardo si conta da quando il panico è arrivato fin lì.
+      const delay = now - pr.late.reachedAt(now, p, sim.sheep);
       let ok = false;
       if (pr.ev.kind === 'bark') {
         let cx = 0;
@@ -102,7 +107,7 @@ export class Coach {
       } else ok = sp > 2 || panicSettled(pr.ev.kind, pr.ev, p, sim.world, sim.cfg);
       if (ok) {
         pr.reacted = true;
-        if (since > 1.3) this.add(`${tr('You reacted late', 'Hai reagito tardi')} ${PANIC_LABEL[pr.ev.kind]} (${since.toFixed(1)} s)`);
+        if (delay > 1.3) this.add(`${tr('You reacted late', 'Hai reagito tardi')} ${PANIC_LABEL[pr.ev.kind]} (${delay.toFixed(1)} s)`);
       } else if (since > Math.min(6, pr.ev.end - pr.ev.start)) {
         pr.reacted = true;
         this.add(`${tr("You didn't react", 'Non hai reagito')} ${PANIC_LABEL[pr.ev.kind]}`);

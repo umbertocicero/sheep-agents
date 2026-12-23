@@ -28,6 +28,8 @@ function react(choice: ShotChoice): { min: number; max: number; end: number } {
   // Una pecora vera resta viva, lontana e nascosta alla vista: con soli agenti comincerebbe il finale.
   const extra = sim.sheep.find((s) => s.role === 'normal')!;
   for (const s of sim.sheep) if (s !== w && s !== extra) s.alive = false;
+  // Qui non ha vicine da imitare: non le aspetta.
+  cfg.panic.aloneMin = cfg.panic.aloneMax = 0;
   Object.assign(w, { x: 0, z: 0 });
   const bot = new BotBrain(w.id, cfg.bots.difficulty.medium, new Rng(1), cfg, sim.world);
   const at = { x: -16, z: 0 };

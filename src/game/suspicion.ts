@@ -3,6 +3,7 @@ import type { Config } from '../config';
 import { tr } from '../i18n';
 import { panicSettled } from '../sim/behavior';
 import { PanicTrack } from '../sim/panicTrack';
+import { LateWatch } from '../sim/contagion';
 import type { PanicKind } from '../sim/types';
 import type { World } from '../sim/world';
 
@@ -58,13 +59,18 @@ export class Suspicion {
   private shown: TellName | null = null;
   private shownT = 0;
 
+  private readonly late: LateWatch;
+
   constructor(private readonly cfg: Config, private readonly world: World) {
     this.track = new PanicTrack(cfg);
+    this.late = new LateWatch(cfg);
   }
 
   onPanic(kind: PanicKind, x: number, z: number, now: number, faint: boolean): void {
     this.track.hear(faint, now);
-    if (!faint) this.panic = { kind, x, z, at: now };
+    if (faint) return;
+    this.panic = { kind, x, z, at: now };
+    this.late.heard(kind, x, z, now);
   }
 
   /** `quiet`: niente da dire (pistola in pugno, scontro tra soli agenti). */
@@ -124,12 +130,13 @@ export class Suspicion {
     if (me.dance > 0) out.push('dance');
     if (me.jump > 0) out.push('jump');
 
+    const overdue = this.late.overdue(now, me, flock) && !this.track.mixed(now);
     if (p && !this.track.mixed(now) && p.kind !== 'bark' && n > 0 && since > c.panicWindowStart && since < c.panicWindowEnd) {
       const { halfW, halfD } = this.world;
       const arrived = panicSettled(p.kind, p, me, this.world, this.cfg);
       const hemmed = close >= 2 || Math.abs(me.x) > halfW - c.hemmedDist || Math.abs(me.z) > halfD - c.hemmedDist;
       if (sp < c.stillSpeed) {
-        if (!arrived && !hemmed && speed / n > FLEEING) out.push('late');
+        if (overdue && !arrived && !hemmed && speed / n > FLEEING) out.push('late');
       } else if (!arrived && p.kind === 'thunder') {
         const mean = Math.hypot(mx, mz);
         if (mean / n > FLEEING && (me.vx * mx + me.vz * mz) / (sp * mean) < -0.17) out.push('wrongPanic');

@@ -1,10 +1,11 @@
 import { cloneConfig, type Config } from '../config';
 import { CalmBrain, keepsFleeing, newPanicMemory, panicDesire, type NeighborLike, type PanicMemory } from './behavior';
+import { alarms, followHeading } from './contagion';
 import { Director } from './director';
 import { DOG_ID, DOG_SHAPE, Dog } from './dog';
 import { dancePhase, stepDance, type Dancer } from './dance';
 import { isJumping, jumpPhase, newJump, stepJump, type Jumper } from './jump';
-import { approach, approachAngle, clamp, turnsWithMotion, wrapAngle, yawOf } from './math';
+import { approach, approachAngle, clamp, turnsWithMotion, wrapAngle, yawOf, type Vec2 } from './math';
 import type { GameMode } from './modes/gameMode';
 import { Rng, deriveSeed } from './rng';
 import { shotOrigin, traceShot, type ShotOrigin } from './shot';
@@ -64,11 +65,19 @@ export interface Sheep extends Jumper, Dancer {
   // Pecore normali (`brain` anche per l'agente di chi è scollegato: vedi `autopilot`)
   brain: CalmBrain | null;
   dumb: boolean;
-  /** Lo spavento che sta seguendo: con due insieme il gregge si divide. */
+  /** Spavento che sta seguendo: può non essere l'ultimo, se quello non l'ha ancora raggiunta. */
   panicEv: PanicEvent | null;
-  panicReactAt: number | null;
+  /** Quando ha cominciato a seguirlo. */
+  panicFrom: number;
+  /** Spavento che l'ha raggiunta e a cui sta per reagire. `heading`: dove correvano le vicine che imita. */
+  panicNext: { ev: PanicEvent; at: number; heading: Vec2 | null } | null;
+  /** Ignora l'ultimo spavento (solo pecore tonte). */
   panicIgnore: boolean;
-  /** Falso allarme: alza la testa e guarda, senza scappare. */
+  /** Se nessuna vicina corre, a quest'ora reagisce comunque all'ultimo spavento. */
+  panicAloneAt: number;
+  /** Prima di quest'ora non reagisce all'ultimo spavento: le tonte sono lente. */
+  panicNotBefore: number;
+  /** In un falso allarme alza la testa e guarda, senza scappare. */
   panicLook: boolean;
   panicTail: number;
   panicMem: PanicMemory;
@@ -95,14 +104,11 @@ export interface ReactionRoll {
   delay: number;
 }
 
-/** Ritardo di reazione di una pecora normale a un evento di panico. */
-export function rollReaction(rng: Rng, dumb: boolean, cfg: Config): ReactionRoll {
+/** Una pecora tonta reagisce tardi a uno spavento, o per niente. */
+export function rollDumb(rng: Rng, cfg: Config): ReactionRoll {
   const p = cfg.panic;
-  if (dumb) {
-    if (rng.chance(p.dumbIgnoreChance)) return { ignore: true, delay: Infinity };
-    return { ignore: false, delay: rng.range(p.dumbDelayMin, p.dumbDelayMax) };
-  }
-  return { ignore: false, delay: rng.range(p.reactionMin, p.reactionMax) };
+  if (rng.chance(p.dumbIgnoreChance)) return { ignore: true, delay: Infinity };
+  return { ignore: false, delay: rng.range(p.dumbDelayMin, p.dumbDelayMax) };
 }
 
 export class Simulation {
@@ -171,7 +177,7 @@ export class Simulation {
         accel: this.cfg.flock.accel, alive: true, deathTime: -1, killedBy: -1, scorched: false, grazing: false, bleatUntil: 0,
         ...newJump(), wantsJump: false, jump: 0, pjump: 0, danceT: -1, dance: 0, pdance: 0,
         brain: new CalmBrain(this.rng, this.cfg), dumb: this.rng.chance(this.cfg.panic.dumbFraction),
-        panicEv: null, panicReactAt: null, panicIgnore: false, panicLook: false, panicTail: 0,
+        panicEv: null, panicFrom: 0, panicNext: null, panicIgnore: false, panicAloneAt: 0, panicNotBefore: 0, panicTail: 0, panicLook: false,
         panicMem: newPanicMemory(this.rng, this.cfg), inPanic: false, stuckT: 0, wiggleUntil: 0, wiggleSign: 1,
         agent: null,
       };
@@ -216,7 +222,8 @@ export class Simulation {
     const s = this.sheep[id];
     if (!s.agent || !s.alive || on === !!s.brain) return;
     s.inPanic = false;
-    s.panicReactAt = null;
+    s.panicEv = null;
+    s.panicNext = null;
     if (!on) {
       s.brain = null;
       return;
@@ -267,30 +274,79 @@ export class Simulation {
     this.panicHistory.push(ev);
     this.director.heard(now, kind);
 
-    for (const s of this.sheep) {
-      if (!s.brain || !s.alive) continue;
-      this.startle(s, ev);
+    const flock = this.sheep.filter((s) => s.brain && s.alive);
+    for (const s of flock) this.startle(s, ev);
+    for (const s of faint ? [] : this.directWitnesses(ev, flock)) {
+      if (!s.panicIgnore) s.panicNext = { ev, at: Math.max(now + this.rng.range(p.reactionMin, p.reactionMax), s.panicNotBefore), heading: null };
     }
     this.events.push({ type: 'panic', kind, x, z, fromAgent, faint });
     this.sounds.push({ kind, x, z, time: now, fromSelf: false, source: fromAgent, faint });
     return ev;
   }
 
-  /** Decide come una pecora vera reagirà al panico in corso. */
+  /** Una pecora vera sente lo spavento: da qui aspetta che la raggiunga (`spread`). */
   private startle(s: Sheep, ev: PanicEvent): void {
-    const e = this.cfg.panic.events;
-    const old = s.panicEv;
-    const busy = old !== null && !old.faint && s.panicReactAt !== null && this.time < old.end;
-    if (busy && (ev.faint || keepsFleeing(old, ev, s, this.rng, this.cfg))) return;
-    const roll = rollReaction(this.rng, s.dumb, this.cfg);
-    const r = ev.faint ? this.rng.next() : 0;
-    s.panicLook = r >= e.faintRun && r < e.faintRun + e.faintLook;
-    if (r >= e.faintRun + e.faintLook) roll.ignore = true;
-    s.panicEv = ev;
-    s.panicIgnore = roll.ignore;
-    s.panicReactAt = roll.ignore ? null : this.time + roll.delay;
-    s.panicTail = this.rng.range(0, ev.faint ? 0.3 : this.cfg.panic.tailMax);
+    const p = this.cfg.panic;
+    const slow = s.dumb ? rollDumb(this.rng, this.cfg) : { ignore: false, delay: 0 };
+    s.panicIgnore = slow.ignore;
+    s.panicNotBefore = ev.start + slow.delay;
+    s.panicAloneAt = Math.max(ev.start + this.rng.range(p.aloneMin, p.aloneMax), s.panicNotBefore);
+    s.panicTail = this.rng.range(0, ev.faint ? 0.3 : p.tailMax);
+    // Con uno spavento già in corso può restare su quello: così il gregge si divide.
+    const old = s.panicNext?.ev ?? s.panicEv;
+    if (old && !old.faint && ev.start < old.end && (ev.faint || keepsFleeing(old, ev, s, this.rng, this.cfg))) {
+      s.panicIgnore = true;
+      return;
+    }
+    if (!ev.faint) return;
+    // Falso allarme: non si propaga. Qualcuna scatta, qualcuna guarda, le altre niente.
+    const r = this.rng.next();
+    s.panicLook = r >= p.events.faintRun;
+    s.panicIgnore = r >= p.events.faintRun + p.events.faintLook;
+    if (!s.panicIgnore) s.panicNext = { ev, at: ev.start + this.rng.range(p.reactionMin, p.reactionMax), heading: null };
+  }
+
+  /** Le pecore che reagiscono allo spavento in persona: da loro il panico si propaga alle altre. */
+  private directWitnesses(ev: PanicEvent, flock: Sheep[]): Sheep[] {
+    const p = this.cfg.panic;
+    const order = ev.kind === 'thunder'
+      ? flock.map((s) => ({ s, d: this.rng.next() }))
+      : flock.map((s) => ({ s, d: Math.hypot(s.x - ev.x, s.z - ev.z) }));
+    order.sort((a, b) => a.d - b.d);
+    const limit = ev.kind === 'thunder' ? p.thunderDirect : p.directRadius;
+    return order.filter((o, i) => i < p.directMin || o.d < limit).map((o) => o.s);
+  }
+
+  /** Il panico passa di vicina in vicina: chi ne vede correre una prende il suo stesso spavento. */
+  private spread(s: Sheep, alive: Sheep[], now: number): void {
+    const p = this.cfg.panic;
+    const last = this.panic;
+    if (last && !last.faint && !s.panicIgnore) {
+      const known = (s.panicNext?.ev ?? s.panicEv)?.serial ?? 0;
+      let ev: PanicEvent | null = null;
+      const heading = { x: 0, z: 0 };
+      if (known < last.serial) {
+        for (const o of alive) {
+          if (o === s || !alarms(s, o, this.cfg)) continue;
+          // Di un agente si vede solo che corre: si pensa all'ultimo spavento.
+          const seen = o.panicEv ?? last;
+          if (seen.faint || seen.serial <= known || now >= seen.end || (ev && seen.serial < ev.serial)) continue;
+          if (ev !== seen) heading.x = heading.z = 0;
+          ev = seen;
+          heading.x += o.vx;
+          heading.z += o.vz;
+        }
+      }
+      if (ev) s.panicNext = { ev, at: Math.max(now + this.rng.range(p.copyMin, p.copyMax), s.panicNotBefore), heading };
+      else if (known < last.serial && now >= s.panicAloneAt && now < last.end) s.panicNext = { ev: last, at: now, heading: null };
+    }
+    const next = s.panicNext;
+    if (!next || now < next.at) return;
+    s.panicNext = null;
+    s.panicEv = next.ev;
+    s.panicFrom = now;
     s.panicMem = newPanicMemory(this.rng, this.cfg);
+    if (next.heading) followHeading(s.panicMem, next.ev, s, next.heading, now, this.rng, this.cfg);
   }
 
   /** Un punto fuori dal recinto, oltre il lato indicato (0-3). */
@@ -416,10 +472,11 @@ export class Simulation {
 
   private updateNormal(s: Sheep, alive: Sheep[], now: number, dt: number): void {
     const f = this.cfg.flock;
+    this.spread(s, alive, now);
     const ev = s.panicEv;
     let level = 0;
-    if (ev && !s.panicIgnore && s.panicReactAt !== null && now >= s.panicReactAt) {
-      const endAt = ev.end + s.panicTail;
+    if (ev) {
+      const endAt = (ev.faint ? ev.end : Math.max(ev.end, s.panicFrom + this.cfg.panic.minRun)) + s.panicTail;
       level = now < endAt ? 1 : 1 - (now - endAt) / (ev.faint ? this.cfg.panic.events.faintCalm : this.cfg.panic.calmDuration);
     }
 
@@ -443,7 +500,7 @@ export class Simulation {
         }
         centroid = n > 0 ? { x: cx / n, z: cz / n } : null;
       }
-      const d = s.panicLook
+      const d = s.panicLook && ev!.faint
         ? { vx: 0, vz: 0, look: ev! }
         : panicDesire(ev!.kind, ev!, s, now, this.world, centroid, s.panicMem, this.rng, this.cfg);
       const k = clamp(level, 0, 1);

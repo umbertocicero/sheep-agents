@@ -1,5 +1,6 @@
 import type { BotDifficulty, BotProfile, Config, ProfileName } from '../config';
 import { CalmBrain, keepsFleeing, newPanicMemory, panicDesire, panicSettled, type PanicMemory } from '../sim/behavior';
+import { LateWatch, alarmHeading, followHeading, witnesses } from '../sim/contagion';
 import { clamp, wrapAngle, yawOf, type Vec2 } from '../sim/math';
 import { PanicTrack } from '../sim/panicTrack';
 import { Rng, deriveSeed } from '../sim/rng';
@@ -30,12 +31,17 @@ interface BotPanic {
   x: number;
   z: number;
   heardAt: number;
+  /** Quando comincia a scappare; Infinity finché lo spavento non lo raggiunge. */
   reactAt: number;
   /** Falso allarme: quando smette, o null se scappa davvero. */
   until: number | null;
   /** Falso allarme: alza solo la testa. */
   look: boolean;
   faint: boolean;
+  /** Ritardo con cui imita le vicine (s). */
+  delay: number;
+  /** Se non vede correre nessuno, scappa comunque a quest'ora. */
+  aloneAt: number;
   ignore: boolean;
   mem: PanicMemory;
 }
@@ -68,8 +74,12 @@ function withProfile(d: BotDifficulty, p: BotProfile): BotDifficulty {
 export class BotBrain {
   readonly sus = new Map<number, SuspicionRecord>();
   private readonly calm: CalmBrain;
+  /** Ultimo spavento sentito. */
   private panic: BotPanic | null = null;
   private readonly track: PanicTrack;
+  /** Spavento da cui sta scappando: resta il precedente finché il nuovo non lo raggiunge. */
+  private fleeing: BotPanic | null = null;
+  private readonly late: LateWatch;
   private nextSense = 0;
   private aimTarget: number | null = null;
   private engageAt = 0;
@@ -104,6 +114,7 @@ export class BotBrain {
     const d = withProfile(level, profile);
     this.d = d;
     this.calm = new CalmBrain(rng, cfg);
+    this.late = new LateWatch(cfg);
     this.calm.reset(0, rng.chance(0.6) ? 'graze' : 'idle');
     this.warmupUntil = rng.range(d.warmupMin, d.warmupMax);
     this.cooldownUntil = this.warmupUntil;
@@ -184,14 +195,16 @@ export class BotBrain {
     }
 
     // ---- movimento: imita il panico o la calma
-    const p = this.panic;
-    if (p && !p.ignore && now >= p.reactAt) {
+    this.catchPanic(self, visibleAlive, now);
+    const p = this.fleeing;
+    if (p) {
       const avgSpeed = visibleAlive.length
         ? visibleAlive.reduce((acc, v) => acc + Math.hypot(v.vx, v.vz), 0) / visibleAlive.length
         : 0;
       const elapsed = now - p.heardAt;
       if (p.until !== null ? now > p.until : (elapsed > 4 && avgSpeed < 1.0) || elapsed > 9) {
-        this.panic = null;
+        this.fleeing = null;
+        if (this.panic === p) this.panic = null;
         this.calm.reset(now, 'idle');
       } else {
         const centroid = this.centroid(self, visibleAlive, this.cfg.panic.compactRadius);
@@ -429,7 +442,7 @@ export class BotBrain {
         this.lastShot = Math.max(this.warmupUntil, view.now);
       }
       // Con due spaventi insieme fa come le pecore: a volte continua a seguire il primo.
-      const old = this.panic;
+      const old = this.fleeing;
       if (old && !old.faint && !old.ignore && !h.fromSelf && view.now - old.heardAt < this.cfg.panic.durationMin
         && keepsFleeing(old, h, view.self, this.rng, this.cfg)) continue;
       const d = this.d;
@@ -443,25 +456,45 @@ export class BotBrain {
       } else if (this.rng.chance(d.wrongReactChance)) {
         act = this.rng.pick(PANIC_KINDS.filter((k) => k !== h.kind));
       }
+      const p = this.cfg.panic;
+      // Lontano dallo spavento aspetta l'onda: partire prima delle vicine lo tradirebbe.
+      const direct = h.fromSelf || witnesses(h.kind, h, view.self, this.cfg) || (h.kind === 'thunder' && this.rng.chance(p.thunderDirect));
+      this.late.heard(h.kind, h.x, h.z, view.now);
       this.panic = {
-        kind: h.kind, act, x: h.x, z: h.z, heardAt: view.now, reactAt: view.now + delay, ignore,
-        until: null, look: false, faint: false, mem: newPanicMemory(this.rng, this.cfg),
+        kind: h.kind, act, x: h.x, z: h.z, heardAt: view.now, ignore, delay, until: null, look: false, faint: false,
+        reactAt: direct ? view.now + delay : Infinity,
+        aloneAt: view.now + Math.max(delay, this.rng.range(p.aloneMin, p.aloneMax)),
+        mem: newPanicMemory(this.rng, this.cfg),
       };
     }
   }
 
   /** Falso allarme: scatta, alza la testa o lascia perdere come le pecore. Se ci casca scappa davvero, e si nota. */
   private hearFaint(h: HeardSound, now: number): void {
-    if (this.panic && !this.panic.faint) return;
+    if (this.fleeing && !this.fleeing.faint) return;
     const e = this.cfg.panic.events;
     const reactAt = now + this.rng.range(this.d.reactMin, this.d.reactMax);
     const fooled = this.rng.chance(this.d.wrongReactChance);
     const r = fooled ? 0 : this.rng.next();
     this.panic = {
-      kind: h.kind, act: h.kind, x: h.x, z: h.z, heardAt: now, reactAt, faint: true,
+      kind: h.kind, act: h.kind, x: h.x, z: h.z, heardAt: now, reactAt, delay: 0, aloneAt: reactAt, faint: true,
       until: fooled ? null : Math.max(reactAt + 0.3, now + this.rng.range(e.faintMin, e.faintMax) + e.faintCalm * 0.75),
       look: r >= e.faintRun, ignore: r >= e.faintRun + e.faintLook, mem: newPanicMemory(this.rng, this.cfg),
     };
+  }
+
+  /** Comincia a scappare quando lo spavento lo raggiunge: da sé, o vedendo correre una vicina. */
+  private catchPanic(self: PublicSheep, vs: PublicSheep[], now: number): void {
+    const p = this.panic;
+    if (!p || p.ignore || this.fleeing === p) return;
+    if (p.reactAt === Infinity) {
+      const heading = alarmHeading(self, vs, this.cfg);
+      if (heading) {
+        p.reactAt = now + p.delay;
+        followHeading(p.mem, p, self, heading, p.reactAt, this.rng, this.cfg);
+      } else if (now >= p.aloneAt) p.reactAt = now;
+    }
+    if (now >= p.reactAt) this.fleeing = p;
   }
 
   /** Sente uno sparo altrui e decide: mimetizzarsi (null), indagare o rincorrere. */
@@ -560,13 +593,14 @@ export class BotBrain {
         rec.certainAt = now;
         rec.value = Math.max(rec.value, 150);
       }
+      const overdue = this.late.overdue(now, v, alive) && !mixed;
       // Con due spaventi insieme, o dopo un falso allarme, non c'è un modo giusto di scappare.
       const inPanicWindow = p !== null && !p.faint && !mixed && sincePanic > c.panicWindowStart && sincePanic < c.panicWindowEnd;
       // Le pecore ferme per motivi "legittimi" (già al fienile, o lontane dal fulmine) non sono indizi.
       const arrived = p !== null && panicSettled(p.kind, p, v, this.world, this.cfg);
       if (inPanicWindow && p.kind !== 'bark' && !arrived) {
         if (sp < c.stillSpeed) {
-          if (!this.hemmedIn(v, alive)) add(rec, 'late', c.lateReaction);
+          if (overdue && !this.hemmedIn(v, alive)) add(rec, 'late', c.lateReaction);
         }
         else if (p.kind === 'thunder' && meanSpeed > 1.2) {
           const cos = (v.vx * mx + v.vz * mz) / (sp * meanSpeed);
