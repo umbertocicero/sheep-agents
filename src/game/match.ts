@@ -14,6 +14,7 @@ import { Rng, deriveSeed } from '../sim/rng';
 import { points } from '../sim/score';
 import { Simulation } from '../sim/simulation';
 import type { Command, MatchResult, PanicKind, SimEvent } from '../sim/types';
+import { BOT_NAMES } from './botNames';
 import { Coach } from './coach';
 import { HeadLook } from './headLook';
 import { Spectator } from './spectator';
@@ -39,12 +40,6 @@ export interface MatchSummary {
   seed: number;
   difficulty: Difficulty;
 }
-
-/** Nomi dei bot nell'elenco: cambiano a ogni partita e non dicono nulla sulla loro pecora. */
-const BOT_NAMES = [
-  tr('Flake', 'Fiocco'), tr('Cloud', 'Nuvola'), tr('Curly', 'Ricciolo'), tr('Fluffy', 'Batuffolo'),
-  tr('Clover', 'Trifoglio'), tr('Lacey', 'Merletto'), tr('Hoofy', 'Zoccolo'), tr('Button', 'Bottone'),
-];
 
 /** Millisecondi per fotogramma dedicati a finire in fretta la partita. */
 const RUSH_MS = 40;

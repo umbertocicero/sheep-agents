@@ -108,6 +108,10 @@ export class OnlineMatch {
     return this.sheepId !== null && this.view.ready && this.view.sheep[this.sheepId].alive;
   }
 
+  get watchingFreely(): boolean {
+    return this.spectator.free;
+  }
+
   snapshot(s: Snapshot): void {
     this.view.push(s);
     if (this.sheepId === null) return;

@@ -1,10 +1,12 @@
+import { BotBrain } from '../src/bots/botBrain';
 import { cloneConfig } from '../src/config';
 import {
-  FLAG, NET, cleanName, encodeSnapshot, personalize,
-  type EndAgent, type ErrorCode, type NetCommand, type RoomPhase, type ServerMessage,
+  FLAG, NET, botSeats, canStart, cleanName, encodeSnapshot, personalize,
+  type EndAgent, type ErrorCode, type NetCommand, type RoomPhase, type RoomPlayer, type ServerMessage,
 } from '../src/net/protocol';
 import { clamp } from '../src/sim/math';
 import { OnlineMode } from '../src/sim/modes/online';
+import { Rng, deriveSeed } from '../src/sim/rng';
 import { points } from '../src/sim/score';
 import { Simulation } from '../src/sim/simulation';
 import { emptyCommand, type Command } from '../src/sim/types';
@@ -15,12 +17,29 @@ export interface Conn {
   close(code: number, reason: string): void;
 }
 
-interface Player {
+/** Chi compare nell'elenco dei giocatori: persone e bot. */
+interface Listed {
   id: number;
-  token: string;
   name: string;
   /** Colore nell'interfaccia, diverso per ogni giocatore della stanza. */
   color: number;
+  // Partita in corso
+  sheep: number | null;
+  /** Eliminato nella partita in corso. */
+  out: boolean;
+  /** Punti nella partita in corso. */
+  points: number;
+}
+
+/** Occupa un posto libero per una sola partita. */
+interface Bot extends Listed {
+  brain: BotBrain;
+  /** Quale nome mostrare: lo sceglie il client, nella sua lingua. */
+  bot: number;
+}
+
+interface Player extends Listed {
+  token: string;
   conn: Conn | null;
   /** Ultimo messaggio ricevuto (ms). */
   heardAt: number;
@@ -30,11 +49,6 @@ interface Player {
   away: boolean;
   waiting: boolean;
   // Partita in corso
-  sheep: number | null;
-  /** Eliminato nella partita in corso. */
-  out: boolean;
-  /** Punti nella partita in corso. */
-  points: number;
   cmd: NetCommand | null;
   cmdTick: number;
   /** Il comando con cui ha sparato: il colpo va dove puntava allora, anche se parte un attimo dopo. */
@@ -51,7 +65,7 @@ interface Player {
 
 /** Chi ha iniziato la partita in corso, anche se poi è uscito. */
 interface Entrant {
-  player: Player;
+  player: Player | Bot;
   sheep: number;
   /** Punteggio di chi è uscito da vivo: la sua pecora non è più un agente. */
   left: { kills: number; innocent: number } | null;
@@ -72,6 +86,8 @@ export interface SavedRoom {
   nextId: number;
   /** `color` manca nelle stanze salvate prima che esistesse. */
   players: { id: number; token: string; name: string; color?: number }[];
+  /** I posti liberi vanno ai bot. Manca nelle stanze salvate prima che esistesse. */
+  fill?: boolean;
   /** Ultima attività (ms). */
   activeAt: number;
 }
@@ -79,6 +95,8 @@ export interface SavedRoom {
 const MAX_MESSAGE = 512;
 const SOFT_RATE = 45;
 const HARD_RATE = 250;
+/** Quanti tick si giocano a ogni giro quando restano solo bot da far finire. */
+const RUSH_TICKS = 60;
 
 /** Pendenza massima di un colpo, su o giù. */
 const MAX_SLOPE = 10;
@@ -88,6 +106,11 @@ const num = (v: unknown, min: number, max: number): number => (typeof v === 'num
 export class Room {
   phase: RoomPhase = 'lobby';
   private players: Player[] = [];
+  private bots: Bot[] = [];
+  /** I posti liberi vanno ai bot. */
+  private fill = false;
+  /** Nessuno gioca più: il resto della partita si gioca in fretta, senza mostrarlo. */
+  private rush = false;
   private readonly byConn = new Map<Conn, Player>();
   private hostId = -1;
   private nextId = 1;
@@ -106,6 +129,7 @@ export class Room {
       this.lastActivity = saved.activeAt;
       this.hostId = saved.hostId;
       this.nextId = saved.nextId;
+      this.fill = saved.fill ?? false;
       for (const p of saved.players) this.players.push(this.newPlayer(p.id, p.token, p.name, now, p.color));
     }
   }
@@ -119,13 +143,13 @@ export class Room {
 
   private freeColor(): number {
     let c = 0;
-    while (this.players.some((p) => p.color === c)) c++;
+    while (this.listed().some((p) => p.color === c)) c++;
     return c;
   }
 
   save(): SavedRoom {
     return {
-      code: this.code, hostId: this.hostId, nextId: this.nextId, activeAt: this.lastActivity,
+      code: this.code, hostId: this.hostId, nextId: this.nextId, fill: this.fill, activeAt: this.lastActivity,
       players: this.players.map(({ id, token, name, color }) => ({ id, token, name, color })),
     };
   }
@@ -137,6 +161,14 @@ export class Room {
 
   expired(now: number): boolean {
     return now - this.lastActivity > NET.roomIdle * 1000;
+  }
+
+  private listed(): Listed[] {
+    return [...this.players, ...this.bots];
+  }
+
+  private get ready(): boolean {
+    return canStart(this.online().length, this.players.length, this.fill);
   }
 
   private online(): Player[] {
@@ -182,7 +214,7 @@ export class Room {
         this.send(p, { t: 'pong' });
         break;
       case 'start':
-        if (isHost && this.phase === 'lobby' && this.online().length >= NET.minPlayers) {
+        if (isHost && this.phase === 'lobby' && this.ready) {
           this.phase = 'countdown';
           this.startAt = now + NET.countdown * 1000;
           this.lastCountdown = NET.countdown;
@@ -194,6 +226,16 @@ export class Room {
           this.phase = 'lobby';
           this.broadcastRoom();
         }
+        break;
+      case 'fill':
+        if (isHost && this.phase === 'lobby' && typeof m.on === 'boolean' && m.on !== this.fill) {
+          this.fill = m.on;
+          this.broadcastRoom();
+          this.deps.changed?.();
+        }
+        break;
+      case 'skip':
+        if (isHost && this.phase === 'playing' && !this.players.some((x) => x.sheep !== null && !x.out)) this.startRush();
         break;
       case 'leave':
         this.detach(conn, now);
@@ -286,7 +328,7 @@ export class Room {
     this.byConn.delete(conn);
     p.conn = null;
     p.offlineSince = now;
-    if (this.phase === 'countdown' && this.online().length < NET.minPlayers) this.phase = 'lobby';
+    if (this.phase === 'countdown' && !this.ready) this.phase = 'lobby';
     this.broadcastRoom();
   }
 
@@ -370,14 +412,15 @@ export class Room {
 
   private begin(now: number): void {
     const humans = this.online();
-    if (humans.length < NET.minPlayers) {
+    if (!this.ready) {
       this.phase = 'lobby';
       this.broadcastRoom();
       return;
     }
     const cfg = cloneConfig();
-    const mode = new OnlineMode(cfg.sim.matchDuration, humans.length);
-    const sim = new Simulation({ seed: this.deps.random32(), config: cfg, mode, historySeconds: NET.maxRewind });
+    const mode = new OnlineMode(cfg.sim.matchDuration, humans.length, botSeats(this.players.length, this.fill));
+    const seed = this.deps.random32();
+    const sim = new Simulation({ seed, config: cfg, mode, historySeconds: NET.maxRewind });
     this.sim = sim;
     this.voices = this.deps.random32();
     for (const p of this.players) {
@@ -386,21 +429,44 @@ export class Room {
       p.points = 0;
       p.waiting = !p.conn;
     }
-    this.entrants = humans.map((player, i) => ({ player, sheep: mode.humanIds[i], left: null }));
-    for (const { player: p, sheep } of this.entrants) {
-      p.sheep = sheep;
+    this.addBots(mode.botIds, seed);
+    this.rush = false;
+    this.entrants = [
+      ...humans.map((player, i) => ({ player, sheep: mode.humanIds[i], left: null })),
+      ...this.bots.map((player) => ({ player, sheep: player.sheep!, left: null })),
+    ];
+    humans.forEach((p, i) => {
+      p.sheep = mode.humanIds[i];
       p.cmd = null;
       p.bleat = false;
       p.jumpUntil = -1;
       p.dance = false;
       p.fireUntil = -1;
       p.heardAt = now;
-    }
+    });
     this.phase = 'playing';
     this.lastStep = now;
     this.acc = 0;
     this.broadcastRoom();
     for (const p of humans) this.sendMatch(p);
+  }
+
+  /** Un bot per pecora assegnata, con il numero negativo per non confondersi con le persone. */
+  private addBots(sheep: readonly number[], seed: number): void {
+    const cfg = this.sim!.cfg;
+    // I nomi non nascono dal seed: li vedono tutti.
+    const names = new Rng(this.deps.random32()).shuffle(Array.from({ length: NET.maxPlayers }, (_, i) => i));
+    this.bots = [];
+    sheep.forEach((id, i) => this.bots.push({
+      id: -1 - i, name: `Bot ${i + 1}`, bot: names[i], color: this.freeColor(), sheep: id, out: false, points: 0,
+      brain: new BotBrain(id, cfg.bots.difficulty.medium, new Rng(deriveSeed(seed, 1000 + i)), cfg, this.sim!.world),
+    }));
+  }
+
+  private startRush(): void {
+    if (this.rush) return;
+    this.rush = true;
+    this.broadcastRoom();
   }
 
   private sendMatch(p: Player): void {
@@ -440,20 +506,24 @@ export class Room {
     const sim = this.sim!;
     this.acc += Math.min(0.25, Math.max(0, (now - this.lastStep) / 1000));
     this.lastStep = now;
+    // Tutte le persone hanno lasciato la partita: nessuno aspetta di vedere i bot.
+    if (!this.players.some((p) => p.sheep !== null)) this.startRush();
+    if (this.rush) this.acc = RUSH_TICKS * sim.dt;
     while (this.acc >= sim.dt - 1e-6) {
       this.acc -= sim.dt;
       const cmds: Command[] = [];
       for (const p of this.players) if (p.sheep !== null && sim.sheep[p.sheep].alive) cmds.push(this.toCommand(p, p.sheep, now));
+      for (const b of this.bots) if (sim.sheep[b.sheep!].alive) cmds.push(b.brain.think(sim.botView(b.sheep!), sim.dt));
       const events = sim.step(cmds);
       for (const p of this.players) if (p.sheep !== null && sim.sheep[p.sheep].jumpT === 0) p.jumpUntil = -1;
-      if (events.length) {
+      if (events.length && !this.rush) {
         for (const p of this.online()) {
           const mine = events.filter((e) => e.type !== 'end' && (e.type !== 'penalty' || e.id === p.sheep));
           if (mine.length) this.send(p, { t: 'ev', time: sim.time, e: mine });
         }
       }
       this.updateList();
-      if (sim.tick % NET.snapshotEvery === 0 || sim.result) this.broadcastSnapshot();
+      if (!this.rush && (sim.tick % NET.snapshotEvery === 0 || sim.result)) this.broadcastSnapshot();
       if (sim.result) {
         this.finish();
         return;
@@ -464,14 +534,19 @@ export class Room {
   /** L'elenco dei giocatori mostra subito i punti di tutti e chi è stato eliminato: la sua pecora è già a terra. */
   private updateList(): void {
     let changed = false;
-    for (const p of this.players) {
+    for (const p of this.listed()) {
       if (p.sheep === null) continue;
       const a = this.sim!.sheep[p.sheep].agent!;
       const now = points({ kills: a.kills, innocent: a.innocentHits });
       if (now !== p.points) changed = true;
       p.points = now;
     }
-    const fallen = this.players.filter((p) => !p.out && p.sheep !== null && !this.sim!.sheep[p.sheep].alive);
+    const down = (p: Listed): boolean => !p.out && p.sheep !== null && !this.sim!.sheep[p.sheep].alive;
+    const fallen = this.players.filter(down);
+    for (const b of this.bots.filter(down)) {
+      b.out = true;
+      changed = true;
+    }
     for (const p of fallen) p.out = true;
     if (changed || fallen.length) this.broadcastRoom();
     for (const p of fallen) this.sendAgents(p);
@@ -494,15 +569,17 @@ export class Room {
       const row: EndAgent = {
         sheep, name: player.name, color: player.color, left: !!left, you: false, alive: !left && s.alive,
         kills: left ? left.kills : s.agent!.kills, innocent: left ? left.innocent : s.agent!.innocentHits,
-        winner: r.winnerId === sheep,
+        winner: r.winnerId === sheep, ...('bot' in player && { bot: player.bot }),
       };
       return { row, owner: player };
     });
     for (const p of this.online()) {
-      this.send(p, { t: 'end', reason: r.reason, draw: r.draw, agents: rows.map((x) => ({ ...x.row, you: x.owner === p })) });
+      this.send(p, { t: 'end', reason: r.reason, draw: r.draw, agents: rows.map((x) => ({ ...x.row, you: x.owner === p })), rushed: this.rush });
     }
     this.sim = null;
     this.entrants = [];
+    this.bots = [];
+    this.rush = false;
     for (const p of this.players) {
       p.sheep = null;
       p.out = false;
@@ -523,13 +600,16 @@ export class Room {
   }
 
   private broadcastRoom(): void {
-    const players = this.players.map((p) => ({
+    const players: RoomPlayer[] = this.players.map((p) => ({
       id: p.id, name: p.name, color: p.color, online: this.present(p), host: p.id === this.hostId, waiting: p.waiting, out: p.out, points: p.points,
     }));
+    for (const { id, name, color, out, points, bot } of this.bots) {
+      players.push({ id, name, color, online: true, host: false, waiting: false, out, points, bot });
+    }
     for (const p of this.online()) {
       this.send(p, {
         t: 'room', code: this.code, phase: this.phase, you: p.id, players,
-        countdown: this.phase === 'countdown' ? this.lastCountdown : 0,
+        countdown: this.phase === 'countdown' ? this.lastCountdown : 0, fill: this.fill, rush: this.rush,
       });
     }
   }

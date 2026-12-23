@@ -1156,6 +1156,27 @@ input[type='text'] {
   text-align: left;
 }
 
+#lobby-bots {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 3px solid var(--wood);
+  border-radius: 12px;
+  background: #fff;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+#lobby-fill {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--green);
+}
+
 .lobby-actions {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
