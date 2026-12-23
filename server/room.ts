@@ -3,6 +3,7 @@ import {
   FLAG, NET, cleanName, encodeSnapshot, personalize,
   type EndAgent, type ErrorCode, type NetCommand, type RoomPhase, type ServerMessage,
 } from '../src/net/protocol';
+import { MatchRecorder, type MatchStats } from '../src/sim/matchStats';
 import { clamp } from '../src/sim/math';
 import { OnlineMode } from '../src/sim/modes/online';
 import { points } from '../src/sim/score';
@@ -63,6 +64,8 @@ export interface RoomDeps {
   token(): string;
   /** Chiamata quando cambia qualcosa da conservare. */
   changed?(): void;
+  /** Statistiche di una partita finita: restano sul server. */
+  ended?(stats: MatchStats): void;
 }
 
 /** Stato minimo da conservare se il server viene spento tra una partita e l'altra. */
@@ -97,6 +100,7 @@ export class Room {
   private lastStep = 0;
   private acc = 0;
   private sim: Simulation | null = null;
+  private recorder: MatchRecorder | null = null;
   private entrants: Entrant[] = [];
   private voices = 0;
 
@@ -133,6 +137,11 @@ export class Room {
   /** Serve un ciclo veloce (partita o conto alla rovescia)? */
   get busy(): boolean {
     return this.phase !== 'lobby';
+  }
+
+  /** Persone collegate adesso. */
+  get people(): number {
+    return this.online().length;
   }
 
   expired(now: number): boolean {
@@ -379,6 +388,7 @@ export class Room {
     const mode = new OnlineMode(cfg.sim.matchDuration, humans.length);
     const sim = new Simulation({ seed: this.deps.random32(), config: cfg, mode, historySeconds: NET.maxRewind });
     this.sim = sim;
+    this.recorder = new MatchRecorder(sim);
     this.voices = this.deps.random32();
     for (const p of this.players) {
       p.sheep = null;
@@ -445,6 +455,7 @@ export class Room {
       const cmds: Command[] = [];
       for (const p of this.players) if (p.sheep !== null && sim.sheep[p.sheep].alive) cmds.push(this.toCommand(p, p.sheep, now));
       const events = sim.step(cmds);
+      this.recorder!.tick(events);
       for (const p of this.players) if (p.sheep !== null && sim.sheep[p.sheep].jumpT === 0) p.jumpUntil = -1;
       if (events.length) {
         for (const p of this.online()) {
@@ -501,6 +512,8 @@ export class Room {
     for (const p of this.online()) {
       this.send(p, { t: 'end', reason: r.reason, draw: r.draw, agents: rows.map((x) => ({ ...x.row, you: x.owner === p })) });
     }
+    this.deps.ended?.(this.recorder!.finish({ source: 'online' }));
+    this.recorder = null;
     this.sim = null;
     this.entrants = [];
     for (const p of this.players) {

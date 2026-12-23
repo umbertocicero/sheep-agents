@@ -657,6 +657,26 @@ describe('rete e previsione', () => {
     expect(worst).toBeLessThan(0.25);
   });
 
+  it('se la rete tace nessuna pecora cammina sul posto', () => {
+    const bed = new Bed();
+    const a = bed.join('Anna');
+    bed.join('Bruno');
+    bed.start(a);
+    bed.run(20);
+    const w = new NetWorld(cloneConfig(), 50);
+    const speeds = (): number => Math.max(...w.sheep.map((s) => Math.hypot(s.vx, s.vz)));
+    let i = 0;
+    let fastest = 0;
+    for (let f = 0; f < 60 * 10; f++) {
+      if (f % 4 === 0) w.push(a.snaps[i++]);
+      w.update(1 / 60);
+      fastest = Math.max(fastest, speeds());
+    }
+    expect(fastest).toBeGreaterThan(0.3);
+    for (let f = 0; f < 60 * 3; f++) w.update(1 / 60);
+    expect(speeds()).toBe(0);
+  });
+
   it('il QR contiene link lunghi e rifiuta quelli troppo lunghi', () => {
     expect(qrMatrix('https://sheep-agents.example.workers.dev/r/ABCDE').length).toBe(33);
     expect(() => qrMatrix('x'.repeat(200))).toThrow();

@@ -5,3 +5,4 @@ dist
 prova
 .wrangler
 simulazioni*.json
+.dev.vars

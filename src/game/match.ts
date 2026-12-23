@@ -1,13 +1,15 @@
 import { bleatVoices } from '../audio/bleats';
 import type { Sfx } from '../audio/sfx';
-import { createBots, type BotBrain } from '../bots/botBrain';
+import { createBots, dealProfiles, type BotBrain } from '../bots/botBrain';
 import { CONFIG, cloneConfig, type Config, type Difficulty } from '../config';
 import { tr } from '../i18n';
+import { device } from '../input/device';
 import type { Input } from '../input/input';
 import { PLAYER_COLORS, PlayerStrip } from '../net/playerHeads';
 import type { Standing } from '../net/standings';
 import { NO_AIM, type AimProbe, type GameRenderer } from '../render/renderer';
 import { isJumping } from '../sim/jump';
+import { MatchRecorder, type MatchStats } from '../sim/matchStats';
 import { clamp, yawOf } from '../sim/math';
 import { ClassicMode } from '../sim/modes/classic';
 import { Rng, deriveSeed } from '../sim/rng';
@@ -76,6 +78,10 @@ export class Match {
   private readonly flock: FlockArrow;
   private readonly strip: PlayerStrip;
   private readonly names: readonly string[];
+  private readonly recorder: MatchRecorder;
+  /** Fotogrammi e secondi di tutta la partita, senza pause. */
+  private drawn = 0;
+  private drawnTime = 0;
   private fpsFrames = 0;
   private fpsTime = 0;
   fps = 0;
@@ -85,6 +91,8 @@ export class Match {
   private perfCheckDone = false;
   private perfSamples: number[] = [];
   onEnd: ((s: MatchSummary) => void) | null = null;
+  /** La partita è decisa: arriva prima del finale. */
+  onDecided: (() => void) | null = null;
   onLowFps: (() => void) | null = null;
 
   constructor(
@@ -108,6 +116,9 @@ export class Match {
     });
     const diff = this.cfg.bots.difficulty[difficulty];
     this.bots = createBots(this.sim.agentIds.filter((id) => id !== this.sim.playerId), diff, seed, this.cfg, this.sim.world);
+    const deal = dealProfiles(seed, this.cfg);
+    const profiles = new Map(this.bots.map((b, i) => [b.id, deal[i % deal.length]]));
+    this.recorder = new MatchRecorder(this.sim, (id) => profiles.get(id) ?? null);
     this.finale = new Finale(this.cfg, this.sim.world, renderer, sfx);
     this.coach = new Coach(this.sim);
     this.suspicion = new Suspicion(this.cfg, this.sim.world);
@@ -190,6 +201,10 @@ export class Match {
       return;
     }
     this.fpsFrames++;
+    if (!this.paused && !this.finished && !this.skipping) {
+      this.drawn++;
+      this.drawnTime += dt;
+    }
     this.fpsTime += dt;
     if (this.fpsTime >= 0.5) {
       this.fps = this.fpsFrames / this.fpsTime;
@@ -231,6 +246,7 @@ export class Match {
           cmds.push(b.think(this.sim.botView(b.id), this.sim.dt));
         }
         const events = this.sim.step(cmds);
+        this.recorder.tick(events);
         this.finale.record(this.sim);
         for (const e of events) this.finale.note(e, this.sim.time);
         this.coach.tick();
@@ -252,10 +268,11 @@ export class Match {
     }
 
     this.renderer.stormy = this.storming;
-    const alpha = this.paused || this.finished ? 1 : clamp(this.acc / this.sim.dt, 0, 1);
+    const still = this.paused || this.finished;
+    const alpha = still ? 1 : clamp(this.acc / this.sim.dt, 0, 1);
     const aimingVisual = !!p.agent && p.agent.aimT > 0 && p.alive;
-    if (this.spectator.active) this.renderer.renderWatch(this.sim, alpha, dt, this.wall, this.spectator);
-    else this.renderer.render(this.sim, alpha, dt, p.id, aimingVisual, this.wall);
+    if (this.spectator.active) this.renderer.renderWatch(this.sim, alpha, dt, this.wall, this.spectator, still);
+    else this.renderer.render(this.sim, alpha, dt, p.id, aimingVisual, this.wall, still);
     const ear = this.spectator.active ? this.spectator : p;
     this.sfx.setListener(ear.x, ear.z, this.renderer.rig.yaw);
     this.hints.tick(this.paused ? 0 : dt, ear.x, ear.z, this.renderer.rig.yaw);
@@ -330,6 +347,7 @@ export class Match {
     this.coach.finish();
     this.lastOpinion = this.coach.botOpinions(this.bots);
     this.input.reset();
+    this.input.watch(true);
     this.spectator.begin(p, () => this.renderer.sheep.position(p.id));
     this.renderer.sheep.marks = new Map(this.bots.map((b, i) => [b.id, PLAYER_COLORS[(i + 1) % PLAYER_COLORS.length]]));
     this.toast(tr("You're out!", 'Sei stato eliminato!'), 3);
@@ -377,9 +395,17 @@ export class Match {
     else if (this.hud.fps.textContent) this.hud.fps.textContent = '';
   }
 
+  /** Com'è andata finora: a partita non finita risulta interrotta. */
+  stats(version: string | null): MatchStats {
+    return this.recorder.finish({
+      source: 'solo', difficulty: this.difficulty, version, device: device.pc ? 'pc' : 'phone', fps: this.drawnTime > 0 ? this.drawn / this.drawnTime : null,
+    });
+  }
+
   private finish(result: MatchResult): void {
     if (this.finished) return;
     this.finished = true;
+    this.onDecided?.();
     const p = this.sim.player!;
     if (p.alive) this.coach.finish();
     const a = p.agent!;
@@ -403,6 +429,7 @@ export class Match {
       seed: this.seed, difficulty: this.difficulty,
     };
     this.input.aimToggle = false;
+    this.input.watch(true);
     if (this.skipping) this.hud.toast.classList.remove('on');
     const end = (): void => this.onEnd?.(summary);
     if (this.skipping) {

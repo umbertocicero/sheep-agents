@@ -172,6 +172,8 @@ export class SheepRenderer {
   /** Verso e distanza del volo di chi è stato colpito da uno sparo. */
   private readonly flights = new Map<number, { dx: number; dz: number; dist: number }>();
   private now = 0;
+  /** Secondi passati con la partita ferma: fanno andare avanti respiro, palpebre e masticazione. */
+  private idle = 0;
 
   /** Nel finale: pecore tra la telecamera e la scena, da non disegnare. */
   unseen: ReadonlySet<number> = new Set();
@@ -301,11 +303,17 @@ export class SheepRenderer {
     if (color) mesh.setColorAt(i, color);
   }
 
-  update(sim: SimView, alpha: number, dt: number, hideId: number, camera?: THREE.Camera): void {
+  /**
+   * `still`: la partita è ferma (pausa o risultati). Le velocità restano quelle dell'ultimo istante, ma nessuna
+   * pecora si sposta: le zampe si fermano e restano solo i piccoli movimenti di chi sta fermo.
+   */
+  update(sim: SimView, alpha: number, dt: number, hideId: number, camera?: THREE.Camera, still = false): void {
     for (const m of this.meshes) m.count = 0;
     if (camera) this.frustum.setFromProjectionMatrix(this.mTmp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const now = sim.time;
     this.now = now;
+    if (still) this.idle += dt;
+    const clock = now + this.idle;
     const markerColor = new THREE.Color();
     for (let i = 0; i < this.n; i++) {
       const sh = sim.sheep[i];
@@ -322,7 +330,7 @@ export class SheepRenderer {
       const aim = THREE.MathUtils.smoothstep(aimP, 0, 1);
       const yaw = simYaw + sh.headYaw * aim;
       const headYaw = sh.headYaw * (1 - aim);
-      const speed = Math.hypot(sh.vx, sh.vz);
+      const speed = still ? 0 : Math.hypot(sh.vx, sh.vz);
       a.speed = lerp(a.speed, speed, Math.min(1, dt * 10));
       a.phase += dt * (4 + a.speed * 5.5) * Math.min(1, a.speed / 0.3);
       a.x = x;
@@ -437,9 +445,10 @@ export class SheepRenderer {
       const curl = Math.max(0, tuck) / 1.5;
       const headPitch = lerp(sh.headPitch, -1, curl);
       const graze = Math.max(0, -headPitch);
-      const bleating = sh.alive && now < sh.bleatUntil;
+      const bleating = sh.alive && !still && now < sh.bleatUntil;
       const bleatShake = bleating ? Math.sin(now * 40) * 0.08 : 0;
-      const chew = sh.grazing ? Math.sin(now * 9 + i) * 0.05 : 0;
+      const chew = sh.grazing ? Math.sin(clock * 9 + i) * 0.05 : 0;
+      const breath = still && sh.alive ? Math.sin(this.idle * 1.8 + i * 1.7) * 0.025 * Math.min(1, this.idle) : 0;
       this.mHead.copy(this.mBody);
       const headY = 1.08 - graze * 0.5;
       const headZ = 0.62 + graze * 0.2;
@@ -447,7 +456,7 @@ export class SheepRenderer {
       this.mHead.multiply(this.mTmp);
       // Il muso è già inclinato: brucando basta metà della rotazione.
       const pitch = headPitch < 0 ? headPitch * 0.5 : headPitch;
-      this.q.setFromEuler(this.e.set(-(pitch + (bleating ? 0.35 : 0)) + chew + rear * 0.7 + (dance ? dance.nod * dk : 0), headYaw * (1 - curl), bleatShake, 'YXZ'));
+      this.q.setFromEuler(this.e.set(-(pitch + (bleating ? 0.35 : 0)) + chew + breath + rear * 0.7 + (dance ? dance.nod * dk : 0), headYaw * (1 - curl), bleatShake, 'YXZ'));
       this.mTmp.makeRotationFromQuaternion(this.q);
       this.mHead.multiply(this.mTmp);
       if (!hidden) {
@@ -501,7 +510,7 @@ export class SheepRenderer {
       a.chew = sh.alive && sh.grazing ? Math.min(1, a.chew + dt * 2) : Math.max(0, a.chew - dt * 0.4);
       a.scare = lerp(a.scare, sh.alive ? running : 1, Math.min(1, dt * 6));
       const showEyes = Math.max(0, 1 - gS);
-      const blink = sh.alive && (now * 0.31 + i * 0.37) % 1 < 0.035 ? 1 : 0;
+      const blink = sh.alive && (clock * 0.31 + i * 0.37) % 1 < 0.035 ? 1 : 0;
       const lid = blink ? 1.15 : lerp(a.face.lid, -1.25, a.scare);
       for (let k = 0; k < 2 && !hidden && showEyes > 0.001; k++) {
         const side = k === 0 ? 1 : -1;
@@ -532,7 +541,7 @@ export class SheepRenderer {
           this.put(this.crosses, this.mPart, agent ? CROSS_LENS : CROSS_EYE);
         }
       }
-      const munch = Math.sin(now * 9 + i) * a.chew;
+      const munch = Math.sin(clock * 9 + i) * a.chew;
       const open = bleating ? 0.85 + Math.sin(now * 40) * 0.15 : Math.max(0.1, a.scare * 0.8);
       this.q.setFromEuler(this.e.set(MOUTH.tilt, 0, 0, 'XYZ'));
       this.mTmp.compose(this.v.set(munch * 0.012, MOUTH.y, MOUTH.z), this.q, this.s.setScalar(1));
