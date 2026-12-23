@@ -30,34 +30,61 @@ async function tryLock(name, setup) {
   page.on('pageerror', (e) => check(false, `${name}: ${e.message}`));
   await page.addInitScript(() => localStorage.setItem('sheep-agents-settings-v1', JSON.stringify({ tutorialSeen: true, low: true, seed: '42', difficulty: 'easy' })));
   if (setup) await page.addInitScript(setup);
-  await page.goto(base);
-  await page.click('#play');
   const sight = (cls) => page.waitForFunction((c) => document.getElementById('crosshair').classList.contains(c), cls, { timeout: 10000 }).then(() => true, () => false);
   // Dopo un clic la pistola torna nascosta solo se il colpo è partito.
   const shoots = async () => (await sight('ready')) && (await sight('idle'));
-  await sight('idle');
-  await page.waitForTimeout(800);
-  await page.mouse.move(500, 250);
-  await page.mouse.click(500, 250);
-  check(await shoots(), `aggancio ${name}: il primo clic sul pascolo spara`);
-  await page.mouse.click(520, 240);
-  check(await shoots(), `aggancio ${name}: e anche il secondo`);
-  await page.keyboard.press('KeyF');
-  check(await shoots(), `aggancio ${name}: anche F spara`);
-  await page.keyboard.down('ShiftLeft');
-  await page.keyboard.down('KeyW');
-  await page.keyboard.press('Space');
-  await page.mouse.click(500, 250);
-  check(await shoots(), `aggancio ${name}: si spara anche di corsa e in salto`);
-  await page.keyboard.up('KeyW');
-  await page.keyboard.up('ShiftLeft');
-  if (setup) {
-    await page.click('#b-fire', { timeout: 3000 }).catch(() => undefined);
-    check(await shoots(), `aggancio ${name}: il pulsante SPARA si clicca e spara`);
+  const start = async () => {
+    await page.goto(base);
+    await page.click('#play');
+    await sight('idle');
+    await page.waitForTimeout(800);
     await page.mouse.move(500, 250);
-    await page.mouse.down({ button: 'right' });
-    check(await sight('ready'), `aggancio ${name}: il tasto destro mira`);
-    await page.mouse.up({ button: 'right' });
+  };
+  const step = async (what, act) => {
+    let ok = false;
+    // Chi spara a vuoto si fa scoprire: se i bot lo eliminano si riprova in una partita nuova.
+    for (let i = 0; i < 4 && !ok; i++) {
+      ok = await act();
+      if (ok || !(await page.locator('#spectator').isVisible())) break;
+      await start();
+    }
+    check(ok, `aggancio ${name}: ${what}`);
+  };
+  await start();
+  await step('il primo clic sul pascolo spara', async () => {
+    await page.mouse.click(500, 250);
+    return shoots();
+  });
+  await step('e anche il secondo', async () => {
+    await page.mouse.click(520, 240);
+    return shoots();
+  });
+  await step('anche F spara', async () => {
+    await page.keyboard.press('KeyF');
+    return shoots();
+  });
+  await step('si spara anche di corsa e in salto', async () => {
+    await page.keyboard.down('ShiftLeft');
+    await page.keyboard.down('KeyW');
+    await page.keyboard.press('Space');
+    await page.mouse.click(500, 250);
+    const ok = await shoots();
+    await page.keyboard.up('KeyW');
+    await page.keyboard.up('ShiftLeft');
+    return ok;
+  });
+  if (setup) {
+    await step('il pulsante SPARA si clicca e spara', async () => {
+      await page.click('#b-fire', { timeout: 3000 }).catch(() => undefined);
+      return shoots();
+    });
+    await step('il tasto destro mira', async () => {
+      await page.mouse.move(500, 250);
+      await page.mouse.down({ button: 'right' });
+      const ok = await sight('ready');
+      await page.mouse.up({ button: 'right' });
+      return ok;
+    });
   }
   check(await page.locator('#pausemenu').isHidden(), `aggancio ${name}: la partita non va in pausa da sola`);
   await page.screenshot({ path: `prova/mouse-${name.replace(' ', '-')}.png` });
