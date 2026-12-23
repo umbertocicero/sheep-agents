@@ -1,4 +1,4 @@
-import { decodeSnapshot, type ClientMessage, type ServerMessage, type Snapshot } from './protocol';
+import { NET, decodeSnapshot, type ClientMessage, type ServerMessage, type Snapshot } from './protocol';
 
 export interface RoomHandlers {
   message(m: ServerMessage): void;
@@ -26,6 +26,11 @@ function writeToken(code: string, token: string | null): void {
   }
 }
 
+/** Quanto aspettare una risposta: al ritorno dallo sfondo, durante il gioco, aprendo il collegamento (ms). */
+const WAKE_WAIT = 2500;
+const PING_WAIT = 5000;
+const OPEN_WAIT = 8000;
+
 /** Il server delle stanze è disponibile su questo sito? */
 export async function roomsAvailable(): Promise<boolean> {
   try {
@@ -52,7 +57,7 @@ export class RoomClient {
   private readonly keepAlive: ReturnType<typeof setInterval>;
 
   constructor(readonly code: string, private readonly name: string, private readonly h: RoomHandlers) {
-    this.keepAlive = setInterval(() => this.send({ t: 'ping' }), 15000);
+    this.keepAlive = setInterval(() => this.probe(PING_WAIT), NET.ping * 1000);
     this.open();
   }
 
@@ -61,6 +66,7 @@ export class RoomClient {
     const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/rooms/${this.code}/ws`);
     ws.binaryType = 'arraybuffer';
     this.ws = ws;
+    this.expect(ws, OPEN_WAIT);
     ws.onopen = () => {
       ws.send(JSON.stringify({ t: 'hello', name: this.name, token: readToken(this.code) } satisfies ClientMessage));
     };
@@ -104,13 +110,27 @@ export class RoomClient {
       this.open();
       return;
     }
-    if (ws.readyState !== WebSocket.OPEN || this.probeTimer) return;
+    clearTimeout(this.probeTimer);
+    this.probeTimer = undefined;
+    this.probe(WAKE_WAIT);
+  }
+
+  /** Chiede un segno di vita al server. */
+  private probe(wait: number): void {
+    const ws = this.ws;
+    if (ws?.readyState !== WebSocket.OPEN) return;
     this.send({ t: 'ping' });
+    if (!this.probeTimer) this.expect(ws, wait);
+  }
+
+  /** Se non arriva niente in tempo il collegamento è morto, anche se risulta aperto: se ne apre un altro. */
+  private expect(ws: WebSocket, wait: number): void {
+    clearTimeout(this.probeTimer);
     this.probeTimer = setTimeout(() => {
       if (this.ws !== ws) return;
       this.lost();
       ws.close();
-    }, 2500);
+    }, wait);
   }
 
   send(m: ClientMessage): void {

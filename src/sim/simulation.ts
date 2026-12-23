@@ -57,7 +57,7 @@ export interface Sheep extends Jumper, Dancer {
   /** Fase del balletto da disegnare, a fine e a inizio tick. */
   dance: number;
   pdance: number;
-  // Pecore normali
+  // Pecore normali (`brain` anche per l'agente di chi è scollegato: vedi `autopilot`)
   brain: CalmBrain | null;
   dumb: boolean;
   panicSerial: number;
@@ -200,6 +200,27 @@ export class Simulation {
     if (this.panic && this.time < this.panic.end) this.startle(s, this.panic);
   }
 
+  /**
+   * Online: mentre una persona è scollegata la sua pecora si muove come una vera,
+   * così chi guarda l'elenco dei giocatori non la riconosce perché sta ferma.
+   */
+  autopilot(id: number, on: boolean): void {
+    const s = this.sheep[id];
+    if (!s.agent || !s.alive || on === !!s.brain) return;
+    s.inPanic = false;
+    s.panicReactAt = null;
+    if (!on) {
+      s.brain = null;
+      return;
+    }
+    s.brain = new CalmBrain(this.rng, this.cfg);
+    s.brain.reset(this.time, 'idle');
+    s.danceT = -1;
+    s.dance = 0;
+    s.agent.aiming = false;
+    if (this.panic && this.time < this.panic.end) this.startle(s, this.panic);
+  }
+
   /** Garantisce almeno una pecora "tonta" tra le normali. */
   private ensureDumbSheep(): void {
     const normals = this.sheep.filter((s) => s.role === 'normal');
@@ -239,7 +260,7 @@ export class Simulation {
     else this.nextEventAt = Math.max(this.nextEventAt, now + p.minGapAfterAnyPanic);
 
     for (const s of this.sheep) {
-      if (s.role !== 'normal' || !s.alive) continue;
+      if (!s.brain || !s.alive) continue;
       this.startle(s, ev);
     }
     this.events.push({ type: 'panic', kind, x, z, fromAgent });
@@ -313,7 +334,11 @@ export class Simulation {
       s.wantsJump = false;
     }
     for (const s of alive) {
-      if (s.role === 'normal') this.updateNormal(s, alive, now, dt);
+      if (s.brain) {
+        // Chi si scollega con la pistola in mano la rimette via.
+        if (s.agent) s.agent.aimT = Math.max(0, s.agent.aimT - dt * (this.cfg.agent.drawTime / this.cfg.agent.holsterTime));
+        this.updateNormal(s, alive, now, dt);
+      }
       else this.updateAgent(s, cmds[s.id] ?? emptyCommand(s.id, s.agent!.lookYaw), now, dt);
       this.updateJump(s, dt);
     }
@@ -626,7 +651,7 @@ export class Simulation {
       if (sp > 0.25 && intended > 0.2) {
         s.yaw = approachAngle(s.yaw, yawOf(s.vx, s.vz), f.turnRate * dt * Math.min(1.5, 0.4 + sp / 1.5));
       }
-      if (s.agent) {
+      if (s.agent && !s.brain) {
         const rel = wrapAngle(s.agent.lookYaw - s.yaw);
         if (Math.abs(rel) > f.headYawLimit * 0.8 && sp < 0.25) {
           s.yaw = approachAngle(s.yaw, s.agent.lookYaw, f.standTurnRate * dt);

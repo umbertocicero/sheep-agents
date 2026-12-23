@@ -20,13 +20,21 @@ async function phone(name, url = base) {
   page.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
   // La pecora assegnata dal server a ogni ingresso in partita.
   const sheep = [];
-  page.on('websocket', (ws) => ws.on('framereceived', ({ payload }) => {
-    if (typeof payload !== 'string') return;
-    const m = JSON.parse(payload);
-    if (m.t === 'match') sheep.push(m.sheep);
-  }));
+  // Muto: i messaggi si perdono senza che il collegamento si chiuda, come in Safari in secondo piano.
+  let muted = false;
+  await page.routeWebSocket(/\/ws$/, (ws) => {
+    const server = ws.connectToServer();
+    ws.onMessage((d) => muted || server.send(d));
+    server.onMessage((d) => {
+      if (muted) return;
+      ws.send(d);
+      if (typeof d !== 'string') return;
+      const m = JSON.parse(d);
+      if (m.t === 'match') sheep.push(m.sheep);
+    });
+  });
   await page.goto(url);
-  return { page, name, ctx, sheep };
+  return { page, name, ctx, sheep, mute: (on) => (muted = on) };
 }
 const text = (p, id) => p.page.locator(`#${id}`).innerText();
 const visible = (p, id) => p.page.locator(`#${id}`).isVisible();
@@ -86,12 +94,24 @@ try {
   await wait(carla, 'spectator');
   check(!(await visible(carla, 'spec-end')), 'online chi guarda non può chiudere la partita');
 
+  // Bruno resta senza rete: per Anna lampeggia, poi torna e riprende la sua pecora.
+  const away = (on) => anna.page.waitForFunction(
+    (x) => !!document.querySelector('#players li.away') === x, on, { timeout: 25000 }).then(() => true, () => false);
+  bruno.mute(true);
+  check(await away(true), 'chi resta senza rete lampeggia per gli altri');
+  await anna.page.screenshot({ path: `${out}/3b-scollegato.png` });
+  await wait(bruno, 'link-lost');
+  bruno.mute(false);
+  check(await away(false), 'quando torna smette di lampeggiare');
+  await wait(bruno, 'link-lost', 'hidden');
+  check(bruno.sheep.length === 2 && bruno.sheep[0] === bruno.sheep[1], 'e riprende la stessa pecora da solo');
+
   // Bruno ricarica la pagina e riprende la sua pecora.
   await bruno.page.reload({ timeout: 60000 });
   await wait(bruno, 'mp-enter');
   await bruno.page.click('#mp-enter');
   await wait(bruno, 'hud');
-  check(bruno.sheep.length === 2 && bruno.sheep[0] !== null && bruno.sheep[0] === bruno.sheep[1], 'dopo la ricarica si riprende la stessa pecora');
+  check(bruno.sheep.length === 3 && bruno.sheep[0] !== null && bruno.sheep[0] === bruno.sheep[2], 'dopo la ricarica si riprende la stessa pecora');
 
   // Anna esce: senza bot resta solo Bruno, che vince. Poi esce anche lui e Carla diventa host.
   await anna.page.keyboard.press('KeyP');
