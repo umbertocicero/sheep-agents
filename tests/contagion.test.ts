@@ -50,7 +50,8 @@ describe('panico che si propaga', () => {
       const at = reactions(sim, 'shot', x, z);
       expect(at.size).toBe(sim.sheep.length);
       for (const [s, t] of at) {
-        expect(t).toBeLessThan(sim.cfg.panic.aloneMax + 0.1);
+        // La più tarda vede partire una vicina un attimo prima di muoversi da sola.
+        expect(t).toBeLessThan(sim.cfg.panic.aloneMax + sim.cfg.panic.copyMax);
         if (dist.get(s)! < sim.cfg.panic.directRadius) near.push(t);
         else if (dist.get(s)! > 12) far.push(t);
       }
@@ -107,7 +108,9 @@ describe('panico che si propaga', () => {
       if (sim.sheep.some((s) => s.panicEv === a) && sim.sheep.some((s) => s.panicEv === b)) split = true;
     }
     expect(split).toBe(true);
-    expect(sim.sheep.every((s) => s.panicEv === b)).toBe(true);
+    // Chi era più vicina al primo sparo resta su quello, le altre seguono il secondo.
+    expect(sim.sheep.every((s) => s.panicEv === a || s.panicEv === b)).toBe(true);
+    expect(sim.sheep.filter((s) => s.panicEv === b).length).toBeGreaterThan(5);
   });
 
   it('chi imita corre come le vicine, ma mai incontro allo sparo', () => {

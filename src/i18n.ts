@@ -71,6 +71,7 @@ export const PAGE_IT: Readonly<Record<string, string>> = {
   'QR code to join the room': 'Codice QR per entrare nella stanza',
   'Scan the QR or use the code': 'Inquadra il QR o usa il codice',
   'Send the link': 'Invia il link',
+  'Fill with bots': 'Riempi con bot',
   'Leave': 'Esci',
   'Cancel': 'Annulla',
   'Play again': 'Rigioca',
@@ -126,6 +127,7 @@ export const PAGE_IT: Readonly<Record<string, string>> = {
   'Bark': 'Abbaio',
   'Thunder': 'Tuono',
   'Gunshot': 'Sparo',
+  'False alarm': 'Falso allarme',
   'Rotate your phone!': 'Ruota il telefono!',
 };
 

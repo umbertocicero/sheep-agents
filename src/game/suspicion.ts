@@ -2,6 +2,7 @@ import type { CueName } from '../bots/botBrain';
 import type { Config } from '../config';
 import { tr } from '../i18n';
 import { panicSettled } from '../sim/behavior';
+import { PanicTrack } from '../sim/panicTrack';
 import { LateWatch } from '../sim/contagion';
 import { fleeContext, isolationContext, runContext, stareContext, walkContext, type Company } from '../sim/context';
 import type { PanicKind } from '../sim/types';
@@ -57,6 +58,7 @@ export interface Self extends Seen {
  */
 export class Suspicion {
   private panic: { kind: PanicKind; x: number; z: number; at: number } | null = null;
+  private readonly track: PanicTrack;
   private readonly held = new Map<TellName, number>();
   private walkT = 0;
   private shotAt = -99;
@@ -71,10 +73,13 @@ export class Suspicion {
   private readonly late: LateWatch;
 
   constructor(private readonly cfg: Config, private readonly world: World) {
+    this.track = new PanicTrack(cfg);
     this.late = new LateWatch(cfg);
   }
 
-  onPanic(kind: PanicKind, x: number, z: number, now: number): void {
+  onPanic(kind: PanicKind, x: number, z: number, now: number, faint: boolean): void {
+    this.track.hear(faint, now);
+    if (faint) return;
     this.panic = { kind, x, z, at: now };
     this.late.heard(kind, x, z, now);
     if (kind !== 'shot') return;
@@ -107,6 +112,7 @@ export class Suspicion {
     const sp = Math.hypot(me.vx, me.vz);
     const p = this.panic;
     const since = p ? now - p.at : Infinity;
+    const sinceFright = this.track.since(now);
 
     let nearest = Infinity;
     let mate: Seen | null = null;
@@ -144,8 +150,8 @@ export class Suspicion {
     if (me.dance > 0) out.push('dance');
     if (me.jump > 0) out.push('jump');
 
-    const overdue = this.late.overdue(now, me, flock);
-    if (p && p.kind !== 'bark' && n > 0 && since > c.panicWindowStart && since < c.panicWindowEnd) {
+    const overdue = this.late.overdue(now, me, flock) && !this.track.mixed(now);
+    if (p && !this.track.mixed(now) && p.kind !== 'bark' && n > 0 && since > c.panicWindowStart && since < c.panicWindowEnd) {
       const { halfW, halfD } = this.world;
       const arrived = panicSettled(p.kind, p, me, this.world, this.cfg);
       const hemmed = close >= 2 || Math.abs(me.x) > halfW - c.hemmedDist || Math.abs(me.z) > halfD - c.hemmedDist;
@@ -162,7 +168,7 @@ export class Suspicion {
       }
     }
 
-    const calm = since > c.calmAfterPanic;
+    const calm = sinceFright > c.calmAfterPanic;
     if (calm && sp > c.runningSpeed && matters(runContext(me, near, this.cfg))) out.push('calmRun');
     const { nearDist, nearTime } = this.cfg.bots.source;
     const source = this.shots.find((s) => now - s.at < nearTime && Math.hypot(s.x - me.x, s.z - me.z) < nearDist);
@@ -171,7 +177,7 @@ export class Suspicion {
     this.drinkT = drinking ? this.drinkT + dt : Math.max(0, this.drinkT - dt / 4);
     const thirsty = drinking && this.drinkT < c.drinkGrace;
     if (nearest <= c.isolationDist) this.company = { x: me.x, z: me.z, at: now };
-    else if (!thirsty && mate && (since > c.isolationAfterPanic || source) && matters(isolationContext(me, mate, this.company, now, this.cfg))) out.push('isolated');
+    else if (!thirsty && mate && (sinceFright > c.isolationAfterPanic || source) && matters(isolationContext(me, mate, this.company, now, this.cfg))) out.push('isolated');
     this.stareT = ahead >= 0 && ahead === this.stareAt && !me.grazing ? this.stareT + dt : 0;
     this.stareAt = ahead;
     if (this.stareT > c.stareTime && matters(stareContext(now - this.shotAt, this.cfg))) out.push('stare');

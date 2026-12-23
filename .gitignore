@@ -4,4 +4,5 @@ dist
 .DS_Store
 prova
 .wrangler
+simulazioni*.json
 .dev.vars

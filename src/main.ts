@@ -276,11 +276,14 @@ $('pause').addEventListener('pointerdown', (e) => {
 $('resume').addEventListener('click', resume);
 $('spec-end').addEventListener('click', () => {
   sfx.ui();
-  match?.stopWatching();
+  if (state === 'online') online.skip();
+  else match?.stopWatching();
 });
 window.addEventListener('keydown', (e) => {
   // Invio serve anche a sparare: appena eliminati non deve saltare tutto.
-  if (e.code === 'Enter' && !e.repeat && state === 'playing' && match?.watchingFreely) match.stopWatching();
+  if (e.code !== 'Enter' || e.repeat) return;
+  if (state === 'playing' && match?.watchingFreely) match.stopWatching();
+  if (state === 'online' && online.watchingFreely) online.skip();
 });
 $('quit').addEventListener('click', goMenu);
 document.addEventListener('visibilitychange', () => {
@@ -382,7 +385,7 @@ for (const b of Array.from(document.querySelectorAll<HTMLElement>('#debug [data-
   b.addEventListener('click', () => {
     const k = b.dataset.ev as PanicKind;
     if (!PANIC_KINDS.includes(k)) return;
-    if (match && state === 'playing') match.forcePanic(k);
+    if (match && state === 'playing') match.forcePanic(k, 'faint' in b.dataset);
     else scene.sim.triggerPanic(k);
   });
 }

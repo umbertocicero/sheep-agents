@@ -1,4 +1,4 @@
-import { BARK_TIME, type DogView } from '../sim/dog';
+import { BARK_BEATS, BARK_TIME, type DogView } from '../sim/dog';
 import type { EndReason, PublicSheep, SimEvent } from '../sim/types';
 
 /** Protocollo tra client e stanza. Il client non riceve mai ruoli, seed o l'abbinamento nome-pecora prima della fine. */
@@ -33,6 +33,16 @@ export function cleanName(raw: unknown): string {
   return /[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(name) ? name : '';
 }
 
+/** Quanti bot giocano: nessuno, oppure uno per ogni posto libero. Il posto di chi è scollegato resta suo. */
+export function botSeats(players: number, fill: boolean): number {
+  return fill ? Math.max(0, NET.maxPlayers - players) : 0;
+}
+
+/** Ci sono abbastanza agenti per cominciare? Serve sempre almeno una persona collegata. */
+export function canStart(online: number, players: number, fill: boolean): boolean {
+  return online >= 1 && online + botSeats(players, fill) >= NET.minPlayers;
+}
+
 export const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 export const CODE_LENGTH = 5;
 export const CODE_RE = new RegExp(`^[${CODE_ALPHABET}]{${CODE_LENGTH}}$`);
@@ -62,6 +72,10 @@ export type ClientMessage =
   | { t: 'hello'; name: string; token?: string }
   | { t: 'start' }
   | { t: 'cancel' }
+  /** Solo l'host, prima di partire: i posti liberi vanno ai bot? */
+  | { t: 'fill'; on: boolean }
+  /** Solo l'host, quando non gioca più nessuna persona: finire in fretta la partita dei bot. */
+  | { t: 'skip' }
   | { t: 'leave' }
   | { t: 'ping' }
   | NetCommand;
@@ -82,6 +96,8 @@ export interface RoomPlayer {
   out: boolean;
   /** Punti nella partita in corso, visibili a tutti. */
   points: number;
+  /** Solo per i bot: quale nome mostrare tra quelli di `BOT_NAMES`, nella lingua di chi guarda. */
+  bot?: number;
 }
 
 export interface RoomInfo {
@@ -92,6 +108,10 @@ export interface RoomInfo {
   players: RoomPlayer[];
   /** Secondi mancanti alla partenza. */
   countdown: number;
+  /** I posti liberi vanno ai bot: lo sceglie l'host, all'inizio no. */
+  fill: boolean;
+  /** Restano solo bot e il server sta finendo la partita in fretta. */
+  rush: boolean;
 }
 
 export interface EndAgent {
@@ -105,6 +125,8 @@ export interface EndAgent {
   kills: number;
   innocent: number;
   winner: boolean;
+  /** Come in `RoomPlayer`. */
+  bot?: number;
 }
 
 export type ErrorCode = 'full' | 'missing' | 'replaced' | 'name' | 'bad';
@@ -120,7 +142,8 @@ export type ServerMessage =
   | { t: 'ev'; time: number; e: SimEvent[] }
   /** Solo a chi è stato eliminato: gli agenti ancora in gioco e il colore del giocatore. */
   | { t: 'agents'; agents: { sheep: number; color: number }[] }
-  | { t: 'end'; reason: EndReason; draw: boolean; agents: EndAgent[] }
+  /** `rushed`: la fine è stata giocata in fretta, senza mostrarla. */
+  | { t: 'end'; reason: EndReason; draw: boolean; agents: EndAgent[]; rushed?: boolean }
   | { t: 'error'; code: ErrorCode }
   | { t: 'pong' };
 
@@ -160,6 +183,8 @@ export interface SnapDog {
   yaw: number;
   alive: boolean;
   barking: boolean;
+  /** Quanti «bau»: uno solo è un falso allarme. */
+  barks: number;
 }
 
 export interface Snapshot {
@@ -198,7 +223,7 @@ export function encodeSnapshot(
   v.setInt16(o, Math.round(dog.x * 100), true);
   v.setInt16(o + 2, Math.round(dog.z * 100), true);
   v.setInt16(o + 4, Math.round(dog.yaw * 10000), true);
-  v.setUint8(o + 6, (dog.alive ? 1 : 0) | (dog.alive && time - dog.barkAt < BARK_TIME ? 2 : 0));
+  v.setUint8(o + 6, (dog.alive ? 1 : 0) | (dog.alive && time - dog.barkAt < BARK_TIME ? 2 : 0) | (dog.barks === 1 ? 4 : 0));
   return buf;
 }
 
@@ -232,6 +257,7 @@ export function decodeSnapshot(buf: ArrayBuffer): Snapshot | null {
   const f = v.getUint8(o + 6);
   const dog = {
     x: v.getInt16(o, true) / 100, z: v.getInt16(o + 2, true) / 100, yaw: v.getInt16(o + 4, true) / 10000, alive: !!(f & 1), barking: !!(f & 2),
+    barks: f & 4 ? 1 : BARK_BEATS.length,
   };
   return { agentsAlive: v.getUint8(1), time: v.getFloat32(4, true), ack: v.getInt32(8, true), sheep, dog };
 }
