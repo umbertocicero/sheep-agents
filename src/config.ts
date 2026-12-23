@@ -203,6 +203,14 @@ export const CONFIG = {
     nearSenseRange: 3,
     senseInterval: 0.2,
     suspicionDecay: 0.012,
+    /** Come notano una pistola in mano: chi bruca, è girato o ha pecore in mezzo non la vede. */
+    gun: {
+      fovDeg: 130,
+      /** Quanto copre una pecora in mezzo, dal suo centro (m). */
+      coverRadius: 0.4,
+      noticeBase: 0.2,
+      noticePerMeter: 0.04,
+    },
     cues: {
       lateReaction: 16,
       wrongPanic: 8,

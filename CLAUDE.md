@@ -16,7 +16,7 @@ Prima di un commit: `npm test && npm run build`.
 ## Struttura
 
 - `src/sim/`: simulazione pura a 30 Hz, deterministica con seed. Mai importare Three.js, DOM o `Math.random` qui.
-- `src/bots/`: i bot ricevono solo `BotView`, cioè ciò che vedono e sentono. Mai dare loro i ruoli.
+- `src/bots/`: i bot ricevono solo `BotView`, cioè ciò che vedono e sentono. Mai dare loro i ruoli. Una pistola la notano solo a testa alta, davanti a sé, senza pecore in mezzo e dopo un attimo (`seesGun`, `CONFIG.bots.gun`): scegliere il momento per estrarla deve contare.
 - `src/render/`: disegna una `SimView`, fornita dalla simulazione locale o da `src/net/netWorld.ts`.
 - `src/net/`: protocollo, collegamento, interpolazione, previsione del proprio movimento, schermate online.
 - `src/net/playerHeads.ts`: testine e colori dei giocatori. Il colore lo assegna il server, uno diverso per persona. In partita chi è scollegato lampeggia nell'elenco (scelta voluta); perché la pecora ferma non lo tradisca, intanto si muove come una vera (`autopilot` in `simulation.ts`).
