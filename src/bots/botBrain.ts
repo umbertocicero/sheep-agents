@@ -432,7 +432,7 @@ export class BotBrain {
       // Le pecore ferme per motivi "legittimi" (già al fienile) non sono indizi.
       const arrived = p !== null && p.kind === 'thunder' && Math.hypot(v.x - this.world.barnFront.x, v.z - this.world.barnFront.z) < this.cfg.panic.barnHuddleRadius + 2;
       if (inPanicWindow && p.kind !== 'bark' && !arrived) {
-        if (sp < 0.8) {
+        if (sp < c.stillSpeed) {
           if (!this.hemmedIn(v, alive)) add(rec, 'late', c.lateReaction);
         }
         else if (p.kind !== 'shot' && meanSpeed > 1.2) {
@@ -446,7 +446,7 @@ export class BotBrain {
           if (od > 4 && (v.vx * ox + v.vz * oz) / (sp * od) > 0.8) add(rec, 'wrongPanic', c.wrongPanic);
         }
       }
-      if (now - this.lastPanicHeard > c.calmAfterPanic && sp > 3.2) add(rec, 'calmRun', c.calmRunning);
+      if (now - this.lastPanicHeard > c.calmAfterPanic && sp > c.runningSpeed) add(rec, 'calmRun', c.calmRunning);
 
       if (v.jump > 0) add(rec, 'jump', c.jumping);
       if (v.dance > 0) add(rec, 'dance', c.dancing);
@@ -474,7 +474,7 @@ export class BotBrain {
       } else rec.aloneT = 0;
 
       // Movimento continuo innaturale
-      if (sp > 0.5 && !(p && sincePanic < 9)) rec.moveT += dtSense;
+      if (sp > c.walkingSpeed && !(p && sincePanic < 9)) rec.moveT += dtSense;
       else rec.moveT = 0;
       if (rec.moveT > c.nonstopTime) add(rec, 'nonstop', c.nonstopMove);
     }
