@@ -401,7 +401,7 @@ export const CONFIG = {
       covered: 0.6,
       grazing: 0.5,
       /** Compensa i dubbi qui sopra e i contesti che giustificano: alza il ritmo di tutta la partita. */
-      gain: 3,
+      gain: 4.5,
     },
     /** Memoria: un comportamento che si ripete pesa di più, uno che dura a lungo aggiunge sempre meno. */
     recall: {
