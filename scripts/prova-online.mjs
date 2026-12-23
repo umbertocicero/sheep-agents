@@ -108,10 +108,10 @@ try {
   await carla.page.fill('#mp-name', 'Carla');
   await carla.page.click('#mp-enter');
   await wait(carla, 'hud');
-  await Promise.all([pace(anna, 500), pace(bruno, 500)]);
   check(!(await visible(carla, 'buttons')), 'chi arriva tardi guarda soltanto');
   await wait(carla, 'spectator');
   check(!(await visible(carla, 'spec-end')), 'online chi guarda non può chiudere la partita');
+  await Promise.all([pace(anna, 500), pace(bruno, 500)]);
 
   // Bruno resta senza rete: per Anna lampeggia, poi torna e riprende la sua pecora.
   const away = (on) => anna.page.waitForFunction(
