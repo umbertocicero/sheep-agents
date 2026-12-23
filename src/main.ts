@@ -81,7 +81,7 @@ let demoAngle = 0;
 function renderDemo(dt: number, wall: number): void {
   demoAcc += Math.min(dt, 0.25);
   while (demoAcc >= demo.dt) {
-    for (const e of demo.step([])) if (e.type === 'panic') renderer.env.slamGate(e.x);
+    for (const e of demo.step([])) if (e.type === 'panic' && e.kind === 'gate') renderer.env.slamGate(e.x);
     demoAcc -= demo.dt;
   }
   demoAngle += dt * 0.05;
