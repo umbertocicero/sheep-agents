@@ -63,7 +63,7 @@ interface BotPanic {
 /** Senza carattere: segue solo il livello di difficoltà. Per le prove. */
 export const PLAIN: BotProfile = {
   boldness: 0.5, threshold: 1, confidence: 0, restless: 1, cooldown: 1, forget: 1, blend: 0, investigate: 0, chase: 0,
-  stalkFrom: 1, scan: 1, slips: 1, waitForPanic: false, hide: 4, paranoia: 0,
+  stalkFrom: 1, scan: 1, slips: 1, waitForPanic: false, hide: 4, caution: 0, paranoia: 0,
 };
 
 /** Il livello di difficoltà visto attraverso il carattere. Mira, vista e riflessi restano quelli del livello. */
@@ -109,6 +109,8 @@ export class BotBrain {
   private lastShotHeard = -99;
   private sources: ShotSource[] = [];
   private nextStalk = 0;
+  /** Da quando ha un bersaglio ma aspetta un momento meno rischioso. */
+  private waitingSince: number | null = null;
   /** Da quando è solo, o null se ha qualcuno vicino. */
   private aloneSince: number | null = null;
   private rejoining = false;
@@ -171,6 +173,14 @@ export class BotBrain {
         cmd.aim = true;
         cmd.lookYaw = yaw;
         cmd.aimYaw = yaw + this.rng.gauss() * ((this.d.aimErrorDeg * Math.PI) / 180);
+        // Lo stanno guardando prima ancora di puntare: rimette via la pistola e sparisce tra le altre.
+        const armedFoe = now - this.record(t.id).certainAt < 1.5;
+        if (this.profile.caution && !armedFoe && self.aimT < this.cfg.agent.drawTime * 0.6 && this.exposure(self, t, visibleAlive, now) * this.profile.caution > this.cfg.bots.risk.abort) {
+          this.aimTarget = null;
+          this.cooldownUntil = now + this.cfg.bots.risk.abortPause;
+          this.hideUntil = now + this.profile.hide;
+          return emptyCommand(this.id, self.yaw + self.headYaw);
+        }
         const drawn = self.aimT >= this.cfg.agent.drawTime - 1e-6 && now >= this.engageAt + this.cfg.agent.drawTime + 0.15;
         if (drawn && this.covered(self, t, visibleAlive)) {
           // Con una pecora in mezzo colpirebbe quella: aspetta un varco, poi rinuncia.
@@ -319,7 +329,7 @@ export class BotBrain {
     cmd.lookYaw = yawOf(dx, dz);
     if (plan.arrivedAt !== null) {
       const c = this.cfg.bots.shotPlan;
-      if (plan.choice === 'stalk') return;
+      if (plan.choice === 'stalk' || plan.choice === 'reposition') return;
       // Un'occhiata da una parte, una dall'altra, poi al centro.
       // Chi si ferma di più tiene ogni sguardo più a lungo.
       const side = [1, -1, 0][Math.min(2, Math.floor((now - plan.arrivedAt) / (c.scanHold * this.profile.scan)))];
@@ -512,11 +522,12 @@ export class BotBrain {
       plan.z = armed.z;
       plan.arrivedAt = null;
     }
+    const arrive = { stalk: this.cfg.bots.hunt.stalkDist, reposition: 1, investigate: c.arriveDist, chase: c.arriveDist }[plan.choice];
     const fleeing = plan.choice === 'investigate' && this.panic !== null;
-    if (plan.arrivedAt === null && !fleeing && Math.hypot(plan.x - self.x, plan.z - self.z) < (plan.choice === 'stalk' ? this.cfg.bots.hunt.stalkDist : c.arriveDist)) plan.arrivedAt = now;
+    if (plan.arrivedAt === null && !fleeing && Math.hypot(plan.x - self.x, plan.z - self.z) < arrive) plan.arrivedAt = now;
     // L'ha guardato da vicino senza trovare niente: ci crede meno.
     if (watched && plan.arrivedAt !== null && now - plan.arrivedAt > c.scanTime * this.profile.scan) this.record(watched.id).value *= this.cfg.bots.amends.closeLook;
-    if (now > plan.until || (plan.arrivedAt !== null && now - plan.arrivedAt > c.scanTime * this.profile.scan)) this.plan = null;
+    if (now > plan.until || (plan.choice === 'reposition' && plan.arrivedAt !== null) || (plan.arrivedAt !== null && now - plan.arrivedAt > c.scanTime * this.profile.scan)) this.plan = null;
   }
 
   private sense(view: BotView, dtSense: number): void {
@@ -794,12 +805,15 @@ export class BotBrain {
     return best;
   }
 
+  /** Sceglie a chi sparare pesando prove e rischio; se conviene, prima cambia posto o aspetta. */
   private chooseTarget(view: BotView, vs: PublicSheep[]): void {
     const now = view.now;
     const self = view.self;
+    const r = this.cfg.bots.risk;
     const threshold = this.threshold(now);
     let best: PublicSheep | null = null;
     let bestScore = 0;
+    let bestCertain = false;
     for (const v of vs) {
       const rec = this.sus.get(v.id);
       if (!rec) continue;
@@ -809,19 +823,89 @@ export class BotBrain {
       if (dist > range) continue;
       if (this.world.rayBlock(self.x, self.z, v.x, v.z) < 0.999) continue;
       if (this.covered(self, v, vs)) continue;
-      const score = certain ? 1000 - dist : rec.value;
       if (!certain && (rec.value < threshold || this.confidence(rec, threshold) < this.profile.confidence)) continue;
       if (!certain && this.d.waitForPanic && now - this.lastPanicHeard > 6 && rec.value < threshold + 25 * (1 - this.restlessness(now))) continue;
+      // Non sempre il più evidente: contano anche la traiettoria e un po' di fiuto.
+      const whim = this.profile.caution ? this.rng.range(1 - r.whim, 1) : 1;
+      const lane = Math.max(0.2, 1 - this.profile.caution * r.lane * this.inLane(self, self, v, vs));
+      const score = certain ? 1000 - dist : rec.value * whim * lane;
       if (score > bestScore) {
         bestScore = score;
         best = v;
+        bestCertain = certain;
       }
     }
-    if (best) {
-      this.aimTarget = best.id;
-      const certain = bestScore >= 900;
-      this.engageAt = now + this.d.decisionDelay * (certain ? 0.5 : 1) * this.rng.range(0.6, 1.3);
+    if (!best) {
+      this.waitingSince = null;
+      return;
     }
+    if (this.tooRisky(self, best, bestCertain, vs, now)) return;
+    this.waitingSince = null;
+    this.aimTarget = best.id;
+    this.engageAt = now + this.d.decisionDelay * (bestCertain ? 0.5 : 1) * this.rng.range(0.6, 1.3);
+  }
+
+  /** Rischio troppo alto per sparare adesso: intanto cerca un punto migliore. Con il tempo se ne preoccupa meno. */
+  private tooRisky(self: PublicSheep, v: PublicSheep, certain: boolean, vs: PublicSheep[], now: number): boolean {
+    const r = this.cfg.bots.risk;
+    if (!this.profile.caution) return false;
+    this.waitingSince ??= now;
+    const patience = Math.max(0, 1 - (now - this.waitingSince) / r.patience);
+    const risk = (p: Vec2): number => (this.exposure(p, v, vs, now) + r.lane * this.inLane(self, p, v, vs)) * this.profile.caution * (certain ? r.certain : 1);
+    const here = risk(self);
+    if (here * patience <= r.accept) return false;
+    if (certain || this.plan) return true;
+    let to: Vec2 | null = null;
+    let least = here * 0.8;
+    for (let i = 0; i < r.spots; i++) {
+      const a = this.rng.range(-Math.PI, Math.PI);
+      const p = this.world.clampInside(self.x + Math.sin(a) * r.moveDist, self.z + Math.cos(a) * r.moveDist, 1);
+      if (this.world.rayBlock(p.x, p.z, v.x, v.z) < 0.999) continue;
+      const there = risk(p);
+      if (there < least) {
+        least = there;
+        to = p;
+      }
+    }
+    if (to) this.plan = { choice: 'reposition', target: v.id, x: to.x, z: to.z, startAt: now, until: now + r.moveTime, arrivedAt: null };
+    return true;
+  }
+
+  /** Quanto è facile che lo scoprano se spara da `p`, da 0 in su. `v` è il bersaglio: non conta. */
+  private exposure(p: Vec2, v: PublicSheep, vs: PublicSheep[], now: number): number {
+    const r = this.cfg.bots.risk;
+    const cos = Math.cos((r.eyesDeg * Math.PI) / 180);
+    let risk = 0;
+    let alone = true;
+    for (const o of vs) {
+      if (o.id === v.id) continue;
+      const dx = p.x - o.x;
+      const dz = p.z - o.z;
+      const d = Math.hypot(dx, dz) || 1;
+      if (d < r.aloneDist) alone = false;
+      if (d > r.eyesDist || o.grazing) continue;
+      const look = o.yaw + o.headYaw;
+      if ((Math.sin(look) * dx + Math.cos(look) * dz) / d < cos) continue;
+      risk += r.eye + r.suspectEye * Math.min(1, this.suspicionOf(o.id) / this.d.threshold);
+    }
+    if (alone) risk += r.alone;
+    if (now - this.lastPanicHeard < r.chaosTime) risk -= r.chaos;
+    return Math.max(0, risk);
+  }
+
+  /** Quante pecore colpirebbe un tiro impreciso da `p`: accanto alla traiettoria o dietro al bersaglio. */
+  private inLane(self: PublicSheep, p: Vec2, v: PublicSheep, vs: PublicSheep[]): number {
+    const r = this.cfg.bots.risk;
+    const dx = v.x - p.x;
+    const dz = v.z - p.z;
+    const d = Math.hypot(dx, dz) || 1;
+    let n = 0;
+    for (const o of vs) {
+      if (o.id === v.id || o.id === self.id) continue;
+      const along = ((o.x - p.x) * dx + (o.z - p.z) * dz) / d;
+      if (along > 0 && along < d + r.laneBehind && Math.abs((o.x - p.x) * dz - (o.z - p.z) * dx) / d < r.laneWidth) n++;
+    }
+    return n;
   }
 
   /** Cosa sta facendo dopo uno sparo altrui (per misure e prove). */

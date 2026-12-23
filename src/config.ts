@@ -67,6 +67,8 @@ export interface BotProfile {
   waitForPanic: boolean;
   /** Per quanto torna nel gregge dopo aver sparato (s). */
   hide: number;
+  /** Quanto pesa il rischio di farsi scoprire prima di sparare: 0 = per niente. */
+  caution: number;
   /** Sospetto al secondo verso una pecora scelta a caso, senza alcun indizio. */
   paranoia: number;
 }
@@ -294,27 +296,27 @@ export const CONFIG = {
       /** Accumula indizi, li ricorda a lungo e spara di rado. */
       cautious: {
         boldness: 0.15, threshold: 1.5, confidence: 0.88, restless: 0.3, cooldown: 2, forget: 0.4,
-        blend: 0.3, investigate: 0, chase: -0.5, stalkFrom: 1.6, scan: 1, slips: 0.7, waitForPanic: false, hide: 6, paranoia: 0,
+        blend: 0.3, investigate: 0, chase: -0.5, stalkFrom: 1.6, scan: 1, slips: 0.7, waitForPanic: false, hide: 6, caution: 1.1, paranoia: 0,
       },
       /** Cerca le occasioni: segue presto i sospettati e corre verso gli spari. */
       aggressive: {
         boldness: 0.95, threshold: 0.85, confidence: 0.45, restless: 1.3, cooldown: 0.6, forget: 1,
-        blend: -0.3, investigate: -0.3, chase: 0.5, stalkFrom: 0.7, scan: 0.7, slips: 1.2, waitForPanic: false, hide: 1.5, paranoia: 0,
+        blend: -0.3, investigate: -0.3, chase: 0.5, stalkFrom: 0.7, scan: 0.7, slips: 1.2, waitForPanic: false, hide: 1.5, caution: 0.3, paranoia: 0,
       },
       /** Si fissa su pecore qualunque e finisce per colpire innocenti. */
       paranoid: {
         boldness: 0.5, threshold: 0.95, confidence: 0.3, restless: 1, cooldown: 1, forget: 0.7,
-        blend: 0.1, investigate: 0, chase: 0, stalkFrom: 1, scan: 1, slips: 1.3, waitForPanic: false, hide: 4, paranoia: 1.5,
+        blend: 0.1, investigate: 0, chase: 0, stalkFrom: 1, scan: 1, slips: 1.3, waitForPanic: false, hide: 4, caution: 0.6, paranoia: 1.5,
       },
       /** Va dove si è sparato, si ferma e osserva a lungo. */
       investigator: {
         boldness: 0.6, threshold: 1.1, confidence: 0.75, restless: 0.8, cooldown: 1.1, forget: 0.6,
-        blend: -0.4, investigate: 0.6, chase: -0.3, stalkFrom: 0.6, scan: 3, slips: 1, waitForPanic: false, hide: 3, paranoia: 0,
+        blend: -0.4, investigate: 0.6, chase: -0.3, stalkFrom: 0.6, scan: 3, slips: 1, waitForPanic: false, hide: 3, caution: 0.8, paranoia: 0,
       },
       /** Fa la pecora: pochi errori, non insegue nessuno e spara solo nella confusione. */
       mimic: {
         boldness: 0.25, threshold: 1.1, confidence: 0.6, restless: 0.5, cooldown: 1.2, forget: 1,
-        blend: 0.9, investigate: -0.3, chase: -0.6, stalkFrom: 3, scan: 1, slips: 0.15, waitForPanic: true, hide: 8, paranoia: 0,
+        blend: 0.9, investigate: -0.3, chase: -0.6, stalkFrom: 3, scan: 1, slips: 0.15, waitForPanic: true, hide: 8, caution: 1.3, paranoia: 0,
       },
     } as Record<ProfileName, BotProfile>,
     /** Il paranoico cambia fissazione dopo un tempo tra questi due (s). */
@@ -388,6 +390,39 @@ export const CONFIG = {
       /** Va giudicato da almeno così vicino (m). */
       judgeDist: 26,
       approachTime: 14,
+    },
+    /** Rischio di sparare adesso: chi guarda, chi c'è sulla traiettoria, quanta confusione c'è. */
+    risk: {
+      /** Una pecora entro questa distanza che guarda verso il bot può scoprirlo; se è sospetta pesa di più. */
+      eyesDist: 15,
+      eyesDeg: 40,
+      eye: 0.07,
+      suspectEye: 0.25,
+      /** Senza nessuno accanto non può confondersi dopo il colpo. */
+      alone: 0.25,
+      aloneDist: 4,
+      /** Pecore a meno di così dalla traiettoria, anche dietro al bersaglio (m): quanto pesa ognuna. */
+      laneWidth: 1,
+      laneBehind: 8,
+      lane: 0.15,
+      /** Nella confusione di uno spavento nessuno bada a uno sparo (s). */
+      chaos: 0.5,
+      chaosTime: 6,
+      /** Con la pistola del bersaglio in vista non c'è tempo da perdere. */
+      certain: 0.4,
+      /** Rischio accettato: oltre questo cambia posto o aspetta. */
+      accept: 0.35,
+      /** Aspettando un momento migliore il rischio pesa sempre meno, fino a zero (s): prima o poi spara. */
+      patience: 12,
+      /** Con la pistola non ancora puntata, sopra questo rischio rinuncia. */
+      abort: 0.75,
+      abortPause: 3,
+      /** Cambia posto: quanto lontano, per quanto tempo al massimo, quanti punti valuta. */
+      moveDist: 6,
+      moveTime: 6,
+      spots: 8,
+      /** Quanto conta il caso nella scelta tra più sospettati. */
+      whim: 0.35,
     },
     /** Sicurezza prima di sparare: quanto valgono le prove, quanto erano chiare e di quanti tipi. */
     confidence: {
