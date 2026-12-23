@@ -252,10 +252,11 @@ export class Match {
     }
 
     this.renderer.stormy = this.storming;
-    const alpha = this.paused || this.finished ? 1 : clamp(this.acc / this.sim.dt, 0, 1);
+    const still = this.paused || this.finished;
+    const alpha = still ? 1 : clamp(this.acc / this.sim.dt, 0, 1);
     const aimingVisual = !!p.agent && p.agent.aimT > 0 && p.alive;
-    if (this.spectator.active) this.renderer.renderWatch(this.sim, alpha, dt, this.wall, this.spectator);
-    else this.renderer.render(this.sim, alpha, dt, p.id, aimingVisual, this.wall);
+    if (this.spectator.active) this.renderer.renderWatch(this.sim, alpha, dt, this.wall, this.spectator, still);
+    else this.renderer.render(this.sim, alpha, dt, p.id, aimingVisual, this.wall, still);
     const ear = this.spectator.active ? this.spectator : p;
     this.sfx.setListener(ear.x, ear.z, this.renderer.rig.yaw);
     this.hints.tick(this.paused ? 0 : dt, ear.x, ear.z, this.renderer.rig.yaw);
