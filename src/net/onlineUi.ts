@@ -10,7 +10,7 @@ import { OnlineMatch } from './onlineMatch';
 import { PLAYER_COLORS, PlayerStrip, sheepHead } from './playerHeads';
 import { CODE_RE, NET, cleanName, type EndAgent, type ErrorCode, type RoomInfo, type ServerMessage } from './protocol';
 import { drawQr } from './qr';
-import { paintStandings } from './standings';
+import { paintStandings, winReason } from './standings';
 
 export interface OnlineDeps {
   renderer: GameRenderer;
@@ -34,16 +34,6 @@ const ERRORS: Record<ErrorCode, string> = {
   replaced: tr('You opened the room in another tab.', 'Hai aperto la stanza in un’altra scheda.'),
   name: tr('Enter your name to join.', 'Scrivi il tuo nome per entrare.'),
   bad: tr('Connection refused.', 'Collegamento rifiutato.'),
-};
-
-const REASONS: Partial<Record<EndReason, string>> = {
-  'last-standing': tr('Last agent left in the pasture.', 'Ultimo agente rimasto nel pascolo.'),
-  'timeout-points': tr(
-    'Final showdown over: most points wins or, if tied, most agents eliminated.',
-    'Scontro finale scaduto: vince chi ha più punti o, se pari, più agenti eliminati.',
-  ),
-  'timeout-draw': tr('Final showdown over: tied for first.', 'Scontro finale scaduto: parità in testa.'),
-  'all-dead': tr('No agents left.', 'Non è rimasto nessun agente.'),
 };
 
 function load(): string {
@@ -428,7 +418,7 @@ export class OnlineUi {
     const title = $('results-title');
     title.textContent = me?.winner ? tr('Victory!', 'Vittoria!') : winner ? tr(`${winner.name} wins`, `Vince ${winner.name}`) : tr('Draw', 'Pareggio');
     title.className = me?.winner ? 'win' : '';
-    $('results-reason').textContent = REASONS[reason] ?? '';
+    $('results-reason').textContent = winReason(reason, agents);
     paintStandings($('results-agents'), agents.map((a) => ({ ...a, name: a.you ? `${a.name} (${tr('you', 'tu')})` : a.name })));
     if (this.menuOpen) this.closeMenu();
     this.d.input.enabled = false;

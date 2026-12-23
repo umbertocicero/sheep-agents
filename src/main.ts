@@ -6,7 +6,7 @@ import { setupFullscreen } from './game/fullscreen';
 import { type Hud } from './game/hud';
 import { Tutorial } from './game/tutorial';
 import { Match, type MatchSummary } from './game/match';
-import { paintStandings } from './net/standings';
+import { paintStandings, winReason } from './net/standings';
 import { CUE_LABEL } from './game/coach';
 import { tr, translatePage } from './i18n';
 import { watchDevice } from './input/device';
@@ -64,7 +64,7 @@ input.sensitivity = settings.sens;
 renderer.rig.distance = settings.dist;
 
 const hud: Hud = {
-  timer: $('timer'), agents: $('agents'), players: $('players'), toast: $('toast'),
+  timer: $('timer'), agents: $('agents'), players: $('players'), toast: $('toast'), tell: $('tell'),
   crosshair: $('crosshair'), hints: $('hints'), fire: $('b-fire'), aim: $('b-aim'), run: $('b-run'), graze: $('b-graze'), jump: $('b-jump'), dance: $('b-dance'), buttons: $('buttons'), spectator: $('spectator'), fps: $('fps'),
 };
 renderer.sight = hud.crosshair;
@@ -303,16 +303,6 @@ document.addEventListener('pointerlockchange', () => {
 });
 
 // ------------------------------------------------------------ fine partita
-const REASON: Record<string, string> = {
-  'last-standing': tr('Last agent left in the pasture.', 'Ultimo agente rimasto nel pascolo.'),
-  'timeout-points': tr(
-    'Final showdown over: most points wins or, if tied, most agents eliminated.',
-    'Scontro finale scaduto: vince chi ha più punti o, se pari, più agenti eliminati.',
-  ),
-  'timeout-draw': tr('Final showdown over: tied for first.', 'Scontro finale scaduto: parità in testa.'),
-  'all-dead': tr('No agents left.', 'Non è rimasto nessun agente.'),
-};
-
 const DIFFICULTY_LABEL: Record<Difficulty, string> = {
   easy: tr('easy', 'facile'),
   medium: tr('normal', 'normale'),
@@ -328,17 +318,7 @@ function showEnd(s: MatchSummary): void {
   const title = $('end-title');
   title.className = s.playerWon ? 'win' : s.draw ? '' : 'lose';
   title.textContent = s.playerWon ? tr('Victory!', 'Vittoria!') : s.draw ? tr('Draw', 'Pareggio') : tr('Defeat', 'Sconfitta');
-  let reason = REASON[s.result.reason] ?? '';
-  if (s.result.reason === 'timeout-points' && !s.playerWon) reason = tr('Final showdown over: another agent is ahead.', 'Scontro finale scaduto: un altro agente è davanti in classifica.');
-  if (s.died) {
-    const after: Record<string, string> = {
-      'last-standing': tr(' The last agent standing won.', ' Ha vinto l’ultimo agente rimasto.'),
-      'timeout-points': tr(' After the final showdown, most points won.', ' Allo scadere dello scontro finale ha vinto chi aveva più punti.'),
-      'timeout-draw': tr(' The others drew.', ' Gli altri hanno pareggiato.'),
-    };
-    reason = `${tr('You ended up with your hooves in the air.', 'Sei finito a zampe all’aria.')}${after[s.result.reason] ?? ''}`;
-  }
-  $('end-reason').textContent = reason;
+  $('end-reason').textContent = winReason(s.result.reason, s.standings);
   paintStandings($('end-agents'), s.standings);
   const items: string[] = [];
   if (s.died && s.opinion.topCue) {
