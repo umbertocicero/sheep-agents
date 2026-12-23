@@ -3,7 +3,7 @@ import type { Sfx } from '../audio/sfx';
 import { CONFIG, cloneConfig, type Config } from '../config';
 import { HeadLook } from '../game/headLook';
 import { paintHud, playDamage, playDogDown, playLanding, playPanic, playShot, type Hud } from '../game/hud';
-import { ShotHints } from '../game/shotHint';
+import { DirectionHints } from '../game/directionHint';
 import { Spectator } from '../game/spectator';
 import { Trigger } from '../game/trigger';
 import type { Input } from '../input/input';
@@ -55,7 +55,7 @@ export class OnlineMatch {
   private toastUntil = 0;
   private aimProbe: AimProbe = NO_AIM;
   private readonly trigger = new Trigger();
-  private readonly hints: ShotHints;
+  private readonly hints: DirectionHints;
   private readonly spectator: Spectator;
   private frames = 0;
   private fpsT = 0;
@@ -81,7 +81,7 @@ export class OnlineMatch {
     private readonly send: (c: NetCommand) => void,
   ) {
     this.view = new NetWorld(this.cfg, count);
-    this.hints = new ShotHints(hud.shots);
+    this.hints = new DirectionHints(hud.hints);
     this.world = new World(this.cfg);
     this.voices = bleatVoices(count, voices);
     damage.forEach((hits, prop) => this.world.setHits(prop, hits));
@@ -321,7 +321,7 @@ export class OnlineMatch {
       const { e } = this.events.shift()!;
       switch (e.type) {
         case 'panic':
-          playPanic(this.sfx, this.renderer, e.kind, e.x, e.z, e.fromAgent);
+          playPanic(this.sfx, this.renderer, this.hints, e.kind, e.x, e.z, e.fromAgent);
           break;
         case 'bleat':
           this.sfx.bleat(e.x, e.z, e.id, this.voices[e.id]);

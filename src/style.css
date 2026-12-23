@@ -315,8 +315,8 @@ button {
   opacity: 1;
 }
 
-/* Da dove è partito uno sparo: una lunetta sottile attorno al centro, che resta libero. */
-#shots div {
+/* Da dove arriva uno sparo o un rumore: attorno al centro, che resta libero. --a è la direzione. */
+#hints div {
   --r: 31dvh;
   position: absolute;
   left: 50%;
@@ -324,24 +324,68 @@ button {
   width: calc(var(--r) * 2.2);
   height: calc(var(--r) * 2.2);
   margin: calc(var(--r) * -1.1) 0 0 calc(var(--r) * -1.1);
+  transform: rotate(var(--a, 0rad));
 }
 
 /* Più stretta quando si guarda: la striscia in basso la coprirebbe. */
-#hud:has(#spectator:not(.hidden)) #shots div {
+#hud:has(#spectator:not(.hidden)) #hints div {
   --r: 22dvh;
 }
 
-#shots svg {
+#hints .shot svg {
   display: block;
   width: 100%;
   height: 100%;
 }
 
-#shots path {
+#hints .shot path {
   fill: #ffd24a;
   stroke: var(--wood);
   stroke-width: 2.5;
   stroke-linejoin: round;
+}
+
+/* Secchio: un tondo azzurro con la figura sempre dritta e la punta verso il rumore. */
+#hints b,
+#hints i {
+  position: absolute;
+  left: 50%;
+}
+
+#hints b {
+  top: calc(var(--r) * (1.1 - var(--k, 0.8)) - 19px);
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  margin-left: -19px;
+  border: 3px solid var(--wood);
+  border-radius: 50%;
+  background: #a9dcf7;
+  transform: rotate(calc(var(--a, 0rad) * -1));
+}
+
+#hints i {
+  top: calc(var(--r) * (1.1 - var(--k, 0.8)) - 31px);
+  width: 24px;
+  height: 18px;
+  margin-left: -12px;
+  background: var(--wood);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+#hints b svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: var(--wood);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+#hints b .fill {
+  fill: #fff;
 }
 
 #crosshair {

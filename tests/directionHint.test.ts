@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { bearing } from '../src/game/shotHint';
+import { bearing } from '../src/game/directionHint';
 
-describe('direzione dello sparo', () => {
+describe('direzione di un rumore', () => {
   it('davanti è in alto, alle spalle in basso, ovunque si guardi', () => {
     for (const yaw of [0, 1, 2.5, -2]) {
       const fx = Math.sin(yaw);

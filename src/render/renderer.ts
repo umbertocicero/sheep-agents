@@ -5,6 +5,7 @@ import { DOG_ID, DOG_SHAPE } from '../sim/dog';
 import { shotOrigin, traceShot, type ShotOrigin } from '../sim/shot';
 import type { SimEvent } from '../sim/types';
 import type { World } from '../sim/world';
+import { Bucket } from './bucket';
 import { CameraRig } from './cameraRig';
 import { buildEnvironment, type Environment } from './environment';
 import { DogRenderer } from './dogRenderer';
@@ -15,6 +16,7 @@ import { SheepRenderer, type SimView } from './sheepRenderer';
 const WOOD: ShardStyle = { colors: [0xa8703f, 0x8b5a34, 0xe3c08d], size: [0.5, 0.06, 0.12] };
 const HAY: ShardStyle = { colors: [0xe2c25a, 0xcfa944, 0xf0da8a], size: [0.4, 0.05, 0.07], gravity: 6 };
 const LEAVES: ShardStyle = { colors: [0x5c9a3a, 0x37783f, 0x6aa843], size: [0.26, 0.03, 0.2], gravity: 3.5 };
+const FEED: ShardStyle = { colors: [0xe2b84a, 0xf0d27a], size: [0.1, 0.07, 0.1] };
 const DUST = 0xdcc496;
 const SMOKE = 0x5a5550;
 
@@ -40,6 +42,7 @@ export class GameRenderer {
   readonly camera: THREE.PerspectiveCamera;
   readonly rig: CameraRig;
   readonly fx = new Fx();
+  private readonly bucket = new Bucket();
   private readonly hemi: THREE.HemisphereLight;
   private readonly sun: THREE.DirectionalLight;
   env: Environment;
@@ -79,8 +82,7 @@ export class GameRenderer {
     this.scene.add(this.env.root);
     this.sheep = new SheepRenderer(sheepCount);
     this.scene.add(this.sheep.group);
-    this.scene.add(this.dog.group);
-    this.scene.add(this.fx.group);
+    this.scene.add(this.dog.group, this.fx.group, this.bucket.mesh);
     this.env.breakables.onLand = (x, z, x2, z2, scale) => {
       const n = Math.round(Math.hypot(x2 - x, z2 - z) / 1.2) + 1;
       for (let i = 0; i <= n; i++) this.fx.burst(lerp(x, x2, i / n), 0.8, lerp(z, z2, i / n), 6, LEAVES, 1.1);
@@ -95,6 +97,7 @@ export class GameRenderer {
     this.world = world;
     this.stormy = false;
     this.env.breakables.reset(world);
+    this.bucket.clear();
     this.scene.remove(this.sheep.group);
     const show = this.sheep.showAgents;
     this.sheep.dispose();
@@ -135,6 +138,13 @@ export class GameRenderer {
       default:
         fx.burst(cx, e.y, cz, n, WOOD, power, e.dx, e.dz);
     }
+  }
+
+  /** Un secchio sbatte a terra e rovescia il mangime. */
+  dropBucket(x: number, z: number): void {
+    this.bucket.drop(x, z);
+    this.fx.burst(x, 0.5, z, 16, FEED, 0.9);
+    this.fx.woolPuff(x, z, 8, 0.3, 0.8, DUST);
   }
 
   /** I trattori distrutti fumano. */
@@ -237,6 +247,7 @@ export class GameRenderer {
     this.env.update(wallTime, this.camera.position, x, z);
     this.env.breakables.update(dt);
     this.smoke(dt);
+    this.bucket.update(dt);
     this.fx.update(dt);
     const base = 1.15 - this.gloom * 0.35;
     if (this.flashT > 0) {
