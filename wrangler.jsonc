@@ -11,16 +11,22 @@
     "run_worker_first": ["/api/*", "/r/*"]
   },
   "durable_objects": {
-    "bindings": [{ "name": "ROOMS", "class_name": "RoomObject" }]
+    "bindings": [
+      { "name": "ROOMS", "class_name": "RoomObject" },
+      { "name": "STATS", "class_name": "StatsObject" }
+    ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomObject"] }],
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomObject"] }, { "tag": "v2", "new_sqlite_classes": ["StatsObject"] }],
   // Conserva gli errori del server, da leggere nel pannello di Cloudflare.
   "observability": { "enabled": true },
   // Anteprima di ogni ramo (`wrangler preview`): sito e stanze separati da quelli veri.
   // Senza questo blocco il controllo "Workers Builds" delle PR fallisce.
   "previews": {
     "durable_objects": {
-      "bindings": [{ "name": "ROOMS", "class_name": "RoomObject" }]
+      "bindings": [
+      { "name": "ROOMS", "class_name": "RoomObject" },
+      { "name": "STATS", "class_name": "StatsObject" }
+    ]
     }
   }
 }
