@@ -757,7 +757,7 @@ body:not(.pc) #tell {
   content: ' (Invio)';
 }
 
-/* Su PC niente pulsanti da toccare: una fila in basso ricorda i tasti e si accende quando sono attivi. */
+/* Su PC i pulsanti diventano una fila in basso che ricorda i tasti; senza aggancio del mouse si cliccano. */
 kbd {
   padding: 1px 7px;
   border: 2px solid var(--wood);
@@ -797,7 +797,11 @@ body:not(.pc) .pc-only {
   box-shadow: none;
   font-size: 12px;
   white-space: nowrap;
-  pointer-events: none;
+}
+
+/* Si mira col puntino al centro: la freccia compare solo sui pulsanti. */
+.pc #touch {
+  cursor: none;
 }
 
 .pc #buttons .act svg {
@@ -814,20 +818,6 @@ body:not(.pc) .pc-only {
     padding: 3px 4px 3px 6px;
     font-size: 10px;
   }
-}
-
-#capture {
-  position: absolute;
-  left: 50%;
-  top: 62%;
-  transform: translateX(-50%);
-  padding: 8px 18px;
-  border: 3px solid var(--wood);
-  border-radius: 14px;
-  background: var(--cream);
-  font-size: 17px;
-  font-weight: 800;
-  white-space: nowrap;
 }
 
 #joy {

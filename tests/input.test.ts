@@ -9,6 +9,7 @@ afterEach(() => vi.unstubAllGlobals());
 function newInput(): Input {
   const el = { addEventListener: () => undefined, style: {} } as unknown as HTMLCanvasElement;
   vi.stubGlobal('window', el);
+  vi.stubGlobal('document', { ...el, documentElement: el });
   return new Input(el, el, el, el);
 }
 
