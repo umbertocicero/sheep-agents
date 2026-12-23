@@ -13,6 +13,7 @@ Gioco 3D nel browser (TypeScript, Three.js, Vite): agenti segreti travestiti da 
 - `npm run simula -- 100`: gioca 100 partite per ogni livello e tipo di giocatore, in parallelo, e misura vittorie, sopravvivenza e falsi positivi, anche per carattere dei bot (`-- --aiuto` per le opzioni; `npm run bilancia` è lo stesso comando). Le statistiche finiscono in `simulazioni.json`
 - `npm run simula -- --semi 30 --livello medium`: rigioca le stesse partenze con bot diversi e trova i seed e le situazioni che favoriscono qualcuno; i sospetti li rigioca da capo prima di chiamarli sbilanciati
 - `npm run simula -- --registra 1000`: registra una partita simulata da guardare nel gioco. `-- --rigioca file.json`: rigioca una partita registrata, anche dal gioco, e racconta chi ha sparato a chi e quando
+- `npm run simula -- --online 200`: partite in stanze online vere (`server/room.ts`) con telefoni finti dai collegamenti diversi (`src/lab/netMatch.ts`), con ritardi, pacchetti persi, cadute e rientri. Dice chi è svantaggiato e se succede qualcosa che non deve
 
 Prima di un commit: `npm test && npm run build`.
 
