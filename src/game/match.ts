@@ -311,6 +311,7 @@ export class Match {
     this.flock.tick(dt, this.sim.sheep, this.playing ? p : null, this.renderer.camera);
     this.sfx.tick(this.wall);
     this.sfx.dances(this.sim.sheep);
+    this.sfx.steps(this.sim.sheep, still || this.skipping ? 0 : dt * this.speed);
     this.updateHud(false);
   }
 

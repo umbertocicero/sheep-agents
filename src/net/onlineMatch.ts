@@ -349,6 +349,7 @@ export class OnlineMatch {
     this.flock.tick(dt, this.view.sheep, alive ? mine : null, this.renderer.camera);
     this.sfx.tick(this.wall);
     this.sfx.dances(this.view.sheep);
+    this.sfx.steps(this.view.sheep, dt);
 
     paintHud(this.hud, this.input, {
       left: Math.max(0, this.duration - latest.time),

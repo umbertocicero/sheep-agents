@@ -80,11 +80,14 @@ export class Spatial {
     return p;
   }
 
-  /** Ingresso per un suono nato in (x, z), che si spegne entro `life` secondi. */
-  open(x: number, z: number, level: number, ref: number, life: number): AudioNode {
+  /**
+   * Ingresso per un suono nato in (x, z), che si spegne entro `life` secondi.
+   * `room`: quanti posti in 3D può occupare; i suoni fitti e minori ne lasciano agli altri.
+   */
+  open(x: number, z: number, level: number, ref: number, life: number, room = MAX_HRTF): AudioNode {
     const { ctx } = this;
     this.sweep();
-    const hrtf = this.voices.filter((v) => v.hrtf).length < MAX_HRTF;
+    const hrtf = this.voices.filter((v) => v.hrtf).length < room;
     const v: Voice = {
       x, z, ref, hrtf, level: hrtf ? level * HRTF_GAIN : level, until: ctx.currentTime + life,
       gain: ctx.createGain(), filter: ctx.createBiquadFilter(), panner: this.panner(hrtf),
