@@ -3,9 +3,8 @@ import bruca from '../assets/tutorial/2-bruca.webp';
 import comandi from '../assets/tutorial/3-comandi.webp';
 import comandiPc from '../assets/tutorial/3-comandi-pc.webp';
 import panico from '../assets/tutorial/4-panico.webp';
-import balla from '../assets/tutorial/5-balla.webp';
-import spara from '../assets/tutorial/6-spara.webp';
-import vinci from '../assets/tutorial/7-vinci.webp';
+import spara from '../assets/tutorial/5-spara.webp';
+import vinci from '../assets/tutorial/6-vinci.webp';
 import { device } from '../input/device';
 
 /** Una figura, un'idea, poche parole. `keys` sono i pulsanti di gioco da mostrare accanto, `pc` ciò che cambia con tastiera e mouse. */
@@ -15,7 +14,6 @@ const SLIDES: Slide[] = [
   { img: bruca, text: 'Fai finta di niente', keys: ['graze', 'bleat'] },
   { img: comandi, text: 'Sinistra cammini, destra guardi', pc: { img: comandiPc, text: 'WASD cammini, il mouse guarda' } },
   { img: panico, text: 'Scappano? Scappa anche tu!', keys: ['run'] },
-  { img: balla, text: 'Così ti scoprono!', keys: ['jump', 'dance'] },
   { img: spara, text: 'Trascina, poi lascia', keys: ['aim', 'fire'], pc: { text: 'Punta col mouse e clicca' } },
   { img: vinci, text: "Vince l'ultima spia in piedi!" },
 ];

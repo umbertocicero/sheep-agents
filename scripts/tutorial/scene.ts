@@ -111,20 +111,6 @@ function star(c: Ctx, x: number, y: number, r: number, turn = 0): void {
   }, true);
 }
 
-function note(c: Ctx, x: number, y: number, s: number, color: string): void {
-  c.save();
-  c.translate(x, y);
-  c.scale(s, s);
-  ink(c, color, 7, () => {
-    c.moveTo(-8, 40);
-    c.lineTo(-8, -30);
-    c.lineTo(38, -42);
-    c.lineTo(38, 28);
-  });
-  for (const [nx, ny] of [[-20, 40], [26, 28]]) ink(c, color, 5, () => c.ellipse(nx, ny, 15, 11, -0.4, 0, 7), true);
-  c.restore();
-}
-
 function word(c: Ctx, text: string, x: number, y: number, size: number, color: string, turn = 0): void {
   c.save();
   c.translate(x, y);
@@ -323,23 +309,7 @@ const SCENES: Record<string, () => HTMLCanvasElement> = {
     word(c, 'BEEE!', 860, 130, 58, '#fff', 0.1);
     return out;
   },
-  '5-balla': () => {
-    const stare = (x: number, z: number): Pose => ({ x, z, yaw: Math.atan2(-x, 3.4 - z) * 0.35, headYaw: Math.atan2(-x, 0.9 - z) * 0.45 });
-    const out = render({
-      sheep: [
-        { x: 0, z: 0.7, spy: true, yaw: 0.15, dance: 3.2 / 8 },
-        stare(-2.1, -0.5), stare(2.1, -0.5), stare(-3.3, -1.8), stare(3.4, -1.7), stare(-1.4, -2.3), stare(1.5, -2.4),
-      ],
-      cam: [0, 1.5, 7], look: [0, 0.8, 0], fov: 29,
-    });
-    const c = out.getContext('2d')!;
-    note(c, 470, 130, 1.1, ORANGE);
-    note(c, 800, 105, 1.35, '#c86ad6');
-    note(c, 850, 250, 0.8, ORANGE);
-    for (const [x, y, s] of [[300, 170, 88], [985, 170, 88], [130, 215, 60], [1145, 215, 60]]) word(c, '?', x, y, s, '#fff', x < 640 ? -0.15 : 0.15);
-    return out;
-  },
-  '6-spara': () => {
+  '5-spara': () => {
     // Smascherata: le saltano via gli occhiali.
     const flying = new THREE.Mesh(glassesGeometry(), flatMat());
     flying.position.set(1.72, 2.12, 0.7);
@@ -364,7 +334,7 @@ const SCENES: Record<string, () => HTMLCanvasElement> = {
     crosshair(c, 1012, 318, 112);
     return out;
   },
-  '7-vinci': () => {
+  '6-vinci': () => {
     const out = render({
       sheep: [
         { x: 0, z: 0, spy: true, dance: UP },
