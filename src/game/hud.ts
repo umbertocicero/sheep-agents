@@ -94,7 +94,9 @@ export function playPanic(sfx: Sfx, renderer: GameRenderer, hints: DirectionHint
       break;
     case 'thunder':
     case 'bolt':
-      sfx.thunder();
+      // Il tuono lontano non ha un punto: solo il fulmine viene da qualche parte.
+      if (kind === 'bolt') sfx.thunder(x, z);
+      else sfx.thunder(null, null);
       renderer.flash();
       break;
     case 'shot':
