@@ -64,6 +64,9 @@ export type PropStage = 0 | 1 | 2;
 /** Mezza larghezza dei cancelli sui lati corti (m). */
 const GATE_HALF = 2.2;
 
+/** Quanto i muri esterni del fienile superano il recinto (m). */
+const BARN_OUT = 0.3;
+
 /** Altezza da cui parte un colpo: la zampa con la pistola (m). */
 export const MUZZLE = 0.92;
 
@@ -156,7 +159,7 @@ export class World {
   /** Ingombri di ostacoli e tronchi, per aggirarli. */
   private solids: Rect[];
   private readonly needed: Config['breaking'];
-  readonly barnFront: Vec2 = { x: 11.5, z: -13 };
+  readonly barnFront: Vec2 = { x: 18, z: -15.5 };
   /** Centro del gregge a inizio partita. */
   readonly flockStart: Vec2 = { x: -6, z: 1 };
   readonly troughSpots: Vec2[];
@@ -178,7 +181,8 @@ export class World {
     const tractor = box('tractor', 6, 12, 4.4, 2.4, 2.6);
     const trailer = box('trailer', 1, 12.1, 5, 2.2, 2.4);
     this.boxes = [
-      box('barn', 15, -18.5, 11.5, 11, 7),
+      // Chiude l'angolo: due muri stanno appena oltre il recinto, così dietro non ci passa nessuno.
+      box('barn', this.halfW - 6.5, -this.halfD - BARN_OUT, 6.5 + BARN_OUT, 6 + BARN_OUT, 4.6),
       box('trough', -21, 14.5, 4.5, 1, 0.7),
       // Trattori: il lato lungo indica il verso di marcia. Il primo traina un rimorchio.
       tractor,
@@ -226,9 +230,11 @@ export class World {
   private layFences(): Panel[][] {
     const w = this.halfW;
     const d = this.halfD;
+    // Nell'angolo nord-est il recinto si ferma ai muri del fienile, che ne fa le veci.
+    const barn = this.boxes.find((b) => b.kind === 'barn')!;
     const sides: [number, number, number, number][] = [
-      [-w, -d, w, -d], [-w, d, w, d],
-      [-w, -d, -w, -GATE_HALF], [-w, GATE_HALF, -w, d], [w, -d, w, -GATE_HALF], [w, GATE_HALF, w, d],
+      [-w, -d, barn.minX, -d], [-w, d, w, d],
+      [-w, -d, -w, -GATE_HALF], [-w, GATE_HALF, -w, d], [w, barn.maxZ, w, -GATE_HALF], [w, GATE_HALF, w, d],
     ];
     return sides.map(([ax, az, bx, bz]) => {
       const n = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) / 2.5));
@@ -381,8 +387,13 @@ export class World {
           moved = true;
         }
       } else {
-        // Centro dentro il box: esci dal lato più vicino.
-        const pen = [p.x - b.minX, b.maxX - p.x, p.z - b.minZ, b.maxZ - p.z];
+        // Centro dentro il box: esci dal lato più vicino, mai da uno oltre il recinto.
+        const pen = [
+          b.minX - r < -this.halfW ? Infinity : p.x - b.minX,
+          b.maxX + r > this.halfW ? Infinity : b.maxX - p.x,
+          b.minZ - r < -this.halfD ? Infinity : p.z - b.minZ,
+          b.maxZ + r > this.halfD ? Infinity : b.maxZ - p.z,
+        ];
         let m = 0;
         for (let i = 1; i < 4; i++) if (pen[i] < pen[m]) m = i;
         if (m === 0) p.x = b.minX - r;
