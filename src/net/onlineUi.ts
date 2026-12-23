@@ -56,7 +56,8 @@ export class OnlineUi {
   private busy = false;
   private menuOpen = false;
   private qrFor = '';
-  private endTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Partita finita: prima dei risultati c'è il finale. */
+  private ending = false;
   private shareTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(private readonly d: OnlineDeps) {
@@ -233,7 +234,7 @@ export class OnlineUi {
       this.d.show('menu', false);
     }
     // Partita finita mentre ero scollegato: il server non rimanda i risultati.
-    if (r.phase !== 'playing' && this.match && !this.endTimer) this.stopMatch();
+    if (r.phase !== 'playing' && this.match && !this.ending) this.stopMatch();
     if (r.phase === 'countdown') {
       this.stopMatch();
       this.d.show('results', false);
@@ -381,7 +382,7 @@ export class OnlineUi {
 
   /** Il tasto pausa: online la partita non si ferma. */
   openMenu(): void {
-    if (!this.match || this.menuOpen) return;
+    if (!this.match || this.menuOpen || this.ending) return;
     this.menuOpen = true;
     this.d.input.enabled = false;
     this.d.input.reset();
@@ -397,9 +398,9 @@ export class OnlineUi {
   }
 
   private stopMatch(): void {
-    clearTimeout(this.endTimer);
-    this.endTimer = undefined;
+    this.ending = false;
     if (!this.match) return;
+    this.match.stop();
     this.match = null;
     this.strip.clear();
     this.d.input.enabled = false;
@@ -419,14 +420,20 @@ export class OnlineUi {
     title.className = me?.winner ? 'win' : '';
     $('results-reason').textContent = winReason(reason, agents);
     paintStandings($('results-agents'), agents.map((a) => ({ ...a, name: a.you ? `${a.name} (${tr('you', 'tu')})` : a.name })));
-    // Lascia vedere l'ultimo colpo prima dei risultati.
+    if (this.menuOpen) this.closeMenu();
     this.d.input.enabled = false;
-    clearTimeout(this.endTimer);
-    this.endTimer = setTimeout(() => {
+    this.d.input.reset();
+    const { match } = this;
+    this.ending = true;
+    const results = (): void => {
+      // Nel frattempo può essere cominciata un'altra partita, o si è usciti.
+      if (this.match !== match || !this.ending) return;
       this.stopMatch();
       this.d.show('results', true);
       this.paintRoom();
-    }, 1800);
+    };
+    if (match) match.end(winner ? { id: winner.sheep, name: winner.name, you: winner.you } : null, results);
+    else results();
   }
 
   /** L'app torna in primo piano. */

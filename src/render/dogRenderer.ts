@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { BARK_BEATS, BARK_TIME, type DogView } from '../sim/dog';
 import { clamp, lerp, wrapAngle } from '../sim/math';
+import { followShadow, sunShadow } from './sunShadow';
 import { at, ball, crossGeometry, loft, merge, paint, shadowGeometry, share, softMat } from './geometry';
 
 const COAT = 0x2f2c35;
@@ -120,6 +121,8 @@ export function barkOpen(t: number): number {
 /** Il cane da pastore: uno solo, quindi pezzi normali e non istanze. */
 export class DogRenderer {
   readonly group = new THREE.Group();
+  /** Ombra lunga, da mettere nella scena accanto a `group`. */
+  readonly cast = new THREE.Group();
   /** Dove è disegnato adesso: il mirino misura da qui. */
   x = 0;
   z = 0;
@@ -130,6 +133,7 @@ export class DogRenderer {
   private readonly jaw: THREE.Mesh;
   private readonly tail: THREE.Mesh;
   private readonly legs: THREE.Mesh[];
+  private readonly casters: [THREE.Mesh, THREE.Mesh][] = [];
   private phase = 0;
   private speed = 0;
   private wag = 0;
@@ -160,17 +164,23 @@ export class DogRenderer {
     this.legs = LEGS.map(([x, z]) => add(leg, this.model, x, HIP_Y, z));
     const shadow = new THREE.Mesh(
       shadowGeometry(),
-      new THREE.MeshBasicMaterial({ color: 0x2a3a10, vertexColors: true, transparent: true, opacity: 0.5, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ color: 0x2a3a10, vertexColors: true, transparent: true, opacity: 0.28, depthWrite: false }),
     );
     shadow.position.y = 0.03;
     shadow.scale.set(0.62, 1, 0.75);
     shadow.renderOrder = -1;
     this.group.add(this.model, shadow);
     this.group.visible = false;
+    this.model.traverse((part) => {
+      if (!(part instanceof THREE.Mesh) || part === this.pupils || part === this.deadEyes) return;
+      const twin = sunShadow(part.geometry);
+      this.cast.add(twin);
+      this.casters.push([twin, part]);
+    });
   }
 
   update(dog: DogView | undefined, now: number, alpha: number, dt: number): void {
-    this.group.visible = !!dog;
+    this.group.visible = this.cast.visible = !!dog;
     if (!dog) return;
     this.x = lerp(dog.px, dog.x, alpha);
     this.z = lerp(dog.pz, dog.z, alpha);
@@ -217,5 +227,7 @@ export class DogRenderer {
       leg.position.y = HIP_Y + lift * 0.07;
       leg.rotation.set(-lift * 0.3 + Math.sin(this.phase) * 0.65 * move * sign + kick * sign - 0.3 * fall * Math.sign(LEGS[i][1]), 0, step * side + 0.3 * fall * Math.sign(LEGS[i][0]));
     });
+    this.group.updateMatrixWorld();
+    for (const [twin, part] of this.casters) followShadow(twin, part);
   }
 }

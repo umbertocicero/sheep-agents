@@ -349,6 +349,26 @@ export class Sfx {
     o.stop(t + 0.3);
   }
 
+  /** Il tempo rallenta: un soffio che scende di tono, come un disco frenato. */
+  slowdown(): void {
+    const out = this.out(null, null, 0.5);
+    if (!out) return;
+    this.music.duck(0.12, 3);
+    const ctx = this.ctx!;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(190, t);
+    o.frequency.exponentialRampToValueAtTime(38, t + 1.1);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.exponentialRampToValueAtTime(0.6, t + 0.15);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 1.3);
+    o.connect(g).connect(out);
+    o.start(t);
+    o.stop(t + 1.35);
+  }
+
   /** Stacco: soffio breve e leggero. */
   jump(x: number, z: number): void {
     this.whoosh(x, z, 0.16, 500, 1600, 0.16);
