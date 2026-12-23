@@ -1,10 +1,11 @@
 import { cloneConfig, type Config } from '../config';
 import { CalmBrain, newPanicMemory, panicDesire, type NeighborLike, type PanicMemory } from './behavior';
+import { DOG_ID, DOG_SHAPE, Dog } from './dog';
 import { dancePhase, stepDance, type Dancer } from './dance';
 import { isJumping, jumpPhase, newJump, stepJump, type Jumper } from './jump';
 import { approach, approachAngle, clamp, wrapAngle, yawOf } from './math';
 import type { GameMode } from './modes/gameMode';
-import { Rng } from './rng';
+import { Rng, deriveSeed } from './rng';
 import { shotOrigin, traceShot, type ShotOrigin } from './shot';
 import {
   PANIC_KINDS, emptyCommand,
@@ -108,6 +109,7 @@ export class Simulation {
   tick = 0;
   time = 0;
   sheep: Sheep[] = [];
+  readonly dog: Dog;
   panic: PanicEvent | null = null;
   panicHistory: PanicEvent[] = [];
   nextEventAt: number;
@@ -118,7 +120,7 @@ export class Simulation {
   private panicSerial = 0;
   private lastKind: PanicKind | null = null;
   private events: SimEvent[] = [];
-  /** Posizioni [x, z, x, z…] a fine tick, dalla più vecchia. */
+  /** Posizioni [x, z, x, z…] a fine tick, dalla più vecchia. In coda c'è il cane. */
   private history: Float32Array[] = [];
   private readonly historyTicks: number;
   private sounds: (HeardSound & { source: number | null })[] = [];
@@ -135,6 +137,7 @@ export class Simulation {
     this.scheduledEvents = opts.scheduledEvents ?? true;
     this.nextEventAt = this.rng.range(this.cfg.panic.firstEventMin, this.cfg.panic.firstEventMax);
     this.spawn();
+    this.dog = new Dog(new Rng(deriveSeed(this.seed, 77)), this.world, this.cfg);
     this.mode.assignRoles(this);
   }
 
@@ -254,6 +257,7 @@ export class Simulation {
       end: now + this.rng.range(p.durationMin, p.durationMax), fromAgent,
     };
     this.panic = ev;
+    if (kind === 'bark') this.dog.bark(now);
     this.panicHistory.push(ev);
     this.lastKind = kind;
     if (fromAgent === null) this.nextEventAt = now + this.rng.range(p.intervalMin, p.intervalMax);
@@ -287,6 +291,7 @@ export class Simulation {
     };
     switch (kind) {
       case 'bark':
+        return { x: this.dog.x, z: this.dog.z };
       case 'shot':
         return outside();
       case 'thunder':
@@ -299,7 +304,10 @@ export class Simulation {
   }
 
   private pickScheduledKind(): PanicKind {
-    const options = PANIC_KINDS.filter((k) => k !== this.lastKind);
+    // Il primo spavento è un abbaio: presenta il cane. Morto lui, non abbaia più nessuno.
+    if (this.lastKind === null && this.dog.alive) return 'bark';
+    const options = PANIC_KINDS.filter((k) => k !== this.lastKind && (k !== 'bark' || this.dog.alive));
+    if (options.includes('bark')) for (let i = 1; i < this.cfg.dog.barkWeight; i++) options.push('bark');
     return this.rng.pick(options);
   }
 
@@ -342,6 +350,7 @@ export class Simulation {
     }
 
     this.integrate(alive, dt);
+    this.dog.update(now, dt, alive);
     this.updateOrientation(alive, dt);
     this.recordHistory();
 
@@ -352,20 +361,22 @@ export class Simulation {
 
   private recordHistory(): void {
     if (this.historyTicks === 0) return;
-    const h = this.history.length > this.historyTicks ? this.history.shift()! : new Float32Array(this.sheep.length * 2);
+    const h = this.history.length > this.historyTicks ? this.history.shift()! : new Float32Array(this.sheep.length * 2 + 2);
     for (const s of this.sheep) {
       h[s.id * 2] = s.x;
       h[s.id * 2 + 1] = s.z;
     }
+    h[this.sheep.length * 2] = this.dog.x;
+    h[this.sheep.length * 2 + 1] = this.dog.z;
     this.history.push(h);
   }
 
-  /** Posizione di una pecora `rewind` secondi fa (o attuale, senza storico). */
-  private positionAgo(s: Sheep, rewind: number): { x: number; z: number } {
+  /** Posizione `rewind` secondi fa (o attuale, senza storico) di una pecora, o del cane se `slot` è in coda. */
+  private positionAgo(s: { x: number; z: number }, slot: number, rewind: number): { x: number; z: number } {
     const back = Math.min(this.history.length - 1, Math.round(rewind / this.dt));
     if (!(back > 0)) return { x: s.x, z: s.z };
     const h = this.history[this.history.length - 1 - back];
-    return { x: h[s.id * 2], z: h[s.id * 2 + 1] };
+    return { x: h[slot * 2], z: h[slot * 2 + 1] };
   }
 
   /** Durante il salto comanda lo slancio. */
@@ -527,10 +538,13 @@ export class Simulation {
     a.lastFireAt = now;
     const dx = Math.sin(aimYaw);
     const dz = Math.cos(aimYaw);
-    const past = this.sheep.map((o) => ({ id: o.id, alive: o.alive, ...this.positionAgo(o, rewind) }));
+    const past = [
+      ...this.sheep.map((o) => ({ id: o.id, alive: o.alive, ...this.positionAgo(o, o.id, rewind) })),
+      { id: DOG_ID, alive: this.dog.alive, shape: DOG_SHAPE, ...this.positionAgo(this.dog, this.sheep.length, rewind) },
+    ];
     const from = shotOrigin(s, aimFrom);
     const { hitId, dist, y, prop } = traceShot(s.id, from, aimYaw, past, this.world, this.cfg, slope);
-    const best = hitId === null ? null : this.sheep[hitId];
+    const best = hitId === null || hitId === DOG_ID ? null : this.sheep[hitId];
     const tx = from.x + dx * dist;
     const tz = from.z + dz * dist;
     this.events.push({ type: 'shot', id: s.id, x: s.x, z: s.z, tx, ty: y, tz, hitId });
@@ -548,6 +562,11 @@ export class Simulation {
       } else {
         a.kills++;
       }
+    }
+    // Il cane non è né agente né pecora: niente punti, niente penalità.
+    if (hitId === DOG_ID) {
+      this.dog.die(now);
+      this.events.push({ type: 'dogDown', by: s.id, x: this.dog.x, z: this.dog.z });
     }
     this.triggerPanic('shot', s.x, s.z, s.id);
   }

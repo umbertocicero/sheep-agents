@@ -2,7 +2,7 @@ import { bleatVoices } from '../audio/bleats';
 import type { Sfx } from '../audio/sfx';
 import { CONFIG, cloneConfig, type Config } from '../config';
 import { HeadLook } from '../game/headLook';
-import { paintHud, playDamage, playLanding, playPanic, playShot, type Hud } from '../game/hud';
+import { paintHud, playDamage, playDogDown, playLanding, playPanic, playShot, type Hud } from '../game/hud';
 import { DirectionHints } from '../game/directionHint';
 import { Spectator } from '../game/spectator';
 import { Trigger } from '../game/trigger';
@@ -348,6 +348,9 @@ export class OnlineMatch {
         case 'damage':
           this.world.setHits(e.prop, e.hits);
           playDamage(this.sfx, this.renderer, this.world, e);
+          break;
+        case 'dogDown':
+          this.toast(playDogDown(this.sfx, this.renderer, e, this.sheepId), 2.6);
           break;
         case 'storm':
           this.toast('Tempo scaduto! I fulmini colpiscono le pecore vere', 4);

@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import type { Config } from '../config';
 import { lerp, yawOf } from '../sim/math';
+import { DOG_ID, DOG_SHAPE } from '../sim/dog';
 import { shotOrigin, traceShot, type ShotOrigin } from '../sim/shot';
 import type { SimEvent } from '../sim/types';
 import type { World } from '../sim/world';
 import { Bucket } from './bucket';
 import { CameraRig } from './cameraRig';
 import { buildEnvironment, type Environment } from './environment';
+import { DogRenderer } from './dogRenderer';
 import { Fx, type ShardStyle } from './fx';
 import { liveryColor } from './props';
 import { SheepRenderer, type SimView } from './sheepRenderer';
@@ -45,6 +47,7 @@ export class GameRenderer {
   private readonly sun: THREE.DirectionalLight;
   env: Environment;
   sheep: SheepRenderer;
+  private readonly dog = new DogRenderer();
   private pixelRatio: number;
   private readonly raycaster = new THREE.Raycaster();
   /** Dove sta il mirino nell'immagine: (0, 0) è il centro. */
@@ -79,7 +82,7 @@ export class GameRenderer {
     this.scene.add(this.env.root);
     this.sheep = new SheepRenderer(sheepCount);
     this.scene.add(this.sheep.group);
-    this.scene.add(this.fx.group, this.bucket.mesh);
+    this.scene.add(this.dog.group, this.fx.group, this.bucket.mesh);
     this.env.breakables.onLand = (x, z, x2, z2, scale) => {
       const n = Math.round(Math.hypot(x2 - x, z2 - z) / 1.2) + 1;
       for (let i = 0; i <= n; i++) this.fx.burst(lerp(x, x2, i / n), 0.8, lerp(z, z2, i / n), 6, LEAVES, 1.1);
@@ -223,6 +226,7 @@ export class GameRenderer {
 
   render(sim: SimView, alpha: number, dt: number, playerId: number, aiming: boolean, wallTime: number): void {
     this.sheep.update(sim, alpha, dt, -1, this.camera);
+    this.dog.update(sim.dog, sim.time, alpha, dt);
     const p = this.sheep.position(playerId);
     this.rig.update(p.x, p.z, aiming, this.env.cameraColliders, dt);
     this.draw(dt, wallTime, p.x, p.z);
@@ -231,6 +235,7 @@ export class GameRenderer {
   /** Come render, ma guarda un punto qualsiasi del pascolo invece della propria pecora. */
   renderWatch(sim: SimView, alpha: number, dt: number, wallTime: number, at: { x: number; z: number; distance: number }): void {
     this.sheep.update(sim, alpha, dt, -1, this.camera);
+    this.dog.update(sim.dog, sim.time, alpha, dt);
     // Il punto guardato può finire dentro un oggetto: quello non deve accorciare la telecamera.
     const colliders = this.env.cameraColliders.filter((b) => at.x < b.min.x || at.x > b.max.x || at.z < b.min.z || at.z > b.max.z);
     this.rig.update(at.x, at.z, false, colliders, dt, at.distance);
@@ -256,6 +261,7 @@ export class GameRenderer {
   /** Rendering con telecamera libera (sfondo del menu). */
   renderFree(sim: SimView, alpha: number, dt: number, wallTime: number, cx: number, cy: number, cz: number, tx: number, ty: number, tz: number): void {
     this.sheep.update(sim, alpha, dt, -1, this.camera);
+    this.dog.update(sim.dog, sim.time, alpha, dt);
     this.camera.position.set(cx, cy, cz);
     this.camera.lookAt(tx, ty, tz);
     if (this.camera.fov !== 60) {
@@ -288,7 +294,10 @@ export class GameRenderer {
     const start = Math.max(0, (me.x - o.x) * dx + (me.z - o.z) * dz);
     const from = shotOrigin(me, { x: o.x + dx * start, y: o.y + slope * start, z: o.z + dz * start });
     const yaw = yawOf(dx, dz);
-    const seen = sim.sheep.map((s) => ({ id: s.id, alive: s.alive, ...this.sheep.position(s.id) }));
+    const seen: Parameters<typeof traceShot>[3] = [
+      ...sim.sheep.map((s) => ({ id: s.id, alive: s.alive, ...this.sheep.position(s.id) })),
+      ...(sim.dog ? [{ id: DOG_ID, alive: sim.dog.alive, shape: DOG_SHAPE, x: this.dog.x, z: this.dog.z }] : []),
+    ];
     const { hitId, dist, y } = traceShot(selfId, from, yaw, seen, this.world, sim.cfg, slope);
     return { from, yaw, slope, x: from.x + dx * dist, y, z: from.z + dz * dist, hitId };
   }

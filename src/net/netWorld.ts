@@ -1,9 +1,10 @@
 import type { Config } from '../config';
 import type { SheepView, SimView } from '../render/sheepRenderer';
 import { lerpDance } from '../sim/dance';
+import type { DogView } from '../sim/dog';
 import { lerpPhase } from '../sim/jump';
 import { clamp, lerp, wrapAngle } from '../sim/math';
-import type { Snapshot } from './protocol';
+import type { SnapDog, Snapshot } from './protocol';
 
 const MIN_DELAY = 0.1;
 const MAX_DELAY = 0.3;
@@ -11,6 +12,8 @@ const MAX_DELAY = 0.3;
 /** Il pascolo visto dal client: interpola le istantanee del server con un piccolo ritardo. */
 export class NetWorld implements SimView {
   readonly sheep: SheepView[] = [];
+  readonly dog: DogView = { x: 0, z: 0, px: 0, pz: 0, yaw: 0, pyaw: 0, vx: 0, vz: 0, alive: true, deathTime: -1, barkAt: -99 };
+  private barking = false;
   /** Istante di simulazione mostrato a schermo. */
   time = 0;
   latest: Snapshot | null = null;
@@ -70,6 +73,7 @@ export class NetWorld implements SimView {
     const b = this.buffer[1] ?? a;
     const span = b.time - a.time;
     const k = span > 0 ? clamp((this.time - a.time) / span, 0, 1) : 1;
+    this.updateDog(a.dog, b.dog, k, span);
     for (const s of this.sheep) {
       const p = a.sheep[s.id];
       const q = b.sheep[s.id];
@@ -94,5 +98,19 @@ export class NetWorld implements SimView {
         else s.agent = { aimT: aim };
       } else s.agent = null;
     }
+  }
+
+  private updateDog(p: SnapDog, q: SnapDog, k: number, span: number): void {
+    const d = this.dog;
+    d.x = d.px = lerp(p.x, q.x, k);
+    d.z = d.pz = lerp(p.z, q.z, k);
+    d.yaw = d.pyaw = p.yaw + wrapAngle(q.yaw - p.yaw) * k;
+    d.vx = span > 0 ? (q.x - p.x) / span : 0;
+    d.vz = span > 0 ? (q.z - p.z) / span : 0;
+    const now = k < 0.5 ? p : q;
+    if (now.barking && !this.barking) d.barkAt = this.time;
+    this.barking = now.barking;
+    if (d.alive && !now.alive) d.deathTime = this.time;
+    d.alive = now.alive;
   }
 }

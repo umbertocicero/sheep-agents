@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Config } from '../config';
 import type { Role } from '../sim/types';
+import type { DogView } from '../sim/dog';
 import { lerpDance } from '../sim/dance';
 import { lerpPhase } from '../sim/jump';
 import { clamp, lerp, wrapAngle } from '../sim/math';
@@ -43,6 +44,8 @@ export interface SimView {
   readonly time: number;
   readonly sheep: readonly SheepView[];
   readonly cfg: Config;
+  /** Manca nelle scene in posa del tutorial. */
+  readonly dog?: DogView;
   isRevealed(s: SheepView): boolean;
 }
 

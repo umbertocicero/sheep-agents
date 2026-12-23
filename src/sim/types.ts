@@ -88,9 +88,12 @@ export type SimEvent =
   | { type: 'jump'; id: number; x: number; z: number }
   | { type: 'land'; id: number; x: number; z: number; roll: boolean }
   | { type: 'draw'; id: number }
+  /** `hitId`: la pecora colpita, o `DOG_ID`. */
   | { type: 'shot'; id: number; x: number; z: number; tx: number; ty: number; tz: number; hitId: number | null }
   /** Un colpo ha raggiunto un oggetto in (x,z), con direzione (dx,dz): `hits` sono i colpi presi in tutto. */
   | { type: 'damage'; prop: number; hits: number; x: number; y: number; z: number; dx: number; dz: number }
+  /** L'agente `by` ha abbattuto il cane: da qui in poi nessuno abbaia più. */
+  | { type: 'dogDown'; by: number; x: number; z: number }
   /** Tempo scaduto online: comincia il temporale. */
   | { type: 'storm' }
   /** Un fulmine cade su una pecora vera. */

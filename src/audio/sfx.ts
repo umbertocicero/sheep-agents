@@ -1,5 +1,7 @@
 import { DANCE_BEATS } from '../sim/dance';
 import type { PropKind } from '../sim/world';
+import { BARK_BEATS } from '../sim/dog';
+import { BARK_URLS } from './barks';
 import { BLEAT_URLS } from './bleats';
 
 /** Melodia del balletto: due note per battuta (semitoni dal La3), e il basso. */
@@ -8,9 +10,11 @@ const DANCE_BASS = [0, 0, 5, 5, 3, 3, -2, 0];
 
 /** Porta le registrazioni al volume del vecchio belato procedurale. */
 const BLEAT_GAIN = 0.35;
+/** L'abbaio si deve sentire da tutto il pascolo. */
+const BARK_GAIN = 0.75;
 
 /**
- * Suoni procedurali (Web Audio API), tranne i belati che sono registrazioni vere.
+ * Suoni procedurali (Web Audio API), tranne belati e abbaio che sono registrazioni vere.
  * Ogni suono è spazializzato in modo semplice rispetto al giocatore.
  */
 export class Sfx {
@@ -26,6 +30,9 @@ export class Sfx {
   private readonly beats = new Map<number, number>();
   /** Belati registrati; null finché non sono pronti o se non si caricano. */
   private readonly bleats: (AudioBuffer | null)[] = BLEAT_URLS.map(() => null);
+  private readonly barks: (AudioBuffer | null)[] = BARK_URLS.map(() => null);
+  /** «Bau» in corso o in arrivo: si zittiscono se il cane muore. */
+  private barking: AudioScheduledSourceNode[] = [];
 
   /** Da chiamare in un gestore di tocco/click (sblocco audio su iOS). */
   unlock(): void {
@@ -44,18 +51,19 @@ export class Sfx {
       s.buffer = b;
       s.connect(this.ctx.destination);
       s.start(0);
-      this.loadBleats(this.ctx);
+      this.load(this.ctx, BLEAT_URLS, this.bleats);
+      this.load(this.ctx, BARK_URLS, this.barks);
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume();
   }
 
-  private loadBleats(ctx: AudioContext): void {
-    BLEAT_URLS.forEach(async (url, i) => {
+  private load(ctx: AudioContext, urls: readonly string[], into: (AudioBuffer | null)[]): void {
+    urls.forEach(async (url, i) => {
       try {
         const res = await fetch(url);
-        if (res.ok) this.bleats[i] = await ctx.decodeAudioData(await res.arrayBuffer());
+        if (res.ok) into[i] = await ctx.decodeAudioData(await res.arrayBuffer());
       } catch {
-        // Resta il belato procedurale.
+        // Resta il verso procedurale.
       }
     });
   }
@@ -187,13 +195,41 @@ export class Sfx {
     trem.stop(t + dur + 0.05);
   }
 
+  /** Tre «bau», mai due uguali di fila. */
   bark(x: number, z: number): void {
     const ctx = this.ctx;
     if (!ctx) return;
-    for (let i = 0; i < 3; i++) {
+    this.hush();
+    const ready = this.barks.filter((b) => b !== null);
+    if (!ready.length) {
+      this.synthBark(ctx, x, z);
+      return;
+    }
+    const first = Math.floor(Math.random() * ready.length);
+    BARK_BEATS.forEach((at, i) => {
+      const out = this.out(x, z, BARK_GAIN, 14);
+      if (!out) return;
+      const src = ctx.createBufferSource();
+      src.buffer = ready[(first + i) % ready.length];
+      src.playbackRate.value = 0.97 + Math.random() * 0.06;
+      src.connect(out);
+      src.start(ctx.currentTime + at);
+      this.barking.push(src);
+    });
+  }
+
+  /** Il cane tace di colpo, anche a metà abbaio. */
+  hush(): void {
+    for (const s of this.barking) s.stop();
+    this.barking = [];
+  }
+
+  /** Riserva se le registrazioni non sono disponibili. */
+  private synthBark(ctx: AudioContext, x: number, z: number): void {
+    for (const at of BARK_BEATS) {
       const out = this.out(x, z, 1.2, 30);
       if (!out) return;
-      const t = ctx.currentTime + i * 0.28 + (i === 2 ? 0.15 : 0);
+      const t = ctx.currentTime + at;
       const osc = ctx.createOscillator();
       osc.type = 'square';
       osc.frequency.setValueAtTime(520, t);
@@ -218,6 +254,7 @@ export class Sfx {
       n.start(t);
       osc.stop(t + 0.2);
       n.stop(t + 0.2);
+      this.barking.push(osc, n);
     }
   }
 

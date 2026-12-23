@@ -1,3 +1,4 @@
+import { BARK_TIME, type DogView } from '../sim/dog';
 import type { EndReason, PublicSheep, SimEvent } from '../sim/types';
 
 /** Protocollo tra client e stanza. Il client non riceve mai ruoli, seed o l'abbinamento nome-pecora prima della fine. */
@@ -126,8 +127,10 @@ export type ServerMessage =
 
 const HEADER = 16;
 const STRIDE = 12;
+/** In coda, dopo le pecore: il cane. */
+const DOG_BYTES = 8;
 /** Cambia con il formato: una pagina vecchia rifiuta le istantanee nuove. */
-const VERSION = 3;
+const VERSION = 4;
 
 export interface SnapSheep {
   x: number;
@@ -148,17 +151,28 @@ export interface SnapSheep {
   dance: number;
 }
 
+export interface SnapDog {
+  x: number;
+  z: number;
+  yaw: number;
+  alive: boolean;
+  barking: boolean;
+}
+
 export interface Snapshot {
   time: number;
   /** Tick locale del client a cui corrisponde questo stato. */
   ack: number;
   agentsAlive: number;
   sheep: SnapSheep[];
+  dog: SnapDog;
 }
 
 /** Parte comune a tutti: si codifica una volta sola per tick. */
-export function encodeSnapshot(time: number, agentsAlive: number, sheep: readonly PublicSheep[], deadAgent: (id: number) => boolean): ArrayBuffer {
-  const buf = new ArrayBuffer(HEADER + sheep.length * STRIDE);
+export function encodeSnapshot(
+  time: number, agentsAlive: number, sheep: readonly PublicSheep[], dog: DogView, deadAgent: (id: number) => boolean,
+): ArrayBuffer {
+  const buf = new ArrayBuffer(HEADER + sheep.length * STRIDE + DOG_BYTES);
   const v = new DataView(buf);
   v.setUint8(0, VERSION);
   v.setUint8(1, agentsAlive);
@@ -178,6 +192,10 @@ export function encodeSnapshot(time: number, agentsAlive: number, sheep: readonl
     v.setUint8(o + 11, Math.round(s.dance * 255));
     o += STRIDE;
   }
+  v.setInt16(o, Math.round(dog.x * 100), true);
+  v.setInt16(o + 2, Math.round(dog.z * 100), true);
+  v.setInt16(o + 4, Math.round(dog.yaw * 10000), true);
+  v.setUint8(o + 6, (dog.alive ? 1 : 0) | (dog.alive && time - dog.barkAt < BARK_TIME ? 2 : 0));
   return buf;
 }
 
@@ -193,7 +211,7 @@ export function decodeSnapshot(buf: ArrayBuffer): Snapshot | null {
   if (buf.byteLength < HEADER) return null;
   const v = new DataView(buf);
   const n = v.getUint8(3);
-  if (v.getUint8(0) !== VERSION || buf.byteLength !== HEADER + n * STRIDE) return null;
+  if (v.getUint8(0) !== VERSION || buf.byteLength !== HEADER + n * STRIDE + DOG_BYTES) return null;
   const sheep: SnapSheep[] = [];
   for (let i = 0, o = HEADER; i < n; i++, o += STRIDE) {
     const f = v.getUint8(o + 8);
@@ -207,5 +225,10 @@ export function decodeSnapshot(buf: ArrayBuffer): Snapshot | null {
       aim: v.getUint8(o + 9) / 255, jump: v.getUint8(o + 10) / 127, dance: v.getUint8(o + 11) / 255,
     });
   }
-  return { agentsAlive: v.getUint8(1), time: v.getFloat32(4, true), ack: v.getInt32(8, true), sheep };
+  const o = HEADER + n * STRIDE;
+  const f = v.getUint8(o + 6);
+  const dog = {
+    x: v.getInt16(o, true) / 100, z: v.getInt16(o + 2, true) / 100, yaw: v.getInt16(o + 4, true) / 10000, alive: !!(f & 1), barking: !!(f & 2),
+  };
+  return { agentsAlive: v.getUint8(1), time: v.getFloat32(4, true), ack: v.getInt32(8, true), sheep, dog };
 }
