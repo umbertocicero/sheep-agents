@@ -1,11 +1,8 @@
+import { versionIn } from './version';
+
 /** Ogni quanto controllare, con il menu aperto (ms). */
 const EVERY = 60_000;
 const TRIED = 'sheep-agents-reload';
-
-/** Il nome del file principale cambia a ogni versione pubblicata. */
-export function versionIn(html: string): string | null {
-  return /assets\/index-([\w-]+)\.js/.exec(html)?.[1] ?? null;
-}
 
 /**
  * Safari tiene aperta una scheda per giorni, con il gioco di quando è stata caricata.

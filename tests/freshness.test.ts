@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { versionIn } from '../src/game/freshness';
+import { versionIn } from '../src/game/version';
 
 describe('versione della pagina', () => {
   it('si legge dal nome del file principale', () => {
