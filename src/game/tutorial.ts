@@ -3,6 +3,7 @@ import bruca from '../assets/tutorial/2-bruca.webp';
 import comandi from '../assets/tutorial/3-comandi.webp';
 import comandiPc from '../assets/tutorial/3-comandi-pc.webp';
 import panico from '../assets/tutorial/4-panico.webp';
+import panicoEn from '../assets/tutorial/4-panico-en.webp';
 import spara from '../assets/tutorial/5-spara.webp';
 import vinci from '../assets/tutorial/6-vinci.webp';
 import { tr } from '../i18n';
@@ -14,7 +15,7 @@ const SLIDES: Slide[] = [
   { img: spie, text: tr("You're a spy among sheep!", 'Sei una spia tra le pecore!') },
   { img: bruca, text: tr('Act natural', 'Fai finta di niente'), keys: ['graze', 'bleat'] },
   { img: comandi, text: tr('Left to walk, right to look', 'Sinistra cammini, destra guardi'), pc: { img: comandiPc, text: tr('WASD to walk, mouse to look', 'WASD cammini, il mouse guarda') } },
-  { img: panico, text: tr('They run? You run too!', 'Scappano? Scappa anche tu!'), keys: ['run'] },
+  { img: tr(panicoEn, panico), text: tr('They run? You run too!', 'Scappano? Scappa anche tu!'), keys: ['run'] },
   { img: spara, text: tr('Drag, then let go', 'Trascina, poi lascia'), keys: ['aim', 'fire'], pc: { text: tr('Point the mouse and click', 'Punta col mouse e clicca') } },
   { img: vinci, text: tr('Last spy standing wins!', "Vince l'ultima spia in piedi!") },
 ];

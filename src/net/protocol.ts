@@ -80,6 +80,8 @@ export interface RoomPlayer {
   waiting: boolean;
   /** Eliminato nella partita in corso. Non dice quale fosse la sua pecora. */
   out: boolean;
+  /** Punti nella partita in corso, visibili a tutti. */
+  points: number;
 }
 
 export interface RoomInfo {

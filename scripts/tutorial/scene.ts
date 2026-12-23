@@ -197,6 +197,23 @@ const cup = (x: number, y: number, z: number): THREE.Mesh => {
 /** In piedi sulle zampe di dietro, con le anteriori in alto. */
 const UP = 3.13 / 8;
 
+/** La fuga, con i versi nella lingua di chi gioca. */
+function panic(boom: string, baa: string): HTMLCanvasElement {
+  const run = (x: number, z: number, jump = 0, more: Partial<Pose> = {}): Pose =>
+    ({ x, z, yaw: 1.05, vx: 4.5, vz: 0.4, jump, bleatUntil: NOW + 1, ...more });
+  const out = render({
+    sheep: [
+      run(-0.3, 0.7, 0, { headYaw: -0.5 }), run(-2.6, -0.5), run(2.3, -0.1), run(1.0, -2), run(-1.4, -2.2), run(3.6, -2.4), run(-4, -2.6),
+    ],
+    cam: [0, 1.4, 7], look: [0, 0.95, 0], fov: 31,
+  });
+  const c = out.getContext('2d')!;
+  bolt(c, 150, 130, 1.25);
+  word(c, boom, 330, 105, 76, '#ffd23f', -0.08);
+  word(c, baa, 860, 130, 58, '#fff', 0.1);
+  return out;
+}
+
 const SCENES: Record<string, () => HTMLCanvasElement> = {
   '3-comandi': () => {
     const back = render({
@@ -294,21 +311,8 @@ const SCENES: Record<string, () => HTMLCanvasElement> = {
     c.fill();
     return out;
   },
-  '4-panico': () => {
-    const run = (x: number, z: number, jump = 0, more: Partial<Pose> = {}): Pose =>
-      ({ x, z, yaw: 1.05, vx: 4.5, vz: 0.4, jump, bleatUntil: NOW + 1, ...more });
-    const out = render({
-      sheep: [
-        run(-0.3, 0.7, 0, { headYaw: -0.5 }), run(-2.6, -0.5), run(2.3, -0.1), run(1.0, -2), run(-1.4, -2.2), run(3.6, -2.4), run(-4, -2.6),
-      ],
-      cam: [0, 1.4, 7], look: [0, 0.95, 0], fov: 31,
-    });
-    const c = out.getContext('2d')!;
-    bolt(c, 150, 130, 1.25);
-    word(c, 'BUUM!', 330, 105, 76, '#ffd23f', -0.08);
-    word(c, 'BEEE!', 860, 130, 58, '#fff', 0.1);
-    return out;
-  },
+  '4-panico': () => panic('BUUM!', 'BEEE!'),
+  '4-panico-en': () => panic('BOOM!', 'BAAA!'),
   '5-spara': () => {
     // Smascherata: le saltano via gli occhiali.
     const flying = new THREE.Mesh(glassesGeometry(), flatMat());

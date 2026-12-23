@@ -2,7 +2,7 @@
 
 Gioco 3D nel browser (TypeScript, Three.js, Vite): agenti segreti travestiti da pecore in un gregge di 50. Si gioca da soli contro bot o in stanze online da 2 a 8 persone. Gratis, senza login. Titolo provvisorio.
 
-**Rispondi in italiano.** Testi del gioco, commenti, commit e documenti sono in italiano; i nomi nel codice in inglese.
+**Rispondi in italiano.** I testi del gioco sono in inglese e in italiano; commenti, commit e documenti sono in italiano; i nomi nel codice in inglese.
 
 ## Comandi
 
@@ -20,7 +20,7 @@ Prima di un commit: `npm test && npm run build`.
 - `src/bots/shotPlan.ts`: dopo uno sparo altrui ogni bot sceglie, a punteggio e con il suo carattere, se mimetizzarsi nella fuga, indagare o rincorrere (`CONFIG.bots.shotPlan`). Niente modelli linguistici: tutto gira nel gioco.
 - `src/render/`: disegna una `SimView`, fornita dalla simulazione locale o da `src/net/netWorld.ts`.
 - `src/net/`: protocollo, collegamento, interpolazione, previsione del proprio movimento, schermate online.
-- `src/net/playerHeads.ts`: testine e colori dei giocatori. Il colore lo assegna il server, uno diverso per persona. In partita chi è scollegato lampeggia nell'elenco (scelta voluta); perché la pecora ferma non lo tradisca, intanto si muove come una vera (`autopilot` in `simulation.ts`).
+- `src/net/playerHeads.ts`: testine, colori ed elenco degli agenti con i punti (`PlayerStrip`), lo stesso da soli e online; punti dorati a chi è in testa tra i vivi. Da soli i bot hanno un nome a caso (`BOT_NAMES` in `match.ts`). Online i punti arrivano nel messaggio `room`, senza dire quale pecora sia di chi. Il colore lo assegna il server, uno diverso per persona. In partita chi è scollegato lampeggia nell'elenco (scelta voluta); perché la pecora ferma non lo tradisca, intanto si muove come una vera (`autopilot` in `simulation.ts`).
 - `src/net/countdown.ts`: conto alla rovescia online a tutto schermo, pensato per i bambini (numero enorme, colori da semaforo, «VIA!»).
 - `server/room.ts`: logica delle stanze, senza Cloudflare e quindi testabile. `server/worker.ts` è solo l'involucro.
 - `src/sim/world.ts`: mappa (oggetti, alberi), collisioni, `rayBlock` per vista e colpi, `avoid` per aggirare gli ostacoli. I modelli sono in `src/render/props.ts`.
@@ -34,6 +34,7 @@ Prima di un commit: `npm test && npm run build`.
 - `src/render/droppings.ts`: cacca a pallini colorati che poi svanisce. Dipende solo da numero della pecora e tempo di gioco, mai dal ruolo; online tutti vedono la stessa. Solo grafica.
 - `src/sim/storm.ts`: a tempo scaduto online, fulmini a ondate sulle sole pecore vere, poi scontro finale a tempo (`CONFIG.storm`). Da soli la partita finisce ancora allo scadere.
 - `src/game/tutorial.ts`: tutorial a figure (carosello), una frase corta per figura: niente paragrafi. Le figure 3-6 e lo sfondo di «Ruota il telefono» (`ruota`) si rifanno con `node scripts/tutorial/crea.mjs` (richiede `playwright`).
+- `src/i18n.ts`: inglese (predefinito) o italiano, secondo la lingua del browser; `?lang=en` o `?lang=it` la forza. Ogni testo nuovo va in entrambe: nel codice `tr('inglese', 'italiano')`; in `index.html` in inglese, con la traduzione in `PAGE_IT` (un test controlla). Nei testi del CSS si usa `:lang(it)`. Il server e `src/sim/` non contengono frasi da mostrare.
 - `src/sim/score.ts`: punti e classifica, usati sia per decidere chi vince a tempo scaduto sia nelle schermate finali.
 - `src/game/freshness.ts`: ricarica la pagina dal menu quando online c'è una versione nuova. Safari tiene aperte le schede per giorni. La versione è scritta nel menu: chiedila quando un difetto già corretto sembra tornare.
 - `src/config.ts`: tutti i parametri di bilanciamento.

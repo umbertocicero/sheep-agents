@@ -33,7 +33,7 @@ Su iPhone apri il link in Safari e tieni il telefono in **orizzontale**. Per gio
 
 ### 1. Fai la pecora
 
-<img src="docs/screenshot/partita.jpg" width="100%" alt="Una partita sul telefono: il gregge, il tempo rimasto, gli agenti vivi e i pulsanti delle azioni" />
+<img src="docs/screenshot/partita.jpg" width="100%" alt="Una partita sul telefono: il gregge, il tempo rimasto, gli agenti con i loro punti e i pulsanti delle azioni" />
 
 Le pecore vere brucano, camminano, si fermano, si guardano intorno, belano e bevono. Fai lo stesso: chi corre a gregge calmo, resta isolato o fissa qualcuno si fa notare.
 
@@ -104,7 +104,7 @@ Chi viene eliminato può continuare a guardare la partita con una telecamera lib
 </tr>
 </table>
 
-Si entra con un QR, un link o un codice di 5 caratteri. Gli agenti sono solo le persone collegate: niente bot. Ogni giocatore ha il suo colore, e chi viene eliminato risulta sbarrato nell'elenco.
+Si entra con un QR, un link o un codice di 5 caratteri. Gli agenti sono solo le persone collegate: niente bot. Ogni giocatore ha il suo colore, e l'elenco mostra i punti di tutti e sbarra chi viene eliminato. Contro i bot l'elenco è lo stesso.
 
 ---
 

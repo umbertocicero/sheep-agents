@@ -1,5 +1,4 @@
 import type { Sfx } from '../audio/sfx';
-import { CONFIG } from '../config';
 import { tr } from '../i18n';
 import { device } from '../input/device';
 import type { Input } from '../input/input';
@@ -11,6 +10,8 @@ import type { DirectionHints } from './directionHint';
 export interface Hud {
   timer: HTMLElement;
   agents: HTMLElement;
+  /** Elenco degli agenti in partita con i punti. */
+  players: HTMLElement;
   toast: HTMLElement;
   crosshair: HTMLElement;
   /** Contiene le lunette che dicono da dove arrivano gli spari. */
@@ -128,23 +129,6 @@ export function playDamage(sfx: Sfx, renderer: GameRenderer, world: World, e: Ex
 export function playLanding(sfx: Sfx, renderer: GameRenderer, x: number, z: number, roll: boolean): void {
   sfx.land(x, z, roll);
   if (roll) renderer.fx.woolPuff(x, z, 5, 0.25, 0.4);
-}
-
-/** Un agente è stato eliminato, da chi gioca (`mine`) o da altri. */
-export function agentDownText(mine: boolean): string {
-  return mine
-    ? `${tr('Agent eliminated!', 'Agente eliminato!')} +${pointsLabel(CONFIG.score.agent)}`
-    : tr('An agent is down!', 'Un agente è caduto!');
-}
-
-/** Chi gioca ha colpito una pecora vera. */
-export function innocentText(): string {
-  return `${tr('That was a real sheep!', 'Era una pecora vera!')} ${pointsLabel(-CONFIG.score.innocent)}`;
-}
-
-export function pointsLabel(n: number): string {
-  const unit = Math.abs(n) === 1 ? tr('point', 'punto') : tr('points', 'punti');
-  return `${n < 0 ? '−' : ''}${Math.abs(n)} ${unit}`;
 }
 
 export function fmtTime(t: number): string {

@@ -29,7 +29,7 @@ export function tr(en: string, it: string): string {
 export const PAGE_IT: Readonly<Record<string, string>> = {
   'Agents': 'Agenti',
   'Pause': 'Pausa',
-  'Players': 'Giocatori',
+  'Agents and points': 'Agenti e punti',
   'Click to use the mouse': 'Clicca per usare il mouse',
   'SHOOT': 'SPARA',
   'Click': 'Clic',

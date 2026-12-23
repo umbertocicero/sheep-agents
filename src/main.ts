@@ -3,7 +3,8 @@ import { Sfx } from './audio/sfx';
 import { cloneConfig, type Difficulty } from './config';
 import { Freshness } from './game/freshness';
 import { setupFullscreen } from './game/fullscreen';
-import { fmtTime, pointsLabel, type Hud } from './game/hud';
+import { fmtTime, type Hud } from './game/hud';
+import { pointsLabel } from './game/texts';
 import { Tutorial } from './game/tutorial';
 import { Match, type MatchSummary } from './game/match';
 import { CUE_LABEL } from './game/coach';
@@ -61,7 +62,7 @@ input.sensitivity = settings.sens;
 renderer.rig.distance = settings.dist;
 
 const hud: Hud = {
-  timer: $('timer'), agents: $('agents'), toast: $('toast'),
+  timer: $('timer'), agents: $('agents'), players: $('players'), toast: $('toast'),
   crosshair: $('crosshair'), hints: $('hints'), fire: $('b-fire'), aim: $('b-aim'), run: $('b-run'), graze: $('b-graze'), jump: $('b-jump'), dance: $('b-dance'), buttons: $('buttons'), spectator: $('spectator'), capture: $('capture'), fps: $('fps'),
 };
 renderer.sight = hud.crosshair;
