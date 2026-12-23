@@ -401,6 +401,29 @@ export function glassesGeometry(): THREE.BufferGeometry {
   return merge(parts);
 }
 
+/** Auricolare con il filo a spirale, sull'orecchio sinistro (la pistola sta a destra). Il filo finisce nella lana del collo. */
+export function earpieceGeometry(): THREE.BufferGeometry {
+  const BLACK = 0x141417;
+  const EAR = new THREE.Vector3(0.275, 0.05, 0.075);
+  // Linea centrale: scende dall'orecchio e rientra dietro la guancia.
+  const line = new THREE.CatmullRomCurve3([
+    EAR.clone(), new THREE.Vector3(0.292, -0.03, 0.095), new THREE.Vector3(0.305, -0.15, 0.07), new THREE.Vector3(0.3, -0.28, 0.02), new THREE.Vector3(0.24, -0.38, -0.04),
+  ]);
+  const TURNS = 7;
+  const points: THREE.Vector3[] = [];
+  for (let i = 0; i <= TURNS * 8; i++) {
+    const t = i / (TURNS * 8);
+    const r = 0.026 * THREE.MathUtils.smoothstep(t, 0.12, 0.28);
+    const a = t * TURNS * Math.PI * 2;
+    points.push(line.getPoint(t).add(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r)));
+  }
+  return share(merge([
+    ball(BLACK, EAR.x, EAR.y, EAR.z, 0.046, 0.046, 0.036, 2),
+    ball(0x4a4d57, EAR.x, EAR.y + 0.004, EAR.z + 0.026, 0.024, 0.024, 0.016, 1),
+    paint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), TURNS * 10, 0.0095, 5), BLACK),
+  ]));
+}
+
 /** Ghigno storto dell'agente svelato. Da morto lo perde. */
 export function grinGeometry(): THREE.BufferGeometry {
   const smile = (w: number, up: number, down: number, z: number, color: number) => {

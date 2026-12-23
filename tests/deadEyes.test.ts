@@ -37,4 +37,22 @@ describe('X sugli occhi dei morti', () => {
     r.update({ ...dog, alive: false, deathTime: 1 }, 1, 1, 0.03);
     expect(visible()).toBe(true);
   });
+
+  it("l'auricolare si vede solo sugli agenti svelati o morti", () => {
+    const sim = new Simulation({ seed: 5, config: cloneConfig(), mode: new ClassicMode(240, 5), scheduledEvents: false });
+    const r = new SheepRenderer(sim.sheep.length);
+    const earpiece = r.group.getObjectByName('earpiece') as THREE.InstancedMesh;
+    r.update(sim, 1, 0.03, -1);
+    expect(earpiece.count).toBe(0);
+    const [first, second] = sim.sheep.filter((s) => s.agent);
+    const plain = sim.sheep.find((s) => !s.agent)!;
+    first.agent!.aimT = sim.cfg.agent.drawTime;
+    for (const s of [second, plain]) {
+      s.alive = false;
+      s.deathTime = sim.time;
+    }
+    r.update(sim, 1, 0.03, -1);
+    expect(earpiece.count).toBe(2);
+    r.dispose();
+  });
 });
