@@ -97,7 +97,6 @@ export class Breakables {
   private readonly stages: PropStage[];
   private readonly falling: Falling[] = [];
   private readonly fallMaterial = flatMat();
-  private readonly gates = new Map<number, { whole: THREE.Object3D; broken: THREE.Object3D }>();
 
   /** `R` è il caso dello scenario: serve solo ai modelli interi, così il resto del prato non cambia. */
   constructor(private world: World, R: Rand, chance: Rand) {
@@ -132,12 +131,6 @@ export class Breakables {
     this.reset(this.world);
   }
 
-  /** I cancelli si muovono, quindi hanno mesh proprie. */
-  addGate(prop: number, whole: THREE.Object3D, broken: THREE.Object3D): void {
-    this.gates.set(prop, { whole, broken });
-    broken.visible = false;
-  }
-
   /** Quanti oggetti dello stesso tipo precedono questo. */
   nth(p: Prop): number {
     return this.world.props.filter((o) => o.kind === p.kind && o.id < p.id).length;
@@ -152,7 +145,6 @@ export class Breakables {
     }
     for (const p of world.props) {
       this.stages[p.id] = world.stage(p);
-      this.paintGate(p);
     }
     this.colliders = this.listColliders();
   }
@@ -174,15 +166,7 @@ export class Breakables {
       }
     }
     if (gone.length) this.fall(p, gone, now === 1, dx, dz);
-    this.paintGate(p);
     this.colliders = this.listColliders();
-  }
-
-  private paintGate(p: Prop): void {
-    const g = this.gates.get(p.id);
-    if (!g) return;
-    g.broken.visible = this.world.stage(p) === 2;
-    g.whole.visible = !g.broken.visible;
   }
 
   private fall(p: Prop, parts: THREE.BufferGeometry[], top: boolean, dx: number, dz: number): void {

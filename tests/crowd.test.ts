@@ -58,7 +58,7 @@ describe('recinto unico', () => {
       if (solids.some((b) => b.minX < 1 && b.maxX > -1 && b.minZ < z + 1 && b.maxZ > z - 1)) continue;
       expect(w.resolveCircle({ x: 0, z }, w.sheepRadius)).toBe(false);
     }
-    for (const kind of ['gate', 'shot', 'bucket', 'thunder'] as const) {
+    for (const kind of ['bark', 'shot', 'bucket', 'thunder'] as const) {
       sim.triggerPanic(kind);
       for (let i = 0; i < 30 * 8; i++) sim.step([]);
       for (const s of sim.sheep) {

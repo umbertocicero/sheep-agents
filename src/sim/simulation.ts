@@ -274,8 +274,6 @@ export class Simulation {
         const b = this.rng.pick(w.bucketSpots);
         return { x: b.x + this.rng.range(-1, 1), z: b.z + this.rng.range(-1, 1) };
       }
-      case 'gate':
-        return { ...this.rng.pick(w.outerGates) };
     }
   }
 
