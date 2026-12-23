@@ -1,3 +1,4 @@
+import * as Math from './exactMath';
 import type { Config } from '../config';
 import { clamp, lerp } from './math';
 

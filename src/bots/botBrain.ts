@@ -1,3 +1,4 @@
+import * as Math from '../sim/exactMath';
 import type { BotDifficulty, BotProfile, Config, ProfileName } from '../config';
 import { CalmBrain, keepsFleeing, newPanicMemory, panicDesire, panicSettled, type PanicMemory } from '../sim/behavior';
 import { LateWatch, alarmHeading, followHeading, witnesses } from '../sim/contagion';

@@ -1,3 +1,4 @@
+import * as Math from './exactMath';
 import type { AgentState, Sheep, Simulation } from './simulation';
 import type { EndReason, PanicKind, SimEvent } from './types';
 

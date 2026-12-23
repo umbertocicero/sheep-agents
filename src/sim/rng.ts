@@ -1,3 +1,4 @@
+import * as Math from './exactMath';
 /** Generatore pseudo-casuale riproducibile (mulberry32). */
 export class Rng {
   private s: number;
@@ -53,5 +54,5 @@ export function deriveSeed(seed: number, salt: number): number {
 }
 
 export function randomSeed(): number {
-  return (Math.random() * 0xffffffff) >>> 0;
+  return (globalThis.Math.random() * 0xffffffff) >>> 0;
 }

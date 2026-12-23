@@ -1,3 +1,4 @@
+import * as Math from '../sim/exactMath';
 import type { BotProfile, Config } from '../config';
 import type { Vec2 } from '../sim/math';
 import type { Rng } from '../sim/rng';

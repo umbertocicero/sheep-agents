@@ -6,3 +6,4 @@ prova
 .wrangler
 simulazioni*.json
 .dev.vars
+partita-*.json

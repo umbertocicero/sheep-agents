@@ -1,3 +1,4 @@
+import * as Math from './exactMath';
 import { cloneConfig, type Config } from '../config';
 import { CalmBrain, keepsFleeing, newPanicMemory, panicDesire, type NeighborLike, type PanicMemory } from './behavior';
 import { alarms, followHeading } from './contagion';
