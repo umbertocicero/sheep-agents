@@ -16,7 +16,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "online": "npm run build && npx wrangler@4 dev",
-    "bilancia": "npx tsx@4 scripts/bilancia.ts"
+    "simula": "npx tsx@4 scripts/simula.ts",
+    "bilancia": "npm run simula --"
   },
   "dependencies": {
     "three": "^0.188.0"

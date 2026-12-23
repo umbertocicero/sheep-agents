@@ -10,7 +10,8 @@ Gioco 3D nel browser (TypeScript, Three.js, Vite): agenti segreti travestiti da 
 - `npm run online`: build e server locale delle stanze su http://localhost:8787
 - `node scripts/prova-online.mjs`: tre browser nella stessa stanza (richiede `playwright`)
 - `node scripts/prova-mouse.mjs`: mira e sparo da PC con l'aggancio del mouse concesso, rifiutato, senza risposta o tolto subito
-- `npm run bilancia -- 100`: misura quante pecore vere uccidono i bot e quanto si sopravvive
+- `npm run simula -- 100`: gioca 100 partite per ogni livello e tipo di giocatore, in parallelo, e misura vittorie, sopravvivenza e falsi positivi, anche per carattere dei bot (`-- --aiuto` per le opzioni; `npm run bilancia` è lo stesso comando). Le statistiche finiscono in `simulazioni.json`
+- `npm run simula -- --semi 30 --livello medium`: rigioca le stesse partenze con bot diversi e trova i seed e le situazioni che favoriscono qualcuno; i sospetti li rigioca da capo prima di chiamarli sbilanciati
 
 Prima di un commit: `npm test && npm run build`.
 
@@ -52,6 +53,7 @@ Prima di un commit: `npm test && npm run build`.
 - Partita ferma (pausa e risultati da soli): `still` in `render` e `renderWatch`. Pecore e cane fermano le zampe e fanno solo piccoli movimenti da fermi, scelta voluta: nella simulazione ferma le velocità restano quelle dell'ultimo istante. C'è un test.
 - Peso dei colpi: `Renderer.shot` (rinculo, scintille, volo all'indietro di chi è colpito). È solo grafica: il rinculo si muove lungo la linea di mira e non deve spostare il mirino.
 - `src/game/freshness.ts`: ricarica la pagina dal menu quando online c'è una versione nuova. Safari tiene aperte le schede per giorni. La versione è scritta nel menu: chiedila quando un difetto già corretto sembra tornare.
+- `src/lab/`: partite simulate senza schermo, usate da `scripts/simula.ts`. `LabMatch` mette in campo gli stessi bot del gioco con lo stesso seed; `summary.ts` riassume, `fairness.ts` confronta i seed. Il formato è `MatchStats` (`src/sim/matchStats.ts`), lo stesso del pannello: non crearne un altro. Le percentuali hanno un intervallo: due misure con intervalli che si toccano possono essere uguali. Il gioco non importa mai questa cartella.
 - `src/style.css`: aspetto dell'interfaccia, con i colori in `:root`. Lana bianca per le finestre, nero degli occhiali (`--glass`) per ciò che sta sopra la partita, giallo del marchio auricolare con il foro solo per il pulsante principale e il codice della stanza; rosso solo per sparo e pericolo. Niente contorni spessi né emoji come icone. Titoli in Bagel Fat One, testi in Figtree (`src/assets/font/`). Si vede una finestra alla volta: quella sotto si nasconde (`:has(.screen…)`).
 - `src/game/menuScene.ts`: sfondo del menu, un agente fermo in primo piano davanti al gregge al pascolo.
 - `src/config.ts`: tutti i parametri di bilanciamento.
