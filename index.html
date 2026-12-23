@@ -236,7 +236,15 @@
       <button id="dbg-close">Chiudi</button>
     </div>
 
-    <div id="rotate"><div>📱↻<br />Ruota il telefono in orizzontale</div></div>
+    <div id="rotate">
+      <div class="rot-in">
+        <p>Ruota il telefono!</p>
+        <div class="rot-turn" aria-hidden="true">
+          <svg viewBox="0 0 200 200"><g id="rot-arrow"><path d="M118 10A92 92 0 0 1 188 74M170 68l20 10 6-22" /></g><use href="#rot-arrow" transform="rotate(180 100 100)" /></svg>
+          <div class="rot-phone"></div>
+        </div>
+      </div>
+    </div>
 
     <script type="module" src="./src/main.ts"></script>
   </body>

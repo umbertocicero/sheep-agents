@@ -136,9 +136,8 @@ try {
   await wait(bruno, 'menu');
   await carla.page.click('#results-room');
   await wait(carla, 'lobby');
-  // L'uscita di Bruno può arrivare a Carla un attimo dopo la stanza.
-  const host = await wait(carla, 'lobby-start', 'visible', 10000).then(() => true, () => false);
-  check(host, 'il ruolo di host è passato');
+  // L'uscita di Bruno arriva a Carla passando dal server: può servire un attimo.
+  check(await wait(carla, 'lobby-start', 'visible', 10000).then(() => true, () => false), 'il ruolo di host è passato');
 
   // Da soli si gioca ancora.
   await anna.page.click('#play');
