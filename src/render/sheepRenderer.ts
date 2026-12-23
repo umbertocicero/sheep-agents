@@ -9,7 +9,7 @@ import { dancePose } from './dancePose';
 import { Droppings } from './droppings';
 import { Dust } from './dust';
 import {
-  EYE, LENS, MOUTH, crossGeometry, eyeballGeometry, eyelidGeometry, flatMat, glassesGeometry, grinGeometry, gunGeometry, mouthGeometry, mouthfulGeometry, pupilGeometry,
+  EYE, LENS, MOUTH, crossGeometry, earpieceGeometry, eyeballGeometry, eyelidGeometry, flatMat, glassesGeometry, grinGeometry, gunGeometry, mouthGeometry, mouthfulGeometry, pupilGeometry,
   sheepBodyGeometry, sheepCapGeometry, sheepHeadGeometry, sheepLegGeometry, sheepNeckGeometry, shadowGeometry, softMat, tongueGeometry,
 } from './geometry';
 
@@ -127,6 +127,7 @@ export class SheepRenderer {
   private readonly neck: THREE.InstancedMesh;
   private readonly legs: THREE.InstancedMesh;
   private readonly glasses: THREE.InstancedMesh;
+  private readonly earpiece: THREE.InstancedMesh;
   private readonly grin: THREE.InstancedMesh;
   private readonly tongue: THREE.InstancedMesh;
   private readonly gun: THREE.InstancedMesh;
@@ -176,6 +177,8 @@ export class SheepRenderer {
     this.legs = new THREE.InstancedMesh(sheepLegGeometry(), mat, count * 4);
     const shiny = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x5f8f78, shininess: 60 });
     this.glasses = new THREE.InstancedMesh(glassesGeometry(), shiny, count);
+    this.earpiece = new THREE.InstancedMesh(earpieceGeometry(), shiny, count);
+    this.earpiece.name = 'earpiece';
     this.grin = new THREE.InstancedMesh(grinGeometry(), shiny, count);
     this.grin.name = 'grin';
     this.tongue = new THREE.InstancedMesh(tongueGeometry(), white, count);
@@ -199,7 +202,7 @@ export class SheepRenderer {
     this.markerEdges = marker(0.4, 0.78, 0x3a2a1e, 10);
     this.markers = marker(0.28, 0.54, 0xffffff, 11);
     this.meshes = [
-      this.body, this.bodyFar, this.neck, this.head, this.cap, this.eyes, this.pupils, this.lids, this.crosses, this.mouth, this.mouthful, this.legs, this.glasses, this.grin, this.tongue, this.gun,
+      this.body, this.bodyFar, this.neck, this.head, this.cap, this.eyes, this.pupils, this.lids, this.crosses, this.mouth, this.mouthful, this.legs, this.glasses, this.earpiece, this.grin, this.tongue, this.gun,
       this.shadow, this.markerEdges, this.markers,
     ];
     for (const m of this.meshes) {
@@ -392,7 +395,7 @@ export class SheepRenderer {
         if (!hidden) this.put(this.legs, this.mPart);
       }
 
-      // occhiali e pistola (solo agenti rivelati)
+      // occhiali, auricolare e pistola (solo agenti rivelati)
       const revealed = sim.isRevealed(sh);
       let gS = 0;
       if (revealed) gS = aimP > 0 ? easeOutBack(Math.min(1, aimP * 1.6)) : 1;
@@ -453,6 +456,7 @@ export class SheepRenderer {
         this.mTmp.makeScale(gS, gS, gS);
         this.mPart.multiply(this.mTmp);
         this.put(this.glasses, this.mPart);
+        this.put(this.earpiece, this.mPart);
         if (sh.alive) this.put(this.grin, this.mPart);
       }
       if (gunS > 0.001 && !hidden) {
