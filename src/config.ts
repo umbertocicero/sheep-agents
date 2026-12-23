@@ -27,6 +27,11 @@ export interface BotDifficulty {
   waitForPanic: boolean;
   /** Pausa minima tra due ingaggi (s). */
   cooldown: number;
+  /** Prima di questo tempo il bot non spara: ognuno ha il suo, così la partita si scalda piano (s). */
+  warmupMin: number;
+  warmupMax: number;
+  /** Quanto pesa vedere qualcuno solo, lontano dal gregge. */
+  isolationWeight: number;
 }
 
 export const CONFIG = {
@@ -248,8 +253,12 @@ export const CONFIG = {
       thresholdDrop: 0.45,
       /** Va a vedere da vicino chi supera questa parte della soglia. */
       stalkFrom: 0.3,
-      stalkEvery: 8,
-      stalkTime: 16,
+      /** Durante l'avvio i sospetti non superano questa parte della soglia: chi sbaglia subito non è già condannato. */
+      warmupCap: 0.6,
+      stalkEvery: 5,
+      stalkTime: 30,
+      /** Per quanto ricorda dov'era un sospettato che non vede più (s). */
+      remember: 20,
       stalkDist: 8,
       /** Pistola in pugno e pecore in mezzo: per quanto aspetta un varco (s). */
       holdFire: 2.5,
@@ -301,13 +310,15 @@ export const CONFIG = {
         stareChance: 0.5, wanderOffChance: 0.25, straightWalkChance: 0.4,
         threshold: 75, fireRange: 18, aimErrorDeg: 5,
         decisionDelay: 1.6, perception: 0.6, waitForPanic: false, cooldown: 8,
+        warmupMin: 35, warmupMax: 80, isolationWeight: 2.2,
       },
       medium: {
         reactMin: 0.5, reactMax: 1.4,
         ignoreChance: 0.07, wrongReactChance: 0.1,
         stareChance: 0.3, wanderOffChance: 0.12, straightWalkChance: 0.2,
         threshold: 55, fireRange: 22, aimErrorDeg: 2.5,
-        decisionDelay: 1.0, perception: 0.85, waitForPanic: false, cooldown: 6,
+        decisionDelay: 1.0, perception: 0.85, waitForPanic: false, cooldown: 10,
+        warmupMin: 40, warmupMax: 105, isolationWeight: 1.2,
       },
       hard: {
         reactMin: 0.25, reactMax: 0.95,
@@ -315,6 +326,7 @@ export const CONFIG = {
         stareChance: 0.12, wanderOffChance: 0.05, straightWalkChance: 0.07,
         threshold: 45, fireRange: 28, aimErrorDeg: 1.2,
         decisionDelay: 0.6, perception: 1.1, waitForPanic: true, cooldown: 4,
+        warmupMin: 10, warmupMax: 20, isolationWeight: 1,
       },
     } as Record<Difficulty, BotDifficulty>,
   },

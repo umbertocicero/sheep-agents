@@ -10,6 +10,8 @@ import { emptyCommand } from '../src/sim/types';
 /** Un bot in (0, 0) che guarda verso +x, con attorno solo le pecore indicate. */
 function scene(places: { x: number; z: number }[]): { sim: Simulation; bot: BotBrain; w: Sheep; others: Sheep[] } {
   const cfg = cloneConfig();
+  // L'avvio tranquillo si prova in botPace.test.ts.
+  Object.assign(cfg.bots.difficulty.medium, { warmupMin: 0, warmupMax: 0 });
   const sim = new Simulation({ seed: 4, config: cfg, mode: new ClassicMode(240, 1), scheduledEvents: false });
   sim.mode.evaluate = () => null;
   const w = sim.sheep.find((s) => s.role === 'bot')!;
