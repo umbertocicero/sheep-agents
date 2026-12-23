@@ -295,7 +295,7 @@ export class OnlineUi {
       const notes = [p.host ? 'host' : '', p.id === r.you ? tr('you', 'tu') : '', p.online ? '' : tr('offline', 'scollegato')].filter(Boolean);
       if (notes.length) {
         const small = document.createElement('small');
-        small.textContent = ` (${notes.join(', ')})`;
+        small.textContent = notes.join(', ');
         name.append(small);
       }
       li.classList.toggle('off', !p.online);

@@ -10,7 +10,6 @@ import { TELL_LABEL, type TellName } from './suspicion';
 
 export interface Hud {
   timer: HTMLElement;
-  agents: HTMLElement;
   /** Elenco degli agenti in partita con i punti. */
   players: HTMLElement;
   toast: HTMLElement;
@@ -38,7 +37,6 @@ export interface HudState {
   left: number;
   /** Tempo scaduto: da qui in poi non c'è più un tempo da mostrare. */
   storm: boolean;
-  agents: number;
   aiming: boolean;
   ready: boolean;
   alive: boolean;
@@ -55,15 +53,20 @@ export interface HudState {
   marked: boolean;
 }
 
+/** Toglie le scritte rimaste dalla partita di prima: il finale la chiude mentre l'ultimo avviso è ancora acceso. */
+export function clearMessages(hud: Pick<Hud, 'toast' | 'tell'>): void {
+  hud.toast.classList.remove('on');
+  hud.tell.classList.remove('on');
+}
+
 /** Aggiorna l'interfaccia di gioco: usata sia contro i bot sia online. */
 export function paintHud(hud: Hud, input: Input, s: HudState, force = false): void {
   const t = s.storm ? '⚡' : fmtTime(s.left);
   if (force || hud.timer.textContent !== t) {
     hud.timer.textContent = t;
     hud.timer.classList.toggle('low', s.storm || s.left < 30);
+    hud.timer.classList.toggle('storm', s.storm);
   }
-  const agents = String(s.agents);
-  if (hud.agents.textContent !== agents) hud.agents.textContent = agents;
   // Il testo resta mentre svanisce.
   if (s.tell && hud.tell.textContent !== TELL_LABEL[s.tell]) hud.tell.textContent = TELL_LABEL[s.tell];
   hud.tell.classList.toggle('on', s.tell !== null && !s.watching);
