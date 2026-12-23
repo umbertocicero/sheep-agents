@@ -779,7 +779,7 @@ export class Simulation {
       const dx = o.x - s.x;
       const dz = o.z - s.z;
       const d = Math.hypot(dx, dz);
-      if (d > bc.viewRange) continue;
+      if (d > bc.viewRange && !(d < bc.gunViewRange && o.agent && o.agent.aimT > 0)) continue;
       if (d > bc.nearSenseRange) {
         const ang = Math.abs(wrapAngle(yawOf(dx, dz) - headYaw));
         if (ang > halfFov) continue;

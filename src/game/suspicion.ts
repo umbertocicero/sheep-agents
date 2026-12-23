@@ -4,6 +4,7 @@ import { tr } from '../i18n';
 import { panicSettled } from '../sim/behavior';
 import { PanicTrack } from '../sim/panicTrack';
 import { LateWatch } from '../sim/contagion';
+import { fleeContext, isolationContext, runContext, stareContext, walkContext, type Company } from '../sim/context';
 import type { PanicKind } from '../sim/types';
 import type { World } from '../sim/world';
 
@@ -14,6 +15,7 @@ export const TELL_LABEL: Record<TellName, string> = {
   dance: tr("You're dancing", 'Stai ballando'),
   jump: tr("You're jumping", 'Stai saltando'),
   late: tr("You're still while the flock flees", 'Sei fermo mentre il gregge scappa'),
+  nearShot: tr("You're where a shot came from", 'Sei dove hanno sparato'),
   wrongPanic: tr("You're running the wrong way", 'Corri dalla parte sbagliata'),
   calmRun: tr("You're running in a calm flock", 'Corri a gregge calmo'),
   isolated: tr("You're isolated", 'Sei isolato'),
@@ -25,8 +27,13 @@ export const TELL_LABEL: Record<TellName, string> = {
 const DELAY: Partial<Record<TellName, number>> = { isolated: 1, calmRun: 0.3, wrongPanic: 0.3 };
 /** Una scritta accesa resta almeno così, per fare in tempo a leggerla (s). */
 const MIN_SHOWN = 1.2;
+/** Dove hanno sparato, con almeno tante altre pecore lì attorno non ci si fa notare. */
+const CROWDED = 3;
 /** Velocità media sopra cui il gregge sta scappando (m/s). */
 const FLEEING = 1.2;
+
+/** Sotto questo valore il contesto giustifica il comportamento: inutile avvisare. */
+const matters = (context: number): boolean => context >= 0.5;
 
 export interface Seen {
   id: number;
@@ -54,6 +61,9 @@ export class Suspicion {
   private readonly track: PanicTrack;
   private readonly held = new Map<TellName, number>();
   private walkT = 0;
+  private shotAt = -99;
+  private shots: { x: number; z: number; at: number }[] = [];
+  private company: Company | null = null;
   private drinkT = 0;
   private stareAt = -1;
   private stareT = 0;
@@ -72,6 +82,9 @@ export class Suspicion {
     if (faint) return;
     this.panic = { kind, x, z, at: now };
     this.late.heard(kind, x, z, now);
+    if (kind !== 'shot') return;
+    this.shotAt = now;
+    this.shots = [...this.shots.filter((s) => now - s.at < this.cfg.bots.source.nearTime), { x, z, at: now }];
   }
 
   /** `quiet`: niente da dire (pistola in pugno, scontro tra soli agenti). */
@@ -92,7 +105,7 @@ export class Suspicion {
     return this.shown;
   }
 
-  /** Stesse condizioni di `BotBrain.sense`: un test confronta i due. */
+  /** Stesse condizioni di `BotBrain.sense`, contesto compreso: un test confronta i due. */
   private cues(dt: number, now: number, me: Self, flock: readonly Seen[]): TellName[] {
     const c = this.cfg.bots.cues;
     const out: TellName[] = [];
@@ -102,6 +115,8 @@ export class Suspicion {
     const sinceFright = this.track.since(now);
 
     let nearest = Infinity;
+    let mate: Seen | null = null;
+    const near: Seen[] = [];
     let close = 0;
     let n = 0;
     let speed = 0;
@@ -114,7 +129,10 @@ export class Suspicion {
     for (const o of flock) {
       if (o.id === me.id || !o.alive) continue;
       const d = Math.hypot(o.x - me.x, o.z - me.z);
-      nearest = Math.min(nearest, d);
+      if (d < nearest) {
+        nearest = d;
+        mate = o;
+      }
       if (d < c.hemmedDist) close++;
       const cos = (hx * (o.x - me.x) + hz * (o.z - me.z)) / (d || 1);
       if (d < c.stareRange && cos > best) {
@@ -123,6 +141,7 @@ export class Suspicion {
       }
       if (d > this.cfg.bots.viewRange) continue;
       n++;
+      near.push(o);
       speed += Math.hypot(o.vx, o.vz);
       mx += o.vx;
       mz += o.vz;
@@ -140,7 +159,7 @@ export class Suspicion {
         if (overdue && !arrived && !hemmed && speed / n > FLEEING) out.push('late');
       } else if (!arrived && p.kind === 'thunder') {
         const mean = Math.hypot(mx, mz);
-        if (mean / n > FLEEING && (me.vx * mx + me.vz * mz) / (sp * mean) < -0.17) out.push('wrongPanic');
+        if (mean / n > FLEEING && (me.vx * mx + me.vz * mz) / (sp * mean) < -0.17 && matters(fleeContext(me, this.world, this.cfg))) out.push('wrongPanic');
       } else if (p.kind !== 'thunder' && sp > c.towardShotSpeed) {
         const ox = p.x - me.x;
         const oz = p.z - me.z;
@@ -150,16 +169,20 @@ export class Suspicion {
     }
 
     const calm = sinceFright > c.calmAfterPanic;
-    if (calm && sp > c.runningSpeed) out.push('calmRun');
+    if (calm && sp > c.runningSpeed && matters(runContext(me, near, this.cfg))) out.push('calmRun');
+    const { nearDist, nearTime } = this.cfg.bots.source;
+    const source = this.shots.find((s) => now - s.at < nearTime && Math.hypot(s.x - me.x, s.z - me.z) < nearDist);
+    if (source && near.filter((o) => Math.hypot(o.x - source.x, o.z - source.z) < nearDist).length < CROWDED) out.push('nearShot');
     const drinking = me.grazing && this.world.atTrough(me.x, me.z);
     this.drinkT = drinking ? this.drinkT + dt : Math.max(0, this.drinkT - dt / 4);
     const thirsty = drinking && this.drinkT < c.drinkGrace;
-    if (!thirsty && nearest > c.isolationDist && nearest < Infinity && sinceFright > c.isolationAfterPanic) out.push('isolated');
+    if (nearest <= c.isolationDist) this.company = { x: me.x, z: me.z, at: now };
+    else if (!thirsty && mate && (sinceFright > c.isolationAfterPanic || source) && matters(isolationContext(me, mate, this.company, now, this.cfg))) out.push('isolated');
     this.stareT = ahead >= 0 && ahead === this.stareAt && !me.grazing ? this.stareT + dt : 0;
     this.stareAt = ahead;
-    if (this.stareT > c.stareTime) out.push('stare');
+    if (this.stareT > c.stareTime && matters(stareContext(now - this.shotAt, this.cfg))) out.push('stare');
     this.walkT = calm && sp > c.walkingSpeed ? this.walkT + dt : 0;
-    if (this.walkT > c.nonstopTime) out.push('nonstop');
+    if (this.walkT > c.nonstopTime && matters(walkContext(me, mate, this.cfg))) out.push('nonstop');
     return out;
   }
 }
