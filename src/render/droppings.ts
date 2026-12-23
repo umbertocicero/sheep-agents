@@ -12,8 +12,8 @@ interface Pellet {
   color: number;
 }
 
-/** Ogni pecora la fa una volta per periodo, in un momento a caso (s). */
-export const PERIOD = 40;
+/** Ogni pecora la fa una volta per periodo, in un momento tutto suo (s). */
+export const PERIOD = 120;
 /** Quanto resta a terra prima di cominciare a svanire, e quanto ci mette (s). */
 const STAY = 22;
 const FADE = 5;
@@ -38,9 +38,13 @@ function hash(a: number, b: number): number {
   return h - Math.floor(h);
 }
 
-/** Istante in cui la pecora `id` la fa nel periodo `cycle`. */
+/**
+ * Istante in cui la pecora `id` la fa nel periodo `cycle`. I passi in sezione aurea spargono le
+ * pecore lungo tutto il periodo: a caso, invece, capitano a grappoli.
+ */
 export function dropTime(id: number, cycle: number): number {
-  return (cycle + hash(id + 1, cycle + 1) * 0.9) * PERIOD;
+  const k = id * 0.618034 + (cycle + 1) * 0.377;
+  return (cycle + k - Math.floor(k)) * PERIOD;
 }
 
 function pelletMaterial(): THREE.Material {
