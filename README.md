@@ -162,7 +162,7 @@ src/
 ├─ input/input.ts       ← touch, tastiera, mouse
 └─ audio/sfx.ts         ← suoni procedurali Web Audio e belati registrati (bleats.ts)
 server/                 ← stanze: room.ts (logica pura) e worker.ts (Cloudflare)
-scripts/                ← prova con più browser, misura del bilanciamento
+scripts/                ← prova con più browser, centinaia di partite simulate
 tests/                  ← Vitest: regole, calca al fienile, stanze e rete
 ```
 
