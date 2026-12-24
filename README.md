@@ -179,8 +179,8 @@ tests/                  ← Vitest: regole, calca al fienile, stanze e rete
 | Colonna sonora (`src/assets/musica/`) | composta e suonata via codice, `node scripts/musica/crea.mjs` | MIT (originale) |
 | Altri suoni (tuono, sparo, ambiente) | sintetizzati in tempo reale con Web Audio | MIT (originali) |
 | Icona (`public/*.png`) | generata con IA (GPT Image tramite ElevenLabs) su descrizione originale | secondo i termini del servizio, non CC0 |
-| Figure del tutorial 1-5 (`src/assets/tutorial/`, `scripts/tutorial/originali/`) | generate con IA (GPT Image tramite ElevenLabs) su descrizione originale | secondo i termini del servizio, non CC0 |
-| Figure del tutorial 6-8 e comandi delle 2-4 (`src/assets/tutorial/`) | modelli del gioco in posa, `node scripts/tutorial/crea.mjs` | MIT (originali) |
+| Figure del tutorial (`src/assets/tutorial/`, `scripts/tutorial/originali/`) | generate con IA (GPT Image tramite ElevenLabs) su descrizione originale | secondo i termini del servizio, non CC0 |
+| Comandi e scritte sulle figure del tutorial, sfondo di «Ruota il telefono» | disegnati nel codice e modelli del gioco in posa, `node scripts/tutorial/crea.mjs` | MIT (originali) |
 | Caratteri (`src/assets/font/`) | [Bagel Fat One](https://github.com/JAMO-TYPEFACE/BagelFat) di JAMO TYPEFACE, [Figtree](https://github.com/erikdkennedy/figtree) di Erik Kennedy | SIL OFL 1.1 |
 | [Three.js](https://github.com/mrdoob/three.js) | dipendenza runtime | MIT |
 | Vite, TypeScript, Vitest | solo sviluppo | MIT / Apache-2.0 |
