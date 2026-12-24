@@ -1,13 +1,15 @@
 /** Mette in posa le pecore del gioco per le figure del tutorial. Si usa con `node scripts/tutorial/crea.mjs`. */
 import * as THREE from 'three';
 import { cloneConfig } from '../../src/config';
-import { at, flatMat, merge, paint } from '../../src/render/geometry';
 import { GameRenderer } from '../../src/render/renderer';
 import type { SheepView, SimView } from '../../src/render/sheepRenderer';
 import { World } from '../../src/sim/world';
 import cammina from './originali/cammina.webp';
+import fuga from './originali/fuga.webp';
 import mira from './originali/mira.webp';
+import punti from './originali/punti.webp';
 import spara from './originali/spara.webp';
+import vinci from './originali/vinci.webp';
 
 const W = 1280;
 const H = 720;
@@ -29,7 +31,6 @@ interface Shot {
   cam: [number, number, number];
   look: [number, number, number];
   fov?: number;
-  extra?: THREE.Object3D[];
   /** Spostamento del pascolo sullo sfondo. */
   at?: [number, number];
   /** Larghezza e altezza della figura, se non è una figura del tutorial. */
@@ -72,7 +73,7 @@ function render(shot: Shot): HTMLCanvasElement {
   const group = new THREE.Group();
   group.position.set(ox, 0, oz);
   // Più luce che in partita: la figura si guarda in piccolo.
-  group.add(new THREE.AmbientLight(0xffffff, 0.9), ...(shot.extra ?? []));
+  group.add(new THREE.AmbientLight(0xffffff, 0.9));
   game.scene.add(group);
   game.env.update(3, null, 0, 0);
   game.renderer.render(game.scene, cam);
@@ -103,17 +104,6 @@ function ink(c: Ctx, color: string, width: number, path: () => void, fill = fals
     c.lineWidth = width;
     c.stroke();
   }
-}
-
-function star(c: Ctx, x: number, y: number, r: number, turn = 0): void {
-  ink(c, '#ffd23f', 6, () => {
-    for (let i = 0; i < 10; i++) {
-      const a = turn - Math.PI / 2 + (i * Math.PI) / 5;
-      const k = i % 2 ? r * 0.45 : r;
-      c.lineTo(x + Math.cos(a) * k, y + Math.sin(a) * k);
-    }
-    c.closePath();
-  }, true);
 }
 
 function word(c: Ctx, text: string, x: number, y: number, size: number, color: string, turn = 0): void {
@@ -183,51 +173,27 @@ function crosshair(c: Ctx, x: number, y: number, r: number): void {
   });
 }
 
-function mesh(...parts: THREE.BufferGeometry[]): THREE.Mesh {
-  return new THREE.Mesh(merge(parts), flatMat());
-}
-
-const cup = (x: number, y: number, z: number): THREE.Mesh => {
-  const gold = 0xffc62e;
-  return mesh(
-    paint(at(new THREE.CylinderGeometry(0.3, 0.13, 0.4, 18), x, y + 0.42, z), gold),
-    paint(at(new THREE.CylinderGeometry(0.33, 0.33, 0.06, 18), x, y + 0.62, z), 0xffdf70),
-    paint(at(new THREE.CylinderGeometry(0.05, 0.05, 0.2, 10), x, y + 0.14, z), gold),
-    paint(at(new THREE.CylinderGeometry(0.17, 0.2, 0.1, 14), x, y + 0.02, z), 0x8b5a34),
-    paint(at(new THREE.TorusGeometry(0.13, 0.035, 8, 16), x - 0.31, y + 0.45, z), gold),
-    paint(at(new THREE.TorusGeometry(0.13, 0.035, 8, 16), x + 0.31, y + 0.45, z), gold),
-  );
-};
-
-/** In piedi sulle zampe di dietro, con le anteriori in alto. */
-const UP = 3.13 / 8;
-
 /** La fuga, con i versi nella lingua di chi gioca. */
-function panic(boom: string, baa: string): HTMLCanvasElement {
-  const run = (x: number, z: number, jump = 0, more: Partial<Pose> = {}): Pose =>
-    ({ x, z, yaw: 1.05, vx: 4.5, vz: 0.4, jump, bleatUntil: NOW + 1, ...more });
-  const out = render({
-    sheep: [
-      run(-0.3, 0.7, 0, { headYaw: -0.5 }), run(-2.6, -0.5), run(2.3, -0.1), run(1.0, -2), run(-1.4, -2.2), run(3.6, -2.4), run(-4, -2.6),
-    ],
-    cam: [0, 1.4, 7], look: [0, 0.95, 0], fov: 31,
-  });
+async function panic(boom: string, baa: string): Promise<HTMLCanvasElement> {
+  const out = await drawn(fuga, 64);
   const c = out.getContext('2d')!;
-  bolt(c, 150, 130, 1.25);
-  word(c, boom, 330, 105, 76, '#ffd23f', -0.08);
-  word(c, baa, 860, 130, 58, '#fff', 0.1);
+  bolt(c, 70, 84, 0.75);
+  word(c, boom, 235, 84, 66, TAG, -0.05);
+  word(c, baa, 790, 76, 52, '#fff', 0.05);
   return out;
 }
 
-/** Scena disegnata con l'IA (vedi README): qui si aggiungono solo i comandi. Il quarto in basso lo copre la didascalia. */
-async function drawn(url: string): Promise<HTMLCanvasElement> {
+/** Scena disegnata con l'IA (vedi README): qui si aggiungono solo i comandi. Il quarto in basso lo copre la didascalia. `down` abbassa la scena allungando il cielo. */
+async function drawn(url: string, down = 0): Promise<HTMLCanvasElement> {
   const img = new Image();
   img.src = url;
   await img.decode();
   const out = document.createElement('canvas');
   out.width = W;
   out.height = H;
-  out.getContext('2d')!.drawImage(img, 0, 0, W, H);
+  const c = out.getContext('2d')!;
+  if (down) c.drawImage(img, 0, 0, img.width, 1, 0, 0, W, down);
+  c.drawImage(img, 0, down, W, H);
   return out;
 }
 
@@ -283,30 +249,6 @@ function mouse(c: Ctx, x: number, y: number, click: boolean): void {
     c.lineTo(x, y - 22);
   });
   ink(c, '#cbb99a', 7, () => c.roundRect(x - 15, y - 96, 30, 54, 15), true);
-}
-
-/** Vince chi resta in piedi. Niente numeri: li ha fatti togliere Umberto. */
-function win(): HTMLCanvasElement {
-  const out = render({
-    sheep: [
-      { x: -1.3, z: 0, yaw: 0.15, spy: true, dance: UP },
-      { x: 1.75, z: 0.6, yaw: -0.7, spy: true, alive: false },
-      { x: -3.6, z: -2.4, yaw: 0.6, grazing: true }, { x: 3.4, z: -2.6, yaw: -0.6 },
-    ],
-    cam: [0, 1.5, 7], look: [0, 0.72, 0], fov: 33,
-    extra: [cup(-1.3, 1.92, 0.3)],
-  });
-  const c = out.getContext('2d')!;
-  const colors = [ORANGE, '#ffd23f', RED, '#6fa83c', '#3fa9ff', '#c86ad6'];
-  for (let i = 0; i < 26; i++) {
-    c.save();
-    c.translate((i * 397) % 700, (i * 151) % 290);
-    c.rotate(i);
-    c.fillStyle = colors[i % colors.length];
-    c.fillRect(-9, -5, 18, 10);
-    c.restore();
-  }
-  return out;
 }
 
 const SCENES: Record<string, () => HTMLCanvasElement | Promise<HTMLCanvasElement>> = {
@@ -400,19 +342,14 @@ const SCENES: Record<string, () => HTMLCanvasElement | Promise<HTMLCanvasElement
   },
   '6-panico': () => panic('BUUM!', 'BEEE!'),
   '6-panico-en': () => panic('BOOM!', 'BAAA!'),
-  '7-vinci': win,
-  '8-punti': () => {
-    const out = render({
-      sheep: [
-        { x: -1.6, z: 0, yaw: 1.05, spy: true, headYaw: -0.5 }, { x: 1.6, z: 0, yaw: 1.05, headYaw: -0.5, bleatUntil: NOW + 1 },
-        { x: 0.1, z: -4, yaw: 0.3, grazing: true, headPitch: -1 }, { x: -4.4, z: -4, yaw: 0.8 }, { x: 4.4, z: -4, yaw: -0.7 },
-      ],
-      cam: [0, 1.5, 7], look: [0, 0.82, 0], fov: 31,
-    });
+  // Niente numeri: li ha fatti togliere Umberto.
+  '7-vinci': () => drawn(vinci),
+  '8-punti': async () => {
+    const out = await drawn(punti);
     const c = out.getContext('2d')!;
-    for (const x of [265, 895]) crosshair(c, x, 385, 78);
-    word(c, '+3', 325, 120, 150, '#8fe04a', -0.06);
-    word(c, '−1', 955, 120, 150, '#ff6a4d', 0.06);
+    crosshair(c, 490, 385, 66);
+    word(c, '+3', 130, 290, 130, '#8fe04a', -0.06);
+    word(c, '−1', 1155, 290, 130, '#ff6a4d', 0.06);
     return out;
   },
   // Sfondo della schermata «Ruota il telefono», in verticale: in alto resta il cielo per la scritta e il telefono.
