@@ -168,6 +168,7 @@ export function playDamage(sfx: Sfx, renderer: GameRenderer, world: World, e: Ex
 /** Tonfo di un atterraggio, con un po' di lana se la pecora rotola. */
 export function playLanding(sfx: Sfx, renderer: GameRenderer, x: number, z: number, roll: boolean): void {
   sfx.land(x, z, roll);
+  renderer.thud(x, z, roll ? 0.9 : 0.6);
   if (roll) renderer.fx.woolPuff(x, z, 5, 0.25, 0.4);
 }
 

@@ -5,6 +5,7 @@ import { DOG_ID, DOG_SHAPE } from '../sim/dog';
 import { shotOrigin, traceShot, type ShotOrigin } from '../sim/shot';
 import type { SimEvent } from '../sim/types';
 import type { World } from '../sim/world';
+import { chip, embers, explosion, groundWave, splash, tufts } from './blasts';
 import { CameraRig } from './cameraRig';
 import { buildEnvironment, type Environment } from './environment';
 import { DogRenderer } from './dogRenderer';
@@ -26,6 +27,11 @@ const DUST = 0xdcc496;
 const SMOKE = 0x5a5550;
 /** Per quanto fuma una pecora fulminata (s). */
 const EMBER_TIME = 6;
+const WOOD_DUST = 0xc9a273;
+const HAY_DUST = 0xe6cd7c;
+const EARTH = 0x9a7a54;
+const WOOL = 0xfbf6ea;
+const FUR = 0x4a4650;
 
 /** La linea che passa per il mirino e chi verrebbe colpito sparando adesso. */
 export interface AimProbe {
@@ -93,6 +99,7 @@ export class GameRenderer {
       const n = Math.round(Math.hypot(x2 - x, z2 - z) / 1.2) + 1;
       for (let i = 0; i <= n; i++) this.fx.burst(lerp(x, x2, i / n), 0.8, lerp(z, z2, i / n), 6, LEAVES, 1.1);
       this.fx.woolPuff(x2, z2, 8, 0.4, 0.9, DUST);
+      groundWave(this.fx.particles, x2, z2, 1.4 * scale, DUST, 14);
       this.rig.addShake(0.05 * scale);
     };
     this.resize();
@@ -127,6 +134,9 @@ export class GameRenderer {
     const power = gone ? 1.3 : 0.8;
     const fx = this.fx;
     const sparks = (n: number) => fx.sparks(e.x, e.y, e.z, n, e.dx, e.dz);
+    const at = { x: e.x - e.dx * 0.15, y: e.y, z: e.z - e.dz * 0.15 };
+    chip(fx.particles, at, e.dx, e.dz, p.kind === 'bale' ? HAY_DUST : p.kind === 'tractor' ? SMOKE : WOOD_DUST);
+    if (gone && p.box) groundWave(fx.particles, cx, cz, 1.8, p.kind === 'bale' ? HAY_DUST : DUST, 16);
     switch (p.kind) {
       case 'bale':
         fx.burst(cx, 0.9, cz, n, HAY, power, e.dx, e.dz);
@@ -141,6 +151,7 @@ export class GameRenderer {
         fx.burst(cx, 1, cz, n, { colors: [liveryColor(breakables.nth(p)), 0x33312f, 0x8c8c8c], size: [0.35, 0.05, 0.25] }, power * 1.1, e.dx, e.dz);
         fx.woolPuff(cx, cz, gone ? 18 : 5, 1.2, power * 0.8, SMOKE);
         sparks(gone ? 60 : 34);
+        if (gone) explosion(fx.particles, cx, cz);
         break;
       case 'tree':
         fx.burst(e.x - e.dx * 0.1, e.y, e.z - e.dz * 0.1, n, WOOD, power, e.dx, e.dz);
@@ -154,16 +165,32 @@ export class GameRenderer {
 
   /** Uno sparo: contraccolpo di chi spara e segno dove il colpo è arrivato. `own`: è di chi gioca. */
   shot(e: Extract<SimEvent, { type: 'shot' }>, own: boolean): void {
-    this.fx.shot(e.x, e.z, e.tx, e.ty, e.tz, !own);
+    this.fx.shot(e.x, e.z, e.tx, e.ty, e.tz, own, this.sheep.muzzle(e.id));
     this.sheep.recoil(e.id);
     if (own) this.rig.recoil(0.4);
-    if (e.hitId !== null) return;
+    const { particles } = this.fx;
     const d = Math.hypot(e.tx - e.x, e.tz - e.z) || 1;
     const dx = (e.tx - e.x) / d;
     const dz = (e.tz - e.z) / d;
-    if (e.ty < 0.08) this.fx.burst(e.tx, 0.1, e.tz, 9, SOIL, 0.8, dx * 0.5, dz * 0.5);
+    const at = { x: e.tx - dx * 0.1, y: Math.max(0.1, e.ty), z: e.tz - dz * 0.1 };
+    if (e.hitId !== null) {
+      tufts(particles, at, dx, dz, e.hitId === DOG_ID ? FUR : WOOL);
+      return;
+    }
+    const { trough } = this.world;
+    const wet = e.tx > trough.minX - 0.1 && e.tx < trough.maxX + 0.1 && e.tz > trough.minZ - 0.1 && e.tz < trough.maxZ + 0.1;
+    if (wet) splash(particles, { ...at, y: Math.max(at.y, trough.height) });
+    if (e.ty < 0.08) {
+      this.fx.burst(e.tx, 0.1, e.tz, 9, SOIL, 0.8, dx * 0.5, dz * 0.5);
+      chip(particles, at, dx, dz, EARTH);
+    }
     // Muro del fienile o abbeveratoio: non si rompono, ma il colpo si vede. In cielo non c'è niente da colpire.
     else if (d < this.cfg.agent.range - 3) this.fx.sparks(e.tx, e.ty, e.tz, 14, dx, dz);
+  }
+
+  /** Tonfo di chi atterra o cade: un cerchio di polvere. */
+  thud(x: number, z: number, radius: number): void {
+    groundWave(this.fx.particles, x, z, radius, DUST, 10);
   }
 
   /** Chi è stato colpito da `by` vola nella direzione dello sparo, senza uscire dal recinto né entrare negli oggetti. */
@@ -187,11 +214,15 @@ export class GameRenderer {
     for (const e of this.embers) {
       e.left -= 0.35;
       this.fx.smoke(e.x, e.z, SMOKE, 0.35);
+      embers(this.fx.particles, e.x, 0.6, e.z, 2);
     }
     this.embers = this.embers.filter((e) => e.left > 0);
     for (const p of this.world.props) {
       if (p.kind !== 'tractor' || this.world.stage(p) < 2) continue;
-      this.fx.smoke((p.box!.minX + p.box!.maxX) / 2, (p.box!.minZ + p.box!.maxZ) / 2, SMOKE);
+      const x = (p.box!.minX + p.box!.maxX) / 2;
+      const z = (p.box!.minZ + p.box!.maxZ) / 2;
+      this.fx.smoke(x, z, SMOKE);
+      embers(this.fx.particles, x, 0.8, z, 2, 0.8);
     }
   }
 

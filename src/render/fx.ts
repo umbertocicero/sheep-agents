@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { MUZZLE } from '../sim/world';
+import { muzzle, strike, trail, type Spot } from './blasts';
 import { flatMat, paint } from './geometry';
+import { Particles } from './particles';
 
 interface Puff {
   x: number;
@@ -49,7 +51,6 @@ interface Spark {
 
 interface Tracer {
   line: THREE.Line;
-  flash: THREE.Mesh;
   /** Lampo dove il colpo è arrivato. */
   impact: THREE.Mesh;
   t: number;
@@ -64,6 +65,8 @@ const BOLT_LIFE = 0.45;
 
 export class Fx {
   readonly group = new THREE.Group();
+  /** Bagliori, faville, nuvolette: le ricette sono in `blasts.ts`. */
+  readonly particles = new Particles();
   private readonly puffMesh: THREE.InstancedMesh;
   private readonly puffs: Puff[] = [];
   private readonly max = 160;
@@ -105,7 +108,7 @@ export class Fx {
     this.sparkMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.sparkMesh.count = 0;
     this.sparkMesh.setColorAt(0, this.c);
-    this.group.add(this.puffMesh, this.shardMesh, this.sparkMesh);
+    this.group.add(this.puffMesh, this.shardMesh, this.sparkMesh, this.particles.mesh);
   }
 
   /** Toglie tutto ciò che vola: si cambia scena. */
@@ -113,6 +116,7 @@ export class Fx {
     this.puffs.length = this.shards.length = this.sparkList.length = 0;
     for (const t of this.tracers) t.t = 9;
     for (const b of this.bolts) b.t = 9;
+    this.particles.clear();
     this.update(0);
   }
 
@@ -229,40 +233,34 @@ export class Fx {
     });
   }
 
-  /** `smoke`: resta un po' di fumo dove è partito il colpo. Non per i propri: coprirebbe la mira. */
-  shot(x: number, z: number, tx: number, ty: number, tz: number, smoke = false): void {
+  /**
+   * Sparo da (x,z) a (tx,ty,tz): vampata e scia. `gun`: dov'è la volata, se si vede.
+   * `own`: il proprio colpo, più leggero per non coprire la mira.
+   */
+  shot(x: number, z: number, tx: number, ty: number, tz: number, own: boolean, gun: Spot | null): void {
     const dx = tx - x;
     const dz = tz - z;
     const d = Math.hypot(dx, dz) || 1;
-    // Volata: davanti alla pecora, dal lato della zampa destra.
+    // Se la pistola non è disegnata: davanti alla pecora, dal lato della zampa destra.
     const ahead = Math.min(1.4, d * 0.6);
-    const mx = x + (dx / d) * ahead - (dz / d) * 0.4;
-    const mz = z + (dz / d) * ahead + (dx / d) * 0.4;
-    const my = MUZZLE + ((ty - MUZZLE) * ahead) / d;
-    const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(mx, my, mz), new THREE.Vector3(tx, Math.max(0.03, ty), tz)]);
+    const from = gun ?? {
+      x: x + (dx / d) * ahead - (dz / d) * 0.4,
+      y: MUZZLE + ((ty - MUZZLE) * ahead) / d,
+      z: z + (dz / d) * ahead + (dx / d) * 0.4,
+    };
+    const to = { x: tx, y: Math.max(0.03, ty), z: tz };
+    const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(from.x, from.y, from.z), new THREE.Vector3(to.x, to.y, to.z)]);
     const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xfff3a0, transparent: true, opacity: 1 }));
-    const flash = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(0.35, 0),
-      new THREE.MeshBasicMaterial({ color: 0xffd24a, transparent: true, opacity: 1 }),
-    );
-    flash.position.set(mx, my, mz);
+    // Il punto d'arrivo resta visibile anche da lontano: è così che si corregge la mira.
     const impact = new THREE.Mesh(
       new THREE.IcosahedronGeometry(0.07 + d * 0.012, 0),
       new THREE.MeshBasicMaterial({ color: 0xfff3a0, transparent: true, opacity: 1, fog: false }),
     );
-    impact.position.set(tx, Math.max(0.03, ty), tz);
-    this.group.add(line, flash, impact);
-    this.tracers.push({ line, flash, impact, t: 0 });
-    if (!smoke) return;
-    for (let i = 0; i < 6; i++) {
-      if (this.puffs.length >= this.max) this.puffs.shift();
-      const drift = () => (Math.random() - 0.5) * 0.7;
-      this.puffs.push({
-        x: mx + drift() * 0.4, y: my + drift() * 0.3, z: mz + drift() * 0.4,
-        vx: (dx / d) * 0.8 + drift(), vy: 0.5 + Math.random() * 0.7, vz: (dz / d) * 0.8 + drift(),
-        t: 0, life: 1.2 + Math.random() * 0.7, size: 1.5 + Math.random() * 1.1, color: 0xf3efe6, gravity: 0,
-      });
-    }
+    impact.position.set(to.x, to.y, to.z);
+    this.group.add(line, impact);
+    this.tracers.push({ line, impact, t: 0 });
+    muzzle(this.particles, from, to, own);
+    trail(this.particles, from, to, own);
   }
 
   /** Fulmine a zigzag dal cielo a terra, con un ramo e un alone azzurro. */
@@ -287,6 +285,7 @@ export class Fx {
     };
     layer(0.6, 0x9fc4ff, 0.4);
     layer(0.2, 0xffffff, 1);
+    strike(this.particles, x, z, path);
   }
 
   private updateBolts(dt: number): void {
@@ -304,6 +303,7 @@ export class Fx {
   }
 
   update(dt: number): void {
+    this.particles.update(dt);
     this.updateBolts(dt);
     for (let i = this.puffs.length - 1; i >= 0; i--) {
       const p = this.puffs[i];
@@ -340,20 +340,15 @@ export class Fx {
       const t = this.tracers[i];
       t.t += dt;
       const lm = t.line.material as THREE.LineBasicMaterial;
-      const fm = t.flash.material as THREE.MeshBasicMaterial;
       lm.opacity = Math.max(0, 1 - t.t / 0.35);
-      fm.opacity = Math.max(0, 1 - t.t / 0.12);
-      t.flash.scale.setScalar(1 + t.t * 6);
       const im = t.impact.material as THREE.MeshBasicMaterial;
       im.opacity = lm.opacity;
       if (t.t > 0.4) {
-        this.group.remove(t.line, t.flash, t.impact);
+        this.group.remove(t.line, t.impact);
         t.impact.geometry.dispose();
         im.dispose();
         t.line.geometry.dispose();
         lm.dispose();
-        t.flash.geometry.dispose();
-        fm.dispose();
         this.tracers.splice(i, 1);
       }
     }
