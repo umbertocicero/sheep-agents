@@ -309,6 +309,7 @@ export class Match {
     const ear = this.spectator.active ? this.spectator : p;
     this.sfx.setListener(ear.x, ear.z, this.renderer.rig.yaw);
     this.hints.tick(this.paused ? 0 : dt, ear.x, ear.z, this.renderer.rig.yaw);
+    this.renderer.sheep.shots = this.hints.shots();
     this.flock.tick(dt, this.sim.sheep, this.playing ? p : null, this.renderer.camera);
     this.sfx.tick(this.wall);
     this.sfx.dances(this.sim.sheep);
