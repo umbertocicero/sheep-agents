@@ -44,12 +44,14 @@ describe('partite simulate', () => {
     for (const player of ['imita', 'fermo'] as const) {
       const m = new LabMatch({ seed: 9, difficulty: 'easy', player });
       const p = m.sim.player!;
-      const start = { x: p.x, z: p.z };
-      while (!m.done && p.alive && m.sim.time < 60) m.step();
+      let walked = 0;
+      while (!m.done && p.alive && m.sim.time < 60) {
+        m.step();
+        walked = Math.max(walked, Math.hypot(p.dvx, p.dvz));
+      }
       expect(p.agent!.shotsFired).toBe(0);
-      const moved = Math.hypot(p.x - start.x, p.z - start.z);
-      // Le altre possono spingerlo un po'.
-      if (player === 'fermo') expect(moved).toBeLessThan(4);
+      // Le altre possono spingerlo, anche di qualche metro: conta che non cammini da sé.
+      if (player === 'fermo') expect(walked).toBe(0);
     }
   }, 60_000);
 

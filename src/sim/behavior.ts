@@ -26,6 +26,9 @@ export interface CalmOptions {
   wanderOffChance: number;
 }
 
+/** Quanti posti guarda prima di scegliere dove andare, uscendo dalla calca. */
+const ROOM_TRIES = 12;
+
 /** Da quanto lontano punta dritta all'acqua (m). */
 const DRINK_RUNUP = 1.4;
 
@@ -56,6 +59,8 @@ export class CalmBrain {
   /** Quanto si è avvicinata alla meta, e quando: se è bloccata lascia perdere. */
   private bestDist = Infinity;
   private progressAt = 0;
+  /** Da quando è nella calca; null se ha spazio. */
+  private crowdedSince: number | null = null;
 
   constructor(private readonly rng: Rng, private readonly cfg: Config) {}
 
@@ -64,6 +69,7 @@ export class CalmBrain {
     this.until = now + this.rng.range(this.cfg.behavior.idleMin, this.cfg.behavior.idleMax);
     this.drinkStep = 'go';
     this.lookUntil = 0;
+    this.crowdedSince = null;
   }
 
   /** Forza uno stato (usato dai bot per correggersi). */
@@ -89,6 +95,7 @@ export class CalmBrain {
     let sepX = 0;
     let sepZ = 0;
     let nearest = Infinity;
+    let close = 0;
     let gx = 0;
     let gz = 0;
     for (const nb of neighbors) {
@@ -99,6 +106,7 @@ export class CalmBrain {
       gx += nb.x;
       gz += nb.z;
       if (d < nearest) nearest = d;
+      if (d < b.crowdRadius) close++;
       if (d < f.neighborRadius) {
         cx += nb.x;
         cz += nb.z;
@@ -120,18 +128,21 @@ export class CalmBrain {
     }
     const total = neighbors.length;
     let bleat = false;
+    if (close < b.crowdCount) this.crowdedSince = null;
+    else this.crowdedSince ??= now;
 
     if (now >= this.until) {
       const isolated = nearest > f.isolationDistance;
+      const room = this.crowdedSince !== null && this.rng.chance((now - this.crowdedSince) / b.crowdPatience) ? this.findRoom(self, neighbors, world) : null;
       let next: CalmState;
       const r = this.rng.next() * (b.weightGraze + b.weightIdle + b.weightWalk);
-      if (isolated && total > 0) next = 'walk';
+      if (room || (isolated && total > 0)) next = 'walk';
       else if (r < b.weightGraze) next = 'graze';
       else if (r < b.weightGraze + b.weightIdle) next = 'idle';
       else next = 'walk';
 
       const nearTrough = world.troughSpots.some((s) => Math.hypot(s.x - self.x, s.z - self.z) < b.drinkRange);
-      if (!isolated && nearTrough && this.rng.chance(b.drinkChance) && this.pickSpot(neighbors, world)) next = 'drink';
+      if (!room && !isolated && nearTrough && this.rng.chance(b.drinkChance) && this.pickSpot(neighbors, world)) next = 'drink';
 
       if (next !== this.state && this.rng.chance(b.bleatOnChange)) bleat = true;
       this.state = next;
@@ -151,6 +162,9 @@ export class CalmBrain {
         this.rest = { from: now + b.drinkLeg, until: 0 };
         this.retries = 2;
         this.speedF = this.rng.range(b.walkSpeedMin, b.walkSpeedMax);
+      } else if (room) {
+        this.speedF = this.rng.range(b.walkSpeedMin, b.walkSpeedMax);
+        this.walkTo(now, self, room);
       } else {
         this.chooseWalk(now, self, isolated && total > 0, n > 0 ? cx : gx / Math.max(1, total), n > 0 ? cz : gz / Math.max(1, total), n > 0 || total > 0, world, opts);
       }
@@ -286,7 +300,30 @@ export class CalmBrain {
         tz = (tz + cz) / 2;
       }
     }
-    const c = world.clampInside(tx, tz, 1.5);
+    this.walkTo(now, self, world.clampInside(tx, tz, 1.5));
+  }
+
+  /** Il posto più vicino con un po' di spazio attorno, senza finire isolata. Null se non ne vede. */
+  private findRoom(self: Vec2, neighbors: readonly NeighborLike[], world: World): Vec2 | null {
+    const b = this.cfg.behavior;
+    let best: Vec2 | null = null;
+    let bestDist = Infinity;
+    for (let i = 0; i < ROOM_TRIES; i++) {
+      const ang = this.rng.range(0, Math.PI * 2);
+      const dist = this.rng.range(b.walkDistMin, b.walkDistMax);
+      const p = world.clampInside(self.x + Math.sin(ang) * dist, self.z + Math.cos(ang) * dist, 1.5);
+      const walked = Math.hypot(p.x - self.x, p.z - self.z);
+      if (walked >= bestDist || world.resolveCircle({ ...p }, world.sheepRadius)) continue;
+      let nearest = Infinity;
+      for (const o of neighbors) nearest = Math.min(nearest, Math.hypot(o.x - p.x, o.z - p.z));
+      if (nearest < b.roomMin || nearest > b.roomMax) continue;
+      best = p;
+      bestDist = walked;
+    }
+    return best;
+  }
+
+  private walkTo(now: number, self: Vec2, c: Vec2): void {
     this.tx = c.x;
     this.tz = c.z;
     const travel = Math.hypot(this.tx - self.x, this.tz - self.z) / Math.max(0.3, this.cfg.flock.walkSpeed * this.speedF);

@@ -84,3 +84,19 @@ describe('recinto unico', () => {
     }
   });
 });
+
+describe('dopo la calca', () => {
+  it('passato lo spavento le pecore si distanziano da sole, senza isolarsi', () => {
+    const sim = new Simulation({ seed: 11, config: cloneConfig(), mode: flockOnly, scheduledEvents: false });
+    const near = (d: number) => sim.sheep.map((s) => sim.sheep.filter((o) => o !== s && Math.hypot(o.x - s.x, o.z - s.z) < d).length);
+    const crowded = () => near(2.5).filter((n) => n >= 5).length;
+    sim.triggerPanic('bark');
+    do sim.step([]);
+    while (sim.sheep.some((s) => s.inPanic) || sim.time < sim.panic!.end);
+    const before = crowded();
+    expect(before).toBeGreaterThan(25);
+    for (let i = 0; i < 30 * 30; i++) sim.step([]);
+    expect(crowded()).toBeLessThan(before / 2);
+    expect(near(6).filter((n) => n === 0).length).toBeLessThanOrEqual(2);
+  });
+});
