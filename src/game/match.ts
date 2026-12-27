@@ -300,6 +300,7 @@ export class Match {
     }
 
     this.renderer.stormy = this.storming;
+    this.sfx.rain(this.storming && !this.skipping);
     const still = this.paused || this.finished;
     const alpha = still ? 1 : clamp(this.acc / this.sim.dt, 0, 1);
     const aimingVisual = !!p.agent && p.agent.aimT > 0 && p.alive;

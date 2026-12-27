@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import type { World } from '../sim/world';
 import { merge } from './geometry';
+import { MIRRORED, wetGround } from './rain';
 import { blotch, tint } from './soft';
+import { SUNSET } from './sunShadow';
 
 /** Quanti metri copre una ripetizione dei fili d'erba dipinti, e quanto prato copre la mappa delle ombre. */
 const TILE = 4.5;
@@ -35,12 +37,12 @@ function blades(R: () => number): THREE.DataTexture {
   }, true);
 }
 
-function texture(w: number, h: number, fn: (i: number) => [number, number, number], repeat: boolean): THREE.DataTexture {
+function texture(w: number, h: number, fn: (i: number) => [number, number, number, number?], repeat: boolean): THREE.DataTexture {
   const data = new Uint8Array(w * h * 4);
   for (let i = 0; i < w * h; i++) {
     const c = fn(i);
-    for (let k = 0; k < 3; k++) data[i * 4 + k] = Math.max(0, Math.min(255, Math.round(c[k])));
-    data[i * 4 + 3] = 255;
+    for (let k = 0; k < 3; k++) data[i * 4 + k] = Math.max(0, Math.min(255, Math.round(c[k]!)));
+    data[i * 4 + 3] = c[3] ?? 255;
   }
   const t = new THREE.DataTexture(data, w, h);
   t.wrapS = t.wrapT = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
@@ -58,6 +60,7 @@ const EARTH = [1.12, 0.5, 1.15];
 /**
  * Ciò che cambia da un punto all'altro del pascolo: terra calpestata davanti a fienile e abbeveratoio,
  * erba più scura attorno agli oggetti, macchie appena accennate. 128 vale «prato com'è».
+ * Il quarto canale è la conca: dove è più alto, con la pioggia l'acqua si raccoglie prima.
  */
 function wear(world: World): THREE.DataTexture {
   const W = world.halfW + MARGIN;
@@ -90,9 +93,58 @@ function wear(world: World): THREE.DataTexture {
     }
     // Fuori dal pascolo tutto sfuma nel prato com'è: il bordo della mappa si ripete all'infinito.
     const edge = 1 - THREE.MathUtils.smoothstep(Math.max(Math.abs(x) - world.halfW, Math.abs(z) - world.halfD), 0.5, MARGIN - 1);
-    return EARTH.map((e) => 128 * (1 + ((1 + spots) * shade * (1 + (e - 1) * earth * 0.85) - 1) * edge)) as [number, number, number];
+    const ground = EARTH.map((e) => 128 * (1 + ((1 + spots) * shade * (1 + (e - 1) * earth * 0.85) - 1) * edge)) as [number, number, number];
+    const hollow = 0.42 + blotch(x * 0.52 + 4, 5, z * 0.6) * 0.42 + blotch(x * 1.7, 7, z * 1.9) * 0.13 + blotch(x * 4.6, 1, z * 5) * 0.035 + earth * 0.12;
+    return [...ground, Math.round(255 * THREE.MathUtils.clamp(hollow * edge, 0, 1))] as [number, number, number, number];
   }, false);
 }
+
+/**
+ * Prato bagnato: si scurisce e nelle conche si aprono pozze che riflettono cielo, lampi e pecore vicine,
+ * increspate dalle gocce. Niente seconda ripresa della scena, troppo per un telefono: ogni punto d'acqua
+ * calcola cosa vedrebbe nello specchio. Le pecore sono tutte uguali, anche riflesse.
+ */
+const PUDDLES = /* glsl */ `
+uniform float uRainTime;
+uniform float uRain;
+uniform float uWet;
+uniform float uFlash;
+uniform vec4 uMirrored[${MIRRORED}];
+
+/** Cerchi di una goccia per casella, ogni volta in un punto diverso: inclinazione dell'acqua. */
+vec2 rings(vec2 p, float beat) {
+  vec2 cell = floor(p);
+  float h = fract(sin(dot(cell, vec2(12.99, 78.23))) * 437.58);
+  float t = beat + h;
+  float n = floor(t);
+  vec2 spot = 0.3 + 0.4 * fract(vec2(h * 7.3, h * 13.7) + n * vec2(0.618, 0.755));
+  vec2 d = p - cell - spot;
+  float r = length(d) + 0.001;
+  float k = fract(t);
+  float ring = (r - k * 0.3) * 26.0;
+  return d / r * sin(ring) * exp(-ring * ring * 0.16) * (1.0 - k);
+}
+
+vec3 mirrored(vec3 at, vec3 ray) {
+  // Cielo di temporale: chiaro all'orizzonte, con l'ultima luce del tramonto, più scuro in alto.
+  vec3 sky = mix(vec3(0.33, 0.38, 0.43), vec3(0.11, 0.16, 0.24), smoothstep(0.0, 0.75, ray.y));
+  float west = max(0.0, dot(normalize(ray.xz), vec2(${SUNSET.x.toFixed(3)}, ${SUNSET.z.toFixed(3)})));
+  sky += vec3(0.26, 0.13, 0.04) * west * west * west * (1.0 - smoothstep(0.05, 0.6, ray.y));
+  sky += vec3(0.45, 0.5, 0.62) * uFlash;
+  // Alberi e colline tutto attorno, a onde: da lontano le pozze restano più scure delle pecore.
+  float side = atan(ray.x, ray.z);
+  float trees = 0.13 + 0.05 * sin(side * 9.0) + 0.035 * sin(side * 23.0 + 1.0);
+  sky = mix(vec3(0.05, 0.085, 0.05) * (1.0 + uFlash * 2.0), sky, smoothstep(trees - 0.03, trees + 0.05, ray.y));
+  for (int i = 0; i < ${MIRRORED}; i++) {
+    vec3 to = uMirrored[i].xyz - at;
+    float along = dot(to, ray);
+    vec3 off = to - ray * along;
+    float body = smoothstep(0.62, 0.42, length(off * vec3(1.0, 1.15, 1.0))) * step(0.0, along) * uMirrored[i].w;
+    // Nello specchio si vede la pancia, in ombra.
+    sky = mix(sky, vec3(0.62, 0.6, 0.6) * (0.75 - off.y * 0.5 + uFlash), body * 0.85);
+  }
+  return sky;
+}`;
 
 /** Materiale del prato: colore dei vertici per i fili dipinti e per le zone calpestate. */
 export function meadowMaterial(world: World, R: () => number): THREE.MeshLambertMaterial {
@@ -103,15 +155,36 @@ export function meadowMaterial(world: World, R: () => number): THREE.MeshLambert
   };
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms);
+    Object.assign(shader.uniforms, uniforms, wetGround);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vField;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvField = position.xz;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vField;\nuniform sampler2D uBlades;\nuniform sampler2D uWear;\nuniform vec2 uField;')
+      .replace('#include <common>', '#include <common>\nvarying vec2 vField;\nuniform sampler2D uBlades;\nuniform sampler2D uWear;\nuniform vec2 uField;\n' + PUDDLES)
       .replace('#include <color_fragment>', `#include <color_fragment>
         diffuseColor.rgb *= texture2D(uBlades, vField / ${TILE.toFixed(1)}).rgb * 2.0;
-        diffuseColor.rgb *= texture2D(uWear, vField / uField * 0.5 + 0.5).rgb * 2.0;`);
+        vec4 worn = texture2D(uWear, vField / uField * 0.5 + 0.5);
+        diffuseColor.rgb *= worn.rgb * 2.0;
+        // L'acqua sale dal fondo delle conche; attorno la terra è già zuppa.
+        float level = mix(1.02, 0.66, uWet);
+        float pool = uWet > 0.0 ? smoothstep(level, level + 0.045, worn.a) : 0.0;
+        diffuseColor.rgb *= mix(1.0, mix(0.8, 0.5, smoothstep(level - 0.14, level + 0.02, worn.a)), uWet);`)
+      .replace('#include <opaque_fragment>', `
+        if (pool > 0.0) {
+          vec3 at = vec3(vField.x, 0.0, vField.y);
+          vec3 eye = at - cameraPosition;
+          float far = length(eye);
+          eye /= far;
+          vec2 tilt = vec2(sin(vField.x * 5.0 + uRainTime * 2.1), sin(vField.y * 6.0 - uRainTime * 1.7)) * 0.012;
+          // Da lontano i cerchi sarebbero più piccoli di un punto: sfarfallerebbero.
+          float calm = 1.0 - smoothstep(9.0, 20.0, far);
+          if (calm > 0.0) tilt += (rings(vField * 2.3, uRainTime * 1.5) + rings(vField * 3.1 + 17.3, uRainTime * 1.9)) * 0.16 * uRain * calm;
+          vec3 ray = reflect(eye, normalize(vec3(tilt.x, 1.0, tilt.y)));
+          ray.y = abs(ray.y);
+          float gloss = mix(0.45, 0.95, pow(1.0 - min(1.0, -eye.y), 2.0));
+          outgoingLight = mix(outgoingLight, mirrored(at, ray), pool * gloss);
+        }
+        #include <opaque_fragment>`);
   };
   return material;
 }

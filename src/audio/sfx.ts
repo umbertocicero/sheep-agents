@@ -20,6 +20,7 @@ const STEP_WALK = 0.14;
 const STEP_RUN = 0.16;
 const STEP_OWN = 0.5;
 const STEP_SECONDS = 0.13;
+const RAIN_GAIN = 0.022;
 /** Posti in 3D per i passi: gli altri restano a spari, belati e abbai. */
 const STEP_ROOM = 8;
 /** Entro questa distanza la musica si fa da parte per quella di chi balla. */
@@ -36,6 +37,7 @@ export class Sfx {
   private noise: AudioBuffer | null = null;
   private brown: AudioBuffer | null = null;
   private ambient: AudioBufferSourceNode | null = null;
+  private shower: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
   private volume = 0.8;
   private readonly listener = { x: 0, z: 0 };
   private spatial: Spatial | null = null;
@@ -651,8 +653,36 @@ export class Sfx {
     this.ambient = src;
   }
 
+  /** Scroscio leggero del temporale: sotto passi e belati, che servono a giocare. */
+  rain(on: boolean): void {
+    if (!this.ctx || on === (this.shower !== null)) return;
+    const { ctx } = this;
+    const t = ctx.currentTime;
+    if (this.shower) {
+      const { src, gain } = this.shower;
+      gain.gain.setTargetAtTime(0, t, 0.3);
+      src.stop(t + 1.5);
+      this.shower = null;
+      return;
+    }
+    const src = this.noiseSrc();
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 900;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 5200;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(RAIN_GAIN, t + 4);
+    src.connect(hp).connect(lp).connect(gain).connect(this.master!);
+    src.start();
+    this.shower = { src, gain };
+  }
+
   stopAmbient(): void {
     this.music.calm();
+    this.rain(false);
     if (this.ambient) {
       this.ambient.stop();
       this.ambient = null;
@@ -662,7 +692,8 @@ export class Sfx {
   tick(now: number): void {
     this.music.tick();
     if (!this.ctx || !this.ambient) return;
-    if (now < this.nextBird) return;
+    // Con la pioggia gli uccellini tacciono.
+    if (now < this.nextBird || this.shower) return;
     this.nextBird = now + 4 + Math.random() * 9;
     const out = this.out(null, null, 0.05);
     if (!out) return;
