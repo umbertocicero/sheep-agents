@@ -66,6 +66,11 @@ export class CameraRig {
 
   private snap = false;
 
+  /** Lo stacco è alla prossima inquadratura. */
+  get cutting(): boolean {
+    return this.snap;
+  }
+
   update(px: number, pz: number, aiming: boolean, colliders: THREE.Box3[], dt: number, distance?: number): void {
     const snap = this.snap;
     this.snap = false;
