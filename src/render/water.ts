@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Box } from '../sim/world';
-import { at, paint } from './geometry';
+import { at } from './geometry';
+import { box, ground, tint } from './soft';
 import { breezeTime } from './breeze';
 
 /** Superficie dell'acqua e bordo della vasca (m). */
@@ -23,14 +24,14 @@ export function troughGeometries(b: Box): THREE.BufferGeometry[] {
   const x = (b.minX + b.maxX) / 2;
   const z = (b.minZ + b.maxZ) / 2;
   const wood = 0x7a5a3a;
-  const out = [paint(at(new THREE.BoxGeometry(w, 0.4, d), x, 0.28, z), wood, 0.05, 40)];
+  const out = [tint(at(box(w, 0.4, d), x, 0.28, z), wood, 0.05, 40)];
   const h = b.height - 0.48;
   for (const s of [-1, 1]) {
-    out.push(paint(at(new THREE.BoxGeometry(w, h, WALL), x, 0.48 + h / 2, z + (s * (d - WALL)) / 2), 0x86643f, 0.05, 42));
-    out.push(paint(at(new THREE.BoxGeometry(WALL, h, d - WALL * 2), x + (s * (w - WALL)) / 2, 0.48 + h / 2, z), 0x86643f, 0.05, 43));
-    out.push(paint(at(new THREE.BoxGeometry(0.15, 0.3, d + 0.1), x + s * (w / 2 - 0.2), 0.12, z), 0x5c4128, 0, 41));
+    out.push(tint(at(box(w, h, WALL), x, 0.48 + h / 2, z + (s * (d - WALL)) / 2), 0x86643f, 0.05, 42));
+    out.push(tint(at(box(WALL, h, d - WALL * 2), x + (s * (w - WALL)) / 2, 0.48 + h / 2, z), 0x86643f, 0.05, 43));
+    out.push(tint(at(box(0.15, 0.3, d + 0.1), x + s * (w / 2 - 0.2), 0.12, z), 0x5c4128, 0, 41));
   }
-  return out;
+  return ground(out, 0.5);
 }
 
 /** Acqua dell'abbeveratoio: ondine continue e cerchi attorno al muso di chi beve. */

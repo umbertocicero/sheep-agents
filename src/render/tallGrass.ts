@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { inBreeze } from './breeze';
+import { bladeMaterial } from './meadow';
 
 /** Fascia d'erba alta fuori dal recinto (m): fitta fino a `FULL`, poi si dirada fino a `END`. */
 const CLEAR = 0.3;
@@ -48,11 +49,7 @@ export function tallGrass(ground: THREE.BufferGeometry, halfW: number, halfD: nu
       colors.push(new THREE.Color().fromBufferAttribute(col, i).multiplyScalar(0.94 + R() * 0.12));
     }
   }
-  const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  // Il retro di un filo prende la stessa luce del davanti, invece di quella dal basso.
-  material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;');
-  };
+  const material = bladeMaterial();
   inBreeze(material, 'grass');
   const geometry = tuft();
   const group = new THREE.Group();
