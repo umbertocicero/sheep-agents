@@ -16,20 +16,22 @@ function game(seed: number, scheduledEvents = false): Simulation {
 
 describe('abbeveratoio', () => {
   it('ogni tanto qualche pecora beve, col muso verso l’acqua e mai troppe insieme', () => {
-    const sim = game(3);
-    const drank = new Set<number>();
     const facing: number[] = [];
-    for (let i = 0; i < 30 * 120; i++) {
-      sim.step([]);
-      const now = sim.sheep.filter((s) => s.role === 'normal' && s.grazing && sim.world.troughSpots.some((p) => Math.hypot(p.x - s.x, p.z - s.z) < 0.25));
-      for (const s of now) {
-        if (!drank.has(s.id)) facing.push(Math.abs(s.yaw));
-        drank.add(s.id);
+    for (const seed of [1, 2, 3, 4]) {
+      const sim = game(seed);
+      const drank = new Set<number>();
+      for (let i = 0; i < 30 * 120; i++) {
+        sim.step([]);
+        const now = sim.sheep.filter((s) => s.role === 'normal' && s.grazing && sim.world.troughSpots.some((p) => Math.hypot(p.x - s.x, p.z - s.z) < 0.25));
+        for (const s of now) {
+          if (!drank.has(s.id)) facing.push(Math.abs(s.yaw));
+          drank.add(s.id);
+        }
+        expect(now.length).toBeLessThanOrEqual(sim.world.troughSpots.length);
       }
-      expect(now.length).toBeLessThanOrEqual(sim.world.troughSpots.length);
+      expect(drank.size).toBeGreaterThanOrEqual(2);
+      expect(drank.size).toBeLessThan(25);
     }
-    expect(drank.size).toBeGreaterThanOrEqual(2);
-    expect(drank.size).toBeLessThan(25);
     facing.sort((a, b) => a - b);
     expect(facing[facing.length >> 1]).toBeLessThan(0.5);
   });

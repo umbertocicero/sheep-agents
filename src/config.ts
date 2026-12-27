@@ -98,7 +98,7 @@ export const CONFIG = {
     headTurnRate: 5,
     headYawLimit: 1.9,
     neighborRadius: 12,
-    separationRadius: 1.4,
+    separationRadius: 1.7,
     separationWeight: 1.2,
     alignmentWeight: 0.35,
     isolationDistance: 5.5,
@@ -173,6 +173,13 @@ export const CONFIG = {
     bleatDuration: 1.2,
     /** Chi cammina e non avanza per questo tempo si ferma (s). */
     giveUpTime: 1.5,
+    /** Con almeno `crowdCount` pecore così vicine (m) è nella calca: più ci resta e più è probabile che se ne vada, sicuro dopo `crowdPatience` (s). */
+    crowdRadius: 2.5,
+    crowdCount: 3,
+    crowdPatience: 12,
+    /** Uscendo dalla calca cerca un posto con la vicina più prossima tra queste distanze (m): largo, ma non isolato. */
+    roomMin: 2.2,
+    roomMax: 4.2,
     drinkChance: 0.22,
     drinkRange: 16,
     drinkMin: 4,
