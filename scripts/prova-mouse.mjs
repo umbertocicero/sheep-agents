@@ -28,7 +28,7 @@ const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=sw
 async function tryLock(name, setup) {
   const page = await browser.newPage({ viewport: { width: 1000, height: 560 } });
   page.on('pageerror', (e) => check(false, `${name}: ${e.message}`));
-  await page.addInitScript(() => localStorage.setItem('sheep-agents-settings-v1', JSON.stringify({ tutorialSeen: true, low: true, seed: '42', difficulty: 'easy' })));
+  await page.addInitScript(() => localStorage.setItem('sheep-agents-settings-v1', JSON.stringify({ tutorialSeen: true, light: true, seed: '42', difficulty: 'easy' })));
   if (setup) await page.addInitScript(setup);
   const sight = (cls) => page.waitForFunction((c) => document.getElementById('crosshair').classList.contains(c), cls, { timeout: 10000 }).then(() => true, () => false);
   // Dopo un clic la pistola torna nascosta solo se il colpo è partito.
