@@ -4,14 +4,13 @@ import { BOT_NAMES } from '../game/botNames';
 import { tr } from '../i18n';
 import type { Input } from '../input/input';
 import type { GameRenderer } from '../render/renderer';
-import type { EndReason } from '../sim/types';
 import { RoomClient, createRoom, roomsAvailable } from './client';
 import { Countdown } from './countdown';
 import { OnlineMatch } from './onlineMatch';
 import { PLAYER_COLORS, PlayerStrip, sheepHead } from './playerHeads';
 import { CODE_RE, NET, botSeats, canStart, cleanName, type EndAgent, type ErrorCode, type RoomInfo, type ServerMessage } from './protocol';
 import { drawQr } from './qr';
-import { paintStandings, winReason } from './standings';
+import { paintStandings } from './standings';
 
 export interface OnlineDeps {
   renderer: GameRenderer;
@@ -219,7 +218,7 @@ export class OnlineUi {
         if (this.match) this.match.agents = new Map(m.agents.map((a) => [a.sheep, PLAYER_COLORS[a.color % PLAYER_COLORS.length]]));
         break;
       case 'end':
-        this.ended(m.reason, nameBots(m.agents), !!m.rushed);
+        this.ended(nameBots(m.agents), !!m.rushed);
         break;
       case 'error': {
         this.client = null;
@@ -460,13 +459,12 @@ export class OnlineUi {
     this.d.show('buttons', true);
   }
 
-  private ended(reason: EndReason, agents: EndAgent[], rushed: boolean): void {
+  private ended(agents: EndAgent[], rushed: boolean): void {
     const me = agents.find((a) => a.you);
     const winner = agents.find((a) => a.winner);
     const title = $('results-title');
-    title.textContent = me?.winner ? tr('Victory!', 'Vittoria!') : winner ? tr(`${winner.name} wins`, `Vince ${winner.name}`) : tr('Draw', 'Pareggio');
+    title.textContent = me?.winner ? tr('You won!', 'Hai vinto!') : winner ? tr(`${winner.name} wins`, `Vince ${winner.name}`) : tr('Draw', 'Pareggio');
     title.className = me?.winner ? 'win' : '';
-    $('results-reason').textContent = winReason(reason, agents);
     paintStandings($('results-agents'), agents.map((a) => ({ ...a, name: a.you ? `${a.name} (${tr('you', 'tu')})` : a.bot !== undefined ? `${a.name} (bot)` : a.name })));
     this.d.input.watch(true);
     if (this.menuOpen) this.closeMenu();

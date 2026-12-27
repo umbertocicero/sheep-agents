@@ -1,5 +1,4 @@
 import { tr } from '../i18n';
-import type { EndReason } from '../sim/types';
 import { lootLabel, lootRow, sheepHead } from './playerHeads';
 
 export interface Standing {
@@ -19,15 +18,6 @@ const inPlay = (a: Standing): boolean => a.alive && !a.left;
 /** Chi ha vinto per primo, poi gli altri ancora vivi, poi gli eliminati: tra i vivi e tra gli eliminati conta quanti agenti hanno eliminato. */
 export function sortStandings<T extends Standing>(list: readonly T[]): T[] {
   return [...list].sort((a, b) => Number(b.winner) - Number(a.winner) || Number(inPlay(b)) - Number(inPlay(a)) || b.loot.length - a.loot.length);
-}
-
-/** Perché ha vinto chi ha vinto. */
-export function winReason(reason: EndReason, agents: readonly Standing[]): string {
-  const w = agents.find((a) => a.winner);
-  if (reason === 'all-dead' || !w) return tr('No agents left alive: nobody wins.', 'Nessun agente è rimasto vivo: non vince nessuno.');
-  return w.you
-    ? tr('You are the last agent alive: you win!', 'Sei l’ultimo agente vivo: vinci tu!')
-    : tr(`${w.name} is the last agent alive, so they win.`, `${w.name} è l’ultimo agente vivo e vince.`);
 }
 
 const CUP = `

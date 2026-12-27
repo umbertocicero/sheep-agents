@@ -142,7 +142,7 @@ try {
   await anna.page.click('#online-leave');
   await wait(anna, 'menu');
   await wait(bruno, 'results');
-  check((await text(bruno, 'results-title')) === 'Vittoria!', 'chi resta da solo vince');
+  check((await text(bruno, 'results-title')) === 'Hai vinto!', 'chi resta da solo vince');
   await wait(carla, 'results');
   await carla.page.screenshot({ path: `${out}/4-risultati.png` });
   check((await carla.page.locator('#results-agents li').count()) === 2, 'risultati con le sole 2 persone, niente bot');
