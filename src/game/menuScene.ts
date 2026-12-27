@@ -54,7 +54,7 @@ export class MenuScene {
     const cz = z + fz * CAMERA.distance + fx * aside;
     // Chi passa davanti all'obiettivo coprirebbe tutto.
     renderer.sheep.unseen = new Set(sim.sheep.filter((s) => s.id !== HERO.id && (s.x - cx) * -fx + (s.z - cz) * -fz < CAMERA.distance + 0.4).map((s) => s.id));
-    renderer.renderFree(sim, this.acc / sim.dt, dt, wall, cx, CAMERA.height, cz, cx - fx, CAMERA.height - 0.04, cz - fz);
+    renderer.renderFree(sim, this.acc / sim.dt, dt, wall, cx, CAMERA.height, cz, cx - fx, CAMERA.height - 0.04, cz - fz, CAMERA.distance);
     renderer.sheep.unseen = new Set();
   }
 

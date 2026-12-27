@@ -58,6 +58,9 @@ const NOSE = 1.2;
 /** Di quanto resta più alta la testa di chi beve rispetto a chi bruca (m). */
 const SIP_LIFT = WATER_LEVEL - 0.24;
 
+/** Livello delle frecce sopra le pecore: si disegnano per ultime, fuori dalla profondità di campo. */
+export const ABOVE = 1;
+
 interface Anim {
   phase: number;
   speed: number;
@@ -275,6 +278,7 @@ export class SheepRenderer {
         count,
       );
       m.renderOrder = order;
+      m.layers.set(ABOVE);
       return m;
     };
     this.markerEdges = marker(0.4, 0.78, 0x3a2a1e, 10);
@@ -314,6 +318,11 @@ export class SheepRenderer {
       c.setRGB(1, 1, 1).lerp(new THREE.Color(0xdccfba), r * 0.6);
       this.anim.push({ phase: r * 10, speed: 0, x: 0, z: 0, yaw: 0, chew: 0, scare: 0, danceK: 0, danceAt: 0, shotAt: -9, tint: c.clone(), face: FACES[Math.floor(r * 997) % FACES.length] });
     }
+  }
+
+  /** C'è almeno una freccia da disegnare. */
+  get marked(): boolean {
+    return this.markers.count > 0;
   }
 
   /** La pecora ha appena sparato: contraccolpo. */

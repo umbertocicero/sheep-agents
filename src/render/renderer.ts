@@ -8,12 +8,13 @@ import type { World } from '../sim/world';
 import { chip, embers, explosion, groundWave, splash, tufts } from './blasts';
 import { CameraRig } from './cameraRig';
 import { buildEnvironment, type Environment } from './environment';
+import { DepthOfField } from './depthOfField';
 import { DogRenderer } from './dogRenderer';
 import { Fx, type ShardStyle } from './fx';
 import { liveryColor } from './props';
 import { Rain } from './rain';
 import { SUN, SUNSET, setSunlight } from './sunShadow';
-import { SheepRenderer, type SimView } from './sheepRenderer';
+import { ABOVE, SheepRenderer, type SimView } from './sheepRenderer';
 
 const WOOD: ShardStyle = { colors: [0xa8703f, 0x8b5a34, 0xe3c08d], size: [0.5, 0.06, 0.12] };
 const HAY: ShardStyle = { colors: [0xe2c25a, 0xcfa944, 0xf0da8a], size: [0.4, 0.05, 0.07], gravity: 6 };
@@ -63,6 +64,12 @@ export class GameRenderer {
   private readonly dog = new DogRenderer();
   private readonly rain = new Rain();
   private pixelRatio: number;
+  private readonly lens: DepthOfField;
+  /** Sfondo e primo piano sfocati: spento con la grafica leggera. */
+  private depthOfField = true;
+  /** Distanza dalla telecamera di ciò che sta sotto il mirino (m). */
+  private aimed = 0;
+  private readonly point = new THREE.Vector3();
   private readonly raycaster = new THREE.Raycaster();
   /** Dove sta il mirino nell'immagine: (0, 0) è il centro. */
   private readonly ndc = new THREE.Vector2(0, 0);
@@ -74,6 +81,7 @@ export class GameRenderer {
     this.pixelRatio = Math.min(window.devicePixelRatio || 1, cfg.render.maxPixelRatio);
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.lens = new DepthOfField(cfg.render.lens, window.devicePixelRatio < 2 ? 4 : 0);
 
     this.scene.background = new THREE.Color(0xf2a86a);
     this.scene.fog = new THREE.Fog(this.fogClear.getHex(), 70, 230);
@@ -86,7 +94,10 @@ export class GameRenderer {
     sun.position.copy(SUN).multiplyScalar(80);
     this.sun = sun;
     this.scene.add(sun);
-    this.scene.add(new THREE.AmbientLight(0xffffff, 0.15));
+    const ambient = new THREE.AmbientLight(0xffffff, 0.15);
+    this.scene.add(ambient);
+    // Le stesse luci anche per il giro delle frecce: se cambiassero, Three.js ricontrollerebbe ogni materiale.
+    for (const light of [hemi, sun, ambient]) light.layers.enable(ABOVE);
 
     this.camera = new THREE.PerspectiveCamera(60, 1, 0.1, 600);
     this.rig = new CameraRig(this.camera, cfg.camera);
@@ -302,6 +313,7 @@ export class GameRenderer {
     this.pixelRatio = low ? this.cfg.render.lowPixelRatio : Math.min(window.devicePixelRatio || 1, this.cfg.render.maxPixelRatio);
     this.renderer.setPixelRatio(this.pixelRatio);
     this.rain.light(low);
+    this.depthOfField = !low;
     this.resize();
   }
 
@@ -319,6 +331,8 @@ export class GameRenderer {
     this.dog.update(sim.dog, sim.time, alpha, dt, still);
     const p = this.sheep.position(playerId);
     this.rig.update(p.x, p.z, aiming, this.env.cameraColliders, dt);
+    // A fuoco c'è la propria pecora; mirando, ciò che sta sotto il mirino.
+    this.lens.aim(aiming && this.aimed > 0 ? this.aimed : this.distanceTo(p.x, p.z), dt);
     this.draw(sim, dt, wallTime, p.x, p.z);
   }
 
@@ -337,7 +351,9 @@ export class GameRenderer {
     this.dog.update(sim.dog, sim.time, alpha, dt, still);
     // Il punto guardato può finire dentro un oggetto: quello non deve accorciare la telecamera.
     const colliders = this.env.cameraColliders.filter((b) => at.x < b.min.x || at.x > b.max.x || at.z < b.min.z || at.z > b.max.z);
+    const cut = this.rig.cutting;
     this.rig.update(at.x, at.z, false, colliders, dt, at.distance);
+    this.lens.aim(this.distanceTo(at.x, at.z), dt, cut);
     this.draw(sim, dt, wallTime, at.x, at.z);
   }
 
@@ -357,11 +373,35 @@ export class GameRenderer {
     }
     this.hemi.intensity = base + flash * 2.5;
     this.rain.update(dt, this.stormy, flash, this.camera, sim.sheep.map((s) => ({ ...this.sheep.position(s.id), alive: s.alive })));
-    this.renderer.render(this.scene, this.camera);
+    this.shoot();
   }
 
-  /** Rendering con telecamera libera (sfondo del menu). */
-  renderFree(sim: SimView, alpha: number, dt: number, wallTime: number, cx: number, cy: number, cz: number, tx: number, ty: number, tz: number): void {
+  private distanceTo(x: number, z: number): number {
+    const { position: c } = this.camera;
+    return Math.hypot(x - c.x, 0.8 - c.y, z - c.z);
+  }
+
+  private shoot(): void {
+    this.camera.layers.set(0);
+    if (!this.depthOfField || !this.lens.render(this.renderer, this.scene, this.camera)) {
+      this.camera.layers.enable(ABOVE);
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
+    if (!this.sheep.marked) return;
+    // Le frecce sono segnali, non cose del pascolo: si disegnano dopo e restano nitide.
+    const { background } = this.scene;
+    this.scene.background = null;
+    this.renderer.autoClear = false;
+    this.camera.layers.set(ABOVE);
+    this.renderer.render(this.scene, this.camera);
+    this.camera.layers.set(0);
+    this.renderer.autoClear = true;
+    this.scene.background = background;
+  }
+
+  /** Rendering con telecamera libera (sfondo del menu), a fuoco a `focus` metri. */
+  renderFree(sim: SimView, alpha: number, dt: number, wallTime: number, cx: number, cy: number, cz: number, tx: number, ty: number, tz: number, focus: number): void {
     this.sheep.update(sim, alpha, dt, -1, this.camera);
     this.dog.update(sim.dog, sim.time, alpha, dt);
     this.camera.position.set(cx, cy, cz);
@@ -373,7 +413,8 @@ export class GameRenderer {
     this.updateSky(dt);
     this.env.update(wallTime, null, 0, 0, this.sheep.sips);
     this.fx.update(dt);
-    this.renderer.render(this.scene, this.camera);
+    this.lens.aim(focus, dt);
+    this.shoot();
   }
 
   /**
@@ -401,6 +442,7 @@ export class GameRenderer {
       ...(sim.dog ? [{ id: DOG_ID, alive: sim.dog.alive, shape: DOG_SHAPE, x: this.dog.x, z: this.dog.z }] : []),
     ];
     const { hitId, dist, y } = traceShot(selfId, from, yaw, seen, this.world, sim.cfg, slope);
+    this.aimed = this.camera.position.distanceTo(this.raycaster.ray.at((start + dist) / flat, this.point));
     return { from, yaw, slope, x: from.x + dx * dist, y, z: from.z + dz * dist, hitId };
   }
 

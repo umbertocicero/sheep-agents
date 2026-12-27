@@ -279,7 +279,7 @@ export class OnlineMatch {
       this.fpsT = 0;
     }
     if (!this.view.ready) {
-      this.renderer.renderFree(this.view, 1, dt, this.wall, -20, 14, 26, -20, 0, 0);
+      this.renderer.renderFree(this.view, 1, dt, this.wall, -20, 14, 26, -20, 0, 0, 30);
       return;
     }
     this.view.update(dt);
