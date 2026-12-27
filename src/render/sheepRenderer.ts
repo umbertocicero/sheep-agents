@@ -289,6 +289,13 @@ export class SheepRenderer {
     this.anim[id].shotAt = this.now;
   }
 
+  /** La punta della pistola come disegnata nell'ultimo fotogramma, o null se non si vedeva. */
+  muzzle(id: number): THREE.Vector3 | null {
+    return this.tips.get(id) ?? null;
+  }
+
+  private readonly tips = new Map<number, THREE.Vector3>();
+
   /** La pecora colpita vola di `dist` metri verso (dx,dz). Solo grafica: per la simulazione resta dov'era. */
   fling(id: number, dx: number, dz: number, dist: number): void {
     this.flights.set(id, { dx, dz, dist });
@@ -328,6 +335,7 @@ export class SheepRenderer {
   update(sim: SimView, alpha: number, dt: number, hideId: number, camera?: THREE.Camera, still = false): void {
     for (const m of this.meshes) m.count = 0;
     this.sips.length = 0;
+    this.tips.clear();
     if (camera) this.frustum.setFromProjectionMatrix(this.mTmp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const now = sim.time;
     this.now = now;
@@ -593,7 +601,10 @@ export class SheepRenderer {
         this.q.setFromEuler(this.e.set(AIM_LIFT, 0.12, 0, 'XYZ'));
         this.mTmp.compose(this.v.set(0, -0.52, 0.01), this.q, this.s.setScalar(gunS * 1.15));
         this.mPart.multiply(this.mTmp);
-        if (!hidden) this.put(this.gun, this.mPart);
+        if (!hidden) {
+          this.put(this.gun, this.mPart);
+          this.tips.set(i, new THREE.Vector3(0, 0.105, 0.36).applyMatrix4(this.mPart));
+        }
         if (cast) this.put(this.castGun, this.mPart);
       }
 

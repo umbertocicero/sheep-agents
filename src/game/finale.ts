@@ -1,6 +1,7 @@
 import type { Sfx } from '../audio/sfx';
 import type { Config } from '../config';
 import { tr } from '../i18n';
+import { confetti } from '../render/blasts';
 import type { GameRenderer } from '../render/renderer';
 import { lerp, wrapAngle, yawOf } from '../sim/math';
 import type { SimEvent } from '../sim/types';
@@ -237,8 +238,12 @@ export class Finale {
     this.renderer.sheep.unseen = new Set([...this.renderer.sheep.unseen].filter((x) => !this.guests.some((g) => g.id === x)));
     rig.pitch = 0.27;
     rig.cut();
+    this.confettiAt = 0;
     this.caption.textContent = you ? tr('You win!', 'Hai vinto!') : tr(`${name} wins!`, `Vince ${name}!`);
   }
+
+  /** Quando cade la prossima manciata di coriandoli. */
+  private confettiAt = 0;
 
   /** Le pecore vive più vicine si dispongono in cerchio, ognuna in un posto libero. */
   private invite(id: number): Guest[] {
@@ -299,6 +304,10 @@ export class Finale {
       s.grazing = false;
       // Fanno il tifo belando, ognuna quando le pare.
       s.bleatUntil = (view.time * 0.55 + g.id * 0.37) % 1 < 0.3 ? view.time + 0.1 : 0;
+    }
+    if (this.t >= this.confettiAt) {
+      this.confettiAt = this.t + 0.5;
+      confetti(renderer.fx.particles, x, z, 22);
     }
     renderer.rig.yaw += dt * DANCE_TURN;
     this.draw(dt, true, w, DANCE_DISTANCE);
