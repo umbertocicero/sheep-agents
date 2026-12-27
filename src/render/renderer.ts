@@ -11,6 +11,7 @@ import { buildEnvironment, type Environment } from './environment';
 import { DogRenderer } from './dogRenderer';
 import { Fx, type ShardStyle } from './fx';
 import { liveryColor } from './props';
+import { Rain } from './rain';
 import { SUN, SUNSET, setSunlight } from './sunShadow';
 import { SheepRenderer, type SimView } from './sheepRenderer';
 
@@ -60,6 +61,7 @@ export class GameRenderer {
   env: Environment;
   sheep: SheepRenderer;
   private readonly dog = new DogRenderer();
+  private readonly rain = new Rain();
   private pixelRatio: number;
   private readonly raycaster = new THREE.Raycaster();
   /** Dove sta il mirino nell'immagine: (0, 0) è il centro. */
@@ -94,7 +96,7 @@ export class GameRenderer {
     this.sheep = new SheepRenderer(sheepCount);
     this.sheep.trough = world.trough;
     this.scene.add(this.sheep.group);
-    this.scene.add(this.dog.group, this.dog.cast, this.fx.group);
+    this.scene.add(this.dog.group, this.dog.cast, this.fx.group, this.rain.group);
     this.env.breakables.onLand = (x, z, x2, z2, scale) => {
       const n = Math.round(Math.hypot(x2 - x, z2 - z) / 1.2) + 1;
       for (let i = 0; i <= n; i++) this.fx.burst(lerp(x, x2, i / n), 0.8, lerp(z, z2, i / n), 6, LEAVES, 1.1);
@@ -109,6 +111,7 @@ export class GameRenderer {
   resetMatch(count: number, world: World): void {
     this.world = world;
     this.stormy = false;
+    this.rain.clear();
     this.embers = [];
     this.env.breakables.reset(world);
     this.scene.remove(this.sheep.group);
@@ -269,7 +272,7 @@ export class GameRenderer {
     if (Math.hypot(x - this.camera.position.x, z - this.camera.position.z) < 18) this.rig.addShake(0.08);
   }
 
-  /** Cielo scuro mentre cadono i fulmini. */
+  /** Cielo scuro e pioggia mentre cadono i fulmini. */
   stormy = false;
   private gloom = 0;
   private disc!: THREE.MeshBasicMaterial;
@@ -298,6 +301,7 @@ export class GameRenderer {
   setLowQuality(low: boolean): void {
     this.pixelRatio = low ? this.cfg.render.lowPixelRatio : Math.min(window.devicePixelRatio || 1, this.cfg.render.maxPixelRatio);
     this.renderer.setPixelRatio(this.pixelRatio);
+    this.rain.light(low);
     this.resize();
   }
 
@@ -315,14 +319,14 @@ export class GameRenderer {
     this.dog.update(sim.dog, sim.time, alpha, dt, still);
     const p = this.sheep.position(playerId);
     this.rig.update(p.x, p.z, aiming, this.env.cameraColliders, dt);
-    this.draw(dt, wallTime, p.x, p.z);
+    this.draw(sim, dt, wallTime, p.x, p.z);
   }
 
   /** Ridisegna `sim` lasciando la telecamera dov'è. */
   redraw(sim: SimView, dt: number, wallTime: number): void {
     this.sheep.update(sim, 1, dt, -1, this.camera);
     this.dog.update(sim.dog, sim.time, 1, dt);
-    this.draw(dt, wallTime, this.watched.x, this.watched.z);
+    this.draw(sim, dt, wallTime, this.watched.x, this.watched.z);
   }
 
   private readonly watched = { x: 0, z: 0 };
@@ -334,10 +338,10 @@ export class GameRenderer {
     // Il punto guardato può finire dentro un oggetto: quello non deve accorciare la telecamera.
     const colliders = this.env.cameraColliders.filter((b) => at.x < b.min.x || at.x > b.max.x || at.z < b.min.z || at.z > b.max.z);
     this.rig.update(at.x, at.z, false, colliders, dt, at.distance);
-    this.draw(dt, wallTime, at.x, at.z);
+    this.draw(sim, dt, wallTime, at.x, at.z);
   }
 
-  private draw(dt: number, wallTime: number, x: number, z: number): void {
+  private draw(sim: SimView, dt: number, wallTime: number, x: number, z: number): void {
     this.watched.x = x;
     this.watched.z = z;
     this.updateSky(dt);
@@ -346,11 +350,13 @@ export class GameRenderer {
     this.smoke(dt);
     this.fx.update(dt);
     const base = HEMI - this.gloom * 0.6;
+    let flash = 0;
     if (this.flashT > 0) {
       this.flashT = Math.max(0, this.flashT - dt * 2.5);
-      const k = this.flashT > 0.6 || (this.flashT > 0.25 && this.flashT < 0.4) ? this.flashT : 0;
-      this.hemi.intensity = base + k * 2.5;
-    } else this.hemi.intensity = base;
+      if (this.flashT > 0.6 || (this.flashT > 0.25 && this.flashT < 0.4)) flash = this.flashT;
+    }
+    this.hemi.intensity = base + flash * 2.5;
+    this.rain.update(dt, this.stormy, flash, this.camera, sim.sheep.map((s) => ({ ...this.sheep.position(s.id), alive: s.alive })));
     this.renderer.render(this.scene, this.camera);
   }
 

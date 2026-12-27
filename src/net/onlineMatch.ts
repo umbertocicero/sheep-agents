@@ -326,6 +326,7 @@ export class OnlineMatch {
     this.playEvents();
     const storm = latest.time >= this.duration;
     this.renderer.stormy = storm;
+    this.sfx.rain(storm);
     const showdown = latest.sheep.filter((s) => s.alive).length === latest.agentsAlive;
 
     if (alive) {
