@@ -7,7 +7,7 @@ import { type Hud } from './game/hud';
 import { Tutorial } from './game/tutorial';
 import { Match, type MatchSummary } from './game/match';
 import { MenuScene } from './game/menuScene';
-import { paintStandings, winReason } from './net/standings';
+import { paintStandings } from './net/standings';
 import { CUE_LABEL } from './game/coach';
 import { tr, translatePage } from './i18n';
 import { watchDevice } from './input/device';
@@ -317,9 +317,8 @@ function showEnd(s: MatchSummary): void {
   show('hud', false);
   const title = $('end-title');
   title.className = s.playerWon ? 'win' : s.draw ? '' : 'lose';
-  title.textContent = s.playerWon ? tr('Victory!', 'Vittoria!') : s.draw ? tr('Draw', 'Pareggio') : tr('Defeat', 'Sconfitta');
+  title.textContent = s.playerWon ? tr('You won!', 'Hai vinto!') : s.draw ? tr('Draw', 'Pareggio') : tr('Defeat', 'Sconfitta');
   tape = s.tape;
-  $('end-reason').textContent = winReason(s.result.reason, s.standings);
   paintStandings($('end-agents'), s.standings);
   const items: string[] = [];
   if (s.died && s.opinion.topCue) {

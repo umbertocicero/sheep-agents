@@ -1346,10 +1346,6 @@ input[type='text']::placeholder {
   opacity: 0.45;
 }
 
-#results-reason {
-  margin: 0;
-}
-
 /* Chi ha vinto sta su una riga intera, gli altri su due colonne: i pulsanti sotto devono restare visibili. */
 .standings {
   display: grid;
@@ -1902,11 +1898,6 @@ input[type='range']::-moz-range-thumb {
 
 #end-title.lose {
   color: var(--red);
-}
-
-#end-reason {
-  margin: 0;
-  font-weight: 700;
 }
 
 #end-why summary {
