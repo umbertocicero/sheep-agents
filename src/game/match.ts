@@ -13,7 +13,6 @@ import { MatchRecorder, type MatchStats } from '../sim/matchStats';
 import { clamp, yawOf } from '../sim/math';
 import { ClassicMode } from '../sim/modes/classic';
 import { Rng, deriveSeed } from '../sim/rng';
-import { points } from '../sim/score';
 import { Simulation } from '../sim/simulation';
 import { TapePlayer, TapeRecorder, tidy, type Tape } from '../sim/tape';
 import type { Command, MatchResult, PanicKind, SimEvent } from '../sim/types';
@@ -165,16 +164,17 @@ export class Match {
 
   /** Gli agenti nell'ordine dell'elenco: chi gioca per primo, poi i bot. */
   private agentRows() {
+    const colors = new Map([this.sim.playerId, ...this.bots.map((b) => b.id)].map((id, i) => [id, i]));
     const row = (id: number, name: string, color: number) => {
       const { alive, agent } = this.sim.sheep[id];
-      return { id, name, color, me: id === this.sim.playerId, out: !alive, kills: agent!.kills, innocent: agent!.innocentHits };
+      return { id, name, color, me: id === this.sim.playerId, out: !alive, loot: agent!.victims.map((v) => colors.get(v)!) };
     };
     return [row(this.sim.playerId, tr('You', 'Tu'), 0), ...this.bots.map((b, i) => row(b.id, this.names[i], i + 1))];
   }
 
-  /** Lo stesso elenco dell'online, con i punti di ciascuno. */
+  /** Lo stesso elenco dell'online, con gli occhiali presi da ciascuno. */
   private syncStrip(): void {
-    this.strip.sync(this.agentRows().map((r) => ({ ...r, away: false, points: points(r) })));
+    this.strip.sync(this.agentRows().map((r) => ({ ...r, away: false })));
   }
 
   private playerCommand(firstSub: boolean): Command {
@@ -464,8 +464,8 @@ export class Match {
     const killer = p.alive ? null : this.sim.sheep[p.killedBy];
     const summary: MatchSummary = {
       result, playerId: p.id, playerWon, draw: result.draw && p.alive, died: !p.alive,
-      standings: this.agentRows().map(({ id, name, color, me, out, kills, innocent }) => ({
-        name, color, you: me, alive: !out, left: false, kills, innocent, winner: id === result.winnerId,
+      standings: this.agentRows().map(({ id, name, color, me, out, loot }) => ({
+        name, color, you: me, alive: !out, left: false, loot, winner: id === result.winnerId,
       })),
       mistakes, opinion: this.lastOpinion ?? this.coach.botOpinions(this.bots), killerWasAgent: !!killer?.agent,
       seed: this.seed, difficulty: this.difficulty, tape: this.taping.tape,

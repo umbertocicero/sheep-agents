@@ -15,7 +15,8 @@ describe('stanza online con collegamenti cattivi', () => {
   }, 60_000);
 
   it('chi vede in ritardo colpisce comunque ciò che ha nel mirino', () => {
-    const [slow] = summarizeNet(Array.from({ length: 8 }, (_, i) => runNetMatch(i + 1, ['lento', 'lento', 'lento', 'lento'])));
+    // Con 8 partite i colpi erano una trentina: bastava qualche messaggio in meno in rete per scendere sotto la soglia.
+    const [slow] = summarizeNet(Array.from({ length: 16 }, (_, i) => runNetMatch(i + 1, ['lento', 'lento', 'lento', 'lento'])));
     expect(slow.lag).toBeGreaterThan(0.25);
     expect(slow.onTarget.value).toBeGreaterThan(0.85);
   }, 60_000);

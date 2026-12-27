@@ -1,6 +1,4 @@
-import { pointsLabel } from '../game/texts';
 import { tr } from '../i18n';
-import { leadPoints, pointsNumber } from '../sim/score';
 
 /** Un colore per giocatore, tutti abbastanza chiari per il testo scuro. */
 export const PLAYER_COLORS = ['#ff7f6e', '#5fb4ff', '#ffdf4a', '#74d656', '#c99cff', '#ffa733', '#3fd3c6', '#ff9fd8'];
@@ -43,6 +41,54 @@ export function sheepHead(color: number, out = false): SVGSVGElement {
   return svg;
 }
 
+// Occhiali da agente con le lenti del colore di chi li portava, bordati di bianco come un adesivo: si leggono su ogni sfondo.
+const SHADES = `
+<g stroke-linejoin="round" stroke-linecap="round">
+  <path class="edge" d="M4 5h36v4c0 7-4 10-9 10s-7-4-7.500-8h-3C20 15 18 19 13 19S4 16 4 9z" fill="#fff" stroke="#fff" stroke-width="7"/>
+  <path d="M4 5h36v4c0 7-4 10-9 10s-7-4-7.500-8h-3C20 15 18 19 13 19S4 16 4 9z" fill="#221d29" stroke="#221d29" stroke-width="3"/>
+  <path class="lens" d="M6.500 7.500h12c0 6-2 9-5.500 9s-6.500-3-6.500-9zM25.500 7.500h12c0 6-3 9-6.500 9s-5.500-3-5.500-9z"/>
+  <path d="M10 9.500l2.500 4M29 9.500l2.500 4" stroke="#fff" stroke-width="2"/>
+</g>`;
+
+/** Gli occhiali presi a un agente eliminato, del suo colore. */
+function shades(color: number): SVGSVGElement {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 44 24');
+  svg.setAttribute('class', 'shades-won');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.innerHTML = SHADES;
+  svg.querySelector('.lens')!.setAttribute('fill', PLAYER_COLORS[color % PLAYER_COLORS.length]);
+  return svg;
+}
+
+/** Le uccisioni di un agente: un paio di occhiali per ognuna. */
+export function lootRow(loot: readonly number[]): HTMLSpanElement {
+  const el = document.createElement('span');
+  el.className = 'loot';
+  el.append(...loot.map(shades));
+  return el;
+}
+
+/** Le uccisioni a parole, per chi usa un lettore di schermo. */
+export function lootLabel(n: number): string {
+  return n === 1 ? tr('1 agent eliminated', '1 agente eliminato') : tr(`${n} agents eliminated`, `${n} agenti eliminati`);
+}
+
+/** Gli occhiali appena presi da chi gioca partono grandi da sopra il mirino e volano nell'elenco. */
+function fly(el: SVGSVGElement): void {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const r = el.getBoundingClientRect();
+  if (!r.width) return;
+  const big = 130 / r.width;
+  const from = `translate(${innerWidth / 2 - r.left - r.width / 2}px, ${innerHeight * 0.36 - r.top - r.height / 2}px)`;
+  el.animate([
+    { transform: `${from} scale(0)`, easing: 'cubic-bezier(0.2, 1.6, 0.4, 1)' },
+    { transform: `${from} scale(${big})`, offset: 0.25 },
+    { transform: `${from} scale(${big})`, offset: 0.55, easing: 'cubic-bezier(0.5, 0, 0.3, 1)' },
+    { transform: 'none' },
+  ], { duration: 1300 });
+}
+
 /** Una riga dell'elenco. */
 export interface StripRow {
   id: number;
@@ -52,12 +98,13 @@ export interface StripRow {
   out: boolean;
   /** Scollegato: lampeggia. */
   away: boolean;
-  points: number;
+  /** Colori degli agenti che ha eliminato, in ordine. */
+  loot: readonly number[];
 }
 
 /**
- * Elenco degli agenti in partita con i loro punti, da soli e online: chi viene eliminato o esce resta, sbarrato;
- * chi è scollegato lampeggia; chi è in testa ha i punti dorati.
+ * Elenco degli agenti in partita, da soli e online, con gli occhiali presi a chi hanno eliminato: chi viene eliminato
+ * o esce resta, sbarrato; chi è scollegato lampeggia.
  */
 export class PlayerStrip {
   private readonly rows = new Map<number, HTMLElement>();
@@ -67,29 +114,36 @@ export class PlayerStrip {
   sync(players: readonly StripRow[]): void {
     for (const [id, row] of this.rows) {
       if (players.some((p) => p.id === id) || row.classList.contains('out')) continue;
-      row.classList.remove('away', 'lead');
+      row.classList.remove('away');
       row.classList.add('out');
       row.setAttribute('aria-label', `${row.querySelector('span')!.textContent}, ${tr('left', 'uscito')}`);
     }
-    const lead = leadPoints(players);
     for (const p of players) {
       let row = this.rows.get(p.id);
+      const known = !!row;
       if (!row) {
         row = document.createElement('li');
         row.style.setProperty('--c', PLAYER_COLORS[p.color % PLAYER_COLORS.length]);
         const name = document.createElement('span');
         name.textContent = p.name;
-        row.append(sheepHead(p.color), name, document.createElement('b'));
+        row.append(sheepHead(p.color), name, lootRow([]));
         row.classList.toggle('me', p.me);
         this.rows.set(p.id, row);
         this.list.append(row);
       }
-      row.querySelector('b')!.textContent = pointsNumber(p.points);
+      const won = row.querySelector('.loot')!;
+      for (const color of p.loot.slice(won.childElementCount)) {
+        const el = shades(color);
+        won.append(el);
+        // Chi entra a partita iniziata li trova già al loro posto.
+        if (!known) continue;
+        if (p.me) fly(el);
+        else el.classList.add('new');
+      }
       row.classList.toggle('out', p.out);
       row.classList.toggle('away', p.away);
-      row.classList.toggle('lead', !p.out && p.points === lead);
       const state = p.out ? `, ${tr('eliminated', 'eliminato')}` : p.away ? `, ${tr('offline', 'scollegato')}` : '';
-      row.setAttribute('aria-label', `${p.name}, ${pointsLabel(p.points)}${state}`);
+      row.setAttribute('aria-label', `${p.name}, ${lootLabel(p.loot.length)}${state}`);
     }
     this.list.style.setProperty('--n', String(this.rows.size));
   }

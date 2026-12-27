@@ -79,6 +79,7 @@ describe('colpi e penalità', () => {
     const a = sim.sheep[shooter].agent!;
     expect(sim.sheep[target].alive).toBe(false);
     expect(a.kills).toBe(1);
+    expect(a.victims).toEqual([target]);
     const firedAt = a.lastFireAt;
     expect(a.revealedUntil - firedAt).toBeCloseTo(3, 5);
     // Dopo aver riposto la pistola resta rivelato fino a 3 s, poi torna mimetizzato.

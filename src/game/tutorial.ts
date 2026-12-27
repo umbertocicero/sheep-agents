@@ -9,7 +9,7 @@ import bruca from '../assets/tutorial/5-bruca.webp';
 import panico from '../assets/tutorial/6-panico.webp';
 import panicoEn from '../assets/tutorial/6-panico-en.webp';
 import vinci from '../assets/tutorial/7-vinci.webp';
-import punti from '../assets/tutorial/8-punti.webp';
+import bersaglio from '../assets/tutorial/8-bersaglio.webp';
 import { tr } from '../i18n';
 import { device } from '../input/device';
 
@@ -23,7 +23,7 @@ const SLIDES: Slide[] = [
   { img: bruca, text: tr('Act natural', 'Fai finta di niente'), keys: ['graze', 'bleat'] },
   { img: tr(panicoEn, panico), text: tr('They run? You run too!', 'Scappano? Scappa anche tu!'), keys: ['run'] },
   { img: vinci, text: tr('Last spy alive wins!', "Vince l'ultima spia viva!") },
-  { img: punti, text: tr('Shoot spies, not sheep!', 'Colpisci le spie, non le pecore!') },
+  { img: bersaglio, text: tr('Shoot spies, not sheep!', 'Colpisci le spie, non le pecore!') },
 ];
 
 /** Secondi per figura quando scorre da solo. */

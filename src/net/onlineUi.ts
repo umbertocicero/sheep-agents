@@ -284,7 +284,7 @@ export class OnlineUi {
 
   private syncStrip(r: RoomInfo): void {
     this.strip.sync(r.players.filter((p) => !p.waiting).map((p) => ({
-      id: p.id, name: p.name, color: p.color, me: p.id === r.you, out: p.out, away: !p.online && !p.out, points: p.points,
+      id: p.id, name: p.name, color: p.color, me: p.id === r.you, out: p.out, away: !p.online && !p.out, loot: p.loot,
     })));
   }
 

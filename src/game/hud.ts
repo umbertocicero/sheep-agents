@@ -10,7 +10,7 @@ import { TELL_LABEL, type TellName } from './suspicion';
 
 export interface Hud {
   timer: HTMLElement;
-  /** Elenco degli agenti in partita con i punti. */
+  /** Elenco degli agenti in partita, con gli occhiali presi. */
   players: HTMLElement;
   toast: HTMLElement;
   /** Etichetta in basso: cosa sta rendendo sospetto chi gioca. */
