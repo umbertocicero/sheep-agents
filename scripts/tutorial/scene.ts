@@ -7,7 +7,7 @@ import { World } from '../../src/sim/world';
 import cammina from './originali/cammina.webp';
 import fuga from './originali/fuga.webp';
 import mira from './originali/mira.webp';
-import punti from './originali/punti.webp';
+import bersaglio from './originali/bersaglio.webp';
 import spara from './originali/spara.webp';
 import vinci from './originali/vinci.webp';
 
@@ -344,12 +344,21 @@ const SCENES: Record<string, () => HTMLCanvasElement | Promise<HTMLCanvasElement
   '6-panico-en': () => panic('BOOM!', 'BAAA!'),
   // Niente numeri: li ha fatti togliere Umberto.
   '7-vinci': () => drawn(vinci),
-  '8-punti': async () => {
-    const out = await drawn(punti);
+  '8-bersaglio': async () => {
+    const out = await drawn(bersaglio);
     const c = out.getContext('2d')!;
     crosshair(c, 490, 385, 66);
-    word(c, '+3', 130, 290, 130, '#8fe04a', -0.06);
-    word(c, '−1', 1155, 290, 130, '#ff6a4d', 0.06);
+    ink(c, '#8fe04a', 34, () => {
+      c.moveTo(85, 290);
+      c.lineTo(125, 335);
+      c.lineTo(205, 235);
+    });
+    ink(c, '#ff6a4d', 34, () => {
+      c.moveTo(1110, 240);
+      c.lineTo(1200, 335);
+      c.moveTo(1200, 240);
+      c.lineTo(1110, 335);
+    });
     return out;
   },
   // Sfondo della schermata «Ruota il telefono», in verticale: in alto resta il cielo per la scritta e il telefono.

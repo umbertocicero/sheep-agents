@@ -1,8 +1,6 @@
-import { pointsLabel } from '../game/texts';
 import { tr } from '../i18n';
-import { compareTally, points } from '../sim/score';
 import type { EndReason } from '../sim/types';
-import { sheepHead } from './playerHeads';
+import { lootLabel, lootRow, sheepHead } from './playerHeads';
 
 export interface Standing {
   name: string;
@@ -11,27 +9,25 @@ export interface Standing {
   alive: boolean;
   /** Ha lasciato la partita prima della fine, da vivo. */
   left: boolean;
-  kills: number;
-  innocent: number;
+  /** Colori degli agenti che ha eliminato, in ordine. */
+  loot: readonly number[];
   winner: boolean;
 }
 
 const inPlay = (a: Standing): boolean => a.alive && !a.left;
 
-/** Chi ha vinto per primo, poi gli altri ancora vivi, poi gli eliminati: tra i vivi e tra gli eliminati contano i punti. */
+/** Chi ha vinto per primo, poi gli altri ancora vivi, poi gli eliminati: tra i vivi e tra gli eliminati conta quanti agenti hanno eliminato. */
 export function sortStandings<T extends Standing>(list: readonly T[]): T[] {
-  return [...list].sort((a, b) => Number(b.winner) - Number(a.winner) || Number(inPlay(b)) - Number(inPlay(a)) || compareTally(a, b));
+  return [...list].sort((a, b) => Number(b.winner) - Number(a.winner) || Number(inPlay(b)) - Number(inPlay(a)) || b.loot.length - a.loot.length);
 }
 
-/** Perché ha vinto chi ha vinto: chi ha più punti può perdere, e va detto. */
+/** Perché ha vinto chi ha vinto. */
 export function winReason(reason: EndReason, agents: readonly Standing[]): string {
   const w = agents.find((a) => a.winner);
   if (reason === 'all-dead' || !w) return tr('No agents left alive: nobody wins.', 'Nessun agente è rimasto vivo: non vince nessuno.');
-  const beaten = agents.some((a) => points(a) > points(w));
-  const even = beaten ? tr(', even with fewer points', ', anche con meno punti') : '';
   return w.you
-    ? tr(`You are the last agent alive, so you win${even}.`, `Sei l’ultimo agente vivo: vinci tu${even}.`)
-    : tr(`${w.name} is the last agent alive, so they win${even}.`, `${w.name} è l’ultimo agente vivo: vince${even}.`);
+    ? tr('You are the last agent alive: you win!', 'Sei l’ultimo agente vivo: vinci tu!')
+    : tr(`${w.name} is the last agent alive, so they win.`, `${w.name} è l’ultimo agente vivo e vince.`);
 }
 
 const CUP = `
@@ -59,18 +55,18 @@ function span(className: string, text = ''): HTMLSpanElement {
   return el;
 }
 
-/** Classifica di fine partita, la stessa da soli e online, con la coppa a chi ha vinto. */
+/** Classifica di fine partita, la stessa da soli e online, con la coppa a chi ha vinto e gli occhiali presi da ciascuno. */
 export function paintStandings(list: HTMLElement, agents: readonly Standing[]): void {
   list.replaceChildren(...sortStandings(agents).map((a) => {
     const li = document.createElement('li');
     const who = span('who');
     who.append(sheepHead(a.color, !a.alive), span('name', a.name));
     if (a.winner) who.append(cup());
-    const parts: string[] = [];
-    if (a.kills) parts.push(a.kills === 1 ? tr('1 agent', '1 agente') : tr(`${a.kills} agents`, `${a.kills} agenti`));
-    if (a.innocent) parts.push(tr(`${a.innocent} real sheep`, a.innocent === 1 ? '1 pecora vera' : `${a.innocent} pecore vere`));
-    parts.push(a.left ? tr('left', 'uscito') : a.alive ? tr('alive', 'vivo') : tr('eliminated', 'eliminato'));
-    li.append(who, span('did', parts.join(' · ')), span('pts', pointsLabel(points(a))));
+    li.append(who);
+    if (a.left) li.append(span('did', tr('left', 'uscito')));
+    li.append(lootRow(a.loot));
+    const state = a.left ? tr('left', 'uscito') : a.alive ? tr('alive', 'vivo') : tr('eliminated', 'eliminato');
+    li.setAttribute('aria-label', [a.name, ...(a.winner ? [tr('winner', 'vincitore')] : []), state, lootLabel(a.loot.length)].join(', '));
     li.classList.toggle('me', a.you);
     li.classList.toggle('winner', a.winner);
     li.classList.toggle('gone', !inPlay(a));

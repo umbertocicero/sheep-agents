@@ -217,7 +217,7 @@ button {
   stroke-linejoin: round;
 }
 
-/* Agenti in partita, con i punti: in colonna sotto la pausa, dove il joystick non viene coperto da niente di toccabile. */
+/* Agenti in partita, con gli occhiali presi a chi hanno eliminato: in colonna sotto la pausa, dove il joystick non viene coperto da niente di toccabile. */
 #players {
   --h: min(34px, (100dvh - 84px - var(--st) - var(--sb)) / var(--n, 1) - 4px);
   position: absolute;
@@ -263,28 +263,39 @@ button {
   animation: fallen 0.5s ease-out;
 }
 
-/* Punti: il numero resta leggibile su tutti i colori; dorato per chi è in testa. */
-#players li > b {
-  min-width: 1.7em;
-  margin-right: calc(var(--h) * -0.2);
-  padding: 0.2em 0.4em;
-  background: rgba(255, 255, 255, 0.16);
-  border-radius: 999px;
-  color: #fff;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
+/* Uccisioni: un paio di occhiali del colore di chi li portava. Se sono tanti si sovrappongono un po'. */
+.loot {
+  display: flex;
+  flex: none;
 }
 
-#players li.me:not(.out) > b {
-  background: var(--ink);
+.loot:empty {
+  display: none;
 }
 
-#players li.lead:not(.out) > b {
-  background: var(--tag);
-  color: var(--ink);
+.shades-won {
+  flex: none;
+  height: 1.15em;
+  aspect-ratio: 44 / 24;
+  overflow: visible;
 }
 
-#players li.out > span {
+.shades-won + .shades-won {
+  margin-left: -0.15em;
+}
+
+/* Quelli di chi gioca volano dal centro (`fly`), quelli altrui saltano fuori sul posto. */
+.shades-won.new {
+  animation: shades-in 0.5s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+
+@keyframes shades-in {
+  from {
+    transform: scale(0) rotate(-30deg);
+  }
+}
+
+#players li.out > span:not(.loot) {
   text-decoration: line-through 2px var(--red);
 }
 
@@ -1339,10 +1350,15 @@ input[type='text']::placeholder {
   margin: 0;
 }
 
+/* Chi ha vinto sta su una riga intera, gli altri su due colonne: i pulsanti sotto devono restare visibili. */
 .standings {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px 8px;
+}
+
+.standings li.winner {
+  grid-column: 1 / -1;
 }
 
 .standings li {
@@ -1362,10 +1378,9 @@ input[type='text']::placeholder {
   background: none;
 }
 
-/* Il nome si legge per intero finché può: va a capo prima il resto. */
 .standings .who {
-  flex: none;
-  max-width: 60%;
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 .standings .name {
@@ -1381,19 +1396,14 @@ input[type='text']::placeholder {
 }
 
 .standings .did {
-  flex: 1 1 0;
-  min-width: 0;
-  text-align: right;
+  flex: none;
   font-size: 13px;
   font-weight: 600;
 }
 
-.standings .pts {
-  flex: none;
-  min-width: 58px;
-  font-weight: 800;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
+.standings .loot {
+  gap: 7px;
+  font-size: 18px;
 }
 
 /* Conto alla rovescia: copre tutto, un colore da semaforo e un numero alto più di metà schermo. */
@@ -1525,15 +1535,24 @@ input[type='text']::placeholder {
   border-radius: 999px;
 }
 
-/* Rivedere e salvare contano meno di «Gioca ancora». */
-.actions.tape {
-  grid-template-columns: 1fr 1fr;
+/* Rivedere e salvare contano meno di «Rigioca»: stessa riga, ma più piccoli. */
+.card.end-card {
+  max-width: 660px;
 }
 
-.actions.tape button {
-  min-height: 40px;
-  padding: 4px 14px;
+.end-actions {
+  grid-template-columns: auto auto auto minmax(150px, 1fr);
+}
+
+.end-actions button:not(.primary) {
+  padding-inline: 14px;
   font-size: 14px;
+}
+
+@media (max-width: 620px) {
+  .end-actions {
+    grid-template-columns: 1fr 1fr;
+  }
 }
 
 .label {
@@ -2228,40 +2247,22 @@ input[type='range']::-moz-range-thumb {
   }
 
   .standings {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 4px 8px;
+    gap: 3px 8px;
     font-size: 14px;
   }
 
-  .standings .did {
-    font-size: 12px;
-    line-height: 1.1;
+  .standings li {
+    padding-block: 0;
+  }
+
+  .standings .loot {
+    font-size: 16px;
   }
 }
 
 @media (max-width: 760px) {
   #lobby-players {
     grid-template-columns: 1fr 1fr;
-  }
-}
-
-/* Con più di sei agenti la classifica va su due colonne: i pulsanti devono restare visibili. */
-@media (max-height: 460px) and (min-width: 560px) {
-  .card:has(.standings li:nth-child(7)) {
-    max-width: 760px;
-  }
-
-  .standings:has(li:nth-child(7)) {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 5px 8px;
-    font-size: 15px;
-  }
-
-  .standings:has(li:nth-child(7)) .did {
-    font-size: 12px;
-    line-height: 1.1;
   }
 }
 

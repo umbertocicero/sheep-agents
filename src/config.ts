@@ -278,12 +278,6 @@ export const CONFIG = {
     fireCooldown: 0.4,
     aimWalkFactor: 0.6,
   },
-  /** Punti: ordinano la classifica finale. Vince comunque l'ultimo vivo. */
-  score: {
-    agent: 3,
-    /** Tolti per ogni pecora vera colpita. */
-    innocent: 1,
-  },
   /** Fulmini a tempo scaduto: colpiscono le pecore vere, mai gli agenti. */
   storm: {
     /** Dall'avviso alla prima ondata (s). */
