@@ -42,7 +42,8 @@ interface Settings {
   vol: number;
   /** Volume della sola colonna sonora: parte basso, per non coprire spari e belati. */
   music: number;
-  low: boolean;
+  /** Grafica leggera: la accende solo chi gioca. Prima si chiamava `low` e si accendeva da sola: i valori salvati allora non contano. */
+  light: boolean;
   seed: string;
   tutorialSeen: boolean;
 }
@@ -50,7 +51,7 @@ interface Settings {
 const KEY = 'sheep-agents-settings-v1';
 const cfg = cloneConfig();
 const settings: Settings = {
-  difficulty: 'medium', dist: cfg.camera.distance, sens: 1, vol: 0.8, music: 0.3, low: false, seed: '', tutorialSeen: false,
+  difficulty: 'medium', dist: cfg.camera.distance, sens: 1, vol: 0.8, music: 0.3, light: false, seed: '', tutorialSeen: false,
   ...(JSON.parse(localStorage.getItem(KEY) || '{}') as Partial<Settings>),
 };
 const save = () => localStorage.setItem(KEY, JSON.stringify(settings));
@@ -58,7 +59,7 @@ const save = () => localStorage.setItem(KEY, JSON.stringify(settings));
 const canvas = $<HTMLCanvasElement>('c');
 const world = new World(cfg);
 const renderer = new GameRenderer(canvas, world, cfg, cfg.flock.total);
-if (settings.low) renderer.setLowQuality(true);
+if (settings.light) renderer.setLowQuality(true);
 const sfx = new Sfx();
 sfx.setVolume(settings.vol);
 sfx.music.setVolume(settings.music);
@@ -165,7 +166,7 @@ $('open-settings').addEventListener('click', () => {
   ($('set-sens') as HTMLInputElement).value = String(settings.sens);
   ($('set-vol') as HTMLInputElement).value = String(settings.vol);
   ($('set-music') as HTMLInputElement).value = String(settings.music);
-  ($('set-low') as HTMLInputElement).checked = settings.low;
+  ($('set-low') as HTMLInputElement).checked = settings.light;
   sliders.forEach(fillSlider);
   show('settings', true);
 });
@@ -183,9 +184,9 @@ $('close-settings').addEventListener('click', () => {
   settings.sens = Number(($('set-sens') as HTMLInputElement).value);
   settings.vol = Number(($('set-vol') as HTMLInputElement).value);
   settings.music = Number(($('set-music') as HTMLInputElement).value);
-  const low = ($('set-low') as HTMLInputElement).checked;
-  if (low !== settings.low) renderer.setLowQuality(low);
-  settings.low = low;
+  const light = ($('set-low') as HTMLInputElement).checked;
+  if (light !== settings.light) renderer.setLowQuality(light);
+  settings.light = light;
   renderer.rig.distance = settings.dist;
   input.sensitivity = settings.sens;
   sfx.setVolume(settings.vol);
@@ -239,13 +240,6 @@ function startMatch(watch: Tape | null = null): void {
   renderer.sheep.showAgents = showAgents;
   renderer.rig.distance = settings.dist;
   match.onEnd = (s) => showEnd(s);
-  match.onLowFps = () => {
-    if (!settings.low) {
-      settings.low = true;
-      save();
-      renderer.setLowQuality(true);
-    }
-  };
   state = 'playing';
   input.enabled = true;
   input.watch(match.replaying);

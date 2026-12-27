@@ -85,8 +85,6 @@ export class Match {
   showFps = false;
   /** Il belato di ogni pecora, fisso per la partita. */
   private readonly voices: number[];
-  private perfCheckDone = false;
-  private perfSamples: number[] = [];
   private readonly taping: TapeRecorder;
   private readonly replayed: TapePlayer | null;
   /** Quanto si va in fretta rivedendo una partita. */
@@ -94,7 +92,6 @@ export class Match {
   onEnd: ((s: MatchSummary) => void) | null = null;
   /** La partita è decisa: arriva prima del finale. */
   onDecided: (() => void) | null = null;
-  onLowFps: (() => void) | null = null;
 
   constructor(
     readonly seed: number,
@@ -236,14 +233,6 @@ export class Match {
     this.fpsTime += dt;
     if (this.fpsTime >= 0.5) {
       this.fps = this.fpsFrames / this.fpsTime;
-      if (!this.perfCheckDone && !this.paused) {
-        this.perfSamples.push(this.fps);
-        if (this.perfSamples.length >= 8) {
-          this.perfCheckDone = true;
-          const avg = this.perfSamples.slice(2).reduce((a, b) => a + b, 0) / (this.perfSamples.length - 2);
-          if (avg < 40) this.onLowFps?.();
-        }
-      }
       this.fpsFrames = 0;
       this.fpsTime = 0;
     }
