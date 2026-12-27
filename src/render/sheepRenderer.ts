@@ -129,6 +129,29 @@ function easeOutBack(t: number): number {
   return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
 }
 
+/** Sparo di un altro agente visto da chi gioca: da dove viene, da quanto (s) e per quanto ancora si mostra (s). */
+export interface ShotFrom {
+  x: number;
+  z: number;
+  age: number;
+  left: number;
+}
+
+const RING_OPACITY = 0.75;
+/** Semilune insieme, una per chi spara. */
+const MAX_SHOTS = 3;
+/** Quanto ci mette la semiluna a ridiventare cerchio (s). */
+const CRESCENT_FADE = 0.3;
+
+/** Semiluna a terra con la gobba verso +z e le punte ai lati. */
+function crescentGeometry(): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  shape.absarc(0, 0, 1.2, 0, Math.PI, false);
+  // Il bordo interno passa per le stesse punte, ma più schiacciato.
+  shape.absellipse(0, 0, 1.2, 0.78, Math.PI, 0, true, 0);
+  return new THREE.ShapeGeometry(shape, 24).rotateX(-Math.PI / 2).rotateY(Math.PI);
+}
+
 /** Tutte le pecore sono identiche: agenti e normali usano le stesse mesh e animazioni. */
 export class SheepRenderer {
   readonly group = new THREE.Group();
@@ -161,6 +184,7 @@ export class SheepRenderer {
   private readonly markers: THREE.InstancedMesh;
   private readonly markerEdges: THREE.InstancedMesh;
   private readonly ring: THREE.InstancedMesh;
+  private readonly crescent: THREE.InstancedMesh;
   private readonly meshes: THREE.InstancedMesh[];
   private readonly anim: Anim[] = [];
   private readonly dust: Dust;
@@ -172,6 +196,8 @@ export class SheepRenderer {
   marks: ReadonlyMap<number, string> = new Map();
   /** La pecora guidata da chi gioca su questo schermo, con un cerchio a terra. Gli altri non lo vedono. */
   self: number | null = null;
+  /** Spari altrui appena sentiti: finché ce ne sono, il cerchio è una semiluna rossa con la gobba verso ognuno. */
+  shots: readonly ShotFrom[] = [];
   /** Freccetta sopra la propria pecora, 0..1: solo quando un'altra la copre. */
   private cover = 0;
 
@@ -256,13 +282,19 @@ export class SheepRenderer {
     this.markers.name = 'markers';
     this.ring = new THREE.InstancedMesh(
       new THREE.RingGeometry(0.86, 0.97, 40).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: 0xfff6dc, fog: false, transparent: true, opacity: 0.75, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ color: 0xfff6dc, fog: false, transparent: true, opacity: RING_OPACITY, depthWrite: false }),
       1,
     );
     this.ring.name = 'self';
+    this.crescent = new THREE.InstancedMesh(
+      crescentGeometry(),
+      new THREE.MeshBasicMaterial({ color: 0xff2a1a, fog: false, transparent: true, depthWrite: false }),
+      MAX_SHOTS,
+    );
+    this.crescent.name = 'shots';
     this.meshes = [
       this.body, this.bodyFar, this.bodySooty, this.capSooty, this.neck, this.head, this.cap, this.eyes, this.pupils, this.lids, this.crosses, this.mouth, this.mouthful, this.legs, this.glasses, this.earpiece, this.grin, this.tongue, this.gun,
-      this.shadow, this.castBody, this.castHead, this.castNeck, this.castLegs, this.castGun, this.ring, this.markerEdges, this.markers,
+      this.shadow, this.castBody, this.castHead, this.castNeck, this.castLegs, this.castGun, this.ring, this.crescent, this.markerEdges, this.markers,
     ];
     for (const m of this.meshes) {
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -616,7 +648,7 @@ export class SheepRenderer {
 
       // il cerchio di chi gioca: resta a terra anche mentre salta
       if (i === this.self && sh.alive && !hidden) {
-        this.put(this.ring, this.mPart.makeTranslation(x, 0.05, z));
+        this.putRing(x, z);
         // Se un'altra pecora la copre il cerchio non basta. In mira no: starebbe davanti al mirino.
         const want = camera && aimP === 0 && this.covered(sim, i, camera) ? 1 : 0;
         this.cover = clamp(this.cover + Math.sign(want - this.cover) * dt * 6, 0, 1);
@@ -644,6 +676,22 @@ export class SheepRenderer {
     }
     this.dust.update(dt);
     this.droppings.update(now);
+  }
+
+  /** Il cerchio sotto la propria pecora, o le semilune rosse verso chi ha appena sparato. */
+  private putRing(x: number, z: number): void {
+    const shots = this.shots.slice(-MAX_SHOTS);
+    // Quando l'ultima semiluna svanisce, il cerchio riaffiora.
+    const red = clamp(Math.max(0, ...shots.map((s) => s.left)) / CRESCENT_FADE, 0, 1);
+    (this.ring.material as THREE.MeshBasicMaterial).opacity = RING_OPACITY * (1 - red);
+    (this.crescent.material as THREE.MeshBasicMaterial).opacity = red;
+    if (red < 1) this.put(this.ring, this.mPart.makeTranslation(x, 0.05, z));
+    for (const s of shots) {
+      // Arriva un po' più larga e si stringe: il movimento si nota anche senza guardare in basso.
+      const size = 1 + 0.35 * (1 - clamp(s.age / 0.16, 0, 1));
+      this.q.setFromEuler(this.e.set(0, Math.atan2(s.x - x, s.z - z), 0, 'XYZ'));
+      this.put(this.crescent, this.mPart.compose(this.v.set(x, 0.06, z), this.q, this.s.set(size, 1, size)));
+    }
   }
 
   /** Un'altra pecora viva sta tra la telecamera e la pecora `i`. */

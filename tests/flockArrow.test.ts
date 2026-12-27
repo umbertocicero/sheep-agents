@@ -1,4 +1,4 @@
-import { PerspectiveCamera, type InstancedMesh } from 'three';
+import { Matrix4, PerspectiveCamera, Vector3, type InstancedMesh } from 'three';
 import { describe, expect, it } from 'vitest';
 import { edgePoint, flockCenter } from '../src/game/flockArrow';
 import { SheepRenderer, type SimView } from '../src/render/sheepRenderer';
@@ -61,5 +61,29 @@ describe('segno sulla propria pecora', () => {
     expect(drawn(null, true)).toEqual([0, 0]);
     expect(drawn(4, false)).toEqual([1, 0]);
     expect(drawn(4, true)).toEqual([1, 1]);
+  });
+
+  it('a uno sparo il cerchio diventa una semiluna con la gobba verso chi spara, poi torna', () => {
+    const sim = new Simulation({ seed: 3, mode: new ClassicMode(240, 5) });
+    const me = sim.sheep[4];
+    Object.assign(me, { x: 2, px: 2, z: 1, pz: 1 });
+    const r = new SheepRenderer(sim.sheep.length);
+    r.self = 4;
+    const ring = r.group.getObjectByName('self') as InstancedMesh;
+    const red = r.group.getObjectByName('shots') as InstancedMesh;
+    const p = red.geometry.getAttribute('position');
+    for (const [dx, dz] of [[0, 9], [9, 0], [0, -9], [-9, 0], [6, 6]]) {
+      r.shots = [{ x: 2 + dx, z: 1 + dz, age: 0.5, left: 0.8 }];
+      r.update(sim as SimView, 1, 0.1, -1);
+      expect([ring.count, red.count]).toEqual([0, 1]);
+      const m = new Matrix4();
+      red.getMatrixAt(0, m);
+      const mid = new Vector3();
+      for (let i = 0; i < p.count; i++) mid.add(new Vector3().fromBufferAttribute(p, i).applyMatrix4(m).sub(new Vector3(2, 0, 1)));
+      expect(Math.cos(Math.atan2(mid.x, mid.z) - Math.atan2(dx, dz))).toBeGreaterThan(0.99);
+    }
+    r.shots = [];
+    r.update(sim as SimView, 1, 0.1, -1);
+    expect([ring.count, red.count]).toEqual([1, 0]);
   });
 });

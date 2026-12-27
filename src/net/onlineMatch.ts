@@ -347,6 +347,7 @@ export class OnlineMatch {
     }
     const eye = alive ? mine : this.spectator;
     this.hints.tick(dt, eye.x, eye.z, this.renderer.rig.yaw);
+    this.renderer.sheep.shots = this.hints.shots();
     this.flock.tick(dt, this.view.sheep, alive ? mine : null, this.renderer.camera);
     this.sfx.tick(this.wall);
     this.sfx.dances(this.view.sheep);

@@ -1,3 +1,4 @@
+import type { ShotFrom } from '../render/sheepRenderer';
 import { clamp } from '../sim/math';
 
 /** Quanto resta visibile (s). */
@@ -63,6 +64,11 @@ export class DirectionHints {
     el.style.opacity = '0';
     this.root.append(el);
     this.hints.push({ source, faint, x, z, t: 0, el });
+  }
+
+  /** Gli spari di altri agenti ancora in vista, per la semiluna rossa sotto la propria pecora. Niente abbai o falsi allarmi. */
+  shots(): ShotFrom[] {
+    return this.hints.filter((h) => h.source >= 0).map((h) => ({ x: h.x, z: h.z, age: h.t, left: LIFE - h.t }));
   }
 
   /** (px, pz) è la propria pecora, o il punto guardato da chi osserva. */
