@@ -138,6 +138,22 @@ function around(p: Vec2, goal: Vec2, r: Rect, pad: number, wide: number, turns: 
   );
 }
 
+/**
+ * La meta, portata sul bordo di `r` se ci cade dentro: succede accanto a un tronco, che è tondo
+ * ma si aggira come un quadrato. Senza, ogni strada sembra chiusa e si va avanti e indietro.
+ */
+function outside(x: number, z: number, r: Rect, pad: number, wide: number): Vec2 {
+  const out = { x, z };
+  const gaps = [x - (r.minX - pad), r.maxX + pad - x, z - (r.minZ - pad), r.maxZ + pad - z];
+  const least = Math.min(...gaps);
+  if (least < 0) return out;
+  if (least === gaps[0]) out.x = r.minX - wide;
+  else if (least === gaps[1]) out.x = r.maxX + wide;
+  else if (least === gaps[2]) out.z = r.minZ - wide;
+  else out.z = r.maxZ + wide;
+  return out;
+}
+
 /** Direzione presa da chi aggira ostacoli, e per quanti tick la tiene ancora. */
 export interface SteerMemory {
   x: number;
@@ -169,8 +185,10 @@ export class World {
   readonly props: Prop[];
   /** Tratti dritti del recinto, da palo a palo. */
   readonly fences: Panel[][];
-  /** Ingombri di ostacoli e tronchi, per aggirarli. */
-  private solids: Rect[];
+  /** Ingombri degli oggetti pieni, tronchi esclusi: gli stessi per urtarli e per aggirarli. */
+  private blocks: Rect[] = [];
+  /** Come `blocks`, più i tronchi: tutto ciò che va aggirato. */
+  private solids: Rect[] = [];
   private readonly needed: Config['breaking'];
   readonly barnFront: Vec2 = { x: 18, z: -15.5 };
   /** Centro del gregge a inizio partita. */
@@ -228,7 +246,7 @@ export class World {
     for (const tree of this.trees) breakable.push({ kind: 'tree', tree });
     for (const panel of this.fences.flat()) breakable.push({ kind: 'fence', panel });
     this.props = breakable.map((p, id) => ({ ...p, id, hits: 0 }));
-    this.solids = this.listSolids();
+    this.listSolids();
 
     this.troughSpots = [];
     const trough = this.boxes.find((b) => b.kind === 'trough')!;
@@ -256,9 +274,10 @@ export class World {
     });
   }
 
-  private listSolids(): Rect[] {
+  private listSolids(): void {
     const out: Rect[] = [];
-    // Trattore e rimorchio agganciati si aggirano come un pezzo solo.
+    // Trattore e rimorchio agganciati sono un pezzo solo, anche per gli urti: il rimorchio è appena più
+    // stretto, e chi finiva nella rientranza non vedeva più l'ostacolo e ci spingeva contro per sempre.
     const trailer = this.boxes.find((b) => b.kind === 'trailer')!;
     const tractor = this.boxes.find((b) => b.kind === 'tractor')!;
     for (const b of this.boxes) if (b.solid && b !== tractor && b !== trailer) out.push(b);
@@ -266,8 +285,8 @@ export class World {
       minX: Math.min(tractor.minX, trailer.minX), maxX: Math.max(tractor.maxX, trailer.maxX),
       minZ: Math.min(tractor.minZ, trailer.minZ), maxZ: Math.max(tractor.maxZ, trailer.maxZ),
     });
-    for (const o of this.trees) out.push({ minX: o.x - o.r, maxX: o.x + o.r, minZ: o.z - o.r, maxZ: o.z + o.r });
-    return out;
+    this.blocks = out;
+    this.solids = [...out, ...this.trees.map((o) => ({ minX: o.x - o.r, maxX: o.x + o.r, minZ: o.z - o.r, maxZ: o.z + o.r }))];
   }
 
   // -------------------------------------------------------------- rotture
@@ -292,7 +311,7 @@ export class World {
       p.box.blocksSight = false;
       p.box.solid = p.kind === 'tractor' || p.kind === 'trailer';
     } else if (p.tree) p.tree.blocksSight = false;
-    this.solids = this.listSolids();
+    this.listSolids();
   }
 
   /**
@@ -381,8 +400,7 @@ export class World {
       moved = true;
     }
 
-    for (const b of this.boxes) {
-      if (!b.solid) continue;
+    for (const b of this.blocks) {
       const cx = clamp(p.x, b.minX, b.maxX);
       const cz = clamp(p.z, b.minZ, b.maxZ);
       const dx = p.x - cx;
@@ -527,6 +545,9 @@ export class World {
         }
       }
     }
+    const goal = outside(tx, tz, hit, pad, wide);
+    // Meta accanto a un tronco e già dal lato giusto: ci si va diritti, il tronco tondo lascia passare.
+    if ((goal.x !== tx || goal.z !== tz) && !raySpan(x, z, goal.x - x, goal.z - z, hit, pad)) return [vx, vz];
     let best: [number, number] = [vx, vz];
     let bestCost = Infinity;
     for (const c of [left, right]) {
@@ -534,7 +555,7 @@ export class World {
       const dz = c.z - z;
       const d = Math.hypot(dx, dz);
       if (d < 1e-3) continue;
-      let cost = d + around(c, { x: tx, z: tz }, hit, pad, wide, 2);
+      let cost = d + around(c, goal, hit, pad, wide, 2);
       // Lato chiuso da un recinto o da un altro ostacolo: solo se non c'è di meglio.
       const k = Math.min(1, this.avoidLook / d);
       if (Math.abs(c.x) > this.halfW - this.sheepRadius || Math.abs(c.z) > this.halfD - this.sheepRadius) cost += 1000;
