@@ -33,7 +33,7 @@ Su iPhone apri il link in Safari e tieni il telefono in **orizzontale**. Per gio
 
 ### 1. Fai la pecora
 
-<img src="docs/screenshot/partita.jpg" width="100%" alt="Una partita sul telefono: il gregge, il tempo rimasto, gli agenti con i loro punti e i pulsanti delle azioni" />
+<img src="docs/screenshot/partita.jpg" width="100%" alt="Una partita sul telefono: il gregge, il tempo rimasto, gli agenti con gli occhiali presi a chi hanno eliminato e i pulsanti delle azioni" />
 
 Le pecore vere brucano, camminano, si fermano, si guardano intorno, belano e bevono. Fai lo stesso: chi corre a gregge calmo, resta isolato o fissa qualcuno si fa notare.
 
@@ -49,7 +49,7 @@ Di continuo succede qualcosa, e non sai mai quando: due spaventi possono arrivar
 | ⛈️ Tuono | corre verso il fienile (calca davanti al portone!) |
 | 💥 Sparo | fuga caotica dal punto dello sparo |
 
-Il cane gira attorno al gregge e, quando abbaia, gli corre vicino per radunarlo. Se qualcuno gli spara muore, senza punti né penalità, e per il resto della partita nessuno abbaia più.
+Il cane gira attorno al gregge e, quando abbaia, gli corre vicino per radunarlo. Se qualcuno gli spara muore, senza penalità, e per il resto della partita nessuno abbaia più.
 
 Circa il 5% delle pecore è "tonta" e reagisce tardi o per niente: chi sbaglia è sospetto, ma mai con certezza.
 
@@ -77,12 +77,7 @@ Saltare e ballare lo sanno fare solo gli agenti. È divertente, ma ti tradisce.
 
 Vince l'ultimo agente vivo. Allo scadere dei 4 minuti, da soli e online, arrivano i fulmini ⚡: ogni 8 secondi un'ondata cade in mezzo al gregge e abbatte 5 pecore vere, mai gli agenti, che restano sempre più scoperti. Le altre scappano a cerchio dal punto colpito. Finite le pecore vere non c'è più limite di tempo: gli agenti si danno la caccia, bot compresi, finché ne resta uno solo.
 
-I punti servono per la classifica finale, ma vince comunque l'ultimo vivo:
-
-- **+3** per ogni agente eliminato
-- **−1** per ogni pecora vera colpita
-
-A pari punti sta più in alto chi ha eliminato più agenti.
+Non ci sono punti. Chi elimina un agente gli prende gli occhiali da sole 🕶️, del suo colore, e li porta accanto al nome fino alla classifica finale: così si vede chi ha eliminato chi.
 
 Chi viene eliminato può continuare a guardare la partita con una telecamera libera, e vede una freccia sopra gli agenti rimasti.
 
@@ -101,7 +96,7 @@ Chi viene eliminato può continuare a guardare la partita con una telecamera lib
 </tr>
 </table>
 
-Si entra con un QR, un link o un codice di 5 caratteri. Gli agenti sono solo le persone collegate: niente bot. Ogni giocatore ha il suo colore, e l'elenco mostra i punti di tutti e sbarra chi viene eliminato. Contro i bot l'elenco è lo stesso.
+Si entra con un QR, un link o un codice di 5 caratteri. Gli agenti sono solo le persone collegate: niente bot. Ogni giocatore ha il suo colore, e l'elenco mostra chi ha eliminato chi e sbarra chi viene eliminato. Contro i bot l'elenco è lo stesso.
 
 ---
 

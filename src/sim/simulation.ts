@@ -22,6 +22,8 @@ export interface AgentState {
   aiming: boolean;
   revealedUntil: number;
   kills: number;
+  /** Gli agenti che ha eliminato, in ordine. */
+  victims: number[];
   innocentHits: number;
   lastFireAt: number;
   shotsFired: number;
@@ -195,7 +197,7 @@ export class Simulation {
     s.brain = null;
     s.dumb = false;
     s.agent = {
-      aimT: 0, aiming: false, revealedUntil: -1, kills: 0, innocentHits: 0,
+      aimT: 0, aiming: false, revealedUntil: -1, kills: 0, victims: [], innocentHits: 0,
       lastFireAt: -99, shotsFired: 0, lookYaw: s.yaw, lookPitch: 0,
     };
     if (role === 'player') this.playerId = id;
@@ -630,9 +632,10 @@ export class Simulation {
         this.events.push({ type: 'penalty', id: s.id });
       } else {
         a.kills++;
+        a.victims.push(best.id);
       }
     }
-    // Il cane non è né agente né pecora: niente punti, niente penalità.
+    // Il cane non è né agente né pecora: non conta come uccisione e non c'è penalità.
     if (hitId === DOG_ID) {
       this.dog.die(now);
       this.events.push({ type: 'dogDown', by: s.id, x: this.dog.x, z: this.dog.z });

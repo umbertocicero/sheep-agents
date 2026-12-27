@@ -414,7 +414,7 @@ export class OnlineMatch {
           playDown(this.sfx, this.renderer, e);
           if (e.id === this.sheepId) this.toast(tr("You're out! Now you're watching", 'Sei stato eliminato! Ora guardi la partita'), 4);
           else if (e.wasAgent) this.toast(agentDownText(e.by === this.sheepId), 2.2);
-          else if (e.by === this.sheepId) this.toast(`${innocentText()}, ${tr('revealed +5 s', 'rivelato +5 s')}`, 2.6);
+          else if (e.by === this.sheepId) this.toast(`${innocentText()} ${tr('Revealed +5 s', 'Rivelato +5 s')}`, 2.6);
           break;
       }
     }

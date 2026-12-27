@@ -397,6 +397,7 @@ describe('partita online', () => {
       sim.sheep[id].alive = false;
       sim.sheep[id].deathTime = sim.time;
       sim.sheep[by].agent!.kills++;
+      sim.sheep[by].agent!.victims.push(id);
     };
     kill(sb, sa);
     bed.run(0.5);
@@ -404,19 +405,19 @@ describe('partita online', () => {
     // Tutti vedono subito chi è caduto, ma non quale pecora fosse.
     for (const p of [a, b]) expect(p.room.players.map((q) => [q.name, q.out])).toEqual([['Anna', false], ['Bruno', true], ['Carla', false]]);
     expect(a.room.players.some((q) => 'sheep' in q)).toBe(false);
-    // I punti di ciascuno arrivano a tutti, anche quando cala solo un numero.
-    sim.sheep[sc].agent!.innocentHits++;
-    bed.run(0.1);
-    for (const p of [a, b, c]) expect(p.room.players.map((q) => q.points)).toEqual([3, 0, -1]);
+    // Tutti vedono di che colore era chi è stato eliminato, e da chi.
+    const colors = a.room.players.map((q) => q.color);
+    for (const p of [a, b, c]) expect(p.room.players.map((q) => q.loot)).toEqual([[colors[1]], [], []]);
     kill(sc, sa);
     bed.run(0.5);
     const end = b.last('end')!;
     expect(end.reason).toBe('last-standing');
     expect(end.agents.length).toBe(3);
+    expect(end.agents.find((x) => x.winner)!.loot).toEqual([colors[1], colors[2]]);
     expect(end.agents.find((x) => x.winner)!.name).toBe('Anna');
     expect(end.agents.find((x) => x.you)!.name).toBe('Bruno');
     expect(a.room.phase).toBe('lobby');
-    expect(a.room.players.some((q) => q.out || q.points !== 0)).toBe(false);
+    expect(a.room.players.some((q) => q.out || q.loot.length > 0)).toBe(false);
   });
 
   it('solo chi è stato eliminato riceve gli agenti rimasti, anche se si ricollega', () => {

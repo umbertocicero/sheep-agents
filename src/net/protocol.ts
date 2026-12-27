@@ -94,8 +94,8 @@ export interface RoomPlayer {
   waiting: boolean;
   /** Eliminato nella partita in corso. Non dice quale fosse la sua pecora. */
   out: boolean;
-  /** Punti nella partita in corso, visibili a tutti. */
-  points: number;
+  /** Colori dei giocatori che ha eliminato nella partita in corso, in ordine. Visibili a tutti; non dicono quali pecore fossero. */
+  loot: number[];
   /** Solo per i bot: quale nome mostrare tra quelli di `BOT_NAMES`, nella lingua di chi guarda. */
   bot?: number;
 }
@@ -122,8 +122,8 @@ export interface EndAgent {
   left: boolean;
   you: boolean;
   alive: boolean;
-  kills: number;
-  innocent: number;
+  /** Come in `RoomPlayer`. */
+  loot: number[];
   winner: boolean;
   /** Come in `RoomPlayer`. */
   bot?: number;

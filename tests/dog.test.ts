@@ -86,7 +86,7 @@ describe('cane', () => {
     }
   });
 
-  it('un colpo lo abbatte: niente punti né penalità, e nessuno abbaia più', () => {
+  it('un colpo lo abbatte: non è un’uccisione né una penalità, e nessuno abbaia più', () => {
     const { sim, p, shoot } = duel();
     const ev = shoot();
     expect(ev.find((e) => e.type === 'shot')).toMatchObject({ hitId: DOG_ID });

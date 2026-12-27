@@ -8,7 +8,6 @@ import { MatchRecorder, type MatchStats } from '../src/sim/matchStats';
 import { clamp } from '../src/sim/math';
 import { OnlineMode } from '../src/sim/modes/online';
 import { Rng } from '../src/sim/rng';
-import { points } from '../src/sim/score';
 import { Simulation } from '../src/sim/simulation';
 import { emptyCommand, type Command } from '../src/sim/types';
 
@@ -28,8 +27,8 @@ interface Listed {
   sheep: number | null;
   /** Eliminato nella partita in corso. */
   out: boolean;
-  /** Punti nella partita in corso. */
-  points: number;
+  /** Colori di chi ha eliminato nella partita in corso, in ordine. */
+  loot: number[];
 }
 
 /** Occupa un posto libero per una sola partita. */
@@ -69,7 +68,7 @@ interface Entrant {
   player: Player | Bot;
   sheep: number;
   /** Punteggio di chi è uscito da vivo: la sua pecora non è più un agente. */
-  left: { kills: number; innocent: number } | null;
+  left: { loot: number[] } | null;
 }
 
 export interface RoomDeps {
@@ -142,7 +141,7 @@ export class Room {
 
   private newPlayer(id: number, token: string, name: string, now: number, color = this.freeColor()): Player {
     return {
-      id, token, name, color, conn: null, heardAt: now, offlineSince: now, away: false, waiting: false, sheep: null, out: false, points: 0, cmd: null, shot: null, cmdTick: 0,
+      id, token, name, color, conn: null, heardAt: now, offlineSince: now, away: false, waiting: false, sheep: null, out: false, loot: [], cmd: null, shot: null, cmdTick: 0,
       bleat: false, jumpUntil: -1, dance: false, fireUntil: -1, firedBefore: 0, windowAt: now, windowCount: 0,
     };
   }
@@ -376,7 +375,7 @@ export class Room {
     p.waiting = !p.out;
     const { alive, agent } = this.sim.sheep[id];
     if (alive) {
-      this.entrants.find((e) => e.sheep === id)!.left = { kills: agent!.kills, innocent: agent!.innocentHits };
+      this.entrants.find((e) => e.sheep === id)!.left = { loot: this.lootOf(agent!.victims) };
       this.sim.releaseAgent(id);
       for (const q of this.players) if (q.out) this.sendAgents(q);
     }
@@ -439,7 +438,7 @@ export class Room {
     for (const p of this.players) {
       p.sheep = null;
       p.out = false;
-      p.points = 0;
+      p.loot = [];
       p.waiting = !p.conn;
     }
     this.addBots(mode.botIds, seed);
@@ -473,7 +472,7 @@ export class Room {
     this.bots = [];
     // Uno alla volta: `freeColor` tiene conto di quelli già entrati.
     brains.forEach((brain, i) => this.bots.push({
-      id: -1 - i, name: `Bot ${i + 1}`, bot: names[i], color: this.freeColor(), sheep: brain.id, out: false, points: 0, brain,
+      id: -1 - i, name: `Bot ${i + 1}`, bot: names[i], color: this.freeColor(), sheep: brain.id, out: false, loot: [], brain,
     }));
   }
 
@@ -546,15 +545,19 @@ export class Room {
     }
   }
 
-  /** L'elenco dei giocatori mostra subito i punti di tutti e chi è stato eliminato: la sua pecora è già a terra. */
+  private lootOf(victims: readonly number[]): number[] {
+    return victims.map((id) => this.entrants.find((e) => e.sheep === id)!.player.color);
+  }
+
+  /** L'elenco dei giocatori mostra subito chi ha eliminato chi e chi è stato eliminato: la sua pecora è già a terra. */
   private updateList(): void {
     let changed = false;
     for (const p of this.listed()) {
       if (p.sheep === null) continue;
       const a = this.sim!.sheep[p.sheep].agent!;
-      const now = points({ kills: a.kills, innocent: a.innocentHits });
-      if (now !== p.points) changed = true;
-      p.points = now;
+      if (a.victims.length === p.loot.length) continue;
+      p.loot = this.lootOf(a.victims);
+      changed = true;
     }
     const down = (p: Listed): boolean => !p.out && p.sheep !== null && !this.sim!.sheep[p.sheep].alive;
     const fallen = this.players.filter(down);
@@ -583,7 +586,7 @@ export class Room {
       const s = sim.sheep[sheep];
       const row: EndAgent = {
         sheep, name: player.name, color: player.color, left: !!left, you: false, alive: !left && s.alive,
-        kills: left ? left.kills : s.agent!.kills, innocent: left ? left.innocent : s.agent!.innocentHits,
+        loot: left ? left.loot : this.lootOf(s.agent!.victims),
         winner: r.winnerId === sheep, ...('bot' in player && { bot: player.bot }),
       };
       return { row, owner: player };
@@ -600,7 +603,7 @@ export class Room {
     for (const p of this.players) {
       p.sheep = null;
       p.out = false;
-      p.points = 0;
+      p.loot = [];
       p.away = false;
       p.cmd = null;
       p.waiting = false;
@@ -618,10 +621,10 @@ export class Room {
 
   private broadcastRoom(): void {
     const players: RoomPlayer[] = this.players.map((p) => ({
-      id: p.id, name: p.name, color: p.color, online: this.present(p), host: p.id === this.hostId, waiting: p.waiting, out: p.out, points: p.points,
+      id: p.id, name: p.name, color: p.color, online: this.present(p), host: p.id === this.hostId, waiting: p.waiting, out: p.out, loot: p.loot,
     }));
-    for (const { id, name, color, out, points, bot } of this.bots) {
-      players.push({ id, name, color, online: true, host: false, waiting: false, out, points, bot });
+    for (const { id, name, color, out, loot, bot } of this.bots) {
+      players.push({ id, name, color, online: true, host: false, waiting: false, out, loot, bot });
     }
     for (const p of this.online()) {
       this.send(p, {
