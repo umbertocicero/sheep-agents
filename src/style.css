@@ -384,6 +384,16 @@ button {
   opacity: 1;
 }
 
+/* Safari con le barre visibili: a destra coprirebbe i pulsanti, quindi va accanto all'elenco degli agenti. */
+@media (max-height: 340px) {
+  #eruption {
+    top: calc(56px + var(--st));
+    right: auto;
+    left: calc(128px + var(--sl));
+    width: 150px;
+  }
+}
+
 #toast {
   position: absolute;
   top: calc(60px + var(--st));
@@ -1976,67 +1986,180 @@ input[type='range']::-moz-range-thumb {
 #debug {
   position: fixed;
   z-index: 20;
-  top: calc(60px + var(--st));
-  left: calc(10px + var(--sl));
-  background: rgba(20, 20, 20, 0.85);
-  color: #fff;
-  padding: 10px;
-  border-radius: 10px;
-  font: 12px ui-monospace, monospace;
+  top: calc(8px + var(--st));
+  left: calc(8px + var(--sl));
+  width: min(340px, 60vw);
+  /* Mai oltre il fondo dello schermo: il resto si raggiunge scorrendo. */
+  max-height: calc(100% - 16px - var(--st) - var(--sb));
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  max-width: 260px;
-  max-height: 80vh;
-  overflow: auto;
+  gap: 8px;
+  padding: 0 12px 12px;
+  border-radius: 14px;
+  background: var(--ink);
+  color: var(--wool);
+  font-size: 14px;
+}
+
+#debug > * {
+  flex-shrink: 0;
+}
+
+/* «Chiudi» resta in vista anche scorrendo. */
+.dbg-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 0;
+  background: var(--ink);
+}
+
+#debug button,
+#dbg-open {
+  min-height: 40px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: var(--wool);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+/* Tra i pulsanti in alto a sinistra e il tempo, sopra il titolo del menu. */
+#dbg-open {
+  position: fixed;
+  z-index: 20;
+  top: calc(4px + var(--st));
+  left: calc(124px + var(--sl));
+  min-height: 32px;
+  padding: 4px 12px;
+  background: var(--glass);
+  color: var(--wool);
+}
+
+#debug label {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  font-weight: 400;
+}
+
+#debug input[type='text'] {
+  min-width: 0;
+  width: 110px;
+  margin-left: auto;
 }
 
 #debug input[type='file'] {
   display: block;
   width: 100%;
+  margin-top: 4px;
 }
 
 #debug label:has([type='file']) {
   display: block;
 }
 
-#debug label {
-  flex-direction: row;
-  gap: 6px;
-  font-weight: 400;
-}
-
-#debug button {
-  font: 12px ui-monospace, monospace;
-  padding: 4px 6px;
-  border-radius: 6px;
-  border: 0;
-}
-
 .dbg-events {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
 }
 
 #dbg-info {
   margin: 0;
+  font: 12px ui-monospace, monospace;
   white-space: pre-wrap;
+}
+
+/* ---------------- caricamento */
+#boot {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+  background: linear-gradient(#4a9bff, #a9d5fb 76%, #a8cf3f 76%, #7fb021);
+  color: #fff;
+  font: 400 min(11vw, 64px) / 1 var(--display);
+  transition: opacity 0.35s;
+}
+
+#boot.done {
+  opacity: 0;
+  pointer-events: none;
+}
+
+#boot span {
+  display: flex;
+  gap: 10px;
+}
+
+/* Tre batuffoli che saltellano: solo `transform`, così si muovono anche mentre il gioco si prepara. */
+#boot i {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--wool);
+  animation: boot 0.9s ease-in-out infinite alternate;
+}
+
+#boot i:nth-child(2) {
+  animation-delay: -0.6s;
+}
+
+#boot i:nth-child(3) {
+  animation-delay: -0.3s;
+}
+
+@keyframes boot {
+  to {
+    transform: translateY(-14px);
+  }
 }
 
 /* ---------------- orientamento */
 #rotate {
-  --grass: #9cbd3b;
+  --sky: #4799f6;
+  --grass: #91ad20;
   /* Le pecore occupano il fondo della figura: scritta e telefono stanno nel cielo che resta sopra. */
-  --flock: max(72vw, 36dvh);
-  --turn: min(56vw, (100dvh - var(--flock) - var(--st)) * 0.62);
+  --flock: max(92vw, 46dvh);
+  --turn: min(54vw, (100dvh - var(--flock) - var(--st)) * 0.52);
   position: fixed;
   inset: 0;
   z-index: 50;
-  background: linear-gradient(transparent 92%, var(--grass)), url('./assets/tutorial/ruota.webp') bottom / cover var(--grass);
-  color: var(--wool);
+  /* Gli stessi colori della figura: si vedono subito, mentre arriva. */
+  background: linear-gradient(var(--sky), #a4d3fb 52%, #a8cf3f 60%, var(--grass)) var(--grass);
+  color: #fff;
   display: none;
   text-align: center;
+}
+
+#rot-flock {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: bottom;
+}
+
+/* Safari colora la barra in alto con lo sfondo di ciò che è fisso lassù: senza, sarebbe color prato. */
+.rot-sky {
+  position: fixed;
+  inset: 0 0 auto;
+  height: 6px;
+  background: var(--sky);
 }
 
 .rot-in {
@@ -2048,11 +2171,19 @@ input[type='range']::-moz-range-thumb {
   justify-content: space-evenly;
 }
 
+/* Dove la figura è tagliata in alto, il cielo raggiunge comunque il colore della barra. */
+.rot-sky::after {
+  content: '';
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 22dvh;
+  background: linear-gradient(var(--sky), transparent);
+}
+
 .rot-in p {
   margin: 0;
-  font: 400 min(11vw, 64px) / 1.05 var(--display);
-  color: #fff;
-
+  font: 400 min(10vw, 64px) / 1.05 var(--display);
+  text-shadow: 0 2px 14px rgba(16, 62, 130, 0.45);
 }
 
 .rot-turn {
@@ -2061,15 +2192,17 @@ input[type='range']::-moz-range-thumb {
   height: var(--turn);
 }
 
+/* Le frecce girano al largo degli angoli del telefono. */
 .rot-turn svg {
   position: absolute;
-  inset: -9%;
+  inset: -17%;
   overflow: visible;
   fill: none;
   stroke: var(--tag);
   stroke-width: 9;
   stroke-linecap: round;
   stroke-linejoin: round;
+  animation: rot-arrows 3.2s ease-in-out infinite;
 }
 
 /* Disegnato in orizzontale: parte girato in verticale e si raddrizza, come deve fare chi guarda. */
@@ -2078,9 +2211,9 @@ input[type='range']::-moz-range-thumb {
   inset: 25% 0;
   border: calc(var(--turn) * 0.035) solid #23201f;
   border-radius: calc(var(--turn) * 0.1);
-  background: url('./assets/tutorial/1-spie.webp') center / cover #23201f;
-  box-shadow: 0 0 0 3px var(--wool);
-  animation: rot-phone 3s ease-in-out infinite;
+  background: url('./assets/tutorial/ruota-schermo.webp') center / cover #7fb021;
+  box-shadow: 0 0 0 3px var(--wool), 0 10px 30px rgba(16, 62, 130, 0.35);
+  animation: rot-phone 3.2s ease-in-out infinite;
 }
 
 /* La fotocamera: in verticale sta in alto. */
@@ -2095,28 +2228,62 @@ input[type='range']::-moz-range-thumb {
   background: #23201f;
 }
 
+/* Da orizzontale torna in verticale svanendo: girare all'indietro insegnerebbe il verso sbagliato. */
 @keyframes rot-phone {
-  0%,
-  20% {
-    transform: rotate(-90deg);
+  0% {
+    transform: rotate(-90deg) scale(0.92);
+    opacity: 0;
   }
 
-  50% {
+  8%,
+  22% {
+    transform: rotate(-90deg);
+    opacity: 1;
+  }
+
+  48% {
     transform: rotate(6deg);
   }
 
-  57%,
-  88% {
+  55%,
+  92% {
     transform: none;
+    opacity: 1;
   }
 
   100% {
-    transform: rotate(-90deg);
+    transform: none;
+    opacity: 0;
+  }
+}
+
+@keyframes rot-arrows {
+  0%,
+  8% {
+    transform: rotate(-35deg);
+    opacity: 0;
+  }
+
+  22% {
+    opacity: 1;
+  }
+
+  48% {
+    transform: none;
+    opacity: 1;
+  }
+
+  66%,
+  100% {
+    transform: none;
+    opacity: 0;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .rot-phone {
+  .rot-phone,
+  .rot-turn svg,
+  #boot i {
     animation: none;
   }
 }
@@ -2125,7 +2292,7 @@ input[type='range']::-moz-range-thumb {
   /* Dalla schermata Home l'iPhone lascia una striscia sotto la pagina, tinta con lo sfondo di body: qui è prato. */
   html,
   body {
-    background: #9cbd3b;
+    background: #91ad20;
   }
 
   #rotate {

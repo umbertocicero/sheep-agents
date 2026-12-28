@@ -16,3 +16,6 @@ export function watchDevice(onChange: (pc: boolean) => void): void {
   window.addEventListener('pointermove', seen, true);
   onChange(device.pc);
 }
+
+/** Telefono in verticale: si vede «Ruota il telefono». La stessa condizione sta in `style.css` e in `index.html`. */
+export const UPRIGHT = matchMedia('(orientation: portrait) and (pointer: coarse)');

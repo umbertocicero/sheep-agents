@@ -698,8 +698,11 @@ describe('stanza riempita con i bot', () => {
     a.tell({ t: 'skip' });
     expect(b.room.rush).toBe(true);
     const snaps = a.snaps.length;
+    const before = a.messages.length;
     bed.run(30);
     expect(a.snaps.length).toBe(snaps);
+    // Nel frattempo non si vede niente: arrivano solo i risultati e poi la stanza.
+    expect(a.messages.slice(before).filter((m) => m.t !== 'pong').map((m) => m.t).slice(0, 2)).toEqual(['end', 'room']);
     expect(a.last('end')!.rushed).toBe(true);
     expect(a.last('end')!.agents.find((x) => x.winner)?.bot).toBeTypeOf('number');
     expect(a.room).toMatchObject({ phase: 'lobby', rush: false });

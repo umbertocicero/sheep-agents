@@ -16,15 +16,19 @@ const ICON = {
   exit: 'M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5',
 };
 
+/** Aperto dall'icona sulla schermata Home: le barre del browser non ci sono già più. */
+export function markInstalled(): boolean {
+  const installed = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches
+    || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  document.documentElement.classList.toggle('installed', installed);
+  return installed;
+}
+
 export function setupFullscreen(buttons: HTMLElement[], showHelp: () => void): void {
   const doc = document as FsDocument;
   const root = document.documentElement as FsElement;
   const supported = Boolean(doc.fullscreenEnabled ?? doc.webkitFullscreenEnabled);
-  // Aperto dall'icona sulla schermata Home: le barre del browser non ci sono già più.
-  const installed = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches
-    || (navigator as Navigator & { standalone?: boolean }).standalone === true;
-  root.classList.toggle('installed', installed);
-  if (installed) return;
+  if (markInstalled()) return;
 
   const isOn = () => Boolean(doc.fullscreenElement ?? doc.webkitFullscreenElement);
 

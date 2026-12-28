@@ -1,4 +1,3 @@
-import './style.css';
 import { Sfx } from './audio/sfx';
 import { cloneConfig, type Difficulty } from './config';
 import { Freshness } from './game/freshness';
@@ -9,8 +8,8 @@ import { Match, type MatchSummary } from './game/match';
 import { MenuScene } from './game/menuScene';
 import { paintStandings } from './net/standings';
 import { CUE_LABEL } from './game/coach';
-import { tr, translatePage } from './i18n';
-import { watchDevice } from './input/device';
+import { tr } from './i18n';
+import { UPRIGHT, watchDevice } from './input/device';
 import { Input, type ButtonAction } from './input/input';
 import { forgiveTaps } from './input/tap';
 import { OnlineUi } from './net/onlineUi';
@@ -20,8 +19,6 @@ import { randomSeed } from './sim/rng';
 import { PANIC_KINDS, type PanicKind } from './sim/types';
 import { parseTape, type Tape } from './sim/tape';
 import { World } from './sim/world';
-
-translatePage();
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const show = (id: string, on: boolean) => $(id).classList.toggle('hidden', !on);
@@ -128,6 +125,7 @@ function goMenu(): void {
   sfx.stopAmbient();
   for (const id of ['hud', 'tutorial', 'pausemenu', 'end', 'settings', 'credits', 'multi', 'lobby', 'results', 'online-menu', 'link-lost']) show(id, false);
   show('menu', true);
+  openDebug(false);
   scene.reset();
   void freshness.check();
 }
@@ -143,7 +141,7 @@ const online = new OnlineUi({
   enter: () => {
     state = 'online';
     match = null;
-    show('debug', false);
+    openDebug(false);
     show('spec-end', false);
   },
   showFps: () => showFps,
@@ -391,11 +389,17 @@ $('open-tape').addEventListener('change', async (e) => {
 });
 
 // ------------------------------------------------------------ debug nascosto
+const debugLink = new URLSearchParams(location.search).has('debug');
 let timerTaps: number[] = [];
 function toggleDebug(): void {
   // Online il pannello non esiste: niente aiuti.
   if (state === 'online') return;
-  $('debug').classList.toggle('hidden');
+  openDebug($('debug').classList.contains('hidden'));
+}
+/** Con `?debug` il pannello parte chiuso e resta a portata di dito il pulsante che lo apre: sul telefono coprirebbe il menu. */
+function openDebug(open: boolean): void {
+  show('debug', open);
+  show('dbg-open', debugLink && !open && state !== 'online');
 }
 input.onDebug = toggleDebug;
 $('timer').addEventListener('pointerdown', (e) => {
@@ -408,7 +412,7 @@ $('timer').addEventListener('pointerdown', (e) => {
     toggleDebug();
   }
 });
-$('dbg-close').addEventListener('click', toggleDebug);
+for (const id of ['dbg-open', 'dbg-close']) $(id).addEventListener('click', toggleDebug);
 ($('dbg-agents') as HTMLInputElement).addEventListener('change', (e) => {
   showAgents = (e.target as HTMLInputElement).checked;
   renderer.sheep.showAgents = showAgents;
@@ -433,13 +437,17 @@ for (const b of Array.from(document.querySelectorAll<HTMLElement>('#debug [data-
 }
 for (const b of Array.from(document.querySelectorAll<HTMLElement>('#debug [data-end]'))) {
   b.addEventListener('click', () => {
-    if (match && state === 'playing') match.forceDeadline(b.dataset.end === 'volcano' ? 'volcano' : 'lightning');
+    // Dal menu fa partire una partita: senza, il pulsante sembrerebbe rotto.
+    if (state === 'menu') startMatch();
+    if (!match || state !== 'playing') return;
+    match.forceDeadline(b.dataset.end === 'volcano' ? 'volcano' : 'lightning');
+    openDebug(false);
   });
 }
-for (const el of Array.from(document.querySelectorAll<HTMLElement>('#debug, #debug *'))) {
+for (const el of Array.from(document.querySelectorAll<HTMLElement>('#dbg-open, #debug, #debug *'))) {
   el.addEventListener('pointerdown', (e) => e.stopPropagation());
 }
-if (new URLSearchParams(location.search).has('debug')) toggleDebug();
+openDebug(false);
 online.openFromLink();
 
 // ------------------------------------------------------------ loop
@@ -448,6 +456,9 @@ new ResizeObserver(() => renderer.resize()).observe(canvas);
 
 let last = performance.now();
 let dbgNext = 0;
+/** Quanti disegni del menu servono dietro «Ruota il telefono»: i primi preparano tutto, poi il telefono riposa. */
+const WARM_UP = 3;
+let drawn = 0;
 function loop(t: number): void {
   requestAnimationFrame(loop);
   const dt = Math.min(0.1, (t - last) / 1000);
@@ -456,7 +467,10 @@ function loop(t: number): void {
   if (state === 'tutorial') tutorial.update(dt);
   if (state === 'online' && online.active) online.frame(dt);
   else if (match && (state === 'playing' || state === 'paused' || state === 'end')) match.frame(dt);
-  else scene.frame(dt, wall);
+  else if (!UPRIGHT.matches || drawn < WARM_UP) {
+    scene.frame(dt, wall);
+    if (++drawn === 1) $('boot').classList.add('done');
+  }
   if (!$('debug').classList.contains('hidden') && wall > dbgNext) {
     dbgNext = wall + 0.25;
     $('dbg-info').textContent = match ? match.debugInfo() : tr('menu (demo flock)', 'menu (gregge dimostrativo)');

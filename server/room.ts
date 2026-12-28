@@ -99,8 +99,8 @@ const SOFT_RATE = 45;
 const HARD_RATE = 250;
 /** Online il livello dei bot non si sceglie. */
 const BOT_LEVEL: Difficulty = 'medium';
-/** Quanti tick si giocano a ogni giro quando restano solo bot da far finire. */
-const RUSH_TICKS = 60;
+/** Quanti tick si giocano a ogni giro quando restano solo bot da far finire: i risultati devono arrivare in un attimo. */
+const RUSH_TICKS = 240;
 
 /** Pendenza massima di un colpo, su o giù. */
 const MAX_SLOPE = 10;
@@ -566,7 +566,8 @@ export class Room {
       changed = true;
     }
     for (const p of fallen) p.out = true;
-    if (changed || fallen.length) this.broadcastRoom();
+    // Finendo in fretta l'elenco non si aggiorna: chi guarda vedrebbe scorrere la partita.
+    if ((changed || fallen.length) && !this.rush) this.broadcastRoom();
     for (const p of fallen) this.sendAgents(p);
   }
 

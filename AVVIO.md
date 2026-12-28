@@ -13,7 +13,7 @@ Opzioni utili nell'URL:
 
 | URL | Effetto |
 |---|---|
-| `…/sheep-agents/?debug` | apre subito il pannello debug |
+| `…/sheep-agents/?debug` | mostra in alto il pulsante «Debug», che apre il pannello |
 
 Il seed della partita si legge e si imposta nel pannello debug (vuoto = casuale), così una partita si può rigiocare identica.
 

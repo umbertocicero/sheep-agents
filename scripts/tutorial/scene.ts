@@ -8,7 +8,9 @@ import cammina from './originali/cammina.webp';
 import fuga from './originali/fuga.webp';
 import mira from './originali/mira.webp';
 import bersaglio from './originali/bersaglio.webp';
+import ruota from './originali/ruota.webp';
 import spara from './originali/spara.webp';
+import spie from '../../src/assets/tutorial/1-spie.webp';
 import vinci from './originali/vinci.webp';
 
 const W = 1280;
@@ -185,16 +187,16 @@ async function panic(boom: string, baa: string): Promise<HTMLCanvasElement> {
 }
 
 /** Scena disegnata con l'IA (vedi README): qui si aggiungono solo i comandi. Il quarto in basso lo copre la didascalia. `down` abbassa la scena allungando il cielo. */
-async function drawn(url: string, down = 0): Promise<HTMLCanvasElement> {
+async function drawn(url: string, down = 0, w = W, h = H): Promise<HTMLCanvasElement> {
   const img = new Image();
   img.src = url;
   await img.decode();
   const out = document.createElement('canvas');
-  out.width = W;
-  out.height = H;
+  out.width = w;
+  out.height = h;
   const c = out.getContext('2d')!;
-  if (down) c.drawImage(img, 0, 0, img.width, 1, 0, 0, W, down);
-  c.drawImage(img, 0, down, W, H);
+  if (down) c.drawImage(img, 0, 0, img.width, 1, 0, 0, w, down);
+  c.drawImage(img, 0, down, w, h);
   return out;
 }
 
@@ -363,15 +365,9 @@ const SCENES: Record<string, () => HTMLCanvasElement | Promise<HTMLCanvasElement
     return out;
   },
   // Sfondo della schermata «Ruota il telefono», in verticale: in alto resta il cielo per la scritta e il telefono.
-  ruota: () => render({
-    sheep: [
-      { x: 0, z: 1.1, spy: true, headPitch: 0.2 },
-      { x: -1.25, z: -0.6, yaw: 0.35, headPitch: 0.4, headYaw: -0.2 }, { x: 1.3, z: -0.7, yaw: -0.4, headPitch: 0.4, bleatUntil: NOW + 1 },
-      { x: -0.2, z: -2.8, yaw: 0.2, headPitch: 0.4 }, { x: 2.3, z: -3.6, yaw: -0.9, grazing: true, headPitch: -1 },
-      { x: -2.4, z: -3.8, yaw: 0.8, headPitch: 0.3 }, { x: 0.9, z: -6.5, yaw: 1.3 }, { x: -1.5, z: -7.5, yaw: -1, grazing: true, headPitch: -1 },
-    ],
-    cam: [0, 1.7, 8], look: [0, 2.6, 0], fov: 50, size: [900, 1800],
-  }),
+  ruota: () => drawn(ruota, 0, 640, 1280),
+  // Ciò che si vede nel telefono disegnato lì sopra: la prima figura, piccola perché si carichi subito.
+  'ruota-schermo': () => drawn(spie, 0, 640, 360),
 };
 
 (window as unknown as { figure: unknown }).figure = async (name: string) => (await SCENES[name]()).toDataURL('image/webp', 0.82);

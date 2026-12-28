@@ -157,10 +157,10 @@ export function playStorm(
       if (e.kind === 'volcano') {
         renderer.erupt();
         sfx.eruption(HEARD.x, HEARD.z);
-        toast(tr('The volcano erupts on the real sheep!', 'Il vulcano erutta sulle pecore vere!'));
+        toast(tr('The volcano erupts', 'Il vulcano erutta'));
         break;
       }
-      toast(tr("Time's up! Lightning strikes the real sheep", 'Tempo scaduto! I fulmini colpiscono le pecore vere'));
+      toast(tr('Lightning strikes', 'Cadono i fulmini'));
       break;
     case 'lightning':
       renderer.lightning(e.x, e.z);
