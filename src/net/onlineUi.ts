@@ -259,7 +259,7 @@ export class OnlineUi {
     if (this.match && r.phase === 'playing') {
       this.syncStrip(r);
       if (before?.phase === 'playing') this.announce(before, r);
-      if (r.rush && !before?.rush) this.match.toast(tr('Finishing the match…', 'Finisco la partita…'), 30);
+      if (r.rush && !before?.rush) this.match.toast(tr('Here come the results…', 'Ecco i risultati…'), 30);
       this.d.show('spec-end', this.canSkip);
     }
     this.paintRoom();
@@ -424,7 +424,8 @@ export class OnlineUi {
   }
 
   frame(dt: number): void {
-    this.match?.frame(dt, !this.menuOpen);
+    // Il server sta calcolando chi vince: l'immagine resta ferma fino ai risultati.
+    if (!this.room?.rush) this.match?.frame(dt, !this.menuOpen);
   }
 
   /** Il tasto pausa: online la partita non si ferma. */
