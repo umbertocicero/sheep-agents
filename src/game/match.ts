@@ -45,8 +45,8 @@ export interface MatchSummary {
   tape: Tape;
 }
 
-/** Millisecondi per fotogramma dedicati a finire in fretta la partita. */
-const RUSH_MS = 40;
+/** Millisecondi per fotogramma dedicati a finire la partita di nascosto: intanto non si disegna nulla. */
+const RUSH_MS = 100;
 
 /** Una partita: collega simulazione, bot, input, rendering, audio e HUD. */
 export class Match {
@@ -65,7 +65,7 @@ export class Match {
   private acc = 0;
   paused = false;
   finished = false;
-  /** Da eliminato ha chiesto i risultati: il resto della partita si gioca in fretta, senza suoni, per sapere chi vince. */
+  /** Da eliminato ha chiesto i risultati: il resto della partita si calcola di nascosto, a immagine ferma, per sapere chi vince. */
   private skipping = false;
   private toastUntil = 0;
   private wall = 0;
@@ -226,8 +226,14 @@ export class Match {
       }
       return;
     }
+    if (this.skipping && !this.finished) {
+      this.input.consumeLook();
+      if (!this.paused) this.rush();
+      this.sfx.tick(this.wall);
+      return;
+    }
     this.fpsFrames++;
-    if (!this.paused && !this.finished && !this.skipping) {
+    if (!this.paused && !this.finished) {
       this.drawn++;
       this.drawnTime += dt;
     }
@@ -252,34 +258,24 @@ export class Match {
     const p = this.sim.player!;
     if (!this.paused && !this.finished) {
       if (this.playing) this.aimProbe = this.renderer.aimProbe(this.sim, p.id, p.agent!.aimT > 0);
-      const rushEnd = performance.now() + RUSH_MS;
       this.acc += Math.min(dt, 0.25) * this.speed;
       const most = 5 * this.speed;
       let first = true;
       let steps = 0;
-      while (this.skipping ? performance.now() < rushEnd : this.acc >= this.sim.dt && steps < most) {
-        const cmds: Command[] = p.alive ? [this.replayed ? this.replayed.command(p.id) : tidy(this.playerCommand(first))] : [];
-        if (cmds.length) this.taping.command(cmds[0]);
+      while (this.acc >= this.sim.dt && steps < most) {
+        const events = this.step(!p.alive ? null : this.replayed?.command(p.id) ?? tidy(this.playerCommand(first)));
         first = false;
-        for (const b of this.bots) {
-          if (!this.sim.sheep[b.id].alive) continue;
-          cmds.push(b.think(this.sim.botView(b.id), this.sim.dt));
-        }
-        const events = this.sim.step(cmds);
-        this.recorder.tick(events);
-        this.taping.tick();
         this.checkReplay();
         this.finale.record(this.sim);
         for (const e of events) this.finale.note(e, this.sim.time);
-        this.coach.tick();
         if (this.playing) {
           for (const e of events) if (e.type === 'panic') this.suspicion.onPanic(e.kind, e.x, e.z, this.sim.time, e.faint);
           this.tell = this.suspicion.tick(this.sim.dt, this.sim.time, this.sim.toPublic(p), this.sim.sheep,
             p.agent!.aimT > 0 || this.sim.onlyAgents);
         }
-        if (!this.skipping) this.handleEvents(events);
+        this.handleEvents(events);
         if (events.some((e) => e.type === 'eliminated')) this.syncStrip();
-        if (!this.skipping) this.acc -= this.sim.dt;
+        this.acc -= this.sim.dt;
         steps++;
         if (this.sim.result) {
           this.finish(this.sim.result);
@@ -290,8 +286,8 @@ export class Match {
     }
 
     this.renderer.deadline = this.storming;
-    this.sfx.rain(this.skipping ? 0 : this.renderer.rainAt(this.sim.time));
-    this.sfx.rumble(this.storming === 'volcano' && !this.skipping);
+    this.sfx.rain(this.renderer.rainAt(this.sim.time));
+    this.sfx.rumble(this.storming === 'volcano');
     const still = this.paused || this.finished;
     const alpha = still ? 1 : clamp(this.acc / this.sim.dt, 0, 1);
     const aimingVisual = !!p.agent && p.agent.aimT > 0 && p.alive;
@@ -304,8 +300,31 @@ export class Match {
     this.flock.tick(dt, this.sim.sheep, this.playing ? p : null, this.renderer.camera);
     this.sfx.tick(this.wall);
     this.sfx.dances(this.sim.sheep);
-    this.sfx.steps(this.sim.sheep, still || this.skipping ? 0 : dt * this.speed);
+    this.sfx.steps(this.sim.sheep, still ? 0 : dt * this.speed);
     this.updateHud(false);
+  }
+
+  /** Un passo della partita, che la si guardi o no. `mine`: il comando di chi gioca, se è vivo. */
+  private step(mine: Command | null): SimEvent[] {
+    if (mine) this.taping.command(mine);
+    const cmds = mine ? [mine] : [];
+    for (const b of this.bots) {
+      if (this.sim.sheep[b.id].alive) cmds.push(b.think(this.sim.botView(b.id), this.sim.dt));
+    }
+    const events = this.sim.step(cmds);
+    this.recorder.tick(events);
+    this.taping.tick();
+    this.coach.tick();
+    return events;
+  }
+
+  /** Il resto della partita senza mostrarne nulla: né pecore, né tempo, né elenco. */
+  private rush(): void {
+    const until = performance.now() + RUSH_MS;
+    const p = this.sim.player!;
+    // Rivedendo una partita chi giocava può essere ancora vivo: i suoi comandi sono nella registrazione.
+    while (!this.sim.result && performance.now() < until) this.step(this.replayed && p.alive ? this.replayed.command(p.id) : null);
+    if (this.sim.result) this.finish(this.sim.result);
   }
 
   /** Se il gioco è cambiato da allora la partita prende un'altra strada: chi guarda deve saperlo. */
@@ -397,7 +416,9 @@ export class Match {
   stopWatching(): void {
     if (!this.spectator.active || this.finished || this.skipping) return;
     this.skipping = true;
-    this.toast(tr('Finishing the match…', 'Finisco la partita…'), 30);
+    this.sfx.rain(0);
+    this.sfx.rumble(false);
+    this.toast(tr('Here come the results…', 'Ecco i risultati…'), 30);
   }
 
   private toast(msg: string, secs: number): void {
@@ -469,8 +490,9 @@ export class Match {
     if (this.skipping) this.hud.toast.classList.remove('on');
     const end = (): void => this.onEnd?.(summary);
     if (this.skipping) {
-      // Ha chiesto i risultati: niente finale.
-      setTimeout(end, 0);
+      // Ha chiesto i risultati: niente finale, e l'elenco cambia insieme alla classifica.
+      this.syncStrip();
+      end();
       return;
     }
     const best = summary.standings.find((s) => s.winner);

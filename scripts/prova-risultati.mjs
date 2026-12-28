@@ -1,0 +1,61 @@
+// «Vai ai risultati» da eliminati: i risultati arrivano in un attimo e nel frattempo sullo schermo non si muove nulla.
+// Uso: node scripts/prova-risultati.mjs [http://localhost:8787] (richiede playwright)
+import { mkdirSync } from 'node:fs';
+import { chromium } from 'playwright';
+
+const base = process.argv[2] ?? 'http://localhost:8787';
+mkdirSync('prova', { recursive: true });
+let failed = false;
+const check = (ok, what) => {
+  console.log(`${ok ? 'ok ' : 'NO '} ${what}`);
+  if (!ok) failed = true;
+};
+const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const page = await browser.newPage({ viewport: { width: 844, height: 390 }, locale: 'it-IT' });
+page.on('pageerror', (e) => check(false, e.message));
+await page.addInitScript(() => localStorage.setItem('sheep-agents-settings-v1', JSON.stringify({ tutorialSeen: true, light: true, seed: '42', difficulty: 'hard' })));
+
+/** Preme «Vai ai risultati» e annota ciò che cambia a schermo fino ai risultati. */
+const skip = () => page.evaluate(() => new Promise((done) => {
+  const seen = new Set();
+  const look = () => `${document.getElementById('timer').textContent}|${document.getElementById('players').innerHTML}`;
+  const start = performance.now();
+  document.getElementById('spec-end').click();
+  const first = look();
+  const tick = () => {
+    if (!document.getElementById('end').classList.contains('hidden')) return done({ ms: performance.now() - start, changes: seen.size });
+    if (look() !== first) seen.add(look());
+    if (performance.now() - start > 30000) return done({ ms: Infinity, changes: seen.size });
+    requestAnimationFrame(tick);
+  };
+  tick();
+}));
+const judge = async (name) => {
+  const { ms, changes } = await skip();
+  check(ms < 5000, `${name}: risultati dopo ${Math.round(ms)} ms`);
+  check(changes === 0, `${name}: tempo ed elenco fermi nell'attesa`);
+  check(await page.locator('#end .winner').count() === 1, `${name}: un vincitore in classifica`);
+  return (await page.locator('#end .winner').innerText()).trim();
+};
+
+await page.goto(base);
+await page.click('#play');
+// Chi spara di continuo si fa scoprire: prima o poi i bot lo eliminano.
+const out = async () => page.locator('#spectator').isVisible();
+const giveUp = Date.now() + 240000;
+while (!(await out()) && Date.now() < giveUp) {
+  await page.mouse.click(420, 180);
+  await page.waitForTimeout(300);
+}
+check(await out(), 'eliminato dai bot');
+await page.waitForTimeout(1000);
+const winner = await judge('da eliminato');
+await page.screenshot({ path: 'prova/risultati.png' });
+
+// Rivedendola si può saltare subito: deve vincere lo stesso agente.
+await page.click('#watch-again');
+await page.waitForTimeout(1500);
+check(await judge('rivedendo la partita') === winner, 'rivedendo la partita vince lo stesso agente');
+
+await browser.close();
+process.exit(failed ? 1 : 0);
