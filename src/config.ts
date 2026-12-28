@@ -618,14 +618,17 @@ export const CONFIG = {
     /** Profondità di campo. Le soglie sono rapporti tra la distanza a fuoco e quella di ciò che si guarda. */
     lens: {
       /** Raggio della sfocatura massima, in parti dell'altezza dell'immagine. */
-      size: 0.009,
-      /** Lo sfondo comincia a sfocare quando il fuoco è a meno di (1 - farStart) della sua distanza. */
-      farStart: 0.55,
+      size: 0.005,
+      /**
+       * Lo sfondo comincia a sfocare quando il fuoco è a meno di (1 - farStart) della sua distanza: con la telecamera
+       * alle spalle, da circa 60 m. Il pascolo resta nitido da un capo all'altro, o il gregge lontano non si distingue.
+       */
+      farStart: 0.91,
       /** Ciò che è davanti comincia a sfocare quando il fuoco è `nearStart` volte più lontano, e a `nearFull` è al massimo. */
       nearStart: 2.2,
       nearFull: 6,
       /** Sfocatura massima di ciò che è davanti, rispetto allo sfondo. */
-      near: 0.6,
+      near: 1,
       /** Velocità con cui il fuoco si sposta (1/s). */
       speed: 7,
     },

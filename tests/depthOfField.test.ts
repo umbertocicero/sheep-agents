@@ -10,9 +10,16 @@ describe('profondità di campo', () => {
     for (let z = FOLLOW / 2; z <= FOLLOW * 2.2; z += 0.25) expect(blurAt(z, FOLLOW, lens)).toBe(0);
   });
 
+  it('il gregge si distingue da un capo all\'altro del pascolo', () => {
+    const { halfWidth, halfDepth } = CONFIG.world;
+    for (const z of [15, 25, 35, 2 * halfDepth, FOLLOW + 2 * halfWidth - 1]) expect(blurAt(z, FOLLOW, lens)).toBe(0);
+    // Pochissimi pixel su un iPhone anche tra due angoli opposti del recinto.
+    expect(blurAt(FOLLOW + 2 * Math.hypot(halfWidth, halfDepth), FOLLOW, lens) * lens.size * 1170).toBeLessThan(1.5);
+  });
+
   it('lo sfondo sfoca sempre di più con la distanza', () => {
     let last = 0;
-    for (const z of [15, 25, 45, 100, 300]) {
+    for (const z of [70, 100, 180, 300]) {
       const b = blurAt(z, FOLLOW, lens);
       expect(b).toBeGreaterThan(last);
       last = b;
