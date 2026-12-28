@@ -185,7 +185,11 @@ export function sheepCapGeometry(far = false): THREE.BufferGeometry {
   row(6, 0.155, 0.135, 0.312, -0.01, 0.092, -2.0, 2.0, 2.4);
   row(5, 0.19, 0.16, 0.2, -0.04, 0.09, 2.0, 4.28, 0.7);
   row(3, 0.06, 0.06, 0.345, -0.01, 0.085, 0.3, 4.6, 1.9);
-  return share(puffs(balls, far ? 1 : 2).scale(HEAD_SIZE, HEAD_SIZE, HEAD_SIZE));
+  // Dietro, tra la fila bassa e la cima: senza, dalla nuca si vedeva la pelle come un buco.
+  row(3, 0.125, 0.125, 0.292, -0.04, 0.088, 2.45, 3.83, 3.1);
+  // Come nel corpo, un nucleo chiude ciò che resta tra un batuffolo e l'altro.
+  const core = tone(ball(0, 0, 0.225, -0.04, 0.185, 0.14, 0.16, far ? 1 : 2), (_p, c) => c.copy(CREASE));
+  return share(merge([puffs(balls, far ? 1 : 2), core]).scale(HEAD_SIZE, HEAD_SIZE, HEAD_SIZE));
 }
 
 /** Muso prima dell'inclinazione: fronte larga, punta piena e tonda. [z, centro y, semiassi] */
