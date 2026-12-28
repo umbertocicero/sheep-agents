@@ -1,4 +1,3 @@
-import './style.css';
 import { Sfx } from './audio/sfx';
 import { cloneConfig, type Difficulty } from './config';
 import { Freshness } from './game/freshness';
@@ -9,8 +8,8 @@ import { Match, type MatchSummary } from './game/match';
 import { MenuScene } from './game/menuScene';
 import { paintStandings } from './net/standings';
 import { CUE_LABEL } from './game/coach';
-import { tr, translatePage } from './i18n';
-import { watchDevice } from './input/device';
+import { tr } from './i18n';
+import { UPRIGHT, watchDevice } from './input/device';
 import { Input, type ButtonAction } from './input/input';
 import { forgiveTaps } from './input/tap';
 import { OnlineUi } from './net/onlineUi';
@@ -20,8 +19,6 @@ import { randomSeed } from './sim/rng';
 import { PANIC_KINDS, type PanicKind } from './sim/types';
 import { parseTape, type Tape } from './sim/tape';
 import { World } from './sim/world';
-
-translatePage();
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const show = (id: string, on: boolean) => $(id).classList.toggle('hidden', !on);
@@ -459,6 +456,9 @@ new ResizeObserver(() => renderer.resize()).observe(canvas);
 
 let last = performance.now();
 let dbgNext = 0;
+/** Quanti disegni del menu servono dietro «Ruota il telefono»: i primi preparano tutto, poi il telefono riposa. */
+const WARM_UP = 3;
+let drawn = 0;
 function loop(t: number): void {
   requestAnimationFrame(loop);
   const dt = Math.min(0.1, (t - last) / 1000);
@@ -467,7 +467,10 @@ function loop(t: number): void {
   if (state === 'tutorial') tutorial.update(dt);
   if (state === 'online' && online.active) online.frame(dt);
   else if (match && (state === 'playing' || state === 'paused' || state === 'end')) match.frame(dt);
-  else scene.frame(dt, wall);
+  else if (!UPRIGHT.matches || drawn < WARM_UP) {
+    scene.frame(dt, wall);
+    if (++drawn === 1) $('boot').classList.add('done');
+  }
   if (!$('debug').classList.contains('hidden') && wall > dbgNext) {
     dbgNext = wall + 0.25;
     $('dbg-info').textContent = match ? match.debugInfo() : tr('menu (demo flock)', 'menu (gregge dimostrativo)');

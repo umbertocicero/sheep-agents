@@ -12,6 +12,8 @@
     <link rel="icon" href="./favicon.png" type="image/png" sizes="64x64" />
     <link rel="apple-touch-icon" href="./icon-180.png?v=2" />
     <title>Sheep Agents</title>
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="./src/assets/font/bagel-fat-one.woff2" />
+    <link rel="preload" as="image" type="image/webp" media="(orientation: portrait) and (pointer: coarse)" href="./src/assets/tutorial/ruota.webp" />
     <link rel="stylesheet" href="./src/style.css" />
   </head>
   <body>
@@ -260,16 +262,25 @@
       <pre id="dbg-info"></pre>
     </div>
 
+    <!-- Mentre si carica il gioco: la toglie `main.ts` al primo disegno. -->
+    <div id="boot">
+      <b>Sheep Agents</b>
+      <span aria-hidden="true"><i></i><i></i><i></i></span>
+    </div>
+
     <div id="rotate">
+      <!-- `lazy`: chi parte in orizzontale non la scarica. -->
+      <img id="rot-flock" src="./src/assets/tutorial/ruota.webp" alt="" loading="lazy" />
+      <i class="rot-sky"></i>
       <div class="rot-in">
         <p>Rotate your phone!</p>
         <div class="rot-turn" aria-hidden="true">
-          <svg viewBox="0 0 200 200"><g id="rot-arrow"><path d="M118 10A92 92 0 0 1 188 74M170 68l20 10 6-22" /></g><use href="#rot-arrow" transform="rotate(180 100 100)" /></svg>
+          <svg viewBox="0 0 200 200"><g id="rot-arrow"><path d="M122.600 14.900A88 88 0 0 1 185.100 77.400M167 63.500l18.500 16 13.500-20.500" /></g><use href="#rot-arrow" transform="rotate(180 100 100)" /></svg>
           <div class="rot-phone"></div>
         </div>
       </div>
     </div>
 
-    <script type="module" src="./src/main.ts"></script>
+    <script type="module" src="./src/start.ts"></script>
   </body>
 </html>
