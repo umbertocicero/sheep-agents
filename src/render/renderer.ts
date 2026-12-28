@@ -131,6 +131,7 @@ export class GameRenderer {
     this.sheep = new SheepRenderer(count);
     this.sheep.trough = world.trough;
     this.sheep.showAgents = show;
+    this.sheep.light = !this.depthOfField;
     this.scene.add(this.sheep.group);
   }
 
@@ -314,6 +315,7 @@ export class GameRenderer {
     this.renderer.setPixelRatio(this.pixelRatio);
     this.rain.light(low);
     this.depthOfField = !low;
+    this.sheep.light = low;
     this.resize();
   }
 

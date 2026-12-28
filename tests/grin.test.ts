@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { grinGeometry, sheepHeadGeometry } from '../src/render/geometry';
+import { grinGeometry, sheepHeadGeometry } from '../src/render/sheepGeometry';
 
 describe("ghigno dell'agente", () => {
   it('sta appoggiato al muso', () => {
