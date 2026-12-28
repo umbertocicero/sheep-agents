@@ -178,15 +178,22 @@ transformed += live * smoothstep(uHang.x, uHang.y, position.y) * (0.8 + 0.35 * s
 }
 
 /**
- * Muso vivo: `live.xy` sono gli angoli delle orecchie, `live.zw` lo spostamento della mandibola (m). Lo usano la testa e
- * il sorriso, che così resta appoggiato alla pelle. Riconosce le parti dalla posizione: le misure sono quelle di
- * `ear` e `FACE` in `sheepGeometry.ts`.
+ * Muso vivo: `live.xy` sono gli angoli delle orecchie, `live.zw` lo spostamento della mandibola (m), `mood.x` quanto la
+ * bocca è spalancata e `mood.y` quanto le guance sono piene. Lo usano la testa e ciò che sta in bocca, che così seguono
+ * la stessa pelle. Bocca e guance sono forme già pronte nei vertici (`expressive` in `sheepGeometry.ts`); orecchie e
+ * mandibola si riconoscono dalla posizione, con le misure di `ear` e `FACE`.
  */
 export function lively<T extends THREE.Material>(material: T): T {
   return patch(material, 'lively', (s) => {
     s.vertexShader = s.vertexShader
       .replace('#include <common>', /* glsl */ `#include <common>
 attribute vec4 live;
+attribute vec2 mood;
+attribute vec4 lip;
+attribute vec3 cheek;
+attribute vec3 lipNormal;
+attribute vec3 cheekNormal;
+varying vec2 vLip;
 const vec2 EAR_ROOT = vec2(0.226, 0.158);
 mat2 earTurn() {
   float t = clamp((abs(position.x) - 0.24) / 0.34, 0.0, 1.0) * smoothstep(-0.12, -0.03, position.y);
@@ -195,12 +202,22 @@ mat2 earTurn() {
 }`)
       .replace('#include <beginnormal_vertex>', /* glsl */ `#include <beginnormal_vertex>
 vec2 mirrored = vec2(position.x > 0.0 ? 1.0 : -1.0, 1.0);
-objectNormal.xy = earTurn() * (objectNormal.xy * mirrored) * mirrored;`)
+objectNormal.xy = earTurn() * (objectNormal.xy * mirrored) * mirrored;
+objectNormal += lipNormal * mood.x + cheekNormal * mood.y;`)
       .replace('#include <begin_vertex>', /* glsl */ `#include <begin_vertex>
 {
   vec2 side = vec2(position.x > 0.0 ? 1.0 : -1.0, 1.0);
   transformed.xy = (earTurn() * (transformed.xy * side - EAR_ROOT) + EAR_ROOT) * side;
   transformed.xy += live.zw * (1.0 - smoothstep(-0.42, -0.24, position.y)) * smoothstep(0.2, 0.36, position.z);
+  transformed += lip.xyz * mood.x + cheek * mood.y;
+  vLip = vec2(lip.w, mood.x);
 }`);
+    // La gola: scura in fondo, rossa verso le labbra. Il bordo si decide per punto, così resta netto.
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vLip;')
+      .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
+float throat = smoothstep(0.0, 0.1, vLip.x) * smoothstep(0.08, 0.3, vLip.y);
+diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.16, 0.034, 0.038), vec3(0.012, 0.003, 0.004), smoothstep(0.05, 0.6, vLip.x)), throat);`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= 1.0 - throat;');
   });
 }
