@@ -12,7 +12,7 @@ import { Rng, deriveSeed } from './rng';
 import { shotOrigin, traceShot, type ShotOrigin } from './shot';
 import {
   emptyCommand,
-  type BotView, type Command, type HeardSound, type MatchResult, type PanicEvent, type PanicKind,
+  type BotView, type Command, type Deadline, type HeardSound, type MatchResult, type PanicEvent, type PanicKind,
   type PublicSheep, type Role, type SimEvent,
 } from './types';
 import { World } from './world';
@@ -53,7 +53,7 @@ export interface Sheep extends Jumper, Dancer {
   alive: boolean;
   deathTime: number;
   killedBy: number;
-  /** Uccisa da un fulmine. */
+  /** Uccisa da un fulmine o da un masso. */
   scorched: boolean;
   grazing: boolean;
   bleatUntil: number;
@@ -129,6 +129,8 @@ export class Simulation {
   panicHistory: PanicEvent[] = [];
   private readonly director: Director;
   scheduledEvents: boolean;
+  /** Deciso all'inizio della partita. Chi gioca lo scopre solo a tempo scaduto. */
+  deadline: Deadline;
   result: MatchResult | null = null;
   playerId = -1;
   agentIds: number[] = [];
@@ -150,6 +152,7 @@ export class Simulation {
     this.historyTicks = Math.ceil((opts.historySeconds ?? 0) / this.dt);
     this.scheduledEvents = opts.scheduledEvents ?? true;
     this.director = new Director(new Rng(deriveSeed(this.seed, 78)), this.cfg);
+    this.deadline = new Rng(deriveSeed(this.seed, 79)).chance(this.cfg.storm.volcanoChance) ? 'volcano' : 'lightning';
     this.spawn();
     this.dog = new Dog(new Rng(deriveSeed(this.seed, 77)), this.world, this.cfg);
     this.mode.assignRoles(this);
@@ -367,6 +370,7 @@ export class Simulation {
         return this.outside(this.rng.int(4), 10);
       case 'thunder':
       case 'bolt':
+      case 'rock':
         return { x: 0, z: 0 };
     }
   }
@@ -643,10 +647,9 @@ export class Simulation {
     this.triggerPanic('shot', s.x, s.z, s.id);
   }
 
-  /** Un fulmine abbatte una pecora: nessun agente ne ha colpa. */
+  /** Un fulmine o un masso abbatte una pecora: nessun agente ne ha colpa. */
   strike(s: Sheep): void {
     s.scorched = true;
-    this.events.push({ type: 'lightning', x: s.x, z: s.z });
     this.eliminate(s, -1, this.time);
   }
 

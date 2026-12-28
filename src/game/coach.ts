@@ -12,6 +12,7 @@ export const PANIC_LABEL: Record<PanicKind, string> = {
   thunder: tr('to the thunder', 'al tuono'),
   shot: tr('to the gunshot', 'allo sparo'),
   bolt: tr('to the lightning', 'al fulmine'),
+  rock: tr('to the boulder', 'al masso'),
 };
 
 export const CUE_LABEL: Record<CueName, string> = {

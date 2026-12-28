@@ -3,6 +3,7 @@ import { fbm, noise, ridges } from './noise';
 import { dye } from './soft';
 import { SKIN, skin } from './surface';
 import { SUNSET } from './sunShadow';
+import { clearing } from './volcano';
 
 /** Quanto prato resta piano oltre il recinto (m): lì dentro si gioca, e la simulazione non conosce dislivelli. */
 const FLAT = 6;
@@ -35,7 +36,8 @@ export function mountains(): THREE.BufferGeometry {
     const open = 1 - 0.74 * THREE.MathUtils.smoothstep(west, 0.68, 0.96);
     const k = THREE.MathUtils.smoothstep(r, NEAR, 205) * (1 - 0.35 * THREE.MathUtils.smoothstep(r, 230, FAR));
     const big = noise(x * 0.011 + 7, z * 0.011 + 3, 21);
-    return -4 + k * open * (14 + big * 38 + ridges(x * 0.0125 + 5, z * 0.0125 + 9, 5, 60) * 74);
+    // Dove sta la montagna del vulcano le altre le fanno posto.
+    return -4 + k * open * (1 - 0.85 * clearing(x, z)) * (14 + big * 38 + ridges(x * 0.0125 + 5, z * 0.0125 + 9, 5, 60) * 74);
   };
   for (let row = 0; row <= ROWS; row++) {
     const r = NEAR + (FAR - NEAR) * (row / ROWS);

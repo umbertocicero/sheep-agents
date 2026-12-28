@@ -29,7 +29,7 @@ export interface Story {
   finished: boolean;
 }
 
-const PANIC: Record<PanicKind, string> = { bark: 'il cane abbaia', thunder: 'tuono', shot: 'sparo lontano', bolt: 'ondata di fulmini' };
+const PANIC: Record<PanicKind, string> = { bark: 'il cane abbaia', thunder: 'tuono', shot: 'sparo lontano', bolt: 'ondata di fulmini', rock: 'pioggia di massi' };
 
 /** Rigioca una registrazione, da soli come nel gioco, e racconta cosa succede. */
 export function tellTape(tape: Tape): Story {
@@ -52,7 +52,7 @@ export function tellTape(tape: Tape): Story {
     else if (e.type === 'shot') say(`${name(e.id)} spara${e.hitId === null ? ' a vuoto' : ''}`);
     else if (e.type === 'eliminated' && e.by >= 0) say(`${name(e.by)} colpisce ${name(e.id)}`);
     else if (e.type === 'dogDown') say(`${name(e.by)} uccide il cane`);
-    else if (e.type === 'storm') say('tempo scaduto, comincia il temporale');
+    else if (e.type === 'storm') say(e.kind === 'volcano' ? 'tempo scaduto, il vulcano erutta' : 'tempo scaduto, comincia il temporale');
     else if (e.type === 'final') say('restano solo agenti');
   };
   // Ogni impronta copre 5 secondi: oltre l'ultima la registrazione non dice più niente.

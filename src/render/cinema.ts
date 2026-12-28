@@ -271,22 +271,26 @@ void main() {
   float mu = max(0.0, dot(way, ${SUN_DIR}));
   if (depth < 1.0) {
     // Prospettiva aerea: lontano le cose si perdono nel colore del cielo che hanno dietro.
-    float lost = 1.0 - exp(-max(0.0, far - haze.x) * haze.y);
+    // La lava, che si segna nel quarto canale meno dei fanali, si vede anche da lontano.
+    float lost = (1.0 - exp(-max(0.0, far - haze.x) * haze.y)) * (1.0 - 0.8 * smoothstep(0.98, 0.75, scene.a) * step(4.0, p.y));
     c = mix(c, film(skyRaw(vec3(way.x, 0.03 + max(way.y, 0.0) * 0.5, way.z), 4.0).rgb), lost);
   } else {
     // Sul cielo la sfocatura ha sparso il colore dei monti senza foschia: attorno alle creste resterebbe un filo chiaro.
-    c = mix(c, film(skyAt(way, 0.0)), soft.a > 0.5 ? 0.0 : 0.85 * (1.0 - smoothstep(0.96, 0.985, mu)));
+    vec3 sky = film(skyAt(way, 0.0));
+    // Fulmini, fumo e lava non hanno profondità: dove l'immagine non è il cielo nudo c'è uno di loro, e resta.
+    float bare = 1.0 - smoothstep(0.03, 0.12, distance(scene.rgb, sky));
+    c = mix(mix(scene.rgb, c, bare), sky, soft.a > 0.5 ? 0.0 : bare * 0.85 * (1.0 - smoothstep(0.96, 0.985, mu)));
   }
   vec3 shade = film(skyRaw(vec3(way.x, 0.2, way.z), 6.0).rgb * 0.75);
   c = mix(c, shade, air.g);
-  vec3 beam = mix(vec3(1.0, 0.72, 0.46), vec3(0.6, 0.66, 0.74), grade.x) * air.b * shafts * (0.35 + 1.9 * mu * mu * mu);
+  vec3 beam = mix(vec3(1.0, 0.72, 0.46), mix(vec3(0.6, 0.66, 0.74), vec3(0.8, 0.4, 0.24), grade.w), grade.x) * air.b * shafts * (0.35 + 1.9 * mu * mu * mu);
   c = 1.0 - (1.0 - c) * (1.0 - clamp(beam, 0.0, 1.0));
   c = 1.0 - (1.0 - c) * (1.0 - clamp(texture(tGlow, vUv).rgb * bloom, 0.0, 1.0));
 
-  // Colore: ombre fredde e luci calde; con le nuvole tutto si spegne un poco, nel temporale diventa livido.
+  // Colore: ombre fredde e luci calde; con le nuvole tutto si spegne un poco, nel temporale diventa livido, sotto la cenere del vulcano rossastro.
   float grey = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  vec3 cool = mix(vec3(0.93, 1.0, 1.09), vec3(0.88, 0.99, 1.12), grade.x);
-  vec3 warm = mix(vec3(1.045, 1.0, 0.94), vec3(0.96, 1.0, 1.05), grade.x);
+  vec3 cool = mix(vec3(0.93, 1.0, 1.09), mix(vec3(0.88, 0.99, 1.12), vec3(1.02, 0.98, 1.0), grade.w), grade.x);
+  vec3 warm = mix(vec3(1.045, 1.0, 0.94), mix(vec3(0.96, 1.0, 1.05), vec3(1.08, 0.98, 0.9), grade.w), grade.x);
   c *= mix(cool, warm, smoothstep(0.08, 0.72, grey));
   c = mix(vec3(grey), c, grade.y);
   c = mix(c, c * c * (3.0 - 2.0 * c), grade.z);
@@ -299,6 +303,8 @@ void main() {
 /** Che aria tira: lo decide il meteo. */
 export interface Mood {
   storm: number;
+  /** Quanto è cenere del vulcano invece che temporale. */
+  ash: number;
   cover: number;
   mist: number;
 }
@@ -449,7 +455,7 @@ export class Cinema {
     compose.uniforms.aspect.value = w / h;
     compose.uniforms.haze.value.set(cinema.hazeFrom - mood.mist * 12, cinema.haze * (0.7 + mood.mist * 0.9 + mood.storm * 0.6));
     const dull = Math.max(0, mood.cover - 0.4);
-    compose.uniforms.grade.value.set(mood.storm, 1.09 - dull * 0.16 - mood.storm * 0.2, 0.16 + mood.storm * 0.12, 0);
+    compose.uniforms.grade.value.set(mood.storm, 1.09 - dull * 0.16 - mood.storm * 0.2, 0.16 + mood.storm * 0.12, mood.ash);
 
     const draw = (m: THREE.Material, to: THREE.WebGLRenderTarget | null) => this.screen.draw(renderer, m, to);
     draw(air, this.air);

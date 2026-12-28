@@ -14,7 +14,7 @@ export class ClassicMode implements GameMode {
 
   readonly storm = new Storm();
 
-  constructor(readonly duration: number, private readonly bots: number) {}
+  constructor(public duration: number, private readonly bots: number) {}
 
   assignRoles(sim: Simulation): void {
     const ids = sim.rng.shuffle(sim.sheep.map((s) => s.id));

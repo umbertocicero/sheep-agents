@@ -72,6 +72,7 @@ const hud: Hud = {
   crosshair: $('crosshair'), hints: $('hints'), flock: $('flock'), fire: $('b-fire'), aim: $('b-aim'), run: $('b-run'), graze: $('b-graze'), jump: $('b-jump'), dance: $('b-dance'), buttons: $('buttons'), spectator: $('spectator'), fps: $('fps'),
 };
 renderer.sight = hud.crosshair;
+renderer.window = $('eruption');
 watchDevice((pc) => {
   document.body.classList.toggle('pc', pc);
   renderer.rig.overShoulder = pc;
@@ -428,6 +429,11 @@ for (const b of Array.from(document.querySelectorAll<HTMLElement>('#debug [data-
     if (!PANIC_KINDS.includes(k)) return;
     if (match && state === 'playing') match.forcePanic(k, 'faint' in b.dataset);
     else scene.sim.triggerPanic(k);
+  });
+}
+for (const b of Array.from(document.querySelectorAll<HTMLElement>('#debug [data-end]'))) {
+  b.addEventListener('click', () => {
+    if (match && state === 'playing') match.forceDeadline(b.dataset.end === 'volcano' ? 'volcano' : 'lightning');
   });
 }
 for (const el of Array.from(document.querySelectorAll<HTMLElement>('#debug, #debug *'))) {

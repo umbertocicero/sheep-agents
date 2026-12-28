@@ -106,7 +106,8 @@ export function happenings(list: readonly MatchStats[]): { name: string; seen: S
     { name: 'Almeno un agente eliminato', seen: share(list, (s) => s.firstKillAt !== null) },
     { name: 'Oggetti colpiti', seen: share(list, (s) => s.propHits > 0) },
     { name: 'Cane abbattuto', seen: share(list, (s) => s.dogDownAt !== null) },
-    { name: 'Fulmini a tempo scaduto', seen: share(list, (s) => s.stormAt !== null) },
+    { name: 'Fulmini a tempo scaduto', seen: share(list, (s) => s.stormAt !== null && !s.volcano) },
+    { name: 'Vulcano a tempo scaduto', seen: share(list, (s) => s.stormAt !== null && s.volcano) },
     { name: 'Finale tra soli agenti', seen: share(list, (s) => s.finalAt !== null) },
   ];
 }

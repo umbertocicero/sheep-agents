@@ -75,7 +75,7 @@ Saltare e ballare lo sanno fare solo gli agenti. È divertente, ma ti tradisce.
 
 ### Chi vince
 
-Vince l'ultimo agente vivo. Allo scadere dei 4 minuti, da soli e online, arrivano i fulmini ⚡: ogni 8 secondi un'ondata cade in mezzo al gregge e abbatte 5 pecore vere, mai gli agenti, che restano sempre più scoperti. Le altre scappano a cerchio dal punto colpito. Finite le pecore vere non c'è più limite di tempo: gli agenti si danno la caccia, bot compresi, finché ne resta uno solo.
+Vince l'ultimo agente vivo. Allo scadere dei 4 minuti, da soli e online, tocca a caso ai fulmini ⚡ o al vulcano 🌋, che fino a quel momento sembra una montagna come le altre: ogni 8 secondi un'ondata di fulmini, o di massi, cade in mezzo al gregge e abbatte 5 pecore vere, mai gli agenti, che restano sempre più scoperti. Le altre scappano a cerchio dal punto colpito. Finite le pecore vere non c'è più limite di tempo: gli agenti si danno la caccia, bot compresi, finché ne resta uno solo.
 
 Non ci sono punti. Chi elimina un agente gli prende gli occhiali da sole 🕶️, del suo colore, e li porta accanto al nome fino alla classifica finale: così si vede chi ha eliminato chi.
 

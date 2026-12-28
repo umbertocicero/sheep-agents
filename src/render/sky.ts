@@ -8,6 +8,8 @@ const WIDE = 1024;
 const HIGH = 320;
 /** In quanti fotogrammi si rinnova tutta: le nuvole vanno piano, e un pezzetto alla volta non pesa. */
 const STRIPS = 32;
+/** Strisce per fotogramma mentre il cielo si fa buio: a una alla volta si vedrebbe la giunta. */
+const HURRY = 4;
 /** Luce più forte che la striscia sa ricordare. */
 const BRIGHT = 4;
 
@@ -41,6 +43,7 @@ uniform sampler2D uNoise;
 uniform float uTime;
 uniform float uCover;
 uniform float uStorm;
+uniform float uAsh;
 const vec3 SUN = ${SUN_DIR};
 const vec3 RAYLEIGH = vec3(0.046, 0.108, 0.25);
 const vec3 MIE = vec3(0.085, 0.078, 0.07);
@@ -80,6 +83,8 @@ void main() {
   float mu = dot(ray, SUN);
   vec3 c = atmosphere(ray, mu);
   vec3 dull = mix(vec3(0.21, 0.24, 0.28), vec3(0.06, 0.085, 0.13), smoothstep(0.0, 0.7, y));
+  // Con il vulcano è cenere: bruna, e accesa di rosso all'orizzonte.
+  dull = mix(dull, mix(vec3(0.42, 0.15, 0.07), vec3(0.1, 0.06, 0.06), smoothstep(0.0, 0.4, y)), uAsh);
   c = mix(c, dull, uStorm * 0.92);
 
   // Nuvole tra due quote: si entra dal basso e si sale.
@@ -88,8 +93,8 @@ void main() {
   float through = 1.0;
   vec3 glow = vec3(0.0);
   float edge = 0.6 + 0.6 * pow(max(mu, 0.0), 6.0) + 1.6 * pow(max(mu, 0.0), 60.0);
-  vec3 lit = mix(vec3(1.5, 0.66, 0.34), vec3(0.4, 0.43, 0.48), uStorm) * edge;
-  vec3 dim = mix(vec3(0.42, 0.25, 0.32), vec3(0.1, 0.12, 0.155), uStorm);
+  vec3 lit = mix(vec3(1.5, 0.66, 0.34), mix(vec3(0.4, 0.43, 0.48), vec3(0.5, 0.2, 0.11), uAsh), uStorm) * edge;
+  vec3 dim = mix(vec3(0.42, 0.25, 0.32), mix(vec3(0.1, 0.12, 0.155), vec3(0.11, 0.07, 0.07), uAsh), uStorm);
   float start = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
   for (int i = 0; i < STEPS; i++) {
     float h = (float(i) + start) / float(STEPS);
@@ -124,7 +129,7 @@ export class Sky {
       depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping,
     });
     skyUniforms.uSky.value = this.target.texture;
-    this.paint = pass(PAINT, { uNoise: { value: noiseTexture() }, uTime: { value: 0 }, uCover: { value: 0.4 }, uStorm: { value: 0 } });
+    this.paint = pass(PAINT, { uNoise: { value: noiseTexture() }, uTime: { value: 0 }, uCover: { value: 0.4 }, uStorm: { value: 0 }, uAsh: { value: 0 } });
 
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(400, 32, 16), new THREE.ShaderMaterial({
       uniforms: { ...skyUniforms, uDisc: this.disc },
@@ -160,12 +165,18 @@ export class Sky {
     this.strip = -1;
   }
 
-  /** `cover`: quanto è nuvoloso; `storm`: temporale, da 0 a 1. */
-  update(renderer: THREE.WebGLRenderer, t: number, cover: number, storm: number, flash: number, camera: THREE.Camera): void {
+  /** `cover`: quanto è nuvoloso; `storm`: temporale, da 0 a 1; `ash`: quanto è invece la cenere del vulcano. */
+  update(renderer: THREE.WebGLRenderer, t: number, cover: number, storm: number, ash: number, flash: number, camera: THREE.Camera): void {
+    const { uStorm, uAsh } = this.paint.uniforms;
+    const hurry = this.strip >= 0 && Math.abs(uStorm.value - storm) + Math.abs(uAsh.value - ash) > 0.01;
+    for (let i = 0; i < (hurry ? HURRY : 1); i++) this.advance(renderer, t, cover, storm, ash, flash, camera);
+  }
+
+  private advance(renderer: THREE.WebGLRenderer, t: number, cover: number, storm: number, ash: number, flash: number, camera: THREE.Camera): void {
     skyUniforms.uSkyFlash.value = flash;
     this.disc.value = 1 - storm;
     this.dome.position.copy(camera.position);
-    const { uTime, uCover, uStorm } = this.paint.uniforms;
+    const { uTime, uCover, uStorm, uAsh } = this.paint.uniforms;
     const { target } = this;
     if (this.strip < 0) {
       target.scissorTest = false;
@@ -179,6 +190,7 @@ export class Sky {
       uTime.value = t;
       uCover.value = cover;
       uStorm.value = storm;
+      uAsh.value = ash;
     }
     this.strip = (this.strip + 1) % STRIPS;
     const { autoClear } = renderer;

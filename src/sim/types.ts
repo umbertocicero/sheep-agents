@@ -1,7 +1,10 @@
 import type { ShotOrigin } from './shot';
 
-/** `bolt`: un fulmine caduto in mezzo al gregge, solo a tempo scaduto. */
-export type PanicKind = 'bark' | 'thunder' | 'shot' | 'bolt';
+/** `bolt` e `rock`: un fulmine o un masso caduto in mezzo al gregge, solo a tempo scaduto. */
+export type PanicKind = 'bark' | 'thunder' | 'shot' | 'bolt' | 'rock';
+
+/** Cosa succede a tempo scaduto: temporale o eruzione. */
+export type Deadline = 'lightning' | 'volcano';
 
 /** Gli spaventi che capitano a caso durante la partita. */
 export const PANIC_KINDS: readonly PanicKind[] = ['bark', 'thunder', 'shot'];
@@ -67,7 +70,7 @@ export interface PublicSheep {
   revealed: boolean;
   /** 0..1 avanzamento estrazione occhiali/pistola. */
   aimProgress: number;
-  /** Uccisa da un fulmine: resta sporca di fumo. */
+  /** Uccisa da un fulmine o da un masso: resta sporca di fumo. */
   scorched: boolean;
   /** 0 = a terra, 0..1 = in aria, 1..2 = rotolata. */
   jump: number;
@@ -100,13 +103,17 @@ export type SimEvent =
   | { type: 'damage'; prop: number; hits: number; x: number; y: number; z: number; dx: number; dz: number }
   /** L'agente `by` ha abbattuto il cane: da qui in poi nessuno abbaia più. */
   | { type: 'dogDown'; by: number; x: number; z: number }
-  /** Tempo scaduto: comincia il temporale. */
-  | { type: 'storm' }
+  /** Tempo scaduto: comincia il temporale, o l'eruzione. */
+  | { type: 'storm'; kind: Deadline }
   /** Un fulmine cade su una pecora vera. */
   | { type: 'lightning'; x: number; z: number }
+  /** Il vulcano lancia un masso: cadrà tra `flight` secondi su `id`, ovunque sia. */
+  | { type: 'rock'; id: number; flight: number }
+  /** Il masso è arrivato a terra. */
+  | { type: 'impact'; id: number; x: number; z: number }
   /** Restano solo agenti. */
   | { type: 'final' }
-  /** `by` è -1 se è stato un fulmine. */
+  /** `by` è -1 se è stato un fulmine o un masso. */
   | { type: 'eliminated'; id: number; by: number; wasAgent: boolean; x: number; z: number }
   | { type: 'penalty'; id: number }
   | { type: 'end' };

@@ -26,7 +26,7 @@ const agent = (a: Partial<AgentStats> = {}): AgentStats => ({
 const match = (m: Partial<MatchStats> = {}): MatchStats => ({
   v: 1, source: 'solo', seed: 1, difficulty: 'medium', version: 'abc', device: 'phone', fps: 60, duration: 120, outcome: 'last-standing',
   firstShotAt: null, firstKillAt: null, dogDownAt: null, stormAt: null, finalAt: null,
-  panics: { bark: 0, thunder: 0, shot: 0, bolt: 0 }, boltKills: 0, propHits: 0, agents: [agent()], ...m,
+  panics: { bark: 0, thunder: 0, shot: 0, bolt: 0, rock: 0 }, boltKills: 0, volcano: false, propHits: 0, agents: [agent()], ...m,
 });
 
 describe('archivio delle statistiche', () => {

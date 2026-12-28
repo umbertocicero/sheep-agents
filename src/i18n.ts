@@ -130,6 +130,8 @@ export const PAGE_IT: Readonly<Record<string, string>> = {
   'Show FPS': 'Mostra FPS',
   'Bark': 'Abbaio',
   'Thunder': 'Tuono',
+  "Time's up: lightning": 'Tempo scaduto: fulmini',
+  "Time's up: volcano": 'Tempo scaduto: vulcano',
   'Gunshot': 'Sparo',
   'False alarm': 'Falso allarme',
   'Rotate your phone!': 'Ruota il telefono!',

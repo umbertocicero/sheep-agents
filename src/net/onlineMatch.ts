@@ -325,9 +325,10 @@ export class OnlineMatch {
     }
     this.finale.record(this.view);
     this.playEvents();
-    const storm = latest.time >= this.duration;
-    this.renderer.stormy = storm;
+    const storm = latest.deadline;
+    this.renderer.deadline = storm;
     this.sfx.rain(this.renderer.rainAt(latest.time));
+    this.sfx.rumble(storm === 'volcano');
     const showdown = latest.sheep.filter((s) => s.alive).length === latest.agentsAlive;
 
     if (alive) {
@@ -410,8 +411,10 @@ export class OnlineMatch {
           break;
         case 'storm':
         case 'lightning':
+        case 'rock':
+        case 'impact':
         case 'final':
-          playStorm(this.sfx, this.renderer, e, (msg) => this.toast(msg, 4));
+          playStorm(this.sfx, this.renderer, e, this.view.time, (msg) => this.toast(msg, 4));
           break;
         case 'eliminated':
           playDown(this.sfx, this.renderer, e);
