@@ -95,6 +95,7 @@ export class OnlineMatch {
     this.voices = bleatVoices(count, voices);
     damage.forEach((hits, prop) => this.world.setHits(prop, hits));
     renderer.resetMatch(count, this.world);
+    renderer.weatherSeed = voices;
     renderer.sheep.showAgents = false;
     renderer.sheep.self = sheepId;
     renderer.rig.pitch = this.cfg.camera.pitch;
@@ -326,7 +327,7 @@ export class OnlineMatch {
     this.playEvents();
     const storm = latest.time >= this.duration;
     this.renderer.stormy = storm;
-    this.sfx.rain(storm);
+    this.sfx.rain(this.renderer.rainAt(latest.time));
     const showdown = latest.sheep.filter((s) => s.alive).length === latest.agentsAlive;
 
     if (alive) {

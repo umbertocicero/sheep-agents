@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { TREETOP, type Panel, type Prop, type PropStage, type World } from '../sim/world';
-import { at, merge, softMat } from './geometry';
+import { at, merge } from './geometry';
 import { inBreeze } from './breeze';
-import { followShadow, sunShadow } from './sunShadow';
+import { followShadow, stillShadow, sunShadow } from './sunShadow';
 import { box, tint } from './soft';
+import { SKIN, skin, surfaceMat } from './surface';
 import { brokenTreeGeometries, coverGeometries, treeGeometries } from './props';
 
 type Rand = () => number;
@@ -73,8 +74,8 @@ class Batch {
   copy(s: Slot): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();
     const src = this.mesh.geometry;
-    for (const name of ['position', 'normal', 'color']) {
-      g.setAttribute(name, new THREE.BufferAttribute((src.getAttribute(name).array as Float32Array).slice(s.start * 3, (s.start + s.count) * 3), 3));
+    for (const [name, size] of [['position', 3], ['normal', 3], ['color', 3], ['skin', 1]] as const) {
+      g.setAttribute(name, new THREE.BufferAttribute((src.getAttribute(name).array as Float32Array).slice(s.start * size, (s.start + s.count) * size), size));
     }
     g.setIndex(Array.from(this.full.subarray(s.from, s.from + s.size), (i) => i - s.start));
     return g;
@@ -115,7 +116,7 @@ export class Breakables {
   private readonly trunks = new Batch();
   private readonly stages: PropStage[];
   private readonly falling: Falling[] = [];
-  private readonly fallMaterial = softMat();
+  private readonly fallMaterial = surfaceMat();
 
   /** `R` è il caso dello scenario: serve solo ai modelli interi, così il resto del prato non cambia. */
   constructor(private world: World, R: Rand, chance: Rand) {
@@ -146,9 +147,9 @@ export class Breakables {
   /** `extraTrunks`: tronchi della cornice, fuori dal recinto. Stesso materiale, mai rotti. */
   build(trunkMaterial: THREE.Material, extraTrunks: THREE.BufferGeometry[]): void {
     this.trunks.add(-1, [0], extraTrunks);
-    this.root.add(this.solid.build(inBreeze(softMat(), 'crowns')), this.trunks.build(trunkMaterial));
+    this.root.add(this.solid.build(inBreeze(surfaceMat(), 'crowns')), this.trunks.build(trunkMaterial));
     // Stesse geometrie: ciò che si rompe cambia anche ombra.
-    this.root.add(sunShadow(this.solid.mesh.geometry), sunShadow(this.trunks.mesh.geometry));
+    this.root.add(stillShadow(this.solid.mesh.geometry), stillShadow(this.trunks.mesh.geometry));
     this.reset(this.world);
   }
 
@@ -282,7 +283,7 @@ const plank = (len: number) => at(new THREE.CylinderGeometry(0.085, 0.085, len, 
 function rails({ ax, az, bx, bz }: Panel): THREE.BufferGeometry[] {
   const len = Math.hypot(bx - ax, bz - az);
   const yaw = Math.atan2(bx - ax, bz - az);
-  return [0.45, 0.95].map((y) => tint(at(plank(len), (ax + bx) / 2, y, (az + bz) / 2, 0, yaw), RAIL, 0.07, ax * 3 + az + y));
+  return [0.45, 0.95].map((y) => skin(SKIN.woodFlat, tint(at(plank(len), (ax + bx) / 2, y, (az + bz) / 2, 0, yaw), RAIL, 0.07, ax * 3 + az + y)));
 }
 
 /** Traverse spezzate a metà che pendono dai pali: il varco si vede, ma il recinto chiude ancora. */
@@ -311,5 +312,5 @@ function brokenRails({ ax, az, bx, bz }: Panel, R: Rand): THREE.BufferGeometry[]
   stub(0.45, 1, len * 0.47, 0.18);
   // Un pezzo di traversa finito nell'erba.
   out.push(tint(at(box(0.08, 0.1, 0.8), (ax + bx) / 2 + (R() - 0.5), 0.05, (az + bz) / 2 + (R() - 0.5), 0, R() * 3), RAIL, 0.08, 8));
-  return out;
+  return out.map((g) => skin(SKIN.woodFlat, g));
 }

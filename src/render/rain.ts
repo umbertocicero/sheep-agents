@@ -11,6 +11,7 @@ const FALL = new THREE.Vector3(1.9, -15, 0.7);
 const START = 4;
 const STOP = 1.5;
 const SOAK = 14;
+const DRY = 75;
 /** Un giro dell'orologio (s): numeri piccoli, così lo shader resta preciso anche in una partita lunga. */
 const LAP = 600;
 
@@ -35,7 +36,7 @@ interface Woolly {
   alive: boolean;
 }
 
-/** Pioggia del temporale: comincia con i fulmini, a poco a poco. È uguale per tutti e non dipende da nessuna pecora. */
+/** Pioggia: comincia a poco a poco, forte con i fulmini e leggera negli scrosci. È uguale per tutti e non dipende da nessuna pecora. */
 export class Rain {
   readonly group = new THREE.Group();
   private readonly center = { value: new THREE.Vector3() };
@@ -68,12 +69,14 @@ export class Rain {
     this.splashes.instanceCount = low ? SPLASHES / 2 : SPLASHES;
   }
 
-  update(dt: number, falling: boolean, flash: number, camera: THREE.Camera, sheep: readonly Woolly[]): void {
+  /** `falling`: quanto deve piovere, da 0 a 1. */
+  update(dt: number, falling: number, flash: number, camera: THREE.Camera, sheep: readonly Woolly[]): void {
     const { uRain, uWet, uRainTime, uFlash } = wetGround;
-    uRain.value = THREE.MathUtils.clamp(uRain.value + (falling ? dt / START : -dt / STOP), 0, 1);
-    uWet.value = THREE.MathUtils.clamp(uWet.value + (falling ? dt : -dt) / SOAK, 0, 1);
+    const move = (from: number, to: number, up: number, down: number) => (from < to ? Math.min(to, from + up) : Math.max(to, from - down));
+    uRain.value = move(uRain.value, falling, dt / START, dt / STOP);
+    // Il prato si asciuga molto più piano di quanto si bagna: dopo uno scroscio le pozze restano.
+    uWet.value = move(uWet.value, falling > 0 ? Math.min(1, falling * 1.4) : 0, dt / SOAK, dt / DRY);
     this.group.visible = uRain.value > 0;
-    if (uWet.value === 0) return;
     uRainTime.value = (uRainTime.value + dt) % LAP;
     uFlash.value = flash;
     // Le gocce servono davanti a chi guarda, non alle spalle.

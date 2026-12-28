@@ -8,12 +8,17 @@ import type { World } from '../sim/world';
 import { chip, embers, explosion, groundWave, splash, tufts } from './blasts';
 import { CameraRig } from './cameraRig';
 import { buildEnvironment, type Environment } from './environment';
-import { DepthOfField } from './depthOfField';
+import { windForce } from './breeze';
+import { Cinema } from './cinema';
 import { DogRenderer } from './dogRenderer';
 import { Fx, type ShardStyle } from './fx';
 import { liveryColor } from './props';
 import { Rain } from './rain';
-import { SUN, SUNSET, setSunlight } from './sunShadow';
+import { Headlights } from './headlights';
+import { Sky } from './sky';
+import { SUN, SunShadows } from './sunShadow';
+import { detail } from './surface';
+import { weatherAt } from './weather';
 import { ABOVE, SheepRenderer, type SimView } from './sheepRenderer';
 
 const WOOD: ShardStyle = { colors: [0xa8703f, 0x8b5a34, 0xe3c08d], size: [0.5, 0.06, 0.12] };
@@ -21,8 +26,8 @@ const HAY: ShardStyle = { colors: [0xe2c25a, 0xcfa944, 0xf0da8a], size: [0.4, 0.
 const LEAVES: ShardStyle = { colors: [0x5c9a3a, 0x37783f, 0x6aa843], size: [0.26, 0.03, 0.2], gravity: 3.5 };
 const SOIL: ShardStyle = { colors: [0x6b4a2c, 0x7a5a36, 0x7aa549], size: [0.13, 0.08, 0.12] };
 /** Forza del sole basso e della luce del cielo: il prato deve restare ben leggibile. */
-const SUNLIGHT = 3;
-const HEMI = 1.6;
+const SUNLIGHT = 5.2;
+const HEMI = 1.55;
 /** Quanto vola chi viene colpito (m). */
 const FLING = 2.6;
 const DUST = 0xdcc496;
@@ -64,9 +69,14 @@ export class GameRenderer {
   private readonly dog = new DogRenderer();
   private readonly rain = new Rain();
   private pixelRatio: number;
-  private readonly lens: DepthOfField;
-  /** Sfondo e primo piano sfocati: spento con la grafica leggera. */
-  private depthOfField = true;
+  private readonly cinema: Cinema;
+  /** Effetti di ripresa: spenti con la grafica leggera. */
+  private filming = true;
+  private readonly sky = new Sky();
+  private readonly shadows: SunShadows;
+  private readonly headlights: Headlights;
+  /** Da questo numero dipende il meteo della partita: online è uguale per tutti. */
+  weatherSeed = 1;
   /** Distanza dalla telecamera di ciò che sta sotto il mirino (m). */
   private aimed = 0;
   private readonly point = new THREE.Vector3();
@@ -81,16 +91,22 @@ export class GameRenderer {
     this.pixelRatio = Math.min(window.devicePixelRatio || 1, cfg.render.maxPixelRatio);
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.lens = new DepthOfField(cfg.render.lens, window.devicePixelRatio < 2 ? 4 : 0);
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = cfg.render.cinema.exposure;
+    this.cinema = new Cinema(cfg.render, window.devicePixelRatio < 2 ? 4 : 0);
 
     this.scene.background = new THREE.Color(0xf2a86a);
     this.scene.fog = new THREE.Fog(this.fogClear.getHex(), 70, 230);
-    this.addSky();
+    this.scene.add(this.sky.dome);
+    this.shadows = new SunShadows(world.halfW, world.halfD);
+    this.headlights = new Headlights(world);
+    this.scene.add(this.headlights.group);
+    this.haze();
 
-    const hemi = new THREE.HemisphereLight(0xffe9da, 0x76834a, HEMI);
+    const hemi = new THREE.HemisphereLight(0xe9e2f2, 0x8a8a4c, HEMI);
     this.hemi = hemi;
     this.scene.add(hemi);
-    const sun = new THREE.DirectionalLight(0xffa552, SUNLIGHT);
+    const sun = new THREE.DirectionalLight(0xff9a4a, SUNLIGHT);
     sun.position.copy(SUN).multiplyScalar(80);
     this.sun = sun;
     this.scene.add(sun);
@@ -103,7 +119,9 @@ export class GameRenderer {
     this.rig = new CameraRig(this.camera, cfg.camera);
 
     this.env = buildEnvironment(world);
-    this.scene.add(this.env.root);
+    this.scene.add(this.env.root, this.shadows.base);
+    this.shadows.watch(this.env.root);
+    canvas.addEventListener('webglcontextrestored', () => this.shadows.redraw());
     this.sheep = new SheepRenderer(sheepCount);
     this.sheep.trough = world.trough;
     this.scene.add(this.sheep.group);
@@ -123,6 +141,8 @@ export class GameRenderer {
     this.world = world;
     this.stormy = false;
     this.rain.clear();
+    this.sky.restart();
+    this.gloom = 0;
     this.embers = [];
     this.env.breakables.reset(world);
     this.scene.remove(this.sheep.group);
@@ -131,7 +151,7 @@ export class GameRenderer {
     this.sheep = new SheepRenderer(count);
     this.sheep.trough = world.trough;
     this.sheep.showAgents = show;
-    this.sheep.light = !this.depthOfField;
+    this.sheep.light = !this.filming;
     this.scene.add(this.sheep.group);
   }
 
@@ -180,6 +200,7 @@ export class GameRenderer {
 
   /** Uno sparo: contraccolpo di chi spara e segno dove il colpo è arrivato. `own`: è di chi gioca. */
   shot(e: Extract<SimEvent, { type: 'shot' }>, own: boolean): void {
+    this.env.flyers.startle();
     this.fx.shot(e.x, e.z, e.tx, e.ty, e.tz, own, this.sheep.muzzle(e.id));
     this.sheep.recoil(e.id);
     if (own) this.rig.recoil(0.4);
@@ -245,37 +266,6 @@ export class GameRenderer {
   /** Pecore appena fulminate, che fumano ancora per un po'. */
   private embers: { x: number; z: number; left: number }[] = [];
 
-  /** Tramonto: arancio all'orizzonte, viola in alto e un alone attorno al sole. */
-  private addSky(): void {
-    const geo = new THREE.SphereGeometry(400, 48, 24);
-    const pos = geo.getAttribute('position');
-    const cols = new Float32Array(pos.count * 3);
-    const top = new THREE.Color(0x5b7fc4);
-    const mid = new THREE.Color(0xe79a93);
-    const hor = new THREE.Color(0xffb765);
-    const glow = new THREE.Color(0xfff0b8);
-    const v = new THREE.Vector3();
-    const c = new THREE.Color();
-    for (let i = 0; i < pos.count; i++) {
-      const y = pos.getY(i) / 400;
-      c.copy(hor).lerp(mid, THREE.MathUtils.smoothstep(y, 0.02, 0.3)).lerp(top, THREE.MathUtils.smoothstep(y, 0.2, 0.75));
-      const near = Math.max(0, v.fromBufferAttribute(pos, i).normalize().dot(SUNSET));
-      c.lerp(glow, near ** 14 * 0.85);
-      cols.set([c.r, c.g, c.b], i * 3);
-    }
-    geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-    this.sky = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false });
-    const mesh = new THREE.Mesh(geo, this.sky);
-    mesh.renderOrder = -10;
-    // Il disco del sole, dietro alle montagne ma davanti al cielo.
-    const disc = new THREE.Mesh(new THREE.CircleGeometry(17, 40), new THREE.MeshBasicMaterial({ color: 0xfffbe2, fog: false, transparent: true, depthWrite: false }));
-    disc.position.copy(SUNSET).multiplyScalar(390);
-    disc.lookAt(0, 0, 0);
-    disc.renderOrder = -9;
-    this.disc = disc.material;
-    this.scene.add(mesh, disc);
-  }
-
   /** Un fulmine cade in (x, z). La luce generale la dà il tuono, una volta per ondata: lampi troppo fitti danno fastidio. */
   lightning(x: number, z: number): void {
     this.fx.lightning(x, z);
@@ -287,20 +277,33 @@ export class GameRenderer {
   /** Cielo scuro e pioggia mentre cadono i fulmini. */
   stormy = false;
   private gloom = 0;
-  private disc!: THREE.MeshBasicMaterial;
-  private sky!: THREE.MeshBasicMaterial;
-  private readonly fogClear = new THREE.Color(0xeec3a0);
-  private readonly fogStorm = new THREE.Color(0x56616f);
+  private readonly fogClear = new THREE.Color(0xd99a72);
+  private readonly fogStorm = new THREE.Color(0x3f4854);
 
-  private updateSky(dt: number): void {
-    const want = this.stormy ? 1 : 0;
-    if (this.gloom === want) return;
-    this.gloom = want > this.gloom ? Math.min(1, this.gloom + dt / 2) : Math.max(0, this.gloom - dt / 2);
-    this.sky.color.setRGB(1, 1, 1).lerp(this.fogStorm, this.gloom);
-    this.scene.fog!.color.copy(this.fogClear).lerp(this.fogStorm, this.gloom);
-    this.sun.intensity = SUNLIGHT * (1 - this.gloom * 0.7);
-    this.disc.opacity = 1 - this.gloom;
-    setSunlight(1 - this.gloom * 0.75);
+  /** Senza la ripresa la foschia lontana la fanno i materiali; con lei, la fa `cinema.ts` con il colore del cielo. */
+  private haze(): void {
+    const fog = this.scene.fog as THREE.Fog;
+    fog.near = this.filming ? 1e4 : 70;
+    fog.far = this.filming ? 2e4 : 230;
+  }
+
+  /** Nuvole, vento, luce e pioggia di adesso. `t`: secondi di gioco. */
+  private updateWeather(t: number, dt: number): { cover: number; mist: number; rain: number } {
+    const w = weatherAt(t, this.weatherSeed);
+    this.gloom = this.stormy ? Math.min(1, this.gloom + dt / 5) : Math.max(0, this.gloom - dt / 5);
+    const g = this.gloom;
+    const cover = THREE.MathUtils.lerp(w.cover, 1, g);
+    windForce.value = THREE.MathUtils.lerp(w.wind, 1.7, g);
+    this.scene.fog!.color.copy(this.fogClear).lerp(this.fogStorm, g);
+    // Le nuvole tolgono sole poco alla volta: il prato resta sempre leggibile.
+    const shade = Math.max(0, cover - 0.4) * 0.75;
+    this.sun.intensity = SUNLIGHT * (1 - shade) * (1 - g * 0.62);
+    return { cover, mist: THREE.MathUtils.lerp(w.mist, 0.45, g), rain: this.stormy ? 1 : w.rain * (1 - g) };
+  }
+
+  /** Quanto piove adesso, da 0 a 1: serve anche al rumore della pioggia. */
+  rainAt(t: number): number {
+    return this.stormy ? 1 : weatherAt(t, this.weatherSeed).rain;
   }
 
   /** Lampo del tuono. */
@@ -314,7 +317,10 @@ export class GameRenderer {
     this.pixelRatio = low ? this.cfg.render.lowPixelRatio : Math.min(window.devicePixelRatio || 1, this.cfg.render.maxPixelRatio);
     this.renderer.setPixelRatio(this.pixelRatio);
     this.rain.light(low);
-    this.depthOfField = !low;
+    this.filming = !low;
+    this.shadows.light(low);
+    detail.uDetail.value = low ? 0 : 1;
+    this.haze();
     this.sheep.light = low;
     this.resize();
   }
@@ -334,7 +340,8 @@ export class GameRenderer {
     const p = this.sheep.position(playerId);
     this.rig.update(p.x, p.z, aiming, this.env.cameraColliders, dt);
     // A fuoco c'è la propria pecora; mirando, ciò che sta sotto il mirino.
-    this.lens.aim(aiming && this.aimed > 0 ? this.aimed : this.distanceTo(p.x, p.z), dt);
+    this.cinema.aim(aiming && this.aimed > 0 ? this.aimed : this.distanceTo(p.x, p.z), dt);
+    this.aiming = aiming;
     this.draw(sim, dt, wallTime, p.x, p.z);
   }
 
@@ -345,6 +352,7 @@ export class GameRenderer {
     this.draw(sim, dt, wallTime, this.watched.x, this.watched.z);
   }
 
+  private aiming = false;
   private readonly watched = { x: 0, z: 0 };
 
   /** Come render, ma guarda un punto qualsiasi del pascolo invece della propria pecora. */
@@ -355,27 +363,28 @@ export class GameRenderer {
     const colliders = this.env.cameraColliders.filter((b) => at.x < b.min.x || at.x > b.max.x || at.z < b.min.z || at.z > b.max.z);
     const cut = this.rig.cutting;
     this.rig.update(at.x, at.z, false, colliders, dt, at.distance);
-    this.lens.aim(this.distanceTo(at.x, at.z), dt, cut);
+    this.cinema.aim(this.distanceTo(at.x, at.z), dt, cut);
+    this.aiming = false;
     this.draw(sim, dt, wallTime, at.x, at.z);
   }
 
   private draw(sim: SimView, dt: number, wallTime: number, x: number, z: number): void {
     this.watched.x = x;
     this.watched.z = z;
-    this.updateSky(dt);
+    const mood = this.updateWeather(sim.time, dt);
     this.env.update(wallTime, this.camera.position, x, z, this.sheep.sips);
     this.env.breakables.update(dt);
     this.smoke(dt);
     this.fx.update(dt);
-    const base = HEMI - this.gloom * 0.6;
+    const base = HEMI - this.gloom * 0.45;
     let flash = 0;
     if (this.flashT > 0) {
       this.flashT = Math.max(0, this.flashT - dt * 2.5);
       if (this.flashT > 0.6 || (this.flashT > 0.25 && this.flashT < 0.4)) flash = this.flashT;
     }
     this.hemi.intensity = base + flash * 2.5;
-    this.rain.update(dt, this.stormy, flash, this.camera, sim.sheep.map((s) => ({ ...this.sheep.position(s.id), alive: s.alive })));
-    this.shoot();
+    this.rain.update(dt, mood.rain, flash, this.camera, sim.sheep.map((s) => ({ ...this.sheep.position(s.id), alive: s.alive })));
+    this.shoot(wallTime, dt, mood, flash);
   }
 
   private distanceTo(x: number, z: number): number {
@@ -383,9 +392,17 @@ export class GameRenderer {
     return Math.hypot(x - c.x, 0.8 - c.y, z - c.z);
   }
 
-  private shoot(): void {
+  /** Cielo e ombre di questo momento: servono prima di disegnare la scena, anche a chi la disegna da sé. */
+  prepare(wallTime: number, cover = 0.36, flash = 0): void {
+    this.headlights.update(this.world, Math.max(this.gloom, cover - 0.4));
+    this.sky.update(this.renderer, wallTime, cover, this.gloom, flash, this.camera);
+    this.shadows.render(this.renderer, this.scene);
+  }
+
+  private shoot(wallTime: number, dt: number, mood: { cover: number; mist: number }, flash: number): void {
+    this.prepare(wallTime, mood.cover, flash);
     this.camera.layers.set(0);
-    if (!this.depthOfField || !this.lens.render(this.renderer, this.scene, this.camera)) {
+    if (!this.filming || !this.cinema.render(this.renderer, this.scene, this.camera, { ...mood, storm: this.gloom }, dt, this.aiming)) {
       this.camera.layers.enable(ABOVE);
       this.renderer.render(this.scene, this.camera);
       return;
@@ -412,11 +429,13 @@ export class GameRenderer {
       this.camera.fov = 60;
       this.camera.updateProjectionMatrix();
     }
-    this.updateSky(dt);
+    const mood = this.updateWeather(0, dt);
     this.env.update(wallTime, null, 0, 0, this.sheep.sips);
     this.fx.update(dt);
-    this.lens.aim(focus, dt);
-    this.shoot();
+    this.cinema.aim(focus, dt);
+    this.aiming = false;
+    this.rain.update(dt, 0, 0, this.camera, []);
+    this.shoot(wallTime, dt, mood, 0);
   }
 
   /**

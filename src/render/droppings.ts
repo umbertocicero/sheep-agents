@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { softMat } from './geometry';
+import { patch } from './patch';
 
 interface Pellet {
   /** Da dove cade e dove si ferma. */
@@ -48,12 +49,10 @@ export function dropTime(id: number, cycle: number): number {
 }
 
 function pelletMaterial(): THREE.Material {
-  const mat = softMat({ emissive: 0x2a2a2a, vertexColors: false, transparent: true });
-  mat.onBeforeCompile = (s) => {
+  return patch(softMat({ emissive: 0x2a2a2a, vertexColors: false, transparent: true }), 'pellets', (s) => {
     s.vertexShader = `attribute float fade;\nvarying float vFade;\n${s.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\nvFade = fade;');
     s.fragmentShader = `varying float vFade;\n${s.fragmentShader}`.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vFade;');
-  };
-  return mat;
+  });
 }
 
 /**

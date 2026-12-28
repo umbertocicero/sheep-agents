@@ -632,6 +632,32 @@ export const CONFIG = {
       /** Velocità con cui il fuoco si sposta (1/s). */
       speed: 7,
     },
+    /** Effetti di ripresa (`cinema.ts`). */
+    cinema: {
+      /** Esposizione della curva ACES. */
+      exposure: 1,
+      /** Quanto scurisce l'occlusione nelle fessure e fin dove cerca (m). */
+      occlusion: 0.65,
+      occlusionReach: 0.55,
+      /** Bagliore di ciò che è molto luminoso: soglia (0..1) e forza. */
+      bloomFrom: 0.88,
+      bloom: 0.85,
+      /** Otturatore: quanto del movimento della telecamera resta impresso, riferito a 60 fotogrammi al secondo. */
+      shutter: 0.55,
+      /** Scia più lunga, in parti dell'altezza dell'immagine, e quanto ne resta mentre si mira. */
+      smear: 0.028,
+      smearAiming: 0.3,
+      /** Foschia bassa: densità a terra (1/m) e altezza a cui si dirada (m). */
+      mist: 0.0075,
+      mistHeight: 1.5,
+      /** Forza dei raggi di sole nella foschia. */
+      shafts: 0.55,
+      /** Da qui in poi (m) l'aria si vede: le cose lontane prendono il colore del cielo. */
+      hazeFrom: 45,
+      haze: 0.003,
+      vignette: 0.22,
+      grain: 0.012,
+    },
   },
 };
 

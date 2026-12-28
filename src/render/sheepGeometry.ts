@@ -3,7 +3,9 @@
  * superficie di feltro, muso largo con occhi grandi. Ogni parte ha una versione leggera (`far`) per chi è lontano.
  */
 import * as THREE from 'three';
-import { at, ball, loft, merge, paint, shade, share, smoothSphere, softMat, solid, type Section } from './geometry';
+import { at, ball, loft, merge, paint, shade, share, smoothSphere, solid, type Section } from './geometry';
+import { patch } from './patch';
+import { inSun } from './sunShadow';
 
 const WOOL = new THREE.Color(0xfcfdff);
 /** Fondo delle fessure tra i batuffoli: caldo, come se la luce passasse nella lana. */
@@ -593,8 +595,7 @@ export function sootyGeometry(geo: THREE.BufferGeometry): THREE.BufferGeometry {
  * controluce. `fuzz` è quanto si vedono le fibre, `soft` quanto la luce gira attorno. Tutto nello shader, senza texture.
  */
 export function feltMat(opts: THREE.MeshLambertMaterialParameters, fuzz: number, soft: number, rim: number): THREE.MeshLambertMaterial {
-  const mat = softMat(opts);
-  mat.onBeforeCompile = (s) => {
+  return patch(inSun(new THREE.MeshLambertMaterial({ vertexColors: true, ...opts }), 'wool'), `felt ${fuzz} ${soft} ${rim}`, (s) => {
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vFelt;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFelt = position;');
@@ -632,7 +633,5 @@ outgoingLight += diffuseColor.rgb * feltRim * ${rim.toFixed(3)};
       .replace('#include <lights_lambert_pars_fragment>', THREE.ShaderChunk.lights_lambert_pars_fragment.replace(
         'float dotNL = saturate( dot( geometryNormal, directLight.direction ) );',
         `float dotNL = saturate( ( dot( geometryNormal, directLight.direction ) + ${soft.toFixed(2)} ) / ${(1 + soft).toFixed(2)} );`));
-  };
-  mat.customProgramCacheKey = () => `felt ${fuzz} ${soft} ${rim}`;
-  return mat;
+  });
 }

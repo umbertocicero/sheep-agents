@@ -37,7 +37,7 @@ export class Sfx {
   private noise: AudioBuffer | null = null;
   private brown: AudioBuffer | null = null;
   private ambient: AudioBufferSourceNode | null = null;
-  private shower: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
+  private shower: { src: AudioBufferSourceNode; gain: GainNode; level: number } | null = null;
   private volume = 0.8;
   private readonly listener = { x: 0, z: 0 };
   private spatial: Spatial | null = null;
@@ -653,8 +653,13 @@ export class Sfx {
     this.ambient = src;
   }
 
-  /** Scroscio leggero del temporale: sotto passi e belati, che servono a giocare. */
-  rain(on: boolean): void {
+  /** Scroscio della pioggia, sotto passi e belati che servono a giocare. `level`: quanto piove, da 0 a 1. */
+  rain(level: number): void {
+    const on = level > 0.02;
+    if (this.ctx && on && this.shower && Math.abs(level - this.shower.level) > 0.04) {
+      this.shower.level = level;
+      this.shower.gain.gain.setTargetAtTime(RAIN_GAIN * level, this.ctx.currentTime, 1.5);
+    }
     if (!this.ctx || on === (this.shower !== null)) return;
     const { ctx } = this;
     const t = ctx.currentTime;
@@ -674,15 +679,15 @@ export class Sfx {
     lp.frequency.value = 5200;
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0, t);
-    gain.gain.linearRampToValueAtTime(RAIN_GAIN, t + 4);
+    gain.gain.setTargetAtTime(RAIN_GAIN * level, t, 1.5);
     src.connect(hp).connect(lp).connect(gain).connect(this.master!);
     src.start();
-    this.shower = { src, gain };
+    this.shower = { src, gain, level };
   }
 
   stopAmbient(): void {
     this.music.calm();
-    this.rain(false);
+    this.rain(0);
     if (this.ambient) {
       this.ambient.stop();
       this.ambient = null;

@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { CROWNS, type Box, type PropStage, type Tree } from '../sim/world';
-import { at, softMat } from './geometry';
+import { at } from './geometry';
 import { blotch, bough, box, dye, foliage, ground, lump, straws, tint, turned } from './soft';
+import { patch } from './patch';
+import { SKIN, skin, surfaceMat } from './surface';
 
 type Parts = THREE.BufferGeometry[];
 type Rand = () => number;
@@ -14,6 +16,15 @@ const LIVERIES = [
 ];
 const DARK = 0x33312f;
 const RUBBER = 0x2a2a2a;
+const LAMP = 0xfff2b0;
+const SEAT = 0x4a3a30;
+
+/** Pezzo di trattore: dal colore si sa se è vernice, ferro o gomma. */
+function part(geo: THREE.BufferGeometry, color: THREE.ColorRepresentation, jitter: number, seed: number): THREE.BufferGeometry {
+  const kind = color === RUBBER ? SKIN.rubber : color === DARK ? SKIN.iron : color === LAMP ? SKIN.lamp : color === SEAT ? SKIN.cloth : SKIN.paint;
+  return skin(kind, tint(geo, color, jitter, seed));
+}
+const wood = (geo: THREE.BufferGeometry, color: THREE.ColorRepresentation, jitter: number, seed: number, kind: 4 | 5 = SKIN.woodFlat) => skin(kind, tint(geo, color, jitter, seed));
 
 /** Ruota con battistrada, asse lungo Z. */
 function wheel(parts: Parts, x: number, z: number, r: number, w: number, rim: number): void {
@@ -21,15 +32,15 @@ function wheel(parts: Parts, x: number, z: number, r: number, w: number, rim: nu
   // Gomma bombata, cerchio incassato e mozzo.
   const tyre = turned([[r * 0.5, -h * 0.7], [r * 0.62, -h], [r * 0.86, -h], [r * 0.98, -h * 0.6], [r, 0], [r * 0.98, h * 0.6], [r * 0.86, h], [r * 0.62, h], [r * 0.5, h * 0.7]], 20);
   const disc = turned([[0.001, -h * 0.55], [r * 0.3, -h * 0.55], [r * 0.5, -h * 0.98], [r * 0.6, -h * 0.98], [r * 0.6, h * 0.98], [r * 0.5, h * 0.98], [r * 0.3, h * 0.55], [0.001, h * 0.55]], 18);
-  parts.push(tint(at(tyre, x, r, z, Math.PI / 2), RUBBER, 0.04, 56));
-  parts.push(tint(at(disc, x, r, z, Math.PI / 2), rim, 0.04, 57));
-  parts.push(tint(at(new THREE.SphereGeometry(r * 0.17, 9, 6), x, r, z, 0, 0, 0, 1, 1, (h * 0.9) / (r * 0.17)), DARK, 0, 58));
+  parts.push(part(at(tyre, x, r, z, Math.PI / 2), RUBBER, 0.04, 56));
+  parts.push(part(at(disc, x, r, z, Math.PI / 2), rim, 0.04, 57));
+  parts.push(part(at(new THREE.SphereGeometry(r * 0.17, 9, 6), x, r, z, 0, 0, 0, 1, 1, (h * 0.9) / (r * 0.17)), DARK, 0, 58));
   const lugs = Math.round(r * 16);
   for (let i = 0; i < lugs; i++) {
     const a = (i / lugs) * Math.PI * 2;
     for (const s of [-1, 1]) {
       const g = at(new THREE.BoxGeometry(r * 0.13, 0.08, h * 0.95), 0, 0, s * h * 0.46, 0, s * 0.45);
-      parts.push(tint(at(g, x + Math.cos(a) * r, r + Math.sin(a) * r, z, 0, 0, a + Math.PI / 2), RUBBER, 0.05, i + 1));
+      parts.push(part(at(g, x + Math.cos(a) * r, r + Math.sin(a) * r, z, 0, 0, a + Math.PI / 2), RUBBER, 0.05, i + 1));
     }
   }
 }
@@ -42,30 +53,30 @@ function tractor(livery: { body: number; rim: number }, stage: PropStage): Parts
   // Rovinato: tetto e marmitta storti, un fanale in meno.
   const bent = stage === 1;
   // telaio, cofano, griglia e fari
-  p.push(tint(at(box(3.5, 0.35, 0.8), 0.15, 0.72, 0), DARK, 0.03, 50));
-  p.push(tint(at(box(2.0, 0.75, 1.0, 0.16), 0.95, 1.25, 0), body, 0.05, 51));
-  p.push(tint(at(box(1.8, 0.14, 0.8), 0.95, bent ? 1.82 : 1.68, 0, 0, 0, bent ? 0.2 : 0), body, 0.05, 52));
-  p.push(tint(at(box(0.08, 0.6, 0.8), 1.98, 1.2, 0), DARK, 0.03, 53));
+  p.push(part(at(box(3.5, 0.35, 0.8), 0.15, 0.72, 0), DARK, 0.03, 50));
+  p.push(part(at(box(2.0, 0.75, 1.0, 0.16), 0.95, 1.25, 0), body, 0.05, 51));
+  p.push(part(at(box(1.8, 0.14, 0.8), 0.95, bent ? 1.82 : 1.68, 0, 0, 0, bent ? 0.2 : 0), body, 0.05, 52));
+  p.push(part(at(box(0.08, 0.6, 0.8), 1.98, 1.2, 0), DARK, 0.03, 53));
   for (const s of [-1, 1]) {
-    if (!bent || s > 0) p.push(tint(at(new THREE.SphereGeometry(0.12, 10, 7), 1.99, 1.4, s * 0.28, 0, 0, 0, 0.6, 1, 1), 0xfff2b0, 0, 54));
-    for (let i = 0; i < 3; i++) p.push(tint(at(box(0.3, 0.08, 0.04), 0.5 + i * 0.42, 1.25, s * 0.51), DARK, 0, 55));
+    if (!bent || s > 0) p.push(part(at(new THREE.SphereGeometry(0.12, 10, 7), 1.99, 1.4, s * 0.28, 0, 0, 0, 0.6, 1, 1), LAMP, 0, 54));
+    for (let i = 0; i < 3; i++) p.push(part(at(box(0.3, 0.08, 0.04), 0.5 + i * 0.42, 1.25, s * 0.51), DARK, 0, 55));
   }
-  p.push(tint(at(new THREE.CylinderGeometry(0.06, 0.07, 0.8, 10), 1.35, 2.1, 0.28, bent ? 0.6 : 0, 0, bent ? -0.4 : 0), DARK, 0, 59));
+  p.push(part(at(new THREE.CylinderGeometry(0.06, 0.07, 0.8, 10), 1.35, 2.1, 0.28, bent ? 0.6 : 0, 0, bent ? -0.4 : 0), DARK, 0, 59));
   // cabina: base, montanti, tetto, sedile e volante
-  p.push(tint(at(box(1.5, 0.5, 1.2), -0.95, 1.1, 0), body, 0.05, 60));
+  p.push(part(at(box(1.5, 0.5, 1.2), -0.95, 1.1, 0), body, 0.05, 60));
   for (const [x, z] of [[-0.3, -0.62], [-1.65, -0.62], [-0.3, 0.62], [-1.65, 0.62]]) {
-    p.push(tint(at(box(0.08, 1.2, 0.08), x, 1.92, z), DARK, 0, 61));
+    p.push(part(at(box(0.08, 1.2, 0.08), x, 1.92, z), DARK, 0, 61));
   }
-  p.push(tint(at(box(1.75, 0.14, 1.55, 0.06), -0.97, bent ? 2.48 : 2.56, 0, bent ? 0.2 : 0, 0, bent ? 0.14 : 0), body, 0.05, 62));
-  p.push(tint(at(box(0.5, 0.14, 0.55), -1.15, 1.42, 0), 0x4a3a30, 0, 63));
-  p.push(tint(at(box(0.12, 0.55, 0.55), -1.42, 1.7, 0), 0x4a3a30, 0, 64));
-  p.push(tint(at(new THREE.TorusGeometry(0.2, 0.03, 6, 16).rotateX(Math.PI / 2), -0.5, 1.72, 0, 0, 0, 0.6), DARK, 0, 65));
+  p.push(part(at(box(1.75, 0.14, 1.55, 0.06), -0.97, bent ? 2.48 : 2.56, 0, bent ? 0.2 : 0, 0, bent ? 0.14 : 0), body, 0.05, 62));
+  p.push(part(at(box(0.5, 0.14, 0.55), -1.15, 1.42, 0), SEAT, 0, 63));
+  p.push(part(at(box(0.12, 0.55, 0.55), -1.42, 1.7, 0), SEAT, 0, 64));
+  p.push(part(at(new THREE.TorusGeometry(0.2, 0.03, 6, 16).rotateX(Math.PI / 2), -0.5, 1.72, 0, 0, 0, 0.6), DARK, 0, 65));
   // ruote e parafanghi
   for (const s of [-1, 1]) {
     wheel(p, -1.15, s * 0.94, 0.9, 0.46, rim);
     wheel(p, 1.35, s * 0.8, 0.52, 0.32, rim);
-    p.push(tint(at(box(1.3, 0.1, 0.5), -1.05, 1.9, s * 0.92), body, 0.05, 66));
-    p.push(tint(at(box(0.1, 0.45, 0.5), -0.4, 1.68, s * 0.92, 0, 0, 0.35), body, 0.05, 67));
+    p.push(part(at(box(1.3, 0.1, 0.5), -1.05, 1.9, s * 0.92), body, 0.05, 66));
+    p.push(part(at(box(0.1, 0.45, 0.5), -0.4, 1.68, s * 0.92, 0, 0, 0.35), body, 0.05, 67));
   }
   return p;
 }
@@ -74,18 +85,18 @@ function tractor(livery: { body: number; rim: number }, stage: PropStage): Parts
 function tractorWreck({ body, rim }: { body: number; rim: number }): Parts {
   const p: Parts = [];
   const soot = new THREE.Color(body).lerp(new THREE.Color(DARK), 0.45);
-  p.push(tint(at(box(3.5, 0.3, 0.8), 0.15, 0.22, 0, 0, 0, 0.03), DARK, 0.03, 50));
-  p.push(tint(at(box(1.9, 0.55, 1.0), 0.95, 0.6, 0, 0.1, 0, -0.06), soot, 0.1, 51));
-  p.push(tint(at(box(0.7, 0.3, 0.6), 0.9, 0.86, 0), DARK, 0.08, 53));
+  p.push(part(at(box(3.5, 0.3, 0.8), 0.15, 0.22, 0, 0, 0, 0.03), DARK, 0.03, 50));
+  p.push(part(at(box(1.9, 0.55, 1.0), 0.95, 0.6, 0, 0.1, 0, -0.06), soot, 0.1, 51));
+  p.push(part(at(box(0.7, 0.3, 0.6), 0.9, 0.86, 0), DARK, 0.08, 53));
   // cofano saltato, appoggiato di lato
-  p.push(tint(at(box(1.7, 0.1, 0.8), 0.8, 0.45, 0.85, 1.0, 0.1), body, 0.08, 52));
-  p.push(tint(at(box(1.4, 0.4, 1.2), -0.95, 0.5, 0, -0.08), soot, 0.1, 60));
-  p.push(tint(at(box(0.5, 0.14, 0.55), -1.1, 0.77, 0), 0x3a2e27, 0, 63));
-  p.push(tint(at(box(0.12, 0.45, 0.55), -1.4, 0.95, 0, 0, 0, 0.35), 0x3a2e27, 0, 64));
+  p.push(part(at(box(1.7, 0.1, 0.8), 0.8, 0.45, 0.85, 1.0, 0.1), body, 0.08, 52));
+  p.push(part(at(box(1.4, 0.4, 1.2), -0.95, 0.5, 0, -0.08), soot, 0.1, 60));
+  p.push(part(at(box(0.5, 0.14, 0.55), -1.1, 0.77, 0), SEAT, 0, 63));
+  p.push(part(at(box(0.12, 0.45, 0.55), -1.4, 0.95, 0, 0, 0, 0.35), SEAT, 0, 64));
   // tetto accartocciato e montanti spezzati
-  p.push(tint(at(box(1.5, 0.1, 1.2), -1.1, 0.42, -0.85, -0.75, 0.15, 0.1), body, 0.1, 62));
+  p.push(part(at(box(1.5, 0.1, 1.2), -1.1, 0.42, -0.85, -0.75, 0.15, 0.1), body, 0.1, 62));
   for (const [x, z, a] of [[-0.3, 0.55, 0.5], [-1.6, 0.55, -0.4], [-0.35, -0.5, -0.6]]) {
-    p.push(tint(at(box(0.08, 0.5, 0.08), x, 0.9, z, a, 0, a), DARK, 0, 61));
+    p.push(part(at(box(0.08, 0.5, 0.08), x, 0.9, z, a, 0, a), DARK, 0, 61));
   }
   // ruote staccate: le grandi sdraiate, le piccole sbilenche
   const flat = (x: number, y: number, z: number, r: number, w: number, tilt: number) => {
@@ -108,7 +119,7 @@ function looseHay(p: Parts, r: number, height: number, n: number, R: Rand): void
     const heap = at(lump(i, 3, 0.3), Math.sin(a) * d, 0, Math.cos(a) * d, 0, R() * 3, 0, s, height * (1 - (d / r) * 0.5), s);
     const straw = new THREE.Color(i % 2 ? 0xe2c25a : 0xd2ad48);
     // Fili chiari e scuri intrecciati.
-    p.push(dye(heap, (x, _y, z, c) => c.copy(straw).multiplyScalar(1 + Math.sin(x * 31 + z * 17) * 0.09 + Math.sin(z * 37 - x * 13) * 0.09)));
+    p.push(skin(SKIN.straw, dye(heap, (x, _y, z, c) => c.copy(straw).multiplyScalar(1 + Math.sin(x * 31 + z * 17) * 0.09 + Math.sin(z * 37 - x * 13) * 0.09))));
   }
   p.push(straws(n * 14, 0.24, R, () => {
     const a = R() * Math.PI * 2;
@@ -119,7 +130,7 @@ function looseHay(p: Parts, r: number, height: number, n: number, R: Rand): void
 
 /** Balletta squadrata legata con due spaghi, centrata nell'origine. */
 function brick(w: number, h: number, d: number, color: number, seed: number, R: Rand): Parts {
-  const out = [tint(box(w, h, d, 0.11), color, 0.09, seed)];
+  const out = [skin(SKIN.straw, tint(box(w, h, d, 0.11), color, 0.09, seed))];
   for (const s of [-1, 1]) out.push(tint(at(box(0.035, h + 0.02, d + 0.02, 0.01), s * w * 0.24, 0, 0), 0xf3ecd8, 0, 1));
   out.push(straws(16, 0.2, R, () => {
     const [x, y, z] = [R() - 0.5, R() - 0.5, R() < 0.5 ? -0.5 : 0.5];
@@ -128,30 +139,60 @@ function brick(w: number, h: number, d: number, color: number, seed: number, R: 
   return out;
 }
 
+/** Telo cerato steso sulle balle in cima, con le pieghe e gli orli che pendono: il sole basso lo attraversa. */
+function tarp(): THREE.BufferGeometry {
+  const [nx, nz] = [26, 34];
+  const [half, top, drop] = [0.69, 2.28, 0.78];
+  const pos: number[] = [];
+  const index: number[] = [];
+  for (let i = 0; i <= nx; i++) {
+    const x = -1.98 + (i / nx) * 2.1;
+    for (let k = 0; k <= nz; k++) {
+      // Lungo il telo: prima si scende, poi si attraversa, poi si scende di là.
+      const s = (k / nz) * 2 - 1;
+      const run = Math.abs(s) * (half + drop);
+      const hang = Math.max(0, run - half);
+      const fold = Math.sin(x * 7.5 + Math.sign(s) * 1.3) * 0.5 + Math.sin(x * 13 + s * 2) * 0.3;
+      const out = Math.min(run, half) + hang * (0.18 + fold * 0.13);
+      const sag = hang ? 0 : -0.035 * (0.5 + 0.5 * Math.sin((x + 1.4) * Math.PI * 2 - Math.PI / 2)) + fold * 0.012;
+      const hem = hang > drop - 0.05 ? Math.sin(x * 5) * 0.05 : 0;
+      pos.push(x, top + sag - hang * 0.97 + hem, Math.sign(s) * out);
+      if (!i || !k) continue;
+      const [a, b, c, d] = [(i - 1) * (nz + 1) + k - 1, (i - 1) * (nz + 1) + k, i * (nz + 1) + k - 1, i * (nz + 1) + k];
+      index.push(a, b, c, b, d, c);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return skin(SKIN.cloth, dye(g, (x, _y, _z, c) => c.set(Math.sin(x * 9) > 0 ? 0x4f8f86 : 0xe9dcc0)));
+}
+
 /** Rimorchio carico di fieno, timone verso +X: occupa 5 × 2,2 m. */
 function trailer(R: Rand, stage: PropStage): Parts {
   const p: Parts = [];
   if (stage === 2) {
     // Pianale a terra, sponde divelte e fieno rovesciato.
-    p.push(tint(at(box(4.1, 0.16, 2.0), -0.4, 0.3, 0, 0.09, 0, 0.04), 0x8b5a34, 0.08, 1));
-    p.push(tint(at(box(1.2, 0.12, 0.16), 2.0, 0.2, 0, 0, 0.3), DARK, 0, 2));
-    p.push(tint(at(box(3.6, 0.16, 0.07), -0.5, 0.55, -0.95, 0, 0.08, 0.1), 0xa8703f, 0.06, 3));
-    p.push(tint(at(box(2.4, 0.16, 0.07), -0.9, 0.12, 1.0, 1.4, -0.15), 0xa8703f, 0.06, 4));
-    for (const x of [-2.4, -0.4, 1.5]) p.push(tint(at(box(0.1, 0.6, 0.1), x, 0.5, -0.98, 0.2, 0, x * 0.1), 0x8b5a34, 0.05, 4));
+    p.push(wood(at(box(4.1, 0.16, 2.0), -0.4, 0.3, 0, 0.09, 0, 0.04), 0x8b5a34, 0.08, 1));
+    p.push(part(at(box(1.2, 0.12, 0.16), 2.0, 0.2, 0, 0, 0.3), DARK, 0, 2));
+    p.push(wood(at(box(3.6, 0.16, 0.07), -0.5, 0.55, -0.95, 0, 0.08, 0.1), 0xa8703f, 0.06, 3));
+    p.push(wood(at(box(2.4, 0.16, 0.07), -0.9, 0.12, 1.0, 1.4, -0.15), 0xa8703f, 0.06, 4));
+    for (const x of [-2.4, -0.4, 1.5]) p.push(wood(at(box(0.1, 0.6, 0.1), x, 0.5, -0.98, 0.2, 0, x * 0.1), 0x8b5a34, 0.05, 4));
     const hay: Parts = [];
     looseHay(hay, 1.0, 0.45, 7, R);
     for (const g of hay) p.push(at(g, -0.6, 0.35, 0.05, 0, 0, 0, 1.6, 1, 0.9));
     return p;
   }
-  p.push(tint(at(box(4.1, 0.16, 2.0), -0.4, 0.95, 0), 0x8b5a34, 0.06, 1));
-  p.push(tint(at(box(1.2, 0.12, 0.16), 2.0, 0.75, 0), DARK, 0, 2));
+  p.push(wood(at(box(4.1, 0.16, 2.0), -0.4, 0.95, 0), 0x8b5a34, 0.06, 1));
+  p.push(part(at(box(1.2, 0.12, 0.16), 2.0, 0.75, 0), DARK, 0, 2));
   for (const s of [-1, 1]) {
-    for (const y of [1.18, 1.45]) p.push(tint(at(box(4.1, 0.16, 0.07), -0.4, y, s * 1.0), 0xa8703f, 0.06, 3));
-    for (const x of [-2.4, -0.4, 1.6]) p.push(tint(at(box(0.1, 0.7, 0.1), x, 1.25, s * 1.02), 0x8b5a34, 0.05, 4));
+    for (const y of [1.18, 1.45]) p.push(wood(at(box(4.1, 0.16, 0.07), -0.4, y, s * 1.0), 0xa8703f, 0.06, 3));
+    for (const x of [-2.4, -0.4, 1.6]) p.push(wood(at(box(0.1, 0.7, 0.1), x, 1.25, s * 1.02), 0x8b5a34, 0.05, 4));
     wheel(p, -1.4, s * 0.88, 0.48, 0.28, 0xb8452f);
     wheel(p, 0.7, s * 0.88, 0.48, 0.28, 0xb8452f);
     // Sponda bassa: sotto il pianale non si vede dall'altra parte.
-    p.push(tint(at(box(4.0, 0.62, 0.06), -0.4, 0.58, s * 0.62), 0x6b4428, 0.06, 5));
+    p.push(wood(at(box(4.0, 0.62, 0.06), -0.4, 0.58, s * 0.62), 0x6b4428, 0.06, 5));
   }
   for (let i = 0; i < 4; i++) {
     for (let k = 0; k < 2; k++) {
@@ -159,6 +200,7 @@ function trailer(R: Rand, stage: PropStage): Parts {
       for (const g of brick(0.96, 0.62, 0.94, 0xe2c25a, i * 2 + k + 7, R)) p.push(at(g, -1.9 + i, 1.34, -0.47 + k * 0.94, 0, yaw));
     }
   }
+  if (stage === 0) p.push(tarp());
   // Rovinato: le balle in cima sono cadute.
   if (stage === 0) {
     for (let i = 0; i < 3; i++) {
@@ -186,13 +228,13 @@ function bale(w: number, d: number, h: number, R: Rand, stage: PropStage): Parts
   const flip = half.slice(0, -1).map(([x, y]) => [x, -y] as const);
   const body = turned([...flip, ...half.slice().reverse()], 24);
   const straw = new THREE.Color(0xdcb94f);
-  p.push(roll(dye(body, (x, y, z, c) => {
+  p.push(roll(skin(SKIN.straw, dye(body, (x, y, z, c) => {
     const k = Math.hypot(x, z) / r;
     const a = Math.atan2(x, z);
     c.copy(straw);
     if (Math.abs(y) > e * 0.985) c.multiplyScalar(0.92 + Math.sin(k * 26 - a) * 0.2);
     else c.multiplyScalar(1 + Math.sin(a * 11 + y * 3) * 0.05 + blotch(x * 3, y * 9, z * 3) * 0.13);
-  })));
+  }))));
   p.push(roll(straws(46, 0.13, R, () => {
     const a = R() * Math.PI * 2;
     const s = R() < 0.5 ? -1 : 1;
@@ -216,13 +258,13 @@ function woodpile(len: number, d: number, h: number, R: Rand, stage: PropStage):
     const place = (g: THREE.BufferGeometry) => at(g.rotateX(Math.PI / 2), x, y, z, 0, yaw);
     const k = 1 + Math.sin(seed * 3.3) * 0.05;
     const e = l / 2;
-    p.push(tint(place(turned([[r * 0.8 * k, -e], [r * k, -e + 0.03], [r * k, e - 0.03], [r * 0.8 * k, e]], 9)), 0x7a5232, 0.1, seed));
+    p.push(wood(place(turned([[r * 0.8 * k, -e], [r * k, -e + 0.03], [r * k, e - 0.03], [r * 0.8 * k, e]], 9)), 0x7a5232, 0.1, seed));
     // Il taglio: legno chiaro con un anello più scuro.
     for (const s of [-1, 1]) {
       const cut = turned([[r * 0.82 * k, -0.002], [r * 0.5, 0.004], [r * 0.4, 0.004], [r * 0.28, 0.004], [0.001, 0.006]], 9);
       const face = dye(cut, (cx, _y, cz, c) => c.set(0xdcb27c).multiplyScalar((Math.hypot(cx, cz) < r * 0.45 && Math.hypot(cx, cz) > r * 0.35 ? 0.72 : 1) * (1 + Math.sin(seed * 5.1) * 0.08)));
       if (s < 0) face.rotateX(Math.PI);
-      p.push(place(face.translate(0, s * e, 0)));
+      p.push(skin(SKIN.plain, place(face.translate(0, s * e, 0))));
     }
   };
   if (stage === 2) {
@@ -237,7 +279,7 @@ function woodpile(len: number, d: number, h: number, R: Rand, stage: PropStage):
       log((i - (cols - 1) / 2) * r * 2, r + row * r * 1.75, 0, d - R() * 0.12, 0, row * 20 + i + 1);
     }
   }
-  for (const s of [-1, 1]) p.push(tint(at(box(0.1, h, 0.1), s * (len / 2 - 0.05), h / 2, 0, 0, 0, stage && s > 0 ? -0.25 : 0), 0x5c4128, 0.05, 3));
+  for (const s of [-1, 1]) p.push(wood(at(box(0.1, h, 0.1), s * (len / 2 - 0.05), h / 2, 0, 0, 0, stage && s > 0 ? -0.25 : 0), 0x5c4128, 0.05, 3));
   return p;
 }
 
@@ -285,6 +327,7 @@ export function brokenTreeGeometries({ x, z, r, kind, scale: s }: Tree, R: Rand)
   const stump: Parts = [];
   stump.push(tint(at(new THREE.CylinderGeometry(r * 0.98, r * 1.15, 0.6, 18), x, 0.3, z), bark, 0.06, 4));
   splinters(stump, 0.6, r * 0.8, 0.35);
+  for (const g of [...jag, ...stump]) skin(SKIN.woodUp, g);
   return { jag, stump };
 }
 
@@ -307,6 +350,7 @@ export function treeGeometries(t: Pick<Tree, 'x' | 'z' | 'r' | 'kind' | 'scale'>
     const k = THREE.MathUtils.smoothstep(y, -0.2, 0.9) * (1 - 0.45 * THREE.MathUtils.smoothstep(y, H * 0.6, H));
     c.copy(bark).multiplyScalar((0.94 + vein * 0.13) * (0.5 + k * 0.55));
   }), x, 0, z));
+  skin(SKIN.woodUp, trunk[0]);
   if (detail === 2) {
     for (let i = 0; i < 5; i++) {
       const a = (i / 5) * Math.PI * 2 + R() * 0.6;
@@ -326,6 +370,7 @@ export function treeGeometries(t: Pick<Tree, 'x' | 'z' | 'r' | 'kind' | 'scale'>
       crown.push(at(foliage(pr * s, i, [1, 3, 5][detail], high ? 0xa2d45c : 0x8bc24e, 0x2b6330, R() * 6), x + dx * s, y * s, z + dz * s));
     });
   }
+  for (const g of crown) skin(SKIN.leaf, g);
   return { trunk, crown };
 }
 
@@ -336,11 +381,11 @@ export function treeGeometries(t: Pick<Tree, 'x' | 'z' | 'r' | 'kind' | 'scale'>
 export class SeeThrough {
   /** xy = telecamera, zw = propria pecora (coordinate x, z del mondo). */
   private readonly view = { value: new THREE.Vector4() };
-  readonly material = softMat({ side: THREE.DoubleSide });
+  readonly material = surfaceMat({ side: THREE.DoubleSide });
 
   constructor() {
     this.update(null, 0, 0);
-    this.material.onBeforeCompile = (sh) => {
+    patch(this.material, 'see-through', (sh) => {
       sh.uniforms.uView = this.view;
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec2 vGround;')
@@ -354,7 +399,7 @@ export class SeeThrough {
           // Retino al posto della trasparenza: nessun ordinamento da fare.
           float dither = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
           if (gap < mix(0.9, 1.5, dither) && k < 1.0) discard;`);
-    };
+    });
   }
 
   update(camera: THREE.Vector3 | null, x: number, z: number): void {

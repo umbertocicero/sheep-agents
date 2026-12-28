@@ -8,7 +8,7 @@ camera.updateMatrixWorld();
 const flock = Array.from({ length: 30 }, (_, i) => ({ x: (i % 5) - 2, z: -3 - i * 0.5, alive: i % 7 !== 0 }));
 
 function run(rain: Rain, secs: number, falling: boolean, flash = 0): void {
-  for (let t = 0; t < secs; t += 0.1) rain.update(0.1, falling, flash, camera, flock);
+  for (let t = 0; t < secs; t += 0.1) rain.update(0.1, falling ? 1 : 0, flash, camera, flock);
 }
 
 describe('pioggia', () => {
@@ -42,7 +42,7 @@ describe('pioggia', () => {
     expect(seen).toHaveLength(MIRRORED);
     for (const v of seen) expect(v.z).toBeGreaterThan(-3 - MIRRORED * 0.5 - 1);
     expect(seen[0].w).toBe(1);
-    rain.update(0.1, true, 0, camera, flock.map((s) => ({ ...s, z: 5 })));
+    rain.update(0.1, 1, 0, camera, flock.map((s) => ({ ...s, z: 5 })));
     for (const v of seen) expect(v.w).toBe(0);
   });
 });

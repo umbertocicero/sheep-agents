@@ -13,13 +13,26 @@ const check = (ok, what) => {
 };
 
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-async function phone(name, url = base, locale = 'it-IT') {
+/** Ogni quanti millisecondi disegna di solito un telefono. */
+const DRAW = 1500;
+/** Le attese guardano la pagina a tempo e non a ogni disegno, o con pochi disegni se ne accorgerebbero tardi. */
+const POLL = 200;
+async function phone(name, url = base, locale = 'it-IT', full = false) {
   // Senza scheda video tre partite in 3D saturano il processore: un quarto dei pixel basta.
   const ctx = await browser.newContext({ viewport: { width: 667, height: 331 }, hasTouch: true, isMobile: true, deviceScaleFactor: 0.5, locale });
   const page = await ctx.newPage();
   // Con tre partite in corso su GitHub il processore è pieno: anche un clic può aspettare oltre 30 s.
   page.setDefaultTimeout(60000);
   page.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
+  // Uno shader sbagliato non ferma la pagina: lo dice solo la console.
+  page.on('console', (m) => m.type() === 'error' && m.text().includes('THREE') && errors.push(`${name}: ${m.text().slice(0, 600)}`));
+  // Qui si provano le stanze: tre partite insieme usano la grafica leggera, come un telefono lento. Quella completa,
+  // senza scheda video, teneva occupato il processore più dei 30 s in cui il posto di chi rientra resta suo.
+  // La prova l'ultimo telefono, che gioca da solo.
+  if (!full) await page.addInitScript(() => {
+    const key = 'sheep-agents-settings-v1';
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ light: true }));
+  });
   // La pecora assegnata dal server a ogni ingresso in partita.
   const sheep = [];
   // Muto: i messaggi si perdono senza che il collegamento si chiuda, come in Safari in secondo piano.
@@ -35,23 +48,23 @@ async function phone(name, url = base, locale = 'it-IT') {
       if (m.t === 'match') sheep.push(m.sheep);
     });
   });
-  // Al massimo due disegni al secondo: senza scheda video tre partite in 3D saturano il processore,
+  // Pochi disegni al secondo: senza scheda video tre partite in 3D saturano il processore,
   // e gli altri telefoni superano i tempi d'attesa anche se il gioco funziona.
-  await page.addInitScript(() => {
+  await page.addInitScript((every) => {
     const raf = window.requestAnimationFrame.bind(window);
-    window.drawEvery = 500;
+    window.drawEvery = every;
     window.requestAnimationFrame = (f) => setTimeout(() => raf(f), window.drawEvery);
-  });
+  }, DRAW);
   // Con le partite degli altri già in corso il processore è pieno anche mentre la pagina si apre.
   await page.goto(url, { timeout: 60000 });
   return { page, name, ctx, sheep, mute: (on) => (muted = on) };
 }
-/** Ogni quanti millisecondi disegna un telefono. */
+/** Cambia ogni quanti millisecondi disegna un telefono. */
 const pace = (p, ms) => p.page.evaluate((x) => { window.drawEvery = x; }, ms);
 const text = (p, id) => p.page.locator(`#${id}`).innerText();
 const visible = (p, id) => p.page.locator(`#${id}`).isVisible();
 const wait = (p, id, state = 'visible', timeout = 60000) => p.page.locator(`#${id}`).waitFor({ state, timeout });
-const lobbyHas = (p, t) => p.page.waitForFunction((x) => document.getElementById('lobby-players').innerText.includes(x), t, { timeout: 15000 });
+const lobbyHas = (p, t) => p.page.waitForFunction((x) => document.getElementById('lobby-players').innerText.includes(x), t, { timeout: 15000, polling: POLL });
 
 try {
   const anna = await phone('Anna');
@@ -79,7 +92,7 @@ try {
   await anna.page.screenshot({ path: `${out}/2-stanza.png` });
 
   await anna.page.click('#lobby-start');
-  await bruno.page.waitForFunction(() => document.getElementById('lobby-status').innerText.includes('Si parte'), null, { timeout: 5000 });
+  await bruno.page.waitForFunction(() => document.getElementById('lobby-status').innerText.includes('Si parte'), null, { timeout: 5000, polling: POLL });
   await Promise.all([wait(anna, 'countdown'), wait(bruno, 'countdown')]);
   check(/^[1-5]$/.test(await text(bruno, 'countdown-number')), 'conto alla rovescia grande visibile a tutti');
   check((await visible(anna, 'countdown-cancel')) && !(await visible(bruno, 'countdown-cancel')), 'solo l’host può annullare la partenza');
@@ -89,7 +102,7 @@ try {
   await anna.page.click('#lobby-start');
   await Promise.all([wait(anna, 'hud'), wait(bruno, 'hud')]);
   // Il primo disegno della partita su GitHub può tardare oltre 15 s; «3:» resta sul timer per un minuto.
-  await anna.page.waitForFunction(() => /^3:/.test(document.getElementById('timer').innerText), null, { timeout: 45000 });
+  await anna.page.waitForFunction(() => /^3:/.test(document.getElementById('timer').innerText), null, { timeout: 45000, polling: POLL });
   await wait(bruno, 'countdown', 'hidden');
   check(true, 'partita iniziata');
   const strip = await anna.page.locator('#players li').evaluateAll((l) => l.map((x) => [x.innerText, getComputedStyle(x).backgroundColor]));
@@ -98,7 +111,7 @@ try {
   await bruno.page.waitForTimeout(1500);
   await bruno.page.keyboard.up('KeyW');
   await anna.page.keyboard.press('KeyB');
-  check(await anna.page.waitForFunction(() => document.querySelector('#tell.on')?.textContent === 'Stai ballando', null, { timeout: 10000 })
+  check(await anna.page.waitForFunction(() => document.querySelector('#tell.on')?.textContent === 'Stai ballando', null, { timeout: 10000, polling: POLL })
     .then(() => true, () => false), 'chi balla legge che si sta tradendo');
   await anna.page.screenshot({ path: `${out}/3-partita.png` });
 
@@ -111,15 +124,15 @@ try {
   await carla.page.fill('#mp-name', 'Carla');
   await carla.page.click('#mp-enter');
   await wait(carla, 'hud');
-  await Promise.all([pace(anna, 500), pace(bruno, 500)]);
   check(!(await visible(carla, 'buttons')), 'chi arriva tardi guarda soltanto');
   await wait(carla, 'spectator');
   check(!(await visible(carla, 'spec-end')), 'online chi guarda non può chiudere la partita');
-  await Promise.all([pace(anna, 500), pace(bruno, 500)]);
+  // Carla ora guarda e basta: disegna di rado, così Bruno rientra nei 30 s in cui il posto resta suo.
+  await Promise.all([pace(anna, DRAW), pace(bruno, DRAW), pace(carla, 4000)]);
 
   // Bruno resta senza rete: per Anna lampeggia, poi torna e riprende la sua pecora.
   const away = (on) => anna.page.waitForFunction(
-    (x) => !!document.querySelector('#players li.away') === x, on, { timeout: 25000 }).then(() => true, () => false);
+    (x) => !!document.querySelector('#players li.away') === x, on, { timeout: 25000, polling: POLL }).then(() => true, () => false);
   bruno.mute(true);
   check(await away(true), 'chi resta senza rete lampeggia per gli altri');
   await anna.page.screenshot({ path: `${out}/3b-scollegato.png` });
@@ -130,11 +143,13 @@ try {
   check(bruno.sheep.length === 2 && bruno.sheep[0] === bruno.sheep[1], 'e riprende la stessa pecora da solo');
 
   // Bruno ricarica la pagina e riprende la sua pecora. Ha 30 s.
+  await pace(anna, 4000);
   await bruno.page.reload({ timeout: 60000 });
   await wait(bruno, 'mp-enter');
   await bruno.page.click('#mp-enter');
   await wait(bruno, 'hud');
   check(bruno.sheep.length === 3 && bruno.sheep[0] !== null && bruno.sheep[0] === bruno.sheep[2], 'dopo la ricarica si riprende la stessa pecora');
+  await Promise.all([pace(anna, DRAW), pace(carla, DRAW)]);
 
   // Anna esce: senza bot resta solo Bruno, che vince. Poi esce anche lui e Carla diventa host.
   await anna.page.keyboard.press('KeyP');
@@ -165,11 +180,11 @@ try {
 
   // Gli altri non servono più: se restano aperti disegnano in 3D e rallentano l'ultimo.
   for (const p of [anna, bruno, carla]) await p.ctx.close();
-  const ghost = await phone('Fantasma', `${base}/r/ZZZZZ`);
+  const ghost = await phone('Fantasma', `${base}/r/ZZZZZ`, 'it-IT', true);
   await wait(ghost, 'mp-enter');
   await ghost.page.fill('#mp-name', 'Fantasma');
   await ghost.page.click('#mp-enter');
-  await ghost.page.waitForFunction(() => document.getElementById('mp-error').innerText.length > 0, null, { timeout: 10000 });
+  await ghost.page.waitForFunction(() => document.getElementById('mp-error').innerText.length > 0, null, { timeout: 10000, polling: POLL });
   check((await text(ghost, 'mp-error')).includes('non esiste'), 'stanza inesistente spiegata');
 
   // Riempiendo la stanza con i bot si parte anche da soli.
@@ -181,6 +196,9 @@ try {
   await ghost.page.click('#lobby-start');
   await wait(ghost, 'hud');
   check((await ghost.page.locator('#players li').count()) === 8, 'con i bot si parte da soli e la stanza è piena');
+  // Qualche disegno della partita con tutti gli effetti, per scoprire gli errori degli shader.
+  await ghost.page.waitForTimeout(5000);
+  await ghost.page.screenshot({ path: `${out}/6-grafica-completa.png` });
 } catch (e) {
   errors.push(String(e));
 }
