@@ -9,6 +9,7 @@ import { PANIC_KINDS, emptyCommand, type BotView, type Command, type HeardSound,
 import { newSteer, type World } from '../sim/world';
 import { fleeContext, isolationContext, runContext, stareContext, walkContext, type Company } from '../sim/context';
 import { chooseShotResponse, guessOrigin, type ShotPlan } from './shotPlan';
+import { chooseWatch, rollNerve, type WatchChoice } from './watchPlan';
 
 /** Quando ha visto l'ultima volta un certo comportamento, quante volte si è ripetuto e quanto è pesato in questa. */
 interface CueMemory {
@@ -133,6 +134,13 @@ export class BotBrain {
   /** Da quando è solo, o null se ha qualcuno vicino. */
   private aloneSince: number | null = null;
   private rejoining = false;
+  /** Le pecore in vista che non sono sole, e dove ha visto il gregge l'ultima volta. */
+  private grouped = new Set<number>();
+  private flockAt: Company | null = null;
+  /** Come ha tenuto d'occhio un sospettato la volta prima. */
+  private lastWatch: WatchChoice | null = null;
+  /** Restando nel gregge: chi sta tenendo d'occhio, e la prossima occhiata. */
+  private glance = { id: -1, until: 0, from: 0, to: 0 };
   /** Finale: punto del pascolo che sta andando a controllare, e fino a quando. */
   private patrol = { x: 0, z: 0, until: 0 };
 
@@ -284,7 +292,7 @@ export class BotBrain {
     if (!this.plan) {
       // Chi sta andando a bere, come le pecore vere, torna nel gregge dopo.
       if (this.calm.state !== 'drink' && this.rejoin(cmd, self, visibleAlive, now)) return cmd;
-      this.considerStalking(self, now);
+      this.considerWatching(self, visibleAlive, now);
     }
     if (this.plan) {
       // Passata la paura, chi indaga torna al passo verso il punto dello sparo.
@@ -314,8 +322,22 @@ export class BotBrain {
     if (this.stareAt !== null && now < this.stareUntil && !intent.graze) {
       const t = visibleAlive.find((v) => v.id === this.stareAt);
       if (t) cmd.lookYaw = yawOf(t.x - self.x, t.z - self.z);
-    }
+    } else if (now < this.glance.until && !intent.graze) this.peek(cmd, self, visibleAlive, now);
     return cmd;
+  }
+
+  /** Dal gregge, ogni tanto, una breve occhiata a chi sospetta. */
+  private peek(cmd: Command, self: PublicSheep, vs: PublicSheep[], now: number): void {
+    const w = this.cfg.bots.watch;
+    const g = this.glance;
+    if (now < g.from) return;
+    if (now > g.to) {
+      g.from = now + w.glanceEvery * this.rng.range(0.6, 1.4);
+      g.to = g.from + this.rng.range(w.glanceMin, w.glanceMax);
+      return;
+    }
+    const t = vs.find((v) => v.id === g.id);
+    if (t) cmd.lookYaw = yawOf(t.x - self.x, t.z - self.z);
   }
 
   private applyVelocity(cmd: Command, vx: number, vz: number): void {
@@ -362,6 +384,19 @@ export class BotBrain {
       cmd.lookYaw += side * c.scanAngle;
       return;
     }
+    if (plan.leg) {
+      const w = this.cfg.bots.watch;
+      if (now >= plan.leg.until) {
+        const graze = !plan.leg.graze;
+        plan.leg = { graze, until: now + (graze ? this.rng.range(w.grazeMin, w.grazeMax) : this.rng.range(w.legMin, w.legMax)) };
+      }
+      if (plan.leg.graze) {
+        cmd.graze = true;
+        cmd.lookYaw = self.yaw;
+        cmd.lookPitch = -1;
+        return;
+      }
+    }
     const [vx, vz] = this.world.steer(this.steering, self.x, self.z, (dx / d) * speed, (dz / d) * speed, plan.x, plan.z);
     this.applyVelocity(cmd, vx, vz);
   }
@@ -389,17 +424,105 @@ export class BotBrain {
     return this.d.threshold * (1 - this.cfg.bots.hunt.thresholdDrop * Math.min(1.5, this.profile.restless * this.restlessness(now)));
   }
 
-  /** Se nessuno spara, si avvicina al passo al sospettato principale. */
-  private considerStalking(self: PublicSheep, now: number): void {
+  /**
+   * Ha un sospettato fuori tiro o la partita è ferma: valuta se tenerlo d'occhio da dov'è, avvicinarsi al riparo
+   * delle altre o uscire allo scoperto. Andargli incontro da solo lo tradirebbe quanto lui.
+   */
+  private considerWatching(self: PublicSheep, vs: PublicSheep[], now: number): void {
     const h = this.cfg.bots.hunt;
+    const w = this.cfg.bots.watch;
     if (now < this.nextStalk || now < this.cooldownUntil) return;
     this.nextStalk = now + h.stalkEvery * this.rng.range(0.7, 1.5);
     const top = this.knownSuspect(now);
     // Chi è già molto sospetto ma fuori tiro si va a cercare subito, gli altri solo se la partita è ferma.
-    const idle = this.restlessness(now) > 0;
-    if (!top || top.value < this.d.threshold * (idle ? Math.min(1, h.stalkFrom * this.profile.stalkFrom) : 1)) return;
-    if (Math.hypot(top.x - self.x, top.z - self.z) < h.stalkDist) return;
-    this.plan = { choice: 'stalk', target: top.id, x: top.x, z: top.z, startAt: now, until: now + h.stalkTime, arrivedAt: null };
+    const restless = this.restlessness(now);
+    if (!top || top.value < this.d.threshold * (restless > 0 ? Math.min(1, h.stalkFrom * this.profile.stalkFrom) : 1)) return;
+    const dx = self.x - top.x;
+    const dz = self.z - top.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < h.stalkDist) return;
+    const close = { x: top.x + (dx / dist) * h.stalkDist, z: top.z + (dz / dist) * h.stalkDist };
+    const shelter = this.shelter(self, top, dist, vs);
+    const suspect = vs.find((v) => v.id === top.id);
+    const look = suspect ? suspect.yaw + suspect.headYaw : 0;
+    const nerve = rollNerve(this.profile.boldness, this.rng, this.cfg);
+    const choice = chooseWatch({
+      profile: this.profile,
+      evidence: top.value / this.d.threshold,
+      restless,
+      gap: Math.min(nerve, this.gap(close, top.id, vs)),
+      watched: !!suspect && !suspect.grazing && (Math.sin(look) * dx + Math.cos(look) * dz) / dist > Math.cos((this.cfg.bots.risk.eyesDeg * Math.PI) / 180),
+      taken: vs.some((v) => v.id !== top.id && !this.grouped.has(v.id) && Math.hypot(v.x - top.x, v.z - top.z) < w.takenDist),
+      chaos: this.track.since(now) < this.cfg.bots.risk.chaosTime,
+      gain: shelter && shelter.gain,
+      last: this.lastWatch,
+    }, this.rng, this.cfg);
+    this.lastWatch = choice;
+    this.glance = { id: top.id, until: now + this.rng.range(w.stayMin, w.stayMax), from: now, to: now + this.rng.range(w.glanceMin, w.glanceMax) };
+    if (choice === 'stay') {
+      this.nextStalk = this.glance.until;
+    } else if (choice === 'cover' && shelter) {
+      this.plan = { choice: 'cover', target: top.id, beside: shelter.id, x: shelter.x, z: shelter.z, startAt: now, until: now + h.stalkTime, arrivedAt: null };
+    } else {
+      this.plan = {
+        choice: 'stalk', target: top.id, x: top.x, z: top.z, startAt: now, until: now + h.stalkTime, arrivedAt: null,
+        nerve, leg: { graze: false, until: now + this.rng.range(w.legMin, w.legMax) },
+      };
+    }
+  }
+
+  /** Quanto dista `p` dal gregge (m), senza contare `except`. Se non lo vede usa il ricordo. */
+  private gap(p: Vec2, except: number, vs: PublicSheep[]): number {
+    let best = this.flockAt ? Math.hypot(this.flockAt.x - p.x, this.flockAt.z - p.z) : Infinity;
+    for (const v of vs) if (v.id !== except && this.grouped.has(v.id)) best = Math.min(best, Math.hypot(v.x - p.x, v.z - p.z));
+    // Finito il gregge non c'è più niente da cui allontanarsi.
+    return best === Infinity ? 0 : best;
+  }
+
+  /** Una pecora in compagnia, più vicina al sospettato, accanto a cui guardarlo senza dare nell'occhio. */
+  private shelter(self: PublicSheep, suspect: { id: number; x: number; z: number }, dist: number, vs: PublicSheep[]): (Vec2 & { id: number; gain: number }) | null {
+    const w = this.cfg.bots.watch;
+    let best: (Vec2 & { id: number; gain: number }) | null = null;
+    let bestScore = 0;
+    for (const v of vs) {
+      if (v.id === suspect.id || !this.grouped.has(v.id)) continue;
+      const gain = dist - Math.hypot(v.x - suspect.x, v.z - suspect.z);
+      if (gain < w.gainMin) continue;
+      // Per arrivarci non deve attraversare il prato da solo.
+      if (this.gap({ x: (self.x + v.x) / 2, z: (self.z + v.z) / 2 }, suspect.id, vs) > w.safeGap) continue;
+      // Non sempre la più avanzata, o si saprebbe dove cercarlo.
+      const score = gain * this.rng.range(0.5, 1);
+      if (score <= bestScore) continue;
+      bestScore = score;
+      best = { id: v.id, gain, ...this.besideOf(self, v) };
+    }
+    return best;
+  }
+
+  /** Il punto accanto a `v`, dalla parte da cui arriva. */
+  private besideOf(self: Vec2, v: Vec2): Vec2 {
+    const dx = self.x - v.x;
+    const dz = self.z - v.z;
+    const k = this.cfg.bots.watch.besideDist / (Math.hypot(dx, dz) || 1);
+    return this.world.clampInside(v.x + dx * k, v.z + dz * k, 1);
+  }
+
+  /** Chi, tra le pecore in vista, ne ha un'altra vicina: solo quelle fanno gregge. */
+  private noteFlock(self: PublicSheep, alive: PublicSheep[], now: number): void {
+    const c = this.cfg.bots.rejoin;
+    this.grouped.clear();
+    let nearest = Infinity;
+    for (const v of alive) {
+      if (!alive.some((o) => o !== v && Math.hypot(o.x - v.x, o.z - v.z) < c.groupDist)) continue;
+      this.grouped.add(v.id);
+      const d = Math.hypot(v.x - self.x, v.z - self.z);
+      if (d >= nearest) continue;
+      nearest = d;
+      this.flockAt = { x: v.x, z: v.z, at: now };
+    }
+    // Troppo vecchio, o è sul posto e non c'è più nessuno.
+    const f = this.flockAt;
+    if (f && nearest === Infinity && (now - f.at > c.remember || Math.hypot(f.x - self.x, f.z - self.z) < c.nearDist)) this.flockAt = null;
   }
 
   /** Il più sospetto tra chi ha visto da poco, anche se adesso guarda altrove. */
@@ -442,15 +565,19 @@ export class BotBrain {
   /** Rimasto solo, torna al passo verso il gregge. */
   private rejoin(cmd: Command, self: PublicSheep, vs: PublicSheep[], now: number): boolean {
     const c = this.cfg.bots.rejoin;
+    // Accanto a una pecora isolata si è isolati in due: conta solo chi è con altre, finché si sa dov'è il gregge.
+    const flock = vs.filter((v) => this.grouped.has(v.id));
     let nearest = Infinity;
-    let mate: PublicSheep | null = null;
-    for (const v of vs) {
+    let mate: Vec2 | null = null;
+    for (const v of flock.length || this.flockAt ? flock : vs) {
       const d = Math.hypot(v.x - self.x, v.z - self.z);
       if (d < nearest) {
         nearest = d;
         mate = v;
       }
     }
+    mate ??= this.flockAt;
+    if (mate === this.flockAt && mate) nearest = Math.hypot(mate.x - self.x, mate.z - self.z);
     if (nearest > c.aloneDist) this.aloneSince ??= now;
     else this.aloneSince = null;
     if (this.aloneSince !== null && now - this.aloneSince > c.patience * this.d.reactMax) this.rejoining = true;
@@ -584,18 +711,22 @@ export class BotBrain {
       plan.x = watched.x;
       plan.z = watched.z;
     }
+    const mate = plan.choice === 'cover' ? vs.find((v) => v.id === plan.beside) : undefined;
+    if (mate) Object.assign(plan, this.besideOf(self, mate));
     const armed = vs.find((v) => now - this.record(v.id).certainAt < 0.5);
-    if (armed) {
+    if (armed && plan.choice !== 'cover') {
       plan.x = armed.x;
       plan.z = armed.z;
       plan.arrivedAt = null;
     }
-    const arrive = { stalk: this.cfg.bots.hunt.stalkDist, reposition: 1, investigate: c.arriveDist, chase: c.arriveDist }[plan.choice];
+    const arrive = { stalk: this.cfg.bots.hunt.stalkDist, cover: 1, reposition: 1, investigate: c.arriveDist, chase: c.arriveDist }[plan.choice];
     const fleeing = plan.choice === 'investigate' && this.panic !== null;
     if (plan.arrivedAt === null && !fleeing && Math.hypot(plan.x - self.x, plan.z - self.z) < arrive) plan.arrivedAt = now;
+    // Più in là non se la sente: si ferma e guarda da qui.
+    if (plan.arrivedAt === null && plan.nerve !== undefined && !armed && plan.target !== undefined && this.gap(self, plan.target, vs) > plan.nerve) plan.arrivedAt = now;
     // L'ha guardato da vicino senza trovare niente: ci crede meno.
-    if (watched && plan.arrivedAt !== null && now - plan.arrivedAt > c.scanTime * this.profile.scan) this.record(watched.id).value *= this.cfg.bots.amends.closeLook;
-    if (now > plan.until || (plan.choice === 'reposition' && plan.arrivedAt !== null) || (plan.arrivedAt !== null && now - plan.arrivedAt > c.scanTime * this.profile.scan)) this.plan = null;
+    if (watched && plan.arrivedAt !== null && Math.hypot(plan.x - self.x, plan.z - self.z) < arrive * 1.5 && now - plan.arrivedAt > c.scanTime * this.profile.scan) this.record(watched.id).value *= this.cfg.bots.amends.closeLook;
+    if (now > plan.until || ((plan.choice === 'reposition' || plan.choice === 'cover') && plan.arrivedAt !== null) || (plan.arrivedAt !== null && now - plan.arrivedAt > c.scanTime * this.profile.scan)) this.plan = null;
   }
 
   private sense(view: BotView, dtSense: number): void {
@@ -604,6 +735,7 @@ export class BotBrain {
     const self = view.self;
     const alive = view.visible.filter((v) => v.alive);
     const per = this.d.perception;
+    this.noteFlock(self, alive, now);
     let clear = 1;
     // Peso dell'indizio, per quanto è insolito in quel momento (`context`), per quanto lo vede bene e per ciò che ricorda.
     const add = (rec: SuspicionRecord, cue: CueName, w: number, context = 1) => {
@@ -793,7 +925,7 @@ export class BotBrain {
       }
       rec.mingled = n >= t.crowd && !v.revealed;
       if (!rec.mingled || !near || near.revealed || rec.value < 5 || id === this.aimTarget) continue;
-      const watching = this.plan?.choice === 'stalk' && this.plan.target === id;
+      const watching = (this.plan?.choice === 'stalk' || this.plan?.choice === 'cover') && this.plan.target === id;
       if (!this.rng.chance(t.mixPerSecond * (1 - this.reliability(self, v, alive)) * (watching ? t.watched : 1) * dtSense)) continue;
       const other = this.record(near.id);
       this.sus.set(near.id, rec);
