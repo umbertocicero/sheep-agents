@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { Flyers } from '../src/render/flyers';
 import { merge } from '../src/render/geometry';
 import { tint } from '../src/render/soft';
-import { SHADE, inSun, sunShadow } from '../src/render/sunShadow';
+import { SHADE, STILL, inSun, stillShadow, sunShadow } from '../src/render/sunShadow';
 import { patch } from '../src/render/patch';
 import { SKIN, skin } from '../src/render/surface';
 import { hillHeight, mountains } from '../src/render/terrain';
@@ -81,6 +81,16 @@ describe('materiali', () => {
     const mesh = sunShadow(new THREE.BoxGeometry());
     expect(mesh.layers.test(camera.layers)).toBe(false);
     camera.layers.set(SHADE);
+    expect(mesh.layers.test(camera.layers)).toBe(true);
+  });
+
+  it('ciò che sta fermo non si ridisegna a ogni fotogramma con chi si muove', () => {
+    const camera = new THREE.PerspectiveCamera();
+    const mesh = stillShadow(new THREE.BoxGeometry());
+    expect(mesh.layers.test(camera.layers)).toBe(false);
+    camera.layers.set(SHADE);
+    expect(mesh.layers.test(camera.layers)).toBe(false);
+    camera.layers.set(STILL);
     expect(mesh.layers.test(camera.layers)).toBe(true);
   });
 });

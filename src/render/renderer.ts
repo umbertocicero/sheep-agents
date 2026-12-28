@@ -119,7 +119,9 @@ export class GameRenderer {
     this.rig = new CameraRig(this.camera, cfg.camera);
 
     this.env = buildEnvironment(world);
-    this.scene.add(this.env.root);
+    this.scene.add(this.env.root, this.shadows.base);
+    this.shadows.watch(this.env.root);
+    canvas.addEventListener('webglcontextrestored', () => this.shadows.redraw());
     this.sheep = new SheepRenderer(sheepCount);
     this.sheep.trough = world.trough;
     this.scene.add(this.sheep.group);

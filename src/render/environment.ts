@@ -11,7 +11,7 @@ import { inBreeze, breezeTime } from './breeze';
 import { Flyers } from './flyers';
 import { Water, troughGeometries, type Sip } from './water';
 import { SeeThrough, treeGeometries } from './props';
-import { sunShadow } from './sunShadow';
+import { stillShadow } from './sunShadow';
 import { tallGrass } from './tallGrass';
 
 export interface Environment {
@@ -180,7 +180,7 @@ export function buildEnvironment(world: World): Environment {
 
   const staticMesh = new THREE.Mesh(merge(statics), surfaceMat());
   const flyers = new Flyers(W, D, rand(909));
-  root.add(staticMesh, sunShadow(merge(casters)), flyers.mesh);
+  root.add(staticMesh, stillShadow(merge(casters)), flyers.mesh);
   root.add(new THREE.Mesh(flowers, inBreeze(bladeMaterial(), 'flowers')), new THREE.Mesh(merge(crowns), inBreeze(surfaceMat(), 'crowns')));
 
   let seenColliders: THREE.Box3[] | null = null;

@@ -7,7 +7,7 @@ import { SUNSET } from './sunShadow';
 const WIDE = 1024;
 const HIGH = 320;
 /** In quanti fotogrammi si rinnova tutta: le nuvole vanno piano, e un pezzetto alla volta non pesa. */
-const STRIPS = 16;
+const STRIPS = 32;
 /** Luce più forte che la striscia sa ricordare. */
 const BRIGHT = 4;
 

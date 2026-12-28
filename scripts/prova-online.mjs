@@ -115,7 +115,8 @@ try {
   check(!(await visible(carla, 'buttons')), 'chi arriva tardi guarda soltanto');
   await wait(carla, 'spectator');
   check(!(await visible(carla, 'spec-end')), 'online chi guarda non può chiudere la partita');
-  await Promise.all([pace(anna, 500), pace(bruno, 500)]);
+  // Carla ora guarda e basta: disegna di rado, così Bruno rientra nei 30 s in cui il posto resta suo.
+  await pace(carla, 4000);
 
   // Bruno resta senza rete: per Anna lampeggia, poi torna e riprende la sua pecora.
   const away = (on) => anna.page.waitForFunction(
@@ -130,11 +131,13 @@ try {
   check(bruno.sheep.length === 2 && bruno.sheep[0] === bruno.sheep[1], 'e riprende la stessa pecora da solo');
 
   // Bruno ricarica la pagina e riprende la sua pecora. Ha 30 s.
+  await pace(anna, 4000);
   await bruno.page.reload({ timeout: 60000 });
   await wait(bruno, 'mp-enter');
   await bruno.page.click('#mp-enter');
   await wait(bruno, 'hud');
   check(bruno.sheep.length === 3 && bruno.sheep[0] !== null && bruno.sheep[0] === bruno.sheep[2], 'dopo la ricarica si riprende la stessa pecora');
+  await Promise.all([pace(anna, 500), pace(carla, 500)]);
 
   // Anna esce: senza bot resta solo Bruno, che vince. Poi esce anche lui e Carla diventa host.
   await anna.page.keyboard.press('KeyP');

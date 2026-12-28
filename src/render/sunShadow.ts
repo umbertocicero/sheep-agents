@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { pass } from './fullscreen';
 import { after, patch } from './patch';
 
 /** Verso il sole, basso a ovest: le ombre si allungano sul prato lungo il lato maggiore. */
@@ -20,6 +21,8 @@ export const FLATTEN = new THREE.Matrix4().set(
 
 /** Solo le sagome che gettano ombra: la telecamera del gioco non le vede. */
 export const SHADE = 2;
+/** Come `SHADE`, per ciò che sta fermo: si disegna una volta sola. */
+export const STILL = 3;
 /** L'ombra più alta che la mappa sa ricordare (m), quanto prato copre oltre il recinto e la sua larghezza in punti. */
 const TALL = 14;
 const AROUND = 16;
@@ -110,7 +113,7 @@ export function inSun<T extends THREE.Material>(material: T, kind: keyof typeof 
 }
 
 /** Disegna quant'è alta ogni sagoma. */
-const material = new THREE.ShaderMaterial({
+const stillMaterial = new THREE.ShaderMaterial({
   vertexShader: `
     varying float vTall;
     void main() {
@@ -128,16 +131,28 @@ const material = new THREE.ShaderMaterial({
   side: THREE.DoubleSide,
 });
 
-function prepare<T extends THREE.Mesh>(mesh: T): T {
+/** Chi si muove si aggiunge alla mappa di ciò che sta fermo: in ogni punto vince il più alto. */
+const material = stillMaterial.clone();
+material.blending = THREE.CustomBlending;
+material.blendEquation = THREE.MaxEquation;
+material.depthTest = false;
+material.depthWrite = false;
+
+function prepare<T extends THREE.Mesh>(mesh: T, layer = SHADE): T {
   mesh.matrixAutoUpdate = false;
   mesh.frustumCulled = false;
-  mesh.layers.set(SHADE);
+  mesh.layers.set(layer);
   return mesh;
 }
 
-/** Ombra di una forma ferma o di una geometria che cambia da sola. */
+/** Ombra di una forma che si muove: la porta `followShadow`. */
 export function sunShadow(geometry: THREE.BufferGeometry): THREE.Mesh {
   return prepare(new THREE.Mesh(geometry, material));
+}
+
+/** Ombra di ciò che sta fermo. Se la geometria cambia indice, come quando un oggetto si rompe, si ridisegna da sola. */
+export function stillShadow(geometry: THREE.BufferGeometry): THREE.Mesh {
+  return prepare(new THREE.Mesh(geometry, stillMaterial), STILL);
 }
 
 export function sunShadows(geometry: THREE.BufferGeometry, count: number): THREE.InstancedMesh {
@@ -153,17 +168,24 @@ export function followShadow(shadow: THREE.Mesh, source: THREE.Object3D): void {
 }
 
 /**
- * Mappa delle ombre del pascolo: le sagome viste dal sole e stese sul prato, una volta a fotogramma.
- * La leggono prato, oggetti, pecore e nebbia.
+ * Mappa delle ombre del pascolo: le sagome viste dal sole e stese sul prato. La leggono prato, oggetti, pecore e nebbia.
+ * Alberi, fienile e recinto sono quasi tutti i triangoli e stanno fermi: hanno una mappa loro, rifatta solo quando
+ * qualcosa si rompe. A ogni fotogramma la si copia e ci si aggiungono pecore, cane e alberi che cadono.
  */
 export class SunShadows {
+  /** La copia della mappa ferma: va nella scena, dove la vede solo il sole. */
+  readonly base: THREE.Mesh;
   private readonly target: THREE.WebGLRenderTarget;
+  private readonly still = new THREE.WebGLRenderTarget(1, 1, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+  /** Com'erano le forme ferme all'ultimo disegno. */
+  private drawn = -1;
+  private readonly casters: THREE.Mesh[] = [];
   private readonly eye = new THREE.Camera();
   private readonly black = new THREE.Color(0);
   private readonly kept = new THREE.Color();
 
   constructor(private readonly halfW: number, private readonly halfD: number) {
-    this.target = new THREE.WebGLRenderTarget(1, 1, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
+    this.target = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
     uniforms.uShade.value = this.target.texture;
     const [w, d] = [halfW + AROUND, halfD + AROUND];
     uniforms.uShadeSize.value.set(w, d);
@@ -175,7 +197,13 @@ export class SunShadows {
       0, 0, 0, 1,
     );
     this.eye.projectionMatrixInverse.copy(this.eye.projectionMatrix).invert();
-    this.eye.layers.set(SHADE);
+    const triangle = new THREE.BufferGeometry();
+    triangle.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
+    this.base = prepare(new THREE.Mesh(triangle, pass(
+      'precision highp float; in vec2 vUv; out vec4 color; uniform sampler2D tStill; void main() { color = texture(tStill, vUv); }',
+      { tStill: { value: this.still.texture } }, { blending: THREE.NoBlending },
+    )));
+    this.base.renderOrder = -100;
     this.light(false);
   }
 
@@ -184,7 +212,23 @@ export class SunShadows {
     const wide = low ? LIGHT_WIDE : WIDE;
     const w = this.halfW + AROUND;
     this.target.setSize(wide, Math.round((wide * (this.halfD + AROUND)) / w));
+    this.still.setSize(this.target.width, this.target.height);
+    this.drawn = -1;
     uniforms.uShadeTexel.value = (w * 2) / wide;
+  }
+
+  /** Cerca in `root` ciò che getta un'ombra ferma. */
+  watch(root: THREE.Object3D): void {
+    this.casters.length = 0;
+    root.traverse((o) => {
+      if (o instanceof THREE.Mesh && o.layers.isEnabled(STILL)) this.casters.push(o);
+    });
+    this.redraw();
+  }
+
+  /** Da rifare: la scheda grafica ha perso la mappa, come può succedere tornando da un'altra app. */
+  redraw(): void {
+    this.drawn = -1;
   }
 
   render(renderer: THREE.WebGLRenderer, scene: THREE.Scene): void {
@@ -193,6 +237,14 @@ export class SunShadows {
     renderer.getClearColor(this.kept);
     scene.background = null;
     renderer.setClearColor(this.black, 0);
+    const now = this.casters.reduce((n, m) => n + (m.geometry.index?.version ?? 0), 0);
+    if (now !== this.drawn) {
+      this.drawn = now;
+      this.eye.layers.set(STILL);
+      renderer.setRenderTarget(this.still);
+      renderer.render(scene, this.eye);
+    }
+    this.eye.layers.set(SHADE);
     renderer.setRenderTarget(this.target);
     renderer.render(scene, this.eye);
     renderer.setRenderTarget(null);
