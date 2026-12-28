@@ -24,7 +24,11 @@ export default defineConfig({
     target: 'es2020',
     chunkSizeWarningLimit: 1200,
     // `index` deve chiamarsi così: `versionIn` legge la versione dal nome del file.
-    rollupOptions: { input: { index: 'index.html', panel: 'panel.html' } },
+    rollupOptions: {
+      input: { index: 'index.html', panel: 'panel.html' },
+      // Una cartella nuova: con i nomi di prima un telefono può aver conservato per un anno un «non trovato» (PR 111).
+      output: { chunkFileNames: 'assets/g/[name]-[hash].js', assetFileNames: 'assets/g/[name]-[hash][extname]' },
+    },
   },
   test: {
     include: ['tests/**/*.test.ts'],
