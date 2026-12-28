@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { inSun } from './sunShadow';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 /** Rende una geometria non indicizzata con colore per vertice (per il merge). */
@@ -34,6 +35,13 @@ export function at(geo: THREE.BufferGeometry, x: number, y: number, z: number, r
 }
 
 export function merge(geos: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  // Se anche un solo pezzo dice di che cosa è fatto (`skin` in surface.ts), lo devono dire tutti.
+  if (geos.some((g) => g.userData.skin !== undefined || g.getAttribute('skin'))) {
+    for (const g of geos) {
+      if (g.getAttribute('skin')) continue;
+      g.setAttribute('skin', new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count).fill((g.userData.skin as number | undefined) ?? 0), 1));
+    }
+  }
   const g = mergeGeometries(geos, false);
   if (!g) throw new Error('merge fallito');
   g.computeBoundingSphere();
@@ -49,7 +57,7 @@ type ColorFn = (x: number, y: number, z: number) => THREE.Color;
 
 /** Come `flatMat`, ma con le normali della geometria: forme tonde e morbide. */
 export const softMat = (opts: THREE.MeshLambertMaterialParameters = {}) =>
-  new THREE.MeshLambertMaterial({ vertexColors: true, ...opts });
+  inSun(new THREE.MeshLambertMaterial({ vertexColors: true, ...opts }));
 
 /** Colora ogni vertice in base alla posizione e prepara la geometria per il merge. */
 export function shade(geo: THREE.BufferGeometry, fn: ColorFn): THREE.BufferGeometry {

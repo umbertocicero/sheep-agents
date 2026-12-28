@@ -76,6 +76,7 @@ function render(shot: Shot): HTMLCanvasElement {
   group.add(new THREE.AmbientLight(0xffffff, 0.9));
   game.scene.add(group);
   game.env.update(3, null, 0, 0);
+  game.prepare(3);
   game.renderer.render(game.scene, cam);
   game.scene.remove(group);
   const out = document.createElement('canvas');

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Box } from '../sim/world';
 import { at } from './geometry';
 import { box, ground, lump, straws, tint, turned } from './soft';
+import { SKIN, skin } from './surface';
 
 type Parts = THREE.BufferGeometry[];
 
@@ -37,7 +38,7 @@ export function barnGeometries(b: Box, R: () => number): { parts: Parts; casters
   casters.push(tint(hull(), 0, 0, 1));
 
   // Assi verticali, ognuna di un rosso un po' diverso.
-  const plank = (x: number, z: number, wide: number, h: number, yaw: number) => p.push(tint(at(box(wide - 0.025, h, 0.09, 0.03), x, h / 2, z, 0, yaw), RED, 0.09, R() * 99));
+  const plank = (x: number, z: number, wide: number, h: number, yaw: number) => p.push(skin(SKIN.woodUp, tint(at(box(wide - 0.025, h, 0.09, 0.03), x, h / 2, z, 0, yaw), RED, 0.09, R() * 99)));
   const nz = Math.round(d / 0.46);
   for (let i = 0; i < nz; i++) {
     const z = -d / 2 + ((i + 0.5) * d) / nz;
@@ -51,6 +52,8 @@ export function barnGeometries(b: Box, R: () => number): { parts: Parts; casters
   const stone = (x: number, z: number, along: 'x' | 'z', len: number) => {
     const h = 0.3 + R() * 0.1;
     p.push(tint(at(box(along === 'x' ? len : 0.22, h, along === 'x' ? 0.22 : len, 0.1), x, h / 2 - 0.03, z), 0xa59c8e, 0.12, R() * 99));
+    skin(SKIN.stone, p[p.length - 1]);
+    skin(SKIN.stone, p[p.length - 1]);
   };
   const row = (from: number, to: number, put: (at: number, len: number) => void) => {
     for (let s = from; s < to - 0.05;) {
@@ -90,6 +93,7 @@ export function barnGeometries(b: Box, R: () => number): { parts: Parts; casters
         if (x1 - x0 < 0.1) continue;
         const g = at(box(x1 - x0 - 0.02, 0.08, step * 1.22, 0.035), 0, 0, 0, 0.07 * s);
         p.push(tint(put(g, (x0 + x1) / 2, (i + 0.56) * step, 0.1), SHINGLE, 0.13, R() * 99));
+        skin(SKIN.woodFlat, p[p.length - 1]);
       }
     }
     // Profili lungo i due timpani.
@@ -103,6 +107,7 @@ export function barnGeometries(b: Box, R: () => number): { parts: Parts; casters
   for (let i = 0; i < leaf; i++) {
     const wide = door.w / leaf;
     p.push(tint(at(box(0.09, door.h, wide - 0.02, 0.03), x + 0.02, door.h / 2, cz - door.w / 2 + (i + 0.5) * wide), 0x8a3224, 0.09, i + 40));
+    skin(SKIN.woodUp, p[p.length - 1]);
   }
   const bar = (h: number, len: number, y: number, z: number, turn = 0, out = 0) => trim(at(box(0.1, h, len, 0.035), x - 0.05 - out, y, z, turn), y * 7 + z);
   bar(0.18, door.w + 0.36, door.h + 0.04, cz, 0, 0.02);

@@ -128,6 +128,7 @@ export class Match {
     this.suspicion = new Suspicion(this.cfg, this.sim.world);
     this.voices = bleatVoices(this.sim.sheep.length, deriveSeed(seed, 500));
     renderer.resetMatch(this.sim.sheep.length, this.sim.world);
+    renderer.weatherSeed = deriveSeed(seed, 501);
     const p = this.sim.player!;
     renderer.sheep.self = p.id;
     renderer.rig.yaw = p.yaw;
@@ -289,7 +290,7 @@ export class Match {
     }
 
     this.renderer.stormy = this.storming;
-    this.sfx.rain(this.storming && !this.skipping);
+    this.sfx.rain(this.skipping ? 0 : this.renderer.rainAt(this.sim.time));
     const still = this.paused || this.finished;
     const alpha = still ? 1 : clamp(this.acc / this.sim.dt, 0, 1);
     const aimingVisual = !!p.agent && p.agent.aimT > 0 && p.alive;

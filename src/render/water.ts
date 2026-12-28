@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Box } from '../sim/world';
 import { at } from './geometry';
 import { box, ground, tint } from './soft';
+import { SKIN, skin } from './surface';
 import { breezeTime } from './breeze';
 
 /** Superficie dell'acqua e bordo della vasca (m). */
@@ -31,7 +32,7 @@ export function troughGeometries(b: Box): THREE.BufferGeometry[] {
     out.push(tint(at(box(WALL, h, d - WALL * 2), x + (s * (w - WALL)) / 2, 0.48 + h / 2, z), 0x86643f, 0.05, 43));
     out.push(tint(at(box(0.15, 0.3, d + 0.1), x + s * (w / 2 - 0.2), 0.12, z), 0x5c4128, 0, 41));
   }
-  return ground(out, 0.5);
+  return ground(out, 0.5).map((g) => skin(SKIN.woodFlat, g));
 }
 
 /** Acqua dell'abbeveratoio: ondine continue e cerchi attorno al muso di chi beve. */

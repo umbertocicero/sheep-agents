@@ -1,4 +1,3 @@
-import * as THREE from 'three';
 import type { Config } from '../config';
 
 type Lens = Config['render']['lens'];
@@ -15,29 +14,25 @@ export function blurAt(z: number, focus: number, lens: Lens): number {
   return near > 0 ? -Math.min(1, near) * lens.near : 0;
 }
 
-const VERTEX = /* glsl */ `
-out vec2 vUv;
-void main() {
-  vUv = position.xy * 0.5 + 0.5;
-  gl_Position = vec4(position.xy, 0.0, 1.0);
-}`;
-
-const BLUR_OF = /* glsl */ `
+export const BLUR_OF = /* glsl */ `
 uniform highp sampler2D tDepth;
 uniform vec2 clip;
 uniform float focus;
 uniform vec2 farRange;
 uniform vec3 nearRange;
+/** Distanza dalla telecamera (m), lungo lo sguardo. */
+float depthAt(vec2 uv) {
+  return clip.x * clip.y / (clip.y - textureLod(tDepth, uv, 0.0).r * (clip.y - clip.x));
+}
 float blurOf(vec2 uv) {
-  float d = texture(tDepth, uv).r;
-  float z = clip.x * clip.y / (clip.y - d * (clip.y - clip.x));
+  float z = depthAt(uv);
   float f = clamp((1.0 - focus / z - farRange.x) / farRange.y, 0.0, 1.0);
   float n = clamp((focus / z - nearRange.x) / nearRange.y, 0.0, 1.0) * nearRange.z;
   return f - n;
 }`;
 
 /** Dimezza l'immagine. Chi è nitido pesa poco, così il suo colore non sbava sullo sfondo sfocato. */
-const HALVE = /* glsl */ `
+export const HALVE = /* glsl */ `
 precision highp float;
 in vec2 vUv;
 out vec4 color;
@@ -60,7 +55,7 @@ void main() {
 }`;
 
 /** Ogni punto raccoglie i vicini abbastanza sfocati da arrivare fin lì, disposti a spirale in un cerchio. */
-const SPREAD = /* glsl */ `
+export const SPREAD = /* glsl */ `
 precision highp float;
 in vec2 vUv;
 out vec4 color;
@@ -90,118 +85,3 @@ void main() {
   }
   color = vec4(sqrt(sum / total), clamp(over / float(TAPS) * 2.0, 0.0, 1.0));
 }`;
-
-const COMPOSE = /* glsl */ `
-precision highp float;
-in vec2 vUv;
-out vec4 color;
-uniform sampler2D tScene;
-uniform sampler2D tBlur;
-/** Raggio massimo in pixel veri. */
-uniform float size;
-${BLUR_OF}
-void main() {
-  vec3 sharp = texture(tScene, vUv).rgb;
-  vec4 soft = texture(tBlur, vUv);
-  float own = smoothstep(0.3, 1.6, abs(blurOf(vUv)) * size);
-  color = vec4(mix(sharp, soft.rgb, max(own, soft.a)), 1.0);
-}`;
-
-/**
- * Profondità di campo: la scena si disegna in memoria con le sue distanze, poi si sfoca ciò che è lontano dal
- * punto a fuoco. La sfocatura si calcola a metà misura, per l'iPhone. Solo grafica: dipende dalla distanza e basta.
- */
-export class DepthOfField {
-  /** Distanza a fuoco (m), che insegue `aim` come un obiettivo automatico. */
-  private focus = 0;
-  /** Se la scheda grafica accetta il disegno in memoria: si scopre al primo fotogramma. */
-  private works: boolean | undefined;
-  private readonly target: THREE.WebGLRenderTarget;
-  private readonly half: THREE.WebGLRenderTarget;
-  private readonly soft: THREE.WebGLRenderTarget;
-  private readonly halve: THREE.RawShaderMaterial;
-  private readonly spread: THREE.RawShaderMaterial;
-  private readonly compose: THREE.RawShaderMaterial;
-  private readonly quad: THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
-  private readonly stage = new THREE.Scene();
-  private readonly eye = new THREE.Camera();
-  private readonly size = new THREE.Vector2();
-
-  constructor(private readonly lens: Lens, samples: number) {
-    this.target = new THREE.WebGLRenderTarget(1, 1, { stencilBuffer: true, samples });
-    this.target.texture.generateMipmaps = false;
-    this.target.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedInt248Type);
-    this.target.depthTexture.format = THREE.DepthStencilFormat;
-    // Colori già pronti per lo schermo, come nel canvas: in luce lineare le trasparenze (ombre, fumo) verrebbero
-    // diverse. Three.js lo fa solo per i bersagli dei visori: è l'unico modo per chiederglielo.
-    this.target.texture.colorSpace = THREE.SRGBColorSpace;
-    // Senza dirlo, texture e copia con i bordi levigati avrebbero formati diversi e su PC lo schermo resterebbe nero.
-    this.target.texture.internalFormat = 'RGBA8';
-    (this.target as THREE.WebGLRenderTarget & { isXRRenderTarget: boolean }).isXRRenderTarget = true;
-    this.half = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
-    this.soft = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
-    const depth = {
-      tDepth: { value: this.target.depthTexture },
-      clip: { value: new THREE.Vector2() },
-      focus: { value: 1 },
-      farRange: { value: new THREE.Vector2(lens.farStart, 1 - lens.farStart) },
-      nearRange: { value: new THREE.Vector3(lens.nearStart, lens.nearFull - lens.nearStart, lens.near) },
-    };
-    const pass = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>) => new THREE.RawShaderMaterial({
-      glslVersion: THREE.GLSL3, vertexShader: `in vec3 position;${VERTEX}`, fragmentShader, uniforms, depthTest: false, depthWrite: false,
-    });
-    this.halve = pass(HALVE, { ...depth, tScene: { value: this.target.texture }, texel: { value: new THREE.Vector2() } });
-    this.spread = pass(SPREAD, { tHalf: { value: this.half.texture }, radius: { value: new THREE.Vector2() }, reach: { value: 1 } });
-    this.compose = pass(COMPOSE, { ...depth, tScene: { value: this.target.texture }, tBlur: { value: this.soft.texture }, size: { value: 1 } });
-    const triangle = new THREE.BufferGeometry();
-    triangle.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
-    this.quad = new THREE.Mesh(triangle, this.halve);
-    this.quad.frustumCulled = false;
-    this.stage.add(this.quad);
-  }
-
-  /** Porta il fuoco a `distance` metri: con dolcezza, o subito dopo uno stacco. */
-  aim(distance: number, dt: number, cut = false): void {
-    if (cut || this.focus === 0) this.focus = distance;
-    // Si insegue il logaritmo: da vicino a lontano ci mette quanto da lontano a vicino.
-    else this.focus *= Math.pow(distance / this.focus, 1 - Math.exp(-dt * this.lens.speed));
-  }
-
-  /** Disegna la scena sullo schermo. False se questa scheda grafica non può: allora va disegnata senza effetto. */
-  render(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera): boolean {
-    const { x: w, y: h } = renderer.getDrawingBufferSize(this.size);
-    if (this.target.width !== w || this.target.height !== h) {
-      this.target.setSize(w, h);
-      this.half.setSize(Math.ceil(w / 2), Math.ceil(h / 2));
-      this.soft.setSize(Math.ceil(w / 2), Math.ceil(h / 2));
-    }
-    const r = this.lens.size * h;
-    this.halve.uniforms.texel.value.set(1 / w, 1 / h);
-    this.halve.uniforms.clip.value.set(camera.near, camera.far);
-    this.halve.uniforms.focus.value = this.focus;
-    this.compose.uniforms.focus.value = this.focus;
-    this.compose.uniforms.size.value = r;
-    this.spread.uniforms.radius.value.set(r / w, r / h);
-    this.spread.uniforms.reach.value = r / 2;
-    renderer.setRenderTarget(this.target);
-    if (this.works === undefined) {
-      const gl = renderer.getContext();
-      this.works = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
-    }
-    if (!this.works) {
-      renderer.setRenderTarget(null);
-      return false;
-    }
-    renderer.render(scene, camera);
-    this.pass(renderer, this.halve, this.half);
-    this.pass(renderer, this.spread, this.soft);
-    this.pass(renderer, this.compose, null);
-    return true;
-  }
-
-  private pass(renderer: THREE.WebGLRenderer, material: THREE.Material, to: THREE.WebGLRenderTarget | null): void {
-    this.quad.material = material;
-    renderer.setRenderTarget(to);
-    renderer.render(this.stage, this.eye);
-  }
-}

@@ -3,7 +3,11 @@ import type { World } from '../sim/world';
 import { merge } from './geometry';
 import { MIRRORED, wetGround } from './rain';
 import { blotch, tint } from './soft';
-import { SUNSET } from './sunShadow';
+import { noiseTexture } from './noise';
+import { patch } from './patch';
+import { SKY_AT, skyUniforms } from './sky';
+import { GLOSS, detail } from './surface';
+import { SUN, inSun } from './sunShadow';
 
 /** Quanti metri copre una ripetizione dei fili d'erba dipinti, e quanto prato copre la mappa delle ombre. */
 const TILE = 4.5;
@@ -31,9 +35,11 @@ function blades(R: () => number): THREE.DataTexture {
     }
   }
   const mean = v.reduce((s, x) => s + x, 0) / v.length;
+  const h = (x: number, y: number) => v[((y + n) % n) * n + ((x + n) % n)];
+  // Nel primo canale il tono, negli altri due la pendenza dei fili: la loro normal map.
   return texture(n, n, (i) => {
-    const k = v[i] + 128 - mean;
-    return [k, k, k];
+    const [x, y] = [i % n, Math.floor(i / n)];
+    return [v[i] + 128 - mean, 128 + (h(x + 1, y) - h(x - 1, y)) * 1.3, 128 + (h(x, y + 1) - h(x, y - 1)) * 1.3];
   }, true);
 }
 
@@ -94,7 +100,7 @@ function wear(world: World): THREE.DataTexture {
     // Fuori dal pascolo tutto sfuma nel prato com'è: il bordo della mappa si ripete all'infinito.
     const edge = 1 - THREE.MathUtils.smoothstep(Math.max(Math.abs(x) - world.halfW, Math.abs(z) - world.halfD), 0.5, MARGIN - 1);
     const ground = EARTH.map((e) => 128 * (1 + ((1 + spots) * shade * (1 + (e - 1) * earth * 0.85) - 1) * edge)) as [number, number, number];
-    const hollow = 0.42 + blotch(x * 0.52 + 4, 5, z * 0.6) * 0.42 + blotch(x * 1.7, 7, z * 1.9) * 0.13 + blotch(x * 4.6, 1, z * 5) * 0.035 + earth * 0.12;
+    const hollow = 0.42 + blotch(x * 0.52 + 4, 5, z * 0.6) * 0.42 + blotch(x * 1.7, 7, z * 1.9) * 0.13 + blotch(x * 4.6, 1, z * 5) * 0.035 + earth * (0.2 + blotch(x * 1.1 + 2, 4, z * 1.3) * 0.22);
     return [...ground, Math.round(255 * THREE.MathUtils.clamp(hollow * edge, 0, 1))] as [number, number, number, number];
   }, false);
 }
@@ -126,15 +132,12 @@ vec2 rings(vec2 p, float beat) {
 }
 
 vec3 mirrored(vec3 at, vec3 ray) {
-  // Cielo di temporale: chiaro all'orizzonte, con l'ultima luce del tramonto, più scuro in alto.
-  vec3 sky = mix(vec3(0.33, 0.38, 0.43), vec3(0.11, 0.16, 0.24), smoothstep(0.0, 0.75, ray.y));
-  float west = max(0.0, dot(normalize(ray.xz), vec2(${SUNSET.x.toFixed(3)}, ${SUNSET.z.toFixed(3)})));
-  sky += vec3(0.26, 0.13, 0.04) * west * west * west * (1.0 - smoothstep(0.05, 0.6, ray.y));
-  sky += vec3(0.45, 0.5, 0.62) * uFlash;
+  // Lo stesso cielo che si vede in alto, nuvole comprese.
+  vec3 sky = skyAt(ray, 0.0);
   // Alberi e colline tutto attorno, a onde: da lontano le pozze restano più scure delle pecore.
   float side = atan(ray.x, ray.z);
   float trees = 0.13 + 0.05 * sin(side * 9.0) + 0.035 * sin(side * 23.0 + 1.0);
-  sky = mix(vec3(0.05, 0.085, 0.05) * (1.0 + uFlash * 2.0), sky, smoothstep(trees - 0.03, trees + 0.05, ray.y));
+  sky = mix(vec3(0.05, 0.075, 0.04) * (1.0 + uFlash * 2.0), sky, smoothstep(trees - 0.03, trees + 0.05, ray.y));
   for (int i = 0; i < ${MIRRORED}; i++) {
     vec3 to = uMirrored[i].xyz - at;
     float along = dot(to, ray);
@@ -153,40 +156,70 @@ export function meadowMaterial(world: World, R: () => number): THREE.MeshLambert
     uWear: { value: wear(world) },
     uField: { value: new THREE.Vector2(world.halfW + MARGIN, world.halfD + MARGIN) },
   };
-  const material = new THREE.MeshLambertMaterial({ vertexColors: true });
-  material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms, wetGround);
+  return patch(inSun(new THREE.MeshLambertMaterial({ vertexColors: true })), 'meadow', (shader) => {
+    Object.assign(shader.uniforms, uniforms, wetGround, skyUniforms, detail, { uNoise: { value: noiseTexture() } });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vField;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvField = position.xz;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vField;\nuniform sampler2D uBlades;\nuniform sampler2D uWear;\nuniform vec2 uField;\n' + PUDDLES)
+      .replace('#include <common>', `#include <common>
+varying vec2 vField;
+uniform sampler2D uBlades;
+uniform sampler2D uWear;
+uniform sampler2D uNoise;
+uniform vec2 uField;
+uniform float uDetail;
+uniform float uMask;
+${SKY_AT}
+${GLOSS}
+${PUDDLES}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-        diffuseColor.rgb *= texture2D(uBlades, vField / ${TILE.toFixed(1)}).rgb * 2.0;
+        vec3 blade = texture2D(uBlades, vField / ${TILE.toFixed(1)}).rgb;
+        diffuseColor.rgb *= blade.r * 2.0;
         vec4 worn = texture2D(uWear, vField / uField * 0.5 + 0.5);
         diffuseColor.rgb *= worn.rgb * 2.0;
-        // L'acqua sale dal fondo delle conche; attorno la terra è già zuppa.
-        float level = mix(1.02, 0.66, uWet);
-        float pool = uWet > 0.0 ? smoothstep(level, level + 0.045, worn.a) : 0.0;
-        diffuseColor.rgb *= mix(1.0, mix(0.8, 0.5, smoothstep(level - 0.14, level + 0.02, worn.a)), uWet);`)
+        // Terra nuda: dove il verde è stato tolto. Zolle e sassolini al posto dei fili.
+        float bare = smoothstep(1.15, 1.9, worn.r / max(worn.g, 0.01));
+        vec4 clod = texture2D(uNoise, vField * 0.31);
+        vec2 slope = mix((blade.gb - 0.5) * 0.75, (clod.gb - 0.5) * 1.5, bare) * uDetail;
+        vec4 patches = texture2D(uNoise, vField * 0.037);
+        // Prato mai tutto uguale: chiazze più secche e più grasse.
+        diffuseColor.rgb *= mix(vec3(0.72, 0.84, 0.8), vec3(0.95, 0.93, 0.95), smoothstep(0.3, 0.7, patches.r));
+        diffuseColor.rgb *= 1.0 + (clod.a - 0.5) * 0.75 * bare;
+        // L'acqua sale dal fondo delle conche; attorno la terra è già zuppa. Anche a cielo asciutto, davanti
+        // all'abbeveratoio e al fienile il fango resta bagnato.
+        float level = mix(0.865, 0.66, uWet);
+        float pool = smoothstep(level, level + 0.035, worn.a);
+        float damp = smoothstep(level - 0.2, level + 0.02, worn.a) * max(uWet, bare);
+        diffuseColor.rgb *= mix(1.0, 0.8, uWet) * mix(1.0, 0.58, damp);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        normal = normalize(normal - (viewMatrix * vec4(slope.x, 0.0, slope.y, 0.0)).xyz * (1.0 - pool));`)
       .replace('#include <opaque_fragment>', `
+        float shiny = 0.0;
+        vec3 at = vec3(vField.x, 0.0, vField.y);
+        vec3 eye = at - cameraPosition;
+        float far = length(eye);
+        eye /= far;
+        // Terra e erba bagnate: ruvide, ma controluce luccicano.
+        float slick = max(damp, uWet * 0.55) * uDetail;
+        if (slick > 0.01 && pool < 1.0) {
+          vec3 normalW = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
+          outgoingLight += gloss(normalW, -eye, vec3(${SUN.toArray().map((v) => v.toFixed(4)).join(', ')}), directionalLights[0].color * sunShare, vec3(0.03), mix(0.75, 0.38, damp)) * slick;
+        }
         if (pool > 0.0) {
-          vec3 at = vec3(vField.x, 0.0, vField.y);
-          vec3 eye = at - cameraPosition;
-          float far = length(eye);
-          eye /= far;
-          vec2 tilt = vec2(sin(vField.x * 5.0 + uRainTime * 2.1), sin(vField.y * 6.0 - uRainTime * 1.7)) * 0.012;
+          vec2 tilt = vec2(sin(vField.x * 5.0 + uRainTime * 2.1), sin(vField.y * 6.0 - uRainTime * 1.7)) * 0.006 * (1.0 + uRain);
           // Da lontano i cerchi sarebbero più piccoli di un punto: sfarfallerebbero.
           float calm = 1.0 - smoothstep(9.0, 20.0, far);
-          if (calm > 0.0) tilt += (rings(vField * 2.3, uRainTime * 1.5) + rings(vField * 3.1 + 17.3, uRainTime * 1.9)) * 0.16 * uRain * calm;
+          if (calm * uRain > 0.0) tilt += (rings(vField * 2.3, uRainTime * 1.5) + rings(vField * 3.1 + 17.3, uRainTime * 1.9)) * 0.16 * uRain * calm;
           vec3 ray = reflect(eye, normalize(vec3(tilt.x, 1.0, tilt.y)));
           ray.y = abs(ray.y);
           float gloss = mix(0.45, 0.95, pow(1.0 - min(1.0, -eye.y), 2.0));
           outgoingLight = mix(outgoingLight, mirrored(at, ray), pool * gloss);
+          shiny = pool * gloss;
         }
-        #include <opaque_fragment>`);
-  };
-  return material;
+        #include <opaque_fragment>
+        gl_FragColor.a = 1.0 - shiny * uMask;`);
+  });
 }
 
 const PETALS = [0xffffff, 0xf7d046, 0xf08fbd, 0xb39af0, 0xf5a05a];
@@ -284,9 +317,15 @@ export function flowerbeds(world: World, grass: THREE.Color, R: () => number): T
 
 /** I fili si vedono dai due lati e il retro prende la stessa luce del davanti. */
 export function bladeMaterial(): THREE.MeshLambertMaterial {
-  const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;');
-  };
-  return material;
+  const material = inSun(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 'grass');
+  return patch(material, 'blades', (shader) => {
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;')
+      .replace('#include <opaque_fragment>', `
+        // Controluce i fili si accendono: la luce li attraversa.
+        vec3 viewW = normalize(cameraPosition - vWorld);
+        float toward = pow(saturate(dot(-viewW, vec3(${SUN.toArray().map((v) => v.toFixed(4)).join(', ')}))), 4.0);
+        outgoingLight += diffuseColor.rgb * vec3(1.0, 0.9, 0.45) * directionalLights[0].color * sunShare * (0.02 + 0.3 * toward);
+        #include <opaque_fragment>`);
+  });
 }
