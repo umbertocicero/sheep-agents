@@ -13,6 +13,8 @@ const check = (ok, what) => {
 };
 
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+/** Ogni quanti millisecondi disegna di solito un telefono. */
+const DRAW = 1500;
 async function phone(name, url = base, locale = 'it-IT') {
   // Senza scheda video tre partite in 3D saturano il processore: un quarto dei pixel basta.
   const ctx = await browser.newContext({ viewport: { width: 667, height: 331 }, hasTouch: true, isMobile: true, deviceScaleFactor: 0.5, locale });
@@ -35,18 +37,19 @@ async function phone(name, url = base, locale = 'it-IT') {
       if (m.t === 'match') sheep.push(m.sheep);
     });
   });
-  // Al massimo due disegni al secondo: senza scheda video tre partite in 3D saturano il processore,
-  // e gli altri telefoni superano i tempi d'attesa anche se il gioco funziona.
-  await page.addInitScript(() => {
+  // Pochi disegni: senza scheda video tre partite in 3D saturano il processore, e gli altri telefoni superano i
+  // tempi d'attesa anche se il gioco funziona. Un disegno su GitHub può durare più di mezzo secondo: con due al
+  // secondo per telefono la coda si allungava senza fine.
+  await page.addInitScript((every) => {
     const raf = window.requestAnimationFrame.bind(window);
-    window.drawEvery = 500;
+    window.drawEvery = every;
     window.requestAnimationFrame = (f) => setTimeout(() => raf(f), window.drawEvery);
-  });
+  }, DRAW);
   // Con le partite degli altri già in corso il processore è pieno anche mentre la pagina si apre.
   await page.goto(url, { timeout: 60000 });
   return { page, name, ctx, sheep, mute: (on) => (muted = on) };
 }
-/** Ogni quanti millisecondi disegna un telefono. */
+/** Cambia ogni quanti millisecondi disegna un telefono. */
 const pace = (p, ms) => p.page.evaluate((x) => { window.drawEvery = x; }, ms);
 const text = (p, id) => p.page.locator(`#${id}`).innerText();
 const visible = (p, id) => p.page.locator(`#${id}`).isVisible();
@@ -111,12 +114,11 @@ try {
   await carla.page.fill('#mp-name', 'Carla');
   await carla.page.click('#mp-enter');
   await wait(carla, 'hud');
-  await Promise.all([pace(anna, 500), pace(bruno, 500)]);
   check(!(await visible(carla, 'buttons')), 'chi arriva tardi guarda soltanto');
   await wait(carla, 'spectator');
   check(!(await visible(carla, 'spec-end')), 'online chi guarda non può chiudere la partita');
   // Carla ora guarda e basta: disegna di rado, così Bruno rientra nei 30 s in cui il posto resta suo.
-  await pace(carla, 4000);
+  await Promise.all([pace(anna, DRAW), pace(bruno, DRAW), pace(carla, 4000)]);
 
   // Bruno resta senza rete: per Anna lampeggia, poi torna e riprende la sua pecora.
   const away = (on) => anna.page.waitForFunction(
@@ -137,7 +139,7 @@ try {
   await bruno.page.click('#mp-enter');
   await wait(bruno, 'hud');
   check(bruno.sheep.length === 3 && bruno.sheep[0] !== null && bruno.sheep[0] === bruno.sheep[2], 'dopo la ricarica si riprende la stessa pecora');
-  await Promise.all([pace(anna, 500), pace(carla, 500)]);
+  await Promise.all([pace(anna, DRAW), pace(carla, DRAW)]);
 
   // Anna esce: senza bot resta solo Bruno, che vince. Poi esce anche lui e Carla diventa host.
   await anna.page.keyboard.press('KeyP');
