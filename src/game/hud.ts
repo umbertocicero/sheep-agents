@@ -160,7 +160,7 @@ export function playStorm(
         toast(tr('The volcano erupts', 'Il vulcano erutta'));
         break;
       }
-      toast(tr("Time's up! Lightning strikes the real sheep", 'Tempo scaduto! I fulmini colpiscono le pecore vere'));
+      toast(tr('Lightning strikes', 'Cadono i fulmini'));
       break;
     case 'lightning':
       renderer.lightning(e.x, e.z);
