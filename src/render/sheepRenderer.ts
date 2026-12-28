@@ -10,10 +10,11 @@ import { Droppings } from './droppings';
 import { Dust } from './dust';
 import { WATER_LEVEL, type Sip } from './water';
 import { SUN, sunShadows } from './sunShadow';
+import { ball, crossGeometry, flatMat, gunGeometry, shadowGeometry } from './geometry';
 import {
-  EYE, LENS, MOUTH, ball, crossGeometry, earpieceGeometry, eyeballGeometry, eyelidGeometry, flatMat, glassesGeometry, grinGeometry, gunGeometry, mouthGeometry, mouthfulGeometry, pupilGeometry,
-  sheepBodyGeometry, sheepCapGeometry, sheepHeadGeometry, sheepHeadShadowGeometry, sheepLegGeometry, sheepLegShadowGeometry, sheepNeckGeometry, shadowGeometry, softMat, sootyGeometry, tongueGeometry,
-} from './geometry';
+  EYE, LENS, MOUTH, earpieceGeometry, eyeballGeometry, eyelidGeometry, feltMat, glassesGeometry, grinGeometry, mouthGeometry, mouthfulGeometry, pupilGeometry,
+  sheepBodyGeometry, sheepCapGeometry, sheepHeadGeometry, sheepHeadShadowGeometry, sheepLegGeometry, sheepLegShadowGeometry, sheepNeckGeometry, smileGeometry, sootyGeometry, tongueGeometry,
+} from './sheepGeometry';
 
 /** Ciò che serve per disegnare una pecora: lo forniscono la simulazione locale e il client online. */
 export interface SheepView {
@@ -97,8 +98,18 @@ const FACES: Face[] = [
   { lid: -0.6, left: [-0.25, 0.1], right: [0.25, 0.1] }, // strabica
 ];
 
-/** Oltre questa distanza dalla telecamera basta il corpo con meno dettaglio (m). */
-const FAR = 9;
+/** Le forme si calcolano una volta sola: a ogni partita se ne riusano i dati. */
+const shapes = new Map<string, THREE.BufferGeometry>();
+function once(name: string, make: () => THREE.BufferGeometry): THREE.BufferGeometry {
+  let g = shapes.get(name);
+  if (!g) shapes.set(name, (g = make()));
+  return g;
+}
+
+/** Oltre questa distanza dalla telecamera bastano le forme leggere (m). */
+const FAR = 7;
+/** Oltre questa anche i batuffoli diventano una pelle sola (m). */
+const VERY_FAR = 14;
 
 /** Contraccolpo: quanto dura (s), di quanto si alza la zampa (rad) e indietreggia il corpo (m). */
 const RECOIL = { time: 0.34, lift: 0.75, rear: 0.2, back: 0.16 };
@@ -159,19 +170,25 @@ function crescentGeometry(): THREE.BufferGeometry {
 export class SheepRenderer {
   readonly group = new THREE.Group();
   private readonly body: THREE.InstancedMesh;
+  private readonly bodyMid: THREE.InstancedMesh;
   private readonly bodyFar: THREE.InstancedMesh;
   private readonly bodySooty: THREE.InstancedMesh;
   private readonly capSooty: THREE.InstancedMesh;
   private readonly cap: THREE.InstancedMesh;
+  private readonly capFar: THREE.InstancedMesh;
   private readonly eyes: THREE.InstancedMesh;
   private readonly pupils: THREE.InstancedMesh;
   private readonly lids: THREE.InstancedMesh;
   private readonly crosses: THREE.InstancedMesh;
+  private readonly smile: THREE.InstancedMesh;
   private readonly mouth: THREE.InstancedMesh;
   private readonly mouthful: THREE.InstancedMesh;
   private readonly head: THREE.InstancedMesh;
+  private readonly headFar: THREE.InstancedMesh;
   private readonly neck: THREE.InstancedMesh;
+  private readonly neckFar: THREE.InstancedMesh;
   private readonly legs: THREE.InstancedMesh;
+  private readonly legsFar: THREE.InstancedMesh;
   private readonly glasses: THREE.InstancedMesh;
   private readonly earpiece: THREE.InstancedMesh;
   private readonly grin: THREE.InstancedMesh;
@@ -195,6 +212,8 @@ export class SheepRenderer {
   private readonly n: number;
   /** Pannello di debug: segna tutti gli agenti. */
   showAgents = false;
+  /** Grafica leggera: tutte con le forme di quelle lontane. */
+  light = false;
   /** Pecore con una freccia sopra e il suo colore. Solo per chi è stato eliminato e guarda. */
   marks: ReadonlyMap<number, string> = new Map();
   /** La pecora guidata da chi gioca su questo schermo, con un cerchio a terra. Gli altri non lo vedono. */
@@ -230,34 +249,47 @@ export class SheepRenderer {
 
   constructor(count: number) {
     this.n = count;
-    const mat = softMat({ emissive: 0x15161a });
-    // Un velo di luce propria tiene bianchi lana e occhi anche dal lato in ombra.
-    const white = softMat({ emissive: 0x484c58 });
-    this.body = new THREE.InstancedMesh(sheepBodyGeometry(11), white, count);
-    this.bodyFar = new THREE.InstancedMesh(sheepBodyGeometry(6), white, count);
-    this.cap = new THREE.InstancedMesh(sheepCapGeometry(), white, count);
+    const skin = feltMat({ emissive: 0x120e0d }, 0.9, 0.3, 0.3);
+    // Un velo di luce propria tiene bianca la lana anche dal lato in ombra.
+    const wool = feltMat({ emissive: 0x43454c }, 1, 0.45, 0.16);
+    const gloss = (emissive: number, specular: number, shininess: number) => new THREE.MeshPhongMaterial({ vertexColors: true, emissive, specular, shininess });
+    const dark = gloss(0, 0x555555, 80);
+    this.body = new THREE.InstancedMesh(once('body', () => sheepBodyGeometry(2)), wool, count);
+    this.bodyFar = new THREE.InstancedMesh(once('bodyFar', () => sheepBodyGeometry(1, 9)), wool, count);
+    this.bodyMid = new THREE.InstancedMesh(once('bodyMid', () => sheepBodyGeometry(1)), wool, count);
+    this.cap = new THREE.InstancedMesh(once('cap', () => sheepCapGeometry()), wool, count);
+    this.capFar = new THREE.InstancedMesh(once('capFar', () => sheepCapGeometry(true)), wool, count);
     // La fuliggine non deve brillare come la lana pulita, o le macchie non si vedono.
-    const sooty = softMat({ emissive: 0x24252a });
-    this.bodySooty = new THREE.InstancedMesh(sootyGeometry(this.bodyFar.geometry), sooty, count);
+    const sooty = feltMat({ emissive: 0x24252a }, 1, 0.45, 0.1);
+    this.bodySooty = new THREE.InstancedMesh(once('bodySooty', () => sootyGeometry(this.bodyMid.geometry)), sooty, count);
     this.bodySooty.name = 'sooty';
-    this.capSooty = new THREE.InstancedMesh(sootyGeometry(this.cap.geometry), sooty, count);
-    this.eyes = new THREE.InstancedMesh(eyeballGeometry(), white, count * 2);
-    this.pupils = new THREE.InstancedMesh(pupilGeometry(), mat, count * 2);
-    this.lids = new THREE.InstancedMesh(eyelidGeometry(), mat, count * 2);
-    this.crosses = new THREE.InstancedMesh(crossGeometry(EYE.r, 0.072, 0.02), new THREE.MeshBasicMaterial(), count * 2);
+    this.capSooty = new THREE.InstancedMesh(once('capSooty', () => sootyGeometry(this.capFar.geometry)), sooty, count);
+    const eye = gloss(0x55565c, 0x666666, 90);
+    // Brilla solo il bianco: l'orlo dell'occhio resta scuro.
+    eye.onBeforeCompile = (sh) => {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= diffuseColor.rgb;');
+    };
+    this.eyes = new THREE.InstancedMesh(once('eyes', () => eyeballGeometry()), eye, count * 2);
+    this.pupils = new THREE.InstancedMesh(once('pupils', () => pupilGeometry()), dark, count * 2);
+    this.lids = new THREE.InstancedMesh(once('lids', () => eyelidGeometry()), skin, count * 2);
+    this.crosses = new THREE.InstancedMesh(once('crosses', () => crossGeometry(EYE.r, 0.08, 0.021)), new THREE.MeshBasicMaterial(), count * 2);
     this.crosses.name = 'crosses';
-    this.mouth = new THREE.InstancedMesh(mouthGeometry(), mat, count);
-    this.mouthful = new THREE.InstancedMesh(mouthfulGeometry(), mat, count);
-    this.head = new THREE.InstancedMesh(sheepHeadGeometry(), mat, count);
-    this.neck = new THREE.InstancedMesh(sheepNeckGeometry(), white, count);
-    this.legs = new THREE.InstancedMesh(sheepLegGeometry(), mat, count * 4);
-    const shiny = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x5f8f78, shininess: 60 });
-    this.glasses = new THREE.InstancedMesh(glassesGeometry(), shiny, count);
-    this.earpiece = new THREE.InstancedMesh(earpieceGeometry(), shiny, count);
+    this.smile = new THREE.InstancedMesh(once('smile', () => smileGeometry()), dark, count);
+    this.mouth = new THREE.InstancedMesh(once('mouth', () => mouthGeometry()), dark, count);
+    this.mouthful = new THREE.InstancedMesh(once('mouthful', () => mouthfulGeometry()), skin, count);
+    this.head = new THREE.InstancedMesh(once('head', () => sheepHeadGeometry()), skin, count);
+    this.headFar = new THREE.InstancedMesh(once('headFar', () => sheepHeadGeometry(true)), skin, count);
+    this.neck = new THREE.InstancedMesh(once('neck', () => sheepNeckGeometry()), wool, count);
+    this.neckFar = new THREE.InstancedMesh(once('neckFar', () => sheepNeckGeometry(true)), wool, count);
+    this.legs = new THREE.InstancedMesh(once('legs', () => sheepLegGeometry()), skin, count * 4);
+    this.legsFar = new THREE.InstancedMesh(once('legsFar', () => sheepLegGeometry(true)), skin, count * 4);
+    const shiny = gloss(0, 0x5f8f78, 60);
+    this.glasses = new THREE.InstancedMesh(once('glasses', () => glassesGeometry()), shiny, count);
+    this.earpiece = new THREE.InstancedMesh(once('earpiece', () => earpieceGeometry()), shiny, count);
     this.earpiece.name = 'earpiece';
-    this.grin = new THREE.InstancedMesh(grinGeometry(), shiny, count);
+    this.grin = new THREE.InstancedMesh(once('grin', () => grinGeometry()), shiny, count);
     this.grin.name = 'grin';
-    this.tongue = new THREE.InstancedMesh(tongueGeometry(), white, count);
+    this.tongue = new THREE.InstancedMesh(once('tongue', () => tongueGeometry()), gloss(0x30282a, 0x444444, 60), count);
     this.tongue.name = 'tongue';
     this.gun = new THREE.InstancedMesh(gunGeometry(), flatMat(), count);
     this.shadow = new THREE.InstancedMesh(
@@ -265,10 +297,10 @@ export class SheepRenderer {
       new THREE.MeshBasicMaterial({ color: 0x2a3a10, vertexColors: true, transparent: true, opacity: 0.28, depthWrite: false }),
       count,
     );
-    this.castBody = sunShadows(sheepBodyGeometry(2), count);
-    this.castHead = sunShadows(sheepHeadShadowGeometry(), count);
+    this.castBody = sunShadows(once('castBody', () => sheepBodyGeometry(1, 3)), count);
+    this.castHead = sunShadows(once('castHead', () => sheepHeadShadowGeometry()), count);
     this.castNeck = sunShadows(ball(0, 0, 0, 0.4, 0.27, 0.27, 0.6, 1), count);
-    this.castLegs = sunShadows(sheepLegShadowGeometry(), count * 4);
+    this.castLegs = sunShadows(once('castLegs', () => sheepLegShadowGeometry()), count * 4);
     this.castGun = sunShadows(this.gun.geometry, count);
     // Le frecce si vedono anche attraverso chiome e oggetti; il bordo scuro le stacca dal prato.
     const marker = (r: number, h: number, color: number, order: number): THREE.InstancedMesh => {
@@ -297,7 +329,7 @@ export class SheepRenderer {
     );
     this.crescent.name = 'shots';
     this.meshes = [
-      this.body, this.bodyFar, this.bodySooty, this.capSooty, this.neck, this.head, this.cap, this.eyes, this.pupils, this.lids, this.crosses, this.mouth, this.mouthful, this.legs, this.glasses, this.earpiece, this.grin, this.tongue, this.gun,
+      this.body, this.bodyMid, this.bodyFar, this.bodySooty, this.capSooty, this.neck, this.neckFar, this.head, this.headFar, this.cap, this.capFar, this.eyes, this.pupils, this.lids, this.crosses, this.smile, this.mouth, this.mouthful, this.legs, this.legsFar, this.glasses, this.earpiece, this.grin, this.tongue, this.gun,
       this.shadow, this.castBody, this.castHead, this.castNeck, this.castLegs, this.castGun, this.ring, this.crescent, this.markerEdges, this.markers,
     ];
     for (const m of this.meshes) {
@@ -505,8 +537,9 @@ export class SheepRenderer {
         this.mTmp.makeTranslation(0, -HIP_Y, -HIP_Z);
         this.mBody.multiply(this.mTmp);
       }
-      const far = camera !== undefined && Math.hypot(camera.position.x - x, camera.position.z - z) > FAR;
-      if (!hidden) this.put(sh.scorched ? this.bodySooty : far ? this.bodyFar : this.body, this.mBody, a.tint);
+      const away = camera ? Math.hypot(camera.position.x - x, camera.position.z - z) : 0;
+      const far = this.light || away > FAR;
+      if (!hidden) this.put(sh.scorched ? this.bodySooty : away > VERY_FAR || (this.light && away > FAR) ? this.bodyFar : far ? this.bodyMid : this.body, this.mBody, a.tint);
       if (cast) this.put(this.castBody, this.mBody);
 
       // testa
@@ -533,8 +566,8 @@ export class SheepRenderer {
       this.mTmp.makeRotationFromQuaternion(this.q);
       this.mHead.multiply(this.mTmp);
       if (!hidden) {
-        this.put(this.head, this.mHead);
-        this.put(sh.scorched ? this.capSooty : this.cap, this.mHead, a.tint);
+        this.put(far ? this.headFar : this.head, this.mHead);
+        this.put(sh.scorched ? this.capSooty : far ? this.capFar : this.cap, this.mHead, a.tint);
       }
       if (cast) this.put(this.castHead, this.mHead);
 
@@ -545,7 +578,7 @@ export class SheepRenderer {
       this.q.setFromEuler(this.e.set(-Math.atan2(ny, nz), 0, 0, 'XYZ'));
       this.mTmp.compose(this.v.set(0, NECK_Y, NECK_Z), this.q, this.s.set(1, 1, Math.hypot(ny, nz)));
       this.mPart.multiply(this.mTmp);
-      if (!hidden) this.put(this.neck, this.mPart, a.tint);
+      if (!hidden) this.put(far ? this.neckFar : this.neck, this.mPart, a.tint);
       if (cast) this.put(this.castNeck, this.mPart);
 
       // zampe: da morta restano all'aria, divaricate e rigide
@@ -568,7 +601,7 @@ export class SheepRenderer {
           this.mTmp.makeRotationFromEuler(this.e.set(swing, 0, 0.38 * stiff * Math.sign(lx), 'ZXY'));
           this.mPart.multiply(this.mTmp);
         }
-        if (!hidden) this.put(this.legs, this.mPart);
+        if (!hidden) this.put(far ? this.legsFar : this.legs, this.mPart);
         if (cast) this.put(this.castLegs, this.mPart);
       }
 
@@ -615,15 +648,18 @@ export class SheepRenderer {
         }
       }
       const munch = Math.sin(clock * 9 + i) * a.chew;
-      const open = bleating ? 0.85 + Math.sin(now * 40) * 0.15 : Math.max(0.1, a.scare * 0.8);
+      const open = bleating ? 0.85 + Math.sin(now * 40) * 0.15 : a.scare * 0.85;
       this.q.setFromEuler(this.e.set(MOUTH.tilt, 0, 0, 'XYZ'));
       this.mTmp.compose(this.v.set(munch * 0.012, MOUTH.y, MOUTH.z), this.q, this.s.setScalar(1));
       this.mEye.copy(this.mHead).multiply(this.mTmp);
-      this.mPart.copy(this.mEye).multiply(this.mTmp.makeScale(1 - open * 0.15, open, 1));
+      this.mPart.copy(this.mEye).multiply(this.mTmp.makeScale(0.75 + open * 0.25, open, 0.4 + open * 0.6));
       // Il ghigno dell'agente svelato prende il posto della bocca, ma da morto la riapre e la lingua penzola da un lato.
-      // Da lontano una bocca chiusa non si vede.
       if (!hidden && !sh.alive && agent) this.put(this.tongue, this.mEye);
-      if (!hidden && (gS <= 0.5 || !sh.alive) && !(far && open <= 0.1)) this.put(this.mouth, this.mPart);
+      if (!hidden && (gS <= 0.5 || !sh.alive)) {
+        // Il sorriso si apre in un urlo; da lontano una bocca chiusa non si vede.
+        if (open > 0.12) this.put(this.mouth, this.mPart);
+        else if (!far) this.put(this.smile, this.mHead);
+      }
       const full = a.chew * (1 + munch * 0.08);
       this.mPart.copy(this.mEye).multiply(this.mTmp.makeScale(full, full, full));
       if (!hidden && full >= 0.02 && gS <= 0.5) this.put(this.mouthful, this.mPart);
