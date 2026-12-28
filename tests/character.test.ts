@@ -13,10 +13,10 @@ const still: Gait = { id: 3, clock: 0, phase: 0, moving: 0, running: 0, jump: 0,
 function drawn(r: SheepRenderer): number[][] {
   return r.group.children.map((o) => {
     const m = o as THREE.InstancedMesh;
-    const live = m.geometry.getAttribute('live') as THREE.BufferAttribute | undefined;
+    const live = m.geometry.getAttribute('live') as THREE.InterleavedBufferAttribute | undefined;
     return [
       m.count, ...m.instanceMatrix.array.slice(0, m.count * 16), ...(m.instanceColor?.array.slice(0, m.count * 3) ?? []),
-      ...(live?.array.slice(0, m.count * live.itemSize) ?? []),
+      ...(live?.array.slice(0, m.count * live.data.stride) ?? []),
     ];
   });
 }

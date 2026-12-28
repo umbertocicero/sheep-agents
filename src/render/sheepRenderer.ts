@@ -11,9 +11,9 @@ import { Droppings } from './droppings';
 import { Dust } from './dust';
 import { WATER_LEVEL, type Sip } from './water';
 import { SUN, sunShadows } from './sunShadow';
-import { ball, crossGeometry, flatMat, gunGeometry, shadowGeometry } from './geometry';
+import { ball, crossGeometry, flatMat, softMat, gunGeometry, shadowGeometry } from './geometry';
 import {
-  EYE, LENS, MOUTH, earpieceGeometry, eyeballGeometry, eyelidGeometry, feltMat, flowerGeometry, glassesGeometry, grinGeometry, mouthGeometry, mouthfulGeometry, pupilGeometry,
+  EYE, LENS, earpieceGeometry, eyeballGeometry, eyelidGeometry, feltMat, flowerGeometry, glassesGeometry, grassGeometry, grinGeometry, mouthGeometry, pupilGeometry,
   sheepBodyGeometry, sheepCapGeometry, sheepHeadGeometry, sheepHeadShadowGeometry, sheepLegGeometry, sheepLegShadowGeometry, sheepNeckGeometry, smileGeometry, sootyGeometry, tongueGeometry, tuftGeometry,
 } from './sheepGeometry';
 
@@ -192,7 +192,7 @@ export class SheepRenderer {
   private readonly crosses: THREE.InstancedMesh;
   private readonly smile: THREE.InstancedMesh;
   private readonly mouth: THREE.InstancedMesh;
-  private readonly mouthful: THREE.InstancedMesh;
+  private readonly grass: THREE.InstancedMesh;
   private readonly head: THREE.InstancedMesh;
   private readonly headFar: THREE.InstancedMesh;
   private readonly neck: THREE.InstancedMesh;
@@ -292,8 +292,8 @@ export class SheepRenderer {
     this.crosses = new THREE.InstancedMesh(once('crosses', () => crossGeometry(EYE.r, 0.08, 0.021)), new THREE.MeshBasicMaterial(), count * 2);
     this.crosses.name = 'crosses';
     this.smile = new THREE.InstancedMesh(once('smile', () => smileGeometry()), lively(gloss(0, 0x555555, 80)), count);
-    this.mouth = new THREE.InstancedMesh(once('mouth', () => mouthGeometry()), dark, count);
-    this.mouthful = new THREE.InstancedMesh(once('mouthful', () => mouthfulGeometry()), skin, count);
+    this.mouth = new THREE.InstancedMesh(once('mouth', () => mouthGeometry()), lively(gloss(0x2a2222, 0x555555, 60)), count);
+    this.grass = new THREE.InstancedMesh(once('grass', () => grassGeometry()), lively(softMat({ emissive: 0x101a04 })), count);
     this.head = new THREE.InstancedMesh(once('head', () => sheepHeadGeometry()), face, count);
     this.headFar = new THREE.InstancedMesh(once('headFar', () => sheepHeadGeometry(true)), face, count);
     this.neck = new THREE.InstancedMesh(once('neck', () => sheepNeckGeometry()), wool, count);
@@ -346,11 +346,11 @@ export class SheepRenderer {
     );
     this.crescent.name = 'shots';
     this.meshes = [
-      this.body, this.bodyMid, this.bodyFar, this.bodySooty, this.capSooty, this.neck, this.neckFar, this.head, this.headFar, this.cap, this.capFar, this.tufts, this.flowers, this.eyes, this.pupils, this.lids, this.crosses, this.smile, this.mouth, this.mouthful, this.legs, this.legsFar, this.glasses, this.earpiece, this.grin, this.tongue, this.gun,
+      this.body, this.bodyMid, this.bodyFar, this.bodySooty, this.capSooty, this.neck, this.neckFar, this.head, this.headFar, this.cap, this.capFar, this.tufts, this.flowers, this.eyes, this.pupils, this.lids, this.crosses, this.smile, this.mouth, this.grass, this.legs, this.legsFar, this.glasses, this.earpiece, this.grin, this.tongue, this.gun,
       this.shadow, this.castBody, this.castHead, this.castNeck, this.castLegs, this.castGun, this.ring, this.crescent, this.markerEdges, this.markers,
     ];
     for (const m of [this.body, this.bodyMid, this.bodyFar, this.bodySooty, this.cap, this.capFar, this.capSooty]) this.enliven(m, 3);
-    for (const m of [this.head, this.headFar, this.smile]) this.enliven(m, 4);
+    for (const m of [this.head, this.headFar, this.smile, this.mouth, this.grass]) this.enliven(m, 6);
     for (const m of this.meshes) {
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       m.frustumCulled = false;
@@ -402,7 +402,7 @@ export class SheepRenderer {
   }
 
   /** Movimento di ogni copia per le parti elastiche (`bouncy`) e per il muso (`lively`). */
-  private readonly live = new Map<THREE.InstancedMesh, THREE.InstancedBufferAttribute>();
+  private readonly live = new Map<THREE.InstancedMesh, THREE.InstancedInterleavedBuffer>();
 
   private enliven(mesh: THREE.InstancedMesh, size: number): void {
     // La forma resta quella condivisa tra le partite: di nuovo c'è solo il movimento.
@@ -410,9 +410,11 @@ export class SheepRenderer {
     own.setIndex(mesh.geometry.index);
     for (const [name, a] of Object.entries(mesh.geometry.attributes)) own.setAttribute(name, a);
     own.boundingSphere = mesh.geometry.boundingSphere;
-    const live = new THREE.InstancedBufferAttribute(new Float32Array(this.n * size), size);
+    const live = new THREE.InstancedInterleavedBuffer(new Float32Array(this.n * size), size);
     live.setUsage(THREE.DynamicDrawUsage);
-    own.setAttribute('live', live);
+    // Il muso ha due numeri in più, bocca e guance (`mood`).
+    own.setAttribute('live', new THREE.InterleavedBufferAttribute(live, Math.min(4, size), 0));
+    if (size > 4) own.setAttribute('mood', new THREE.InterleavedBufferAttribute(live, size - 4, 4));
     mesh.geometry = own;
     this.live.set(mesh, live);
   }
@@ -425,9 +427,9 @@ export class SheepRenderer {
     if (live) this.live.get(mesh)!.set(live, i * live.length);
   }
 
-  /** Lana (3 numeri) e muso (4) della pecora che si sta disegnando. */
+  /** Lana (3 numeri) e muso (6) della pecora che si sta disegnando. */
   private readonly fleece = new Float32Array(3);
-  private readonly mug = new Float32Array(4);
+  private readonly mug = new Float32Array(6);
   private bangs: Bang[] = [];
 
   /** Un colpo forte in (x, z): a tutte si sbarrano gli occhi, agenti compresi. */
@@ -644,6 +646,13 @@ export class SheepRenderer {
       if (!sh.alive) this.mug.set([look.ears[0] + 0.5, look.ears[1] + 0.5]);
       this.mug[2] = jawX;
       this.mug[3] = jawY;
+      // Il ghigno di chi è svelato è steso sul muso chiuso: finché c'è, bocca e guance restano a riposo.
+      a.scare = lerp(a.scare, sh.alive ? running : 1, Math.min(1, dt * 6));
+      const mouthFree = sh.alive ? clamp(1 - gS, 0, 1) : 1;
+      const open = (bleating ? 0.75 + Math.sin(now * 40) * 0.15 : a.scare * 0.9) * mouthFree;
+      const full = a.chew * (1 + Math.sin(bite) * 0.12) * (1 - open) * mouthFree;
+      this.mug[4] = open;
+      this.mug[5] = full;
       if (!hidden) {
         this.put(far ? this.headFar : this.head, this.mHead, undefined, this.mug);
         this.put(sh.scorched ? this.capSooty : far ? this.capFar : this.cap, this.mHead, a.tint, this.fleece);
@@ -696,7 +705,6 @@ export class SheepRenderer {
       }
 
       // muso: palpebre, pupille e bocca. Solo da ciò che tutti vedono, uguale per agenti e pecore vere.
-      a.scare = lerp(a.scare, sh.alive ? running : 1, Math.min(1, dt * 6));
       const showEyes = Math.max(0, 1 - gS);
       const wide = gait.shock;
       // Occhiata di sbieco: pupille di lato e palpebre a mezz'asta, tranne quando è spaventata.
@@ -735,21 +743,14 @@ export class SheepRenderer {
           this.put(this.crosses, this.mPart, agent ? CROSS_LENS : CROSS_EYE);
         }
       }
-      const open = bleating ? 0.85 + Math.sin(now * 40) * 0.15 : a.scare * 0.85;
-      this.q.setFromEuler(this.e.set(MOUTH.tilt, 0, 0, 'XYZ'));
-      this.mTmp.compose(this.v.set(jawX, MOUTH.y + jawY, MOUTH.z), this.q, this.s.setScalar(1));
-      this.mEye.copy(this.mHead).multiply(this.mTmp);
-      this.mPart.copy(this.mEye).multiply(this.mTmp.makeScale(0.75 + open * 0.25, open, 0.4 + open * 0.6));
-      // Il ghigno dell'agente svelato prende il posto della bocca, ma da morto la riapre e la lingua penzola da un lato.
-      if (!hidden && !sh.alive && agent) this.put(this.tongue, this.mEye);
-      if (!hidden && (gS <= 0.5 || !sh.alive)) {
-        // Il sorriso si apre in un urlo; da lontano una bocca chiusa non si vede.
-        if (open > 0.12) this.put(this.mouth, this.mPart);
-        else if (!far) this.put(this.smile, this.mHead, undefined, this.mug);
+      if (!hidden) {
+        // Sorriso, denti ed erba seguono la pelle del muso. Da lontano il sorriso non si vede.
+        if (open > 0.05) this.put(this.mouth, this.mHead, undefined, this.mug);
+        if (!far && open < 0.5 && mouthFree > 0.5) this.put(this.smile, this.mHead, undefined, this.mug);
+        if (full > 0.02) this.put(this.grass, this.mHead, undefined, this.mug);
+        // L'agente morto perde il ghigno: la lingua penzola da un lato.
+        if (!sh.alive && agent) this.put(this.tongue, this.mHead);
       }
-      const full = a.chew * (1 + Math.sin(bite) * 0.08);
-      this.mPart.copy(this.mEye).multiply(this.mTmp.makeScale(full, full, full));
-      if (!hidden && full >= 0.02 && gS <= 0.5) this.put(this.mouthful, this.mPart);
 
       if (gS > 0.001 && !hidden) {
         this.mPart.copy(this.mHead);

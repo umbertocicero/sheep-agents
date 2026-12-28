@@ -388,10 +388,176 @@ let carved: THREE.BufferGeometry | undefined;
 const carvedFace = () => (carved ??= sculpt(faceSurface(60, 56))).clone();
 const target = () => new THREE.Mesh(carvedFace(), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
 
-/** Testa senza occhi e bocca. Il perno è alla nuca. */
+/** Fessura da cui si apre la bocca: mezza larghezza e quanta pelle prende sopra e sotto il sorriso. */
+const MOUTH_W = 0.156;
+const SLIT = { above: 0.028, below: 0.015 };
+/** Cardine della mandibola visto di lato (altezza, sporgenza) e di quanto ruota a bocca spalancata (rad). */
+const HINGE = { u: -0.12, d: 0.08, turn: 0.29 };
+const smileLine = new THREE.CatmullRomCurve3(SMILE.map(([x, y]) => new THREE.Vector3(x, y, 0))).getPoints(60);
+
+/** Altezza del sorriso in `x`; oltre gli angoli resta quella dell'angolo. */
+function smileAt(x: number): number {
+  const i = smileLine.findIndex((p) => p.x >= x);
+  if (i <= 0) return smileLine[i === 0 ? 0 : smileLine.length - 1].y;
+  const [a, b] = [smileLine[i - 1], smileLine[i]];
+  return THREE.MathUtils.mapLinear(x, a.x, b.x, a.y, b.y);
+}
+
+/**
+ * Bocca spalancata, scavata nel muso: la pelle sotto il sorriso scende con la mandibola, quella sopra si tende e la
+ * fessura in mezzo rientra e fa da gola. Mette in `out` lo spostamento di `p`, nello spazio del muso senza `HEAD_SIZE`,
+ * e restituisce quanto si è dentro la bocca: 1 in mezzo, 0 sulle labbra, negativo fuori.
+ */
+function gape(p: THREE.Vector3, out: THREE.Vector3): number {
+  const x = p.x / MOUTH_W;
+  const u = p.dot(FRONT_UP);
+  const d = -p.dot(FRONT);
+  // Dagli angoli della bocca il confine della mandibola torna indietro fino al cardine.
+  const line = THREE.MathUtils.lerp(HINGE.u, smileAt(p.x), clamp((d - HINGE.d) / 0.32, 0, 1));
+  const below = line - u;
+  const mid = (SLIT.below - SLIT.above) / 2;
+  const half = (SLIT.below + SLIT.above) / 2;
+  const inside = 1 - x * x - ((below - mid) / half) ** 2 - 4 * (1 - smoothstep(d, 0.2, 0.32));
+  const jaw = smoothstep(below, -SLIT.above, SLIT.below + 0.02 * smoothstep(Math.abs(x), 0.6, 1.1)) * smoothstep(d, HINGE.d, HINGE.d + 0.14);
+  const [c, k] = [Math.cos(HINGE.turn * jaw), Math.sin(HINGE.turn * jaw)];
+  const [du, dd] = [u - HINGE.u, d - HINGE.d];
+  const front = smoothstep(d, 0.3, 0.4);
+  // Il labbro di sopra si solleva in mezzo: è uno spavento, non una risata.
+  const lift = 0.034 * Math.max(0, 1 - x * x) * front * smoothstep(below, -0.085, -SLIT.above) * (1 - jaw);
+  out.set(-p.x * 0.12 * jaw * front, 0, 0)
+    .addScaledVector(FRONT_UP, du * c - dd * k - du + lift)
+    .addScaledVector(FRONT, dd - (dd * c + du * k));
+  const deep = smoothstep(inside, 0, 0.6);
+  // In fondo il pavimento della bocca risale, o bucherebbe il mento.
+  out.addScaledVector(FRONT, 0.13 * deep).addScaledVector(FRONT_UP, 0.075 * deep * jaw);
+  return Math.max(-1, inside);
+}
+
+/** Guance piene: la pelle ai lati della bocca si gonfia. */
+function puffed(p: THREE.Vector3, out: THREE.Vector3): void {
+  const side = Math.sign(p.x);
+  const d = Math.hypot((Math.abs(p.x) - 0.17) / 0.12, (p.y + 0.225) / 0.105, (p.z - 0.29) / 0.12);
+  // Tonde, non a punta: ognuno si allontana dal centro della guancia, che sta dentro il muso.
+  out.set(side * Math.max(0.05, Math.abs(p.x) - 0.05), (p.y + 0.2) * 0.9, (p.z - 0.25) * 0.7).normalize().multiplyScalar(0.088 * Math.exp(-(d ** 2.2)));
+  // La bocca piena si stringe.
+  out.x -= p.x * 0.2 * smoothstep(-p.dot(FRONT), 0.32, 0.46) * smoothstep(-p.dot(FRONT_UP), 0.2, 0.3);
+}
+
+/**
+ * Infittisce una forma senza indice dove serve: ogni lato il cui punto di mezzo piace a `where` si divide in due. Chi sta
+ * accanto divide lo stesso lato, quindi non si aprono fessure.
+ */
+function refine(g: THREE.BufferGeometry, where: (p: THREE.Vector3) => boolean): THREE.BufferGeometry {
+  const names = Object.keys(g.attributes);
+  const from = names.map((n) => g.getAttribute(n));
+  const to: number[][] = names.map(() => []);
+  const pos = g.getAttribute('position');
+  const [a, b] = [new THREE.Vector3(), new THREE.Vector3()];
+  // Un vertice è una coppia: lo stesso due volte, oppure i capi del lato di cui è il mezzo.
+  type Corner = [number, number];
+  const add = (...tri: Corner[]) => tri.forEach(([i, k]) => from.forEach((at, n) => {
+    for (let c = 0; c < at.itemSize; c++) to[n].push((at.getComponent(i, c) + at.getComponent(k, c)) / 2);
+  }));
+  for (let i = 0; i < pos.count; i += 3) {
+    let v: Corner[] = [[i, i], [i + 1, i + 1], [i + 2, i + 2]];
+    const cut = (k: number) => where(a.fromBufferAttribute(pos, i + k).add(b.fromBufferAttribute(pos, i + ((k + 1) % 3))).multiplyScalar(0.5));
+    let cuts = [cut(0), cut(1), cut(2)];
+    const n = cuts.filter(Boolean).length;
+    // Gira il triangolo: con un taglio è il primo lato, con due manca il terzo.
+    const turn = n === 1 ? cuts.indexOf(true) : n === 2 ? (cuts.indexOf(false) + 1) % 3 : 0;
+    v = [v[turn], v[(turn + 1) % 3], v[(turn + 2) % 3]];
+    cuts = [cuts[turn], cuts[(turn + 1) % 3], cuts[(turn + 2) % 3]];
+    const [p, q, s] = v;
+    const [pq, qs, sp]: Corner[] = [[p[0], q[0]], [q[0], s[0]], [s[0], p[0]]];
+    if (n === 0) add(p, q, s);
+    else if (n === 1) add(p, pq, s, pq, q, s);
+    else if (n === 2) add(pq, q, qs, p, pq, qs, p, qs, s);
+    else add(p, pq, sp, pq, q, qs, sp, qs, s, pq, qs, sp);
+  }
+  const out = new THREE.BufferGeometry();
+  names.forEach((n, k) => out.setAttribute(n, new THREE.Float32BufferAttribute(to[k], from[k].itemSize)));
+  return out;
+}
+
+/** Il muso con più triangoli attorno alle labbra, che altrimenti si aprirebbero a denti di sega. */
+function fineLips(face: THREE.BufferGeometry, steps: number): THREE.BufferGeometry {
+  const out = new THREE.Vector3();
+  let g = face;
+  for (let i = 0; i < steps; i++) g = refine(g, (p) => Math.abs(gape(p, out) + 0.1) < 0.85 - i * 0.3);
+  return g;
+}
+
+/** Aggiunge le due espressioni che lo shader (`lively`) mescola: `lip` bocca aperta e `cheek` guance piene, con le normali. */
+function expressive(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const pos = g.getAttribute('position');
+  const n = pos.count;
+  const lip = new Float32Array(n * 4);
+  const cheek = new Float32Array(n * 3);
+  const p = new THREE.Vector3();
+  const out = new THREE.Vector3();
+  for (let i = 0; i < n; i++) {
+    p.fromBufferAttribute(pos, i).divideScalar(HEAD_SIZE);
+    const t = gape(p, out);
+    lip.set([...out.multiplyScalar(HEAD_SIZE).toArray(), t], i * 4);
+    puffed(p, out);
+    out.multiplyScalar(HEAD_SIZE).toArray(cheek, i * 3);
+  }
+  const normals = (by: (i: number, k: number) => number): THREE.BufferAttribute => {
+    const h = new THREE.BufferGeometry();
+    h.setIndex(g.index);
+    h.setAttribute('position', new THREE.Float32BufferAttribute(Array.from({ length: n * 3 }, (_, j) => pos.array[j] + by(Math.floor(j / 3), j % 3)), 3));
+    h.computeVertexNormals();
+    return h.getAttribute('normal') as THREE.BufferAttribute;
+  };
+  const rest = normals(() => 0).array;
+  const change = (by: (i: number, k: number) => number) => new THREE.BufferAttribute(normals(by).array.map((v, i) => v - rest[i]), 3);
+  g.setAttribute('lip', new THREE.BufferAttribute(lip, 4));
+  g.setAttribute('cheek', new THREE.BufferAttribute(cheek, 3));
+  g.setAttribute('lipNormal', change((i, k) => lip[i * 4 + k]));
+  g.setAttribute('cheekNormal', change((i, k) => cheek[i * 3 + k]));
+  return g;
+}
+
+/**
+ * Forma che compare con un'espressione: a riposo è raccolta in `from`, dentro il muso, e cresce con `lip` o con `cheek`.
+ * È già nello spazio della testa.
+ */
+function appearing(g: THREE.BufferGeometry, by: 'lip' | 'cheek', from: THREE.Vector3): THREE.BufferGeometry {
+  const pos = g.getAttribute('position');
+  const n = pos.count;
+  const move = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    move.set([pos.getX(i) - from.x, pos.getY(i) - from.y, pos.getZ(i) - from.z], i * 3);
+    pos.setXYZ(i, from.x, from.y, from.z);
+  }
+  const size = by === 'lip' ? 4 : 3;
+  const own = new Float32Array(n * size).fill(-1);
+  for (let i = 0; i < n; i++) own.set(move.subarray(i * 3, i * 3 + 3), i * size);
+  g.setAttribute(by, new THREE.BufferAttribute(own, size));
+  // Ciò che manca varrebbe comunque zero, ma `lip.w` deve dire «fuori dalla bocca».
+  if (by === 'cheek') g.setAttribute('lip', new THREE.BufferAttribute(new Float32Array(n * 4).map((_, i) => (i % 4 === 3 ? -1 : 0)), 4));
+  g.computeBoundingSphere();
+  return g;
+}
+
+/** Punto della pelle in (x, altezza) visto di fronte, con la bocca spalancata oppure chiusa. */
+function onSkin(face: THREE.Mesh, x: number, u: number, open: boolean): THREE.Vector3 {
+  const from = new THREE.Vector3(x, 0, 0).addScaledVector(FRONT_UP, u).addScaledVector(FRONT, -2);
+  const p = new THREE.Raycaster(from, FRONT).intersectObject(face)[0].point;
+  return open ? p.add(gapeOf(p)) : p;
+}
+const gapeOf = (p: THREE.Vector3): THREE.Vector3 => {
+  const out = new THREE.Vector3();
+  gape(p, out);
+  return out;
+};
+/** Appena fuori dalla fessura, sul labbro di sopra (-1) o di sotto (1). */
+const lipAt = (face: THREE.Mesh, x: number, side: -1 | 1): THREE.Vector3 => onSkin(face, x, smileAt(x) - side * ((side < 0 ? SLIT.above : SLIT.below) * Math.sqrt(1 - (x / MOUTH_W) ** 2) + 1e-3), true);
+
+/** Testa senza occhi. La bocca è scavata nel muso: a riposo è chiusa (`expressive`). Il perno è alla nuca. */
 export function sheepHeadGeometry(far = false): THREE.BufferGeometry {
-  if (far) return share(grow(merge([faceSurface(10, 12), ear(1, 7), ear(-1, 7), nostrils()])));
-  return share(grow(merge([carvedFace(), ear(1), ear(-1)])));
+  if (far) return expressive(share(grow(merge([fineLips(faceSurface(16, 16), 2), ear(1, 7), ear(-1, 7), nostrils()]))));
+  return expressive(share(grow(merge([fineLips(carvedFace(), 2), ear(1), ear(-1)]))));
 }
 
 /** Narici a virgola per il muso liscio: da vicino sono scavate nella pelle. */
@@ -402,7 +568,7 @@ function nostrils(): THREE.BufferGeometry {
 
 /** Bocca chiusa: un sorriso che sale ai lati. Lascia il posto a quella aperta, al ghigno e alla lingua. */
 export function smileGeometry(): THREE.BufferGeometry {
-  return share(grow(stroke(target(), SMILE, (t) => 0.003 + 0.003 * Math.sin(Math.PI * t), FRONT)));
+  return expressive(share(grow(stroke(target(), SMILE, (t) => 0.0035 + 0.003 * Math.sin(Math.PI * t), FRONT, 0.1))));
 }
 
 /** Sagoma leggera per le sole ombre: testa con orecchie e ciuffo. */
@@ -452,39 +618,43 @@ export function sheepLegGeometry(far = false): THREE.BufferGeometry {
   return share(merge(parts));
 }
 
-/** Bocca aperta, nello spazio della testa: `tilt` la appoggia al muso. */
-export const MOUTH = { y: -0.365, z: 0.51, tilt: 0.42 };
-
-/** Bocca spalancata, alta 1 di scala: scura in fondo, con labbra, denti e lingua. */
+/** Denti di sopra e lingua, dentro la bocca spalancata. */
 export function mouthGeometry(): THREE.BufferGeometry {
-  const c = new THREE.Color();
-  const deep = new THREE.Color(0x14070a);
-  const inner = new THREE.Color(0x4a2226);
-  const hollow = smoothSphere(5);
-  const at0 = hollow.getAttribute('position');
-  // Quasi piatta davanti, o il mento la bucherebbe: la profondità la danno il fondo scuro e le labbra che sporgono.
-  for (let i = 0; i < at0.count; i++) {
-    const [x, y, z] = [at0.getX(i), at0.getY(i), at0.getZ(i)];
-    at0.setXYZ(i, x * 0.135, y * 0.115 - 0.01, 0.046 + z * (z > 0 ? 0.012 : 0.1));
+  const face = target();
+  const arc = new THREE.CatmullRomCurve3(Array.from({ length: 9 }, (_, i) => lipAt(face, (i / 4 - 1) * 0.105, -1).addScaledVector(FRONT, 0.026).addScaledVector(FRONT_UP, 0.004)));
+  const teeth = new THREE.TubeGeometry(arc, 16, 1, 7);
+  const pos = teeth.getAttribute('position');
+  const mid = new THREE.Vector3();
+  const v = new THREE.Vector3();
+  for (let i = 0; i <= 16; i++) {
+    arc.getPointAt(i / 16, mid);
+    const end = Math.sqrt(Math.max(0, 1 - (i / 8 - 1) ** 6));
+    for (let k = 0; k <= 7; k++) {
+      const j = i * 8 + k;
+      v.fromBufferAttribute(pos, j).sub(mid);
+      const up = v.dot(FRONT_UP);
+      // Alti e sottili, più tondi alle punte.
+      v.multiplyScalar(0.013 * end).addScaledVector(FRONT_UP, up * 0.017 * end).add(mid);
+      pos.setXYZ(j, v.x, v.y, v.z);
+    }
   }
-  hollow.computeVertexNormals();
-  const lips = new THREE.TorusGeometry(1, 0.1, 8, 32).scale(0.13, 0.11, 0.17).translate(0, -0.01, 0.05);
-  const g = merge([
-    shade(hollow, (x, y) => c.copy(deep).lerp(inner, smoothstep(Math.hypot(x / 0.135, (y + 0.01) / 0.115), 0.45, 0.95))),
-    shade(lips, (_x, y) => c.copy(SKIN_DEEP).lerp(SKIN, smoothstep(y, -0.12, 0.08))),
-    ball(0xd96a70, 0, -0.072, 0.044, 0.078, 0.04, 0.034, 3),
-    ball(0xfffaf0, 0, 0.07, 0.048, 0.084, 0.02, 0.02, 2),
-  ]);
-  // Si piega attorno al muso: dritta, ai lati ne sporgerebbe.
-  const pos = g.getAttribute('position');
-  for (let i = 0; i < pos.count; i++) pos.setZ(i, pos.getZ(i) - pos.getX(i) ** 2 * 2.6);
-  return share(g);
+  teeth.computeVertexNormals();
+  const low = lipAt(face, 0, 1).addScaledVector(FRONT, 0.066).addScaledVector(FRONT_UP, 0.036);
+  const g = grow(share(merge([paint(teeth, 0xfffaf0), ball(0xd96a70, low.x, low.y, low.z, 0.068, 0.027, 0.046, 3)])));
+  return appearing(g, 'lip', onSkin(face, 0, smileAt(0), false).addScaledVector(FRONT, 0.1).multiplyScalar(HEAD_SIZE));
 }
 
-/** Lingua a penzoloni da un lato, nello spazio della bocca. Da morto si è a testa in giù: ricade verso +Y. */
+/** Lingua a penzoloni da un lato della bocca spalancata. Da morto si è a testa in giù: ricade verso +Y. */
 export function tongueGeometry(): THREE.BufferGeometry {
+  const face = target();
+  const lip = lipAt(face, 0.085, -1);
+  const root = lipAt(face, 0.03, 1).addScaledVector(FRONT, 0.07).addScaledVector(FRONT_UP, 0.06);
   const path = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, -0.02, 0.02), new THREE.Vector3(0.07, -0.022, 0.062), new THREE.Vector3(0.15, 0.005, 0.06), new THREE.Vector3(0.195, 0.085, 0.04),
+    root,
+    lip.clone().addScaledVector(FRONT, -0.012).addScaledVector(FRONT_UP, -0.036),
+    lip.clone().add(new THREE.Vector3(0.03, 0, 0)).addScaledVector(FRONT, -0.05),
+    lip.clone().add(new THREE.Vector3(0.055, 0, 0)).addScaledVector(FRONT, -0.05).addScaledVector(FRONT_UP, 0.05),
+    lip.clone().add(new THREE.Vector3(0.07, 0, 0)).addScaledVector(FRONT, -0.034).addScaledVector(FRONT_UP, 0.12),
   ]);
   const g = smoothSphere(4);
   const pos = g.getAttribute('position');
@@ -492,32 +662,52 @@ export function tongueGeometry(): THREE.BufferGeometry {
   const pink = new THREE.Color(0xe8757d);
   const groove = new THREE.Color(0xb94f5a);
   const c = new THREE.Color();
+  const out = new THREE.Vector3();
+  // Di piatto contro il muso: larga di traverso alla direzione in cui pende, sottile verso chi guarda.
+  const along = path.getPoint(1).sub(root);
+  const across = new THREE.Vector3().crossVectors(FRONT, along).normalize();
   for (let i = 0; i < pos.count; i++) {
     const [u, v, w] = [pos.getX(i), pos.getY(i), pos.getZ(i)];
     const p = path.getPoint((u + 1) / 2);
     const t = path.getTangent((u + 1) / 2);
-    const k = Math.hypot(t.x, t.y);
-    pos.setXYZ(i, p.x - (t.y / k) * v * 0.046, p.y + (t.x / k) * v * 0.046, p.z + w * 0.018);
+    out.crossVectors(t, across).normalize();
+    p.addScaledVector(across, v * 0.056).addScaledVector(out, -w * 0.017);
+    pos.setXYZ(i, p.x, p.y, p.z);
     // Il solco in mezzo.
-    c.copy(pink).lerp(groove, w > 0 ? (1 - THREE.MathUtils.smoothstep(Math.abs(v), 0.04, 0.16)) * (1 - THREE.MathUtils.smoothstep(u, 0.4, 0.8)) : 0).toArray(col, i * 3);
+    c.copy(pink).lerp(groove, (1 - smoothstep(Math.abs(v), 0.04, 0.16)) * (1 - smoothstep(u, 0.4, 0.8))).toArray(col, i * 3);
   }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   g.computeVertexNormals();
   g.computeBoundingSphere();
-  return g;
+  return grow(g);
 }
 
-/** Guance piene e fili d'erba: si gonfiano brucando. */
-export function mouthfulGeometry(): THREE.BufferGeometry {
+/** Fili d'erba stretti tra le labbra, che ricadono ai lati della bocca. Le guance le gonfia il muso (`puffed`). */
+export function grassGeometry(): THREE.BufferGeometry {
+  const face = target();
   const parts: THREE.BufferGeometry[] = [];
   for (const sx of [-1, 1]) {
-    parts.push(ball(0x6c6665, sx * 0.145, 0.03, -0.1, 0.105, 0.105, 0.11, 2));
     for (let i = 0; i < 4; i++) {
-      const blade = new THREE.ConeGeometry(0.013, 0.17 + (i % 2) * 0.05, 4).translate(0, 0.085, 0);
-      parts.push(paint(at(blade, sx * (0.03 + i * 0.013), 0, 0.045, 0.5, 0, sx * -(1.75 + i * 0.27)), i % 2 ? 0x6fb52e : 0x549a24));
+      const x = sx * (0.052 + i * 0.016);
+      const root = onSkin(face, x, smileAt(x), false).addScaledVector(FRONT, 0.02);
+      const long = 0.105 + ((i * 3) % 5) * 0.012;
+      // In fuori dalla bocca, poi giù per il suo peso.
+      const [aside, out] = [sx * (0.25 + i * 0.2), 0.62 - i * 0.07];
+      const tip = (t: number) => root.clone().add(new THREE.Vector3(aside * long * t * 1.1, 0, 0)).addScaledVector(FRONT, -out * long * t * (1.5 - 0.6 * t)).addScaledVector(FRONT_UP, -long * t * t * 0.95);
+      const blade = new THREE.CylinderGeometry(1, 1, 1, 4, 5);
+      const pos = blade.getAttribute('position');
+      for (let j = 0; j < pos.count; j++) {
+        const t = pos.getY(j) + 0.5;
+        const thick = 0.0135 * (1 - t ** 1.5 * 0.9);
+        const p = tip(t);
+        pos.setXYZ(j, p.x + pos.getX(j) * thick, p.y + pos.getZ(j) * thick * 0.5, p.z + pos.getZ(j) * thick);
+      }
+      blade.computeVertexNormals();
+      parts.push(paint(blade, i % 2 ? 0x7cc437 : 0x5da62a));
     }
   }
-  return share(merge(parts));
+  const middle = onSkin(face, 0, smileAt(0), false).addScaledVector(FRONT, 0.04).multiplyScalar(HEAD_SIZE);
+  return appearing(grow(share(merge(parts))), 'cheek', middle);
 }
 
 /** Centro della lente sinistra degli occhiali e sua inclinazione (la destra è speculare). */
@@ -590,7 +780,7 @@ export function earpieceGeometry(): THREE.BufferGeometry {
 export function grinGeometry(): THREE.BufferGeometry {
   const snout = new THREE.Mesh(grow(carvedFace()));
   const ray = new THREE.Raycaster();
-  const place = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(MOUTH.tilt, 0, 0.2)).setPosition(0, -0.325, 0.5);
+  const place = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.42, 0, 0.2)).setPosition(0, -0.325, 0.5);
   const inward = new THREE.Vector3(0, 0, -1).transformDirection(place);
   const from = new THREE.Vector3();
   /** Mezzaluna larga `w` per lato, sollevata di `lift` dalla pelle. */
