@@ -10,8 +10,9 @@ import { inSun } from './sunShadow';
 const WOOL = new THREE.Color(0xfcfdff);
 /** Fondo delle fessure tra i batuffoli: caldo, come se la luce passasse nella lana. */
 const CREASE = new THREE.Color(0xa08e88);
-const SKIN = new THREE.Color(0x625653);
-const SKIN_DEEP = new THREE.Color(0x423835);
+/** Pelle grigia e non troppo scura: occhiali neri, occhi e bocca devono staccarsi con ogni luce, temporale compreso. */
+const SKIN = new THREE.Color(0x82797a);
+const SKIN_DEEP = new THREE.Color(0x5f5656);
 const EAR_PINK = new THREE.Color(0xc98079);
 const DARK = 0x1a1413;
 const HOOF = 0x352e2d;
@@ -388,7 +389,7 @@ export function pupilGeometry(): THREE.BufferGeometry {
 
 export function eyelidGeometry(): THREE.BufferGeometry {
   const r = EYE.r * 1.06;
-  const skin = solid(0x544946);
+  const skin = solid(0x706768);
   const g = new THREE.SphereGeometry(r, 20, 7, 0, Math.PI * 2, 0, Math.PI / 2);
   g.deleteAttribute('uv');
   const edge = new THREE.TorusGeometry(r * 0.99, 0.0055, 4, 20).rotateX(Math.PI / 2);
@@ -468,7 +469,7 @@ export function tongueGeometry(): THREE.BufferGeometry {
 export function mouthfulGeometry(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
   for (const sx of [-1, 1]) {
-    parts.push(ball(0x5d514e, sx * 0.145, 0.03, -0.1, 0.105, 0.105, 0.11, 2));
+    parts.push(ball(0x7b7273, sx * 0.145, 0.03, -0.1, 0.105, 0.105, 0.11, 2));
     for (let i = 0; i < 4; i++) {
       const blade = new THREE.ConeGeometry(0.013, 0.17 + (i % 2) * 0.05, 4).translate(0, 0.085, 0);
       parts.push(paint(at(blade, sx * (0.03 + i * 0.013), 0, 0.045, 0.5, 0, sx * -(1.75 + i * 0.27)), i % 2 ? 0x6fb52e : 0x549a24));
@@ -484,7 +485,7 @@ export const LENS = { x: 0.135, y: 0.04, z: 0.33, rx: 0.1, ry: 0.3 };
 export function glassesGeometry(): THREE.BufferGeometry {
   const FRAME = 0x17171b;
   const top = new THREE.Color(0x0c0d11);
-  const low = new THREE.Color(0x59606e);
+  const low = new THREE.Color(0x7c879b);
   const c = new THREE.Color();
   // Profilo da interno a esterno: più largo e alto verso la tempia.
   const outline: [number, number][] = [
@@ -509,7 +510,7 @@ export function glassesGeometry(): THREE.BufferGeometry {
     place(paint(new THREE.ExtrudeGeometry(shape(1), { depth: 0.034, bevelEnabled: false, curveSegments: 3 }), FRAME));
     place(shade(new THREE.ExtrudeGeometry(shape(0.8), { depth: 0.038, bevelEnabled: false, curveSegments: 3 }), (_x, y) => c.copy(low).lerp(top, THREE.MathUtils.smoothstep(y, -0.06, 0.03))));
     for (const [x, w] of [[-0.02, 0.016], [0.012, 0.007]]) {
-      place(paint(at(new THREE.BoxGeometry(w, 0.085, 0.002), x, 0, 0.0385, 0, 0, -0.45), 0x8b93a3));
+      place(paint(at(new THREE.BoxGeometry(w, 0.085, 0.002), x, 0, 0.0385, 0, 0, -0.45), 0xb4bdce));
     }
     // stanghette
     parts.push(paint(at(new THREE.BoxGeometry(0.02, 0.034, 0.27), sx * 0.258, 0.075, 0.17, 0, sx * 0.05), FRAME));
