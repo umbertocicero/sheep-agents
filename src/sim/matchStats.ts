@@ -35,6 +35,8 @@ export interface MatchStats {
   panics: Record<PanicKind, number>;
   /** Pecore vere abbattute dai fulmini. */
   boltKills: number;
+  /** A tempo scaduto è toccato al vulcano. Falso con i fulmini e nelle partite di prima. */
+  volcano: boolean;
   /** Colpi finiti su un oggetto. */
   propHits: number;
   agents: AgentStats[];
@@ -104,13 +106,14 @@ const spot = (s: Spot): Spot => ({ x: round(s.x), z: round(s.z) });
 export class MatchRecorder {
   private readonly rows: Row[];
   private readonly byId = new Map<number, Row>();
-  private readonly panics: Record<PanicKind, number> = { bark: 0, thunder: 0, shot: 0, bolt: 0 };
+  private readonly panics: Record<PanicKind, number> = { bark: 0, thunder: 0, shot: 0, bolt: 0, rock: 0 };
   private firstShotAt: number | null = null;
   private firstKillAt: number | null = null;
   private dogDownAt: number | null = null;
   private stormAt: number | null = null;
   private finalAt: number | null = null;
   private boltKills = 0;
+  private volcano = false;
   private propHits = 0;
   private readonly runFrom: number;
 
@@ -185,6 +188,7 @@ export class MatchRecorder {
         break;
       case 'storm':
         this.stormAt = time;
+        this.volcano = e.kind === 'volcano';
         break;
       case 'final':
         this.finalAt = time;
@@ -214,7 +218,7 @@ export class MatchRecorder {
       duration: round(sim.time), outcome: sim.result?.reason ?? 'quit',
       firstShotAt: at(this.firstShotAt), firstKillAt: at(this.firstKillAt), dogDownAt: at(this.dogDownAt),
       stormAt: at(this.stormAt), finalAt: at(this.finalAt),
-      panics: { ...this.panics }, boltKills: this.boltKills, propHits: this.propHits,
+      panics: { ...this.panics }, boltKills: this.boltKills, volcano: this.volcano, propHits: this.propHits,
       agents: this.rows.map(({ sheep, agent, stats }) => ({
         ...stats, won: sim.result?.winnerId === sheep.id, left: stats.left || !sheep.agent, diedAt: at(stats.diedAt), firstShotAt: at(stats.firstShotAt),
         kills: agent.kills, innocent: agent.innocentHits, shots: agent.shotsFired,
@@ -280,8 +284,8 @@ export function parseMatchStats(raw: unknown): MatchStats | null {
       outcome: oneOf(raw.outcome, ['last-standing', 'all-dead', 'quit']),
       firstShotAt: maybe(raw.firstShotAt, time), firstKillAt: maybe(raw.firstKillAt, time), dogDownAt: maybe(raw.dogDownAt, time),
       stormAt: maybe(raw.stormAt, time), finalAt: maybe(raw.finalAt, time),
-      panics: { bark: int(panics.bark), thunder: int(panics.thunder), shot: int(panics.shot), bolt: int(panics.bolt) },
-      boltKills: int(raw.boltKills), propHits: int(raw.propHits),
+      panics: { bark: int(panics.bark), thunder: int(panics.thunder), shot: int(panics.shot), bolt: int(panics.bolt), rock: int(panics.rock) },
+      boltKills: int(raw.boltKills), volcano: raw.volcano === true, propHits: int(raw.propHits),
       agents: agents.map((a: unknown) => {
         if (!isRaw(a)) throw new Bad();
         return {

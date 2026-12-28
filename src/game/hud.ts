@@ -3,10 +3,14 @@ import { tr } from '../i18n';
 import { device } from '../input/device';
 import type { Input } from '../input/input';
 import type { GameRenderer } from '../render/renderer';
-import type { PanicEvent, SimEvent } from '../sim/types';
+import { MOUTH } from '../render/volcano';
+import type { Deadline, PanicEvent, SimEvent } from '../sim/types';
 import type { World } from '../sim/world';
 import type { DirectionHints } from './directionHint';
 import { TELL_LABEL, type TellName } from './suspicion';
+
+/** Da dove si sente il vulcano: dalla sua parte ma più vicino, o l'aria ne toglierebbe quasi tutto. */
+const HEARD = { x: MOUTH.x * 0.3, z: MOUTH.z * 0.3 };
 
 export interface Hud {
   timer: HTMLElement;
@@ -36,7 +40,8 @@ export interface HudState {
   /** Secondi rimasti. */
   left: number;
   /** Tempo scaduto: da qui in poi non c'è più un tempo da mostrare. */
-  storm: boolean;
+  /** A tempo scaduto: temporale o vulcano. */
+  storm: Deadline | null;
   aiming: boolean;
   ready: boolean;
   alive: boolean;
@@ -61,11 +66,12 @@ export function clearMessages(hud: Pick<Hud, 'toast' | 'tell'>): void {
 
 /** Aggiorna l'interfaccia di gioco: usata sia contro i bot sia online. */
 export function paintHud(hud: Hud, input: Input, s: HudState, force = false): void {
-  const t = s.storm ? '⚡' : fmtTime(s.left);
+  const t = s.storm ? (s.storm === 'volcano' ? '▲' : '⚡') : fmtTime(s.left);
   if (force || hud.timer.textContent !== t) {
     hud.timer.textContent = t;
-    hud.timer.classList.toggle('low', s.storm || s.left < 30);
-    hud.timer.classList.toggle('storm', s.storm);
+    hud.timer.classList.toggle('low', s.storm !== null || s.left < 30);
+    hud.timer.classList.toggle('storm', s.storm !== null);
+    hud.timer.classList.toggle('volcano', s.storm === 'volcano');
   }
   // Il testo resta mentre svanisce.
   if (s.tell && hud.tell.textContent !== TELL_LABEL[s.tell]) hud.tell.textContent = TELL_LABEL[s.tell];
@@ -105,6 +111,9 @@ export function playPanic(
       sfx.thunder(kind === 'bolt' ? { x, z } : null, faint);
       if (!faint) renderer.flash();
       break;
+    case 'rock':
+      // Lo schianto lo fa già `impact`.
+      break;
     case 'shot':
       // Quello di un agente arriva già come evento `shot`.
       if (e.fromAgent !== null) break;
@@ -139,17 +148,31 @@ export function playDogDown(sfx: Sfx, renderer: GameRenderer, e: Extract<SimEven
     : tr('The dog was shot: no more barking', 'Il cane è stato colpito: nessuno abbaia più');
 }
 
-/** Fulmini a tempo scaduto: avviso, lampi e pecore vere finite. */
+/** Fulmini o vulcano a tempo scaduto: avviso, colpi e pecore vere finite. `time`: secondi di gioco. */
 export function playStorm(
-  sfx: Sfx, renderer: GameRenderer, e: Extract<SimEvent, { type: 'storm' | 'lightning' | 'final' }>, toast: (msg: string) => void,
+  sfx: Sfx, renderer: GameRenderer, e: Extract<SimEvent, { type: 'storm' | 'lightning' | 'rock' | 'impact' | 'final' }>, time: number, toast: (msg: string) => void,
 ): void {
   switch (e.type) {
     case 'storm':
+      if (e.kind === 'volcano') {
+        renderer.erupt();
+        sfx.eruption(HEARD.x, HEARD.z);
+        toast(tr('The volcano erupts on the real sheep!', 'Il vulcano erutta sulle pecore vere!'));
+        break;
+      }
       toast(tr("Time's up! Lightning strikes the real sheep", 'Tempo scaduto! I fulmini colpiscono le pecore vere'));
       break;
     case 'lightning':
       renderer.lightning(e.x, e.z);
       sfx.lightning(e.x, e.z);
+      break;
+    case 'rock':
+      renderer.rock(e.id, time, e.flight);
+      sfx.launch(HEARD.x, HEARD.z);
+      break;
+    case 'impact':
+      renderer.impact(e.x, e.z);
+      sfx.impact(e.x, e.z);
       break;
     case 'final':
       toast(tr('Only agents left! Last one alive wins', "Restano solo agenti! Vince l'ultimo vivo"));

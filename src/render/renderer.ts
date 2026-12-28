@@ -3,9 +3,10 @@ import type { Config } from '../config';
 import { lerp, yawOf } from '../sim/math';
 import { DOG_ID, DOG_SHAPE } from '../sim/dog';
 import { shotOrigin, traceShot, type ShotOrigin } from '../sim/shot';
-import type { SimEvent } from '../sim/types';
+import type { Deadline, SimEvent } from '../sim/types';
 import type { World } from '../sim/world';
-import { chip, embers, explosion, groundWave, splash, tufts } from './blasts';
+import { Boulders } from './boulders';
+import { chip, crash, embers, eruption, explosion, groundWave, splash, tufts } from './blasts';
 import { CameraRig } from './cameraRig';
 import { buildEnvironment, type Environment } from './environment';
 import { windForce } from './breeze';
@@ -19,15 +20,19 @@ import { Sky } from './sky';
 import { SUN, SunShadows } from './sunShadow';
 import { detail } from './surface';
 import { weatherAt } from './weather';
+import { MOUTH, Volcano } from './volcano';
 import { ABOVE, SheepRenderer, type SimView } from './sheepRenderer';
 
 const WOOD: ShardStyle = { colors: [0xa8703f, 0x8b5a34, 0xe3c08d], size: [0.5, 0.06, 0.12] };
 const HAY: ShardStyle = { colors: [0xe2c25a, 0xcfa944, 0xf0da8a], size: [0.4, 0.05, 0.07], gravity: 6 };
 const LEAVES: ShardStyle = { colors: [0x5c9a3a, 0x37783f, 0x6aa843], size: [0.26, 0.03, 0.2], gravity: 3.5 };
+const ROCK: ShardStyle = { colors: [0x3b302c, 0x57463e, 0x241c1a, 0x8a4326], size: [0.55, 0.32, 0.42], gravity: 14 };
 const SOIL: ShardStyle = { colors: [0x6b4a2c, 0x7a5a36, 0x7aa549], size: [0.13, 0.08, 0.12] };
 /** Forza del sole basso e della luce del cielo: il prato deve restare ben leggibile. */
 const SUNLIGHT = 5.2;
 const HEMI = 1.55;
+/** Per quanto si vede il riquadro con l'eruzione (s). */
+const NEWS_TIME = 4.5;
 /** Quanto vola chi viene colpito (m). */
 const FLING = 2.6;
 const DUST = 0xdcc496;
@@ -68,6 +73,8 @@ export class GameRenderer {
   sheep: SheepRenderer;
   private readonly dog = new DogRenderer();
   private readonly rain = new Rain();
+  private readonly volcano = new Volcano();
+  private readonly boulders = new Boulders(this.fx.particles);
   private pixelRatio: number;
   private readonly cinema: Cinema;
   /** Effetti di ripresa: spenti con la grafica leggera. */
@@ -85,6 +92,10 @@ export class GameRenderer {
   private readonly ndc = new THREE.Vector2(0, 0);
   /** Il mirino disegnato sullo schermo: la mira parte da qui. */
   sight: HTMLElement | null = null;
+  /** Cornice del riquadro in cui si vede il vulcano mentre erutta. */
+  window: HTMLElement | null = null;
+  private readonly newsCamera = new THREE.PerspectiveCamera(44, 1.7, 1, 600);
+  private news = 0;
 
   constructor(canvas: HTMLCanvasElement, private world: World, private readonly cfg: Config, sheepCount: number) {
     this.renderer = new THREE.WebGLRenderer({ canvas, stencil: true, antialias: window.devicePixelRatio < 2, powerPreference: 'high-performance' });
@@ -125,7 +136,7 @@ export class GameRenderer {
     this.sheep = new SheepRenderer(sheepCount);
     this.sheep.trough = world.trough;
     this.scene.add(this.sheep.group);
-    this.scene.add(this.dog.group, this.dog.cast, this.fx.group, this.rain.group);
+    this.scene.add(this.dog.group, this.dog.cast, this.fx.group, this.rain.group, this.volcano.group, this.boulders.group);
     this.env.breakables.onLand = (x, z, x2, z2, scale) => {
       const n = Math.round(Math.hypot(x2 - x, z2 - z) / 1.2) + 1;
       for (let i = 0; i <= n; i++) this.fx.burst(lerp(x, x2, i / n), 0.8, lerp(z, z2, i / n), 6, LEAVES, 1.1);
@@ -139,10 +150,14 @@ export class GameRenderer {
   /** Nuova partita: pecore nuove e pascolo com'è in `world`, danni compresi. */
   resetMatch(count: number, world: World): void {
     this.world = world;
-    this.stormy = false;
+    this.deadline = null;
     this.rain.clear();
+    this.volcano.reset();
+    this.boulders.clear();
+    this.news = 0;
+    this.window?.classList.remove('on');
     this.sky.restart();
-    this.gloom = 0;
+    this.gloom = this.ash = 0;
     this.embers = [];
     this.env.breakables.reset(world);
     this.scene.remove(this.sheep.group);
@@ -274,11 +289,37 @@ export class GameRenderer {
     if (Math.hypot(x - this.camera.position.x, z - this.camera.position.z) < 18) this.rig.addShake(0.08);
   }
 
-  /** Cielo scuro e pioggia mentre cadono i fulmini. */
-  stormy = false;
+  /** La montagna salta in aria. */
+  erupt(): void {
+    eruption(this.fx.particles, MOUTH);
+    this.rig.addShake(0.3);
+    this.news = NEWS_TIME;
+  }
+
+  /** Un masso parte dal cratere: tra `flight` secondi arriva sulla pecora `id`. */
+  rock(id: number, time: number, flight: number): void {
+    this.boulders.launch(id, time, flight);
+  }
+
+  /** Un masso si schianta in (x, z). */
+  impact(x: number, z: number): void {
+    crash(this.fx.particles, x, z);
+    this.fx.burst(x, 0.6, z, 16, ROCK, 1.5);
+    this.fx.burst(x, 0.2, z, 10, SOIL, 1.2);
+    this.embers.push({ x, z, left: EMBER_TIME });
+    const d = Math.hypot(x - this.camera.position.x, z - this.camera.position.z);
+    this.rig.addShake(Math.max(0.03, 0.2 - d * 0.006));
+  }
+
+  /** Cosa sta succedendo a tempo scaduto: temporale con la pioggia, o vulcano che erutta. */
+  deadline: Deadline | null = null;
   private gloom = 0;
+  /** Quanto il buio è cenere e lava invece che nuvole, da 0 a 1. */
+  private ash = 0;
   private readonly fogClear = new THREE.Color(0xd99a72);
   private readonly fogStorm = new THREE.Color(0x3f4854);
+  private readonly fogAsh = new THREE.Color(0x5a3a30);
+  private readonly fogNow = new THREE.Color();
 
   /** Senza la ripresa la foschia lontana la fanno i materiali; con lei, la fa `cinema.ts` con il colore del cielo. */
   private haze(): void {
@@ -290,20 +331,23 @@ export class GameRenderer {
   /** Nuvole, vento, luce e pioggia di adesso. `t`: secondi di gioco. */
   private updateWeather(t: number, dt: number): { cover: number; mist: number; rain: number } {
     const w = weatherAt(t, this.weatherSeed);
-    this.gloom = this.stormy ? Math.min(1, this.gloom + dt / 5) : Math.max(0, this.gloom - dt / 5);
+    const erupting = this.deadline === 'volcano';
+    this.ash = erupting ? Math.min(1, this.ash + dt / 4) : Math.max(0, this.ash - dt / 4);
+    this.gloom = this.deadline ? Math.min(1, this.gloom + dt / 5) : Math.max(0, this.gloom - dt / 5);
     const g = this.gloom;
     const cover = THREE.MathUtils.lerp(w.cover, 1, g);
     windForce.value = THREE.MathUtils.lerp(w.wind, 1.7, g);
-    this.scene.fog!.color.copy(this.fogClear).lerp(this.fogStorm, g);
+    this.scene.fog!.color.copy(this.fogClear).lerp(this.fogNow.copy(this.fogStorm).lerp(this.fogAsh, this.ash), g);
     // Le nuvole tolgono sole poco alla volta: il prato resta sempre leggibile.
     const shade = Math.max(0, cover - 0.4) * 0.75;
     this.sun.intensity = SUNLIGHT * (1 - shade) * (1 - g * 0.62);
-    return { cover, mist: THREE.MathUtils.lerp(w.mist, 0.45, g), rain: this.stormy ? 1 : w.rain * (1 - g) };
+    return { cover, mist: THREE.MathUtils.lerp(w.mist, 0.45, g), rain: this.deadline === 'lightning' ? 1 : w.rain * (1 - g) };
   }
 
   /** Quanto piove adesso, da 0 a 1: serve anche al rumore della pioggia. */
   rainAt(t: number): number {
-    return this.stormy ? 1 : weatherAt(t, this.weatherSeed).rain;
+    if (this.deadline) return this.deadline === 'lightning' ? 1 : 0;
+    return weatherAt(t, this.weatherSeed).rain;
   }
 
   /** Lampo del tuono. */
@@ -317,6 +361,7 @@ export class GameRenderer {
     this.pixelRatio = low ? this.cfg.render.lowPixelRatio : Math.min(window.devicePixelRatio || 1, this.cfg.render.maxPixelRatio);
     this.renderer.setPixelRatio(this.pixelRatio);
     this.rain.light(low);
+    this.volcano.light(low);
     this.filming = !low;
     this.shadows.light(low);
     detail.uDetail.value = low ? 0 : 1;
@@ -375,6 +420,7 @@ export class GameRenderer {
     this.env.update(wallTime, this.camera.position, x, z, this.sheep.sips);
     this.env.breakables.update(dt);
     this.smoke(dt);
+    this.boulders.update(sim.time, (id) => this.sheep.position(id));
     this.fx.update(dt);
     const base = HEMI - this.gloom * 0.45;
     let flash = 0;
@@ -385,6 +431,7 @@ export class GameRenderer {
     this.hemi.intensity = base + flash * 2.5;
     this.rain.update(dt, mood.rain, flash, this.camera, sim.sheep.map((s) => ({ ...this.sheep.position(s.id), alive: s.alive })));
     this.shoot(wallTime, dt, mood, flash);
+    this.showNews(dt);
   }
 
   private distanceTo(x: number, z: number): number {
@@ -395,14 +442,43 @@ export class GameRenderer {
   /** Cielo e ombre di questo momento: servono prima di disegnare la scena, anche a chi la disegna da sé. */
   prepare(wallTime: number, cover = 0.36, flash = 0): void {
     this.headlights.update(this.world, Math.max(this.gloom, cover - 0.4));
-    this.sky.update(this.renderer, wallTime, cover, this.gloom, flash, this.camera);
+    this.sky.update(this.renderer, wallTime, cover, this.gloom, this.ash, flash, this.camera);
     this.shadows.render(this.renderer, this.scene);
   }
 
+  /**
+   * L'eruzione in un riquadro: giocando si guarda in basso, verso il gregge, e il momento più bello
+   * andrebbe perso. La camera di chi gioca non si tocca.
+   */
+  private showNews(dt: number): void {
+    const { window: frame, newsCamera: eye, renderer } = this;
+    if (!frame) return;
+    frame.classList.toggle('on', this.news > 0);
+    if (this.news <= 0) return;
+    this.news -= dt;
+    const [w, h] = [frame.clientWidth, frame.clientHeight];
+    // Nascosto insieme all'interfaccia: niente da disegnare.
+    if (!w || !h) return;
+    const box = frame.getBoundingClientRect();
+    const view = renderer.domElement.getBoundingClientRect();
+    const [x, y] = [box.left + frame.clientLeft - view.left, view.bottom - box.bottom + frame.clientTop];
+    eye.aspect = w / h;
+    eye.position.set(MOUTH.x * 0.45, 26, MOUTH.z * 0.3);
+    eye.lookAt(MOUTH.x, MOUTH.y - 2, MOUTH.z);
+    eye.updateProjectionMatrix();
+    renderer.setScissorTest(true);
+    renderer.setScissor(x, y, w, h);
+    renderer.setViewport(x, y, w, h);
+    renderer.render(this.scene, eye);
+    renderer.setScissorTest(false);
+    renderer.setViewport(0, 0, view.width, view.height);
+  }
+
   private shoot(wallTime: number, dt: number, mood: { cover: number; mist: number }, flash: number): void {
+    this.volcano.update(dt, this.deadline === 'volcano', this.camera);
     this.prepare(wallTime, mood.cover, flash);
     this.camera.layers.set(0);
-    if (!this.filming || !this.cinema.render(this.renderer, this.scene, this.camera, { ...mood, storm: this.gloom }, dt, this.aiming)) {
+    if (!this.filming || !this.cinema.render(this.renderer, this.scene, this.camera, { ...mood, storm: this.gloom, ash: this.ash }, dt, this.aiming)) {
       this.camera.layers.enable(ABOVE);
       this.renderer.render(this.scene, this.camera);
       return;

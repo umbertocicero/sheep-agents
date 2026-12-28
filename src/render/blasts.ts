@@ -178,6 +178,39 @@ export function embers(ps: Particles, x: number, y: number, z: number, count: nu
   }
 }
 
+/** Un masso del vulcano si schianta e va in pezzi: fiammata, faville, terra e fumo. */
+export function crash(ps: Particles, x: number, z: number): void {
+  ps.add({ shape: 'glow', x, y: 0.7, z, life: 0.4, size: 1.6, grow: 3.8, color: 0xff7a1f, alpha: 0.85 });
+  ps.add({ shape: 'ring', x, y: 0.12, z, life: 0.5, size: 0.5, grow: 4.6, color: 0xffc98a, alpha: 0.6 });
+  for (let i = 0; i < 26; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const sp = rnd(2, 8);
+    ps.add({ shape: 'streak', x, y: 0.4, z, vx: Math.sin(a) * sp, vy: rnd(2, 9), vz: Math.cos(a) * sp, life: rnd(0.4, 1), size: 0.05, color: pick(FIRE), gravity: 13, drag: 1 });
+  }
+  for (let i = 0; i < 9; i++) {
+    ps.add({
+      shape: 'cloud', x: x + rnd(-0.6, 0.6), y: rnd(0.3, 0.9), z: z + rnd(-0.6, 0.6), vx: rnd(-1.4, 1.4), vy: rnd(0.8, 2.6), vz: rnd(-1.4, 1.4),
+      life: rnd(1.1, 2.2), size: 0.4, grow: rnd(0.9, 1.6), color: SOOT, alpha: 0.5, gravity: -0.4, drag: 2,
+    });
+  }
+  groundWave(ps, x, z, 2.2, 0x9a7a54, 16);
+  embers(ps, x, 0.4, z, 8, 0.9);
+}
+
+/** La cima salta: sfere di fuoco, roccia e cenere, viste da duecento metri. */
+export function eruption(ps: Particles, at: Spot): void {
+  ps.add({ ...at, shape: 'glow', life: 1.6, size: 26, grow: 75, color: 0xff8a2a, alpha: 0.9 });
+  ps.add({ ...at, shape: 'star', life: 0.35, size: 18, grow: 60, color: 0xffd08a });
+  for (let i = 0; i < 60; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const out = rnd(4, 34);
+    const v = { vx: Math.sin(a) * out, vy: rnd(14, 62), vz: Math.cos(a) * out };
+    ps.add({ ...at, ...v, shape: 'streak', life: rnd(1.6, 3.4), size: 0.7, color: pick(FIRE), gravity: 18, drag: 0.15 });
+    if (i % 2) continue;
+    ps.add({ ...at, vx: v.vx * 0.7, vy: v.vy * 0.8, vz: v.vz * 0.7, shape: 'cloud', delay: rnd(0, 0.3), life: rnd(3, 5.5), size: 6, grow: rnd(16, 28), color: SOOT, alpha: 0.75, drag: 1 });
+  }
+}
+
 /** Un trattore va in pezzi: palla di fuoco, onda e fumo nero. */
 export function explosion(ps: Particles, x: number, z: number): void {
   ps.add({ shape: 'glow', x, y: 1.1, z, life: 0.45, size: 2, grow: 4.5, color: 0xff8a2a, alpha: 0.9 });

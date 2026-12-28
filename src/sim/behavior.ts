@@ -415,7 +415,8 @@ export function panicDesire(
       const [vx, vz] = toward(tx, tz, f.runSpeed);
       return { vx, vz, run: true, look: null };
     }
-    case 'bolt': {
+    case 'bolt':
+    case 'rock': {
       const dx = self.x - ev.x;
       const dz = self.z - ev.z;
       const d = Math.hypot(dx, dz);
@@ -446,11 +447,14 @@ export function panicDesire(
   }
 }
 
+/** Caduto dal cielo in mezzo al gregge: si scappa a cerchio. */
+const fromSky = (k: PanicKind): boolean => k === 'bolt' || k === 'rock';
+
 /** Con uno spavento già in corso ne arriva un altro: continua a seguire il primo? Tra due spari conta il più vicino. */
 export function keepsFleeing(old: Fright, ev: Fright, self: Vec2, rng: Rng, cfg: Config): boolean {
   const e = cfg.panic.events;
   const far = (p: Vec2): number => Math.hypot(p.x - self.x, p.z - self.z);
-  const fromPoint = (k: PanicKind): boolean => k === 'shot' || k === 'bolt';
+  const fromPoint = (k: PanicKind): boolean => k === 'shot' || fromSky(k);
   if (fromPoint(ev.kind)) {
     if (far(ev) < e.closeShot) return false;
     if (fromPoint(old.kind)) return far(old) < far(ev);
@@ -462,5 +466,5 @@ export function keepsFleeing(old: Fright, ev: Fright, self: Vec2, rng: Rng, cfg:
 export function panicSettled(kind: PanicKind, ev: Vec2, self: Vec2, world: World, cfg: Config): boolean {
   const p = cfg.panic;
   if (kind === 'thunder') return Math.hypot(self.x - world.barnFront.x, self.z - world.barnFront.z) < p.barnHuddleRadius + 2;
-  return kind === 'bolt' && Math.hypot(self.x - ev.x, self.z - ev.z) > p.boltMin - 1;
+  return fromSky(kind) && Math.hypot(self.x - ev.x, self.z - ev.z) > p.boltMin - 1;
 }

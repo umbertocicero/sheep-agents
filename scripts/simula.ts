@@ -119,7 +119,7 @@ function row(name: string, a: AgentSummary): string {
 }
 
 function report(title: string, s: BatchSummary): void {
-  console.log(`\n${title}: ${s.matches} partite, durata media ${Math.round(s.duration)} s, ai fulmini ${pct(s.storm)}`);
+  console.log(`\n${title}: ${s.matches} partite, durata media ${Math.round(s.duration)} s, a tempo scaduto ${pct(s.storm)}`);
   console.log(`  primo sparo ${Math.round(s.firstShot)} s, primo eliminato ${Math.round(s.firstKill)} s, pecore vere uccise dagli agenti ${n1(s.innocent)} a partita`);
   if (s.draws) console.log(`  finite senza superstiti: ${s.draws}`);
   if (s.endless) console.log(`  ATTENZIONE, mai finite: ${s.endless}`);

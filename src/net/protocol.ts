@@ -1,5 +1,5 @@
 import { BARK_BEATS, BARK_TIME, type DogView } from '../sim/dog';
-import type { EndReason, PublicSheep, SimEvent } from '../sim/types';
+import type { Deadline, EndReason, PublicSheep, SimEvent } from '../sim/types';
 
 /** Protocollo tra client e stanza. Il client non riceve mai ruoli, seed o l'abbinamento nome-pecora prima della fine. */
 
@@ -155,6 +155,7 @@ const STRIDE = 12;
 const DOG_BYTES = 8;
 /** Cambia con il formato: una pagina vecchia rifiuta le istantanee nuove. */
 const VERSION = 4;
+const DEADLINES: readonly Deadline[] = ['lightning', 'volcano'];
 
 export interface SnapSheep {
   x: number;
@@ -168,7 +169,7 @@ export interface SnapSheep {
   revealed: boolean;
   /** Vero solo da morto: si scopre che era un agente. */
   deadAgent: boolean;
-  /** Uccisa da un fulmine. */
+  /** Uccisa da un fulmine o da un masso. */
   scorched: boolean;
   aim: number;
   /** Fase del salto, 0..2. */
@@ -192,6 +193,8 @@ export interface Snapshot {
   /** Tick locale del client a cui corrisponde questo stato. */
   ack: number;
   agentsAlive: number;
+  /** Solo a tempo scaduto: prima nessuno sa cosa toccherà. */
+  deadline: Deadline | null;
   sheep: SnapSheep[];
   dog: SnapDog;
 }
@@ -199,11 +202,13 @@ export interface Snapshot {
 /** Parte comune a tutti: si codifica una volta sola per tick. */
 export function encodeSnapshot(
   time: number, agentsAlive: number, sheep: readonly PublicSheep[], dog: DogView, deadAgent: (id: number) => boolean,
+  deadline: Deadline | null = null,
 ): ArrayBuffer {
   const buf = new ArrayBuffer(HEADER + sheep.length * STRIDE + DOG_BYTES);
   const v = new DataView(buf);
   v.setUint8(0, VERSION);
   v.setUint8(1, agentsAlive);
+  v.setUint8(2, deadline ? DEADLINES.indexOf(deadline) + 1 : 0);
   v.setUint8(3, sheep.length);
   v.setFloat32(4, time, true);
   let o = HEADER;
@@ -259,5 +264,5 @@ export function decodeSnapshot(buf: ArrayBuffer): Snapshot | null {
     x: v.getInt16(o, true) / 100, z: v.getInt16(o + 2, true) / 100, yaw: v.getInt16(o + 4, true) / 10000, alive: !!(f & 1), barking: !!(f & 2),
     barks: f & 4 ? 1 : BARK_BEATS.length,
   };
-  return { agentsAlive: v.getUint8(1), time: v.getFloat32(4, true), ack: v.getInt32(8, true), sheep, dog };
+  return { agentsAlive: v.getUint8(1), deadline: DEADLINES[v.getUint8(2) - 1] ?? null, time: v.getFloat32(4, true), ack: v.getInt32(8, true), sheep, dog };
 }

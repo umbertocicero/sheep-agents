@@ -572,7 +572,8 @@ export class Room {
 
   private broadcastSnapshot(): void {
     const sim = this.sim!;
-    const base = encodeSnapshot(sim.time, sim.aliveAgents().length, sim.sheep.map((s) => sim.toPublic(s)), sim.dog, (id) => !!sim.sheep[id].agent);
+    const base = encodeSnapshot(sim.time, sim.aliveAgents().length, sim.sheep.map((s) => sim.toPublic(s)), sim.dog, (id) => !!sim.sheep[id].agent,
+      sim.time >= sim.mode.duration ? sim.deadline : null);
     for (const p of this.online()) {
       const ack = p.cmd && p.sheep !== null ? p.cmd.s + sim.tick - p.cmdTick : -1;
       this.sendRaw(p.conn!, personalize(base, ack));

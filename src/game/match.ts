@@ -15,7 +15,7 @@ import { ClassicMode } from '../sim/modes/classic';
 import { Rng, deriveSeed } from '../sim/rng';
 import { Simulation } from '../sim/simulation';
 import { TapePlayer, TapeRecorder, tidy, type Tape } from '../sim/tape';
-import type { Command, MatchResult, PanicKind, SimEvent } from '../sim/types';
+import type { Command, Deadline, MatchResult, PanicKind, SimEvent } from '../sim/types';
 import { BOT_NAMES } from './botNames';
 import { Coach } from './coach';
 import { HeadLook } from './headLook';
@@ -289,8 +289,9 @@ export class Match {
       if (steps === most) this.acc = 0;
     }
 
-    this.renderer.stormy = this.storming;
+    this.renderer.deadline = this.storming;
     this.sfx.rain(this.skipping ? 0 : this.renderer.rainAt(this.sim.time));
+    this.sfx.rumble(this.storming === 'volcano' && !this.skipping);
     const still = this.paused || this.finished;
     const alpha = still ? 1 : clamp(this.acc / this.sim.dt, 0, 1);
     const aimingVisual = !!p.agent && p.agent.aimT > 0 && p.alive;
@@ -353,8 +354,10 @@ export class Match {
           break;
         case 'storm':
         case 'lightning':
+        case 'rock':
+        case 'impact':
         case 'final':
-          playStorm(this.sfx, this.renderer, e, (msg) => this.toast(msg, 4));
+          playStorm(this.sfx, this.renderer, e, this.sim.time, (msg) => this.toast(msg, 4));
           break;
         case 'eliminated':
           playDown(this.sfx, this.renderer, e);
@@ -403,9 +406,9 @@ export class Match {
     this.toastUntil = this.wall + secs;
   }
 
-  /** Tempo scaduto: cadono i fulmini, o restano solo agenti. */
-  private get storming(): boolean {
-    return this.sim.time >= this.mode.duration - 1e-9;
+  /** Tempo scaduto: fulmini o vulcano, anche quando restano solo agenti. */
+  private get storming(): Deadline | null {
+    return this.sim.time >= this.mode.duration - 1e-9 ? this.sim.deadline : null;
   }
 
   private updateHud(force: boolean): void {
@@ -480,6 +483,13 @@ export class Match {
     this.coach.onPanic(ev);
     this.suspicion.onPanic(kind, ev.x, ev.z, this.sim.time, faint);
     playPanic(this.sfx, this.renderer, this.hints, ev);
+  }
+
+  /** Prova: il tempo scade adesso, con i fulmini o con il vulcano. */
+  forceDeadline(kind: Deadline): void {
+    if (this.storming) return;
+    this.sim.deadline = kind;
+    this.mode.duration = this.sim.time;
   }
 
   debugInfo(): string {

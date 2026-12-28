@@ -235,7 +235,7 @@ export const CONFIG = {
     shotSpread: 0.9,
     compactRadius: 14,
     barnHuddleRadius: 6,
-    /** Fulmine: ogni pecora corre via dal punto colpito fino a una distanza sua, tra queste due (m). */
+    /** Fulmine o masso: ogni pecora corre via dal punto colpito fino a una distanza sua, tra queste due (m). */
     boltMin: 11,
     boltMax: 18,
     /** Di quanto può deviare dalla linea retta (rad). */
@@ -285,8 +285,12 @@ export const CONFIG = {
     fireCooldown: 0.4,
     aimWalkFactor: 0.6,
   },
-  /** Fulmini a tempo scaduto: colpiscono le pecore vere, mai gli agenti. */
+  /** A tempo scaduto fulmini, o massi dal vulcano: colpiscono le pecore vere, mai gli agenti. */
   storm: {
+    /** Quante partite finiscono con il vulcano invece che con i fulmini. */
+    volcanoChance: 0.5,
+    /** Quanto vola un masso, dal cratere al gregge (s). */
+    flight: 2.4,
     /** Dall'avviso alla prima ondata (s). */
     warning: 3,
     /** Pecore vere abbattute a ogni ondata. */
@@ -294,7 +298,7 @@ export const CONFIG = {
     waveEvery: 8,
     /** Ogni ondata cade in un punto del gregge: i bersagli si pescano tra le pecore vere più vicine, tante così. */
     pool: 10,
-    /** Pausa tra due fulmini della stessa ondata (s): mai più di 3 lampi al secondo. */
+    /** Pausa tra due fulmini o due massi della stessa ondata (s): mai più di 3 lampi al secondo. */
     boltEvery: 0.4,
   },
   /** Colpi necessari per distruggere ogni oggetto. Al primo gli alberi perdono la cima. */

@@ -147,6 +147,13 @@ button {
   clip-path: polygon(62% 0, 8% 58%, 45% 58%, 34% 100%, 94% 38%, 56% 38%);
 }
 
+/* Con il vulcano: il cono spento in cima, e tre lapilli. */
+.pill.timer.storm.volcano::before {
+  width: 32px;
+  height: 25px;
+  clip-path: polygon(0 100%, 34% 44%, 42% 52%, 50% 45%, 58% 52%, 66% 44%, 100% 100%, 0 100%, 0 99%, 47% 34%, 45% 4%, 55% 4%, 53% 34%, 47% 34%, 24% 34%, 18% 14%, 27% 12%, 31% 32%, 24% 34%, 69% 32%, 73% 12%, 82% 14%, 76% 34%, 69% 32%, 47% 34%, 0 99%);
+}
+
 .icon-btn {
   position: absolute;
   top: calc(10px + var(--st));
@@ -357,6 +364,24 @@ button {
   to {
     transform: translateX(-50%) rotate(3deg) scale(1.08);
   }
+}
+
+/* Cornice del riquadro che mostra il vulcano mentre erutta: dentro disegna il renderer. */
+#eruption {
+  position: absolute;
+  top: calc(12px + var(--st));
+  right: calc(12px + var(--sr));
+  width: min(212px, 25vw);
+  aspect-ratio: 5 / 3;
+  border: 5px solid var(--wool);
+  border-radius: 12px;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 45%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+#eruption.on {
+  opacity: 1;
 }
 
 #toast {

@@ -6,8 +6,10 @@ import { Rng } from '../src/sim/rng';
 import { Simulation, rollDumb } from '../src/sim/simulation';
 import { emptyCommand, type Command, type SimEvent } from '../src/sim/types';
 
-function makeSim(seed = 1234) {
+function makeSim(seed = 1234, volcano = false) {
   const cfg = cloneConfig();
+  // Fulmini, se la prova non chiede altro.
+  cfg.storm.volcanoChance = volcano ? 1 : 0;
   return new Simulation({ seed, config: cfg, mode: new ClassicMode(cfg.sim.matchDuration, cfg.flock.botAgents), scheduledEvents: false });
 }
 
@@ -203,6 +205,67 @@ describe('condizioni di vittoria', () => {
     const left = near.filter((s) => s.alive);
     expect(left.filter((s) => from(s, bolt) > 9).length / left.length).toBeGreaterThan(0.8);
     expect(sim.sheep.filter((s) => s.scorched).map((s) => s.id)).toEqual(sim.sheep.filter((s) => !s.alive).map((s) => s.id));
+  });
+
+  it('il vulcano lancia massi che dopo il volo abbattono le sole pecore vere, dove si trovano in quel momento', () => {
+    const sim = makeSim(30, true);
+    const { warning, waveEvery, perWave, flight, boltEvery } = sim.cfg.storm;
+    const agents = sim.aliveAgents().length;
+    sim.tick = Math.round(sim.mode.duration * sim.cfg.sim.tickRate) - 1;
+    const log: { at: number; e: SimEvent }[] = [];
+    const start = sim.mode.duration;
+    const run = (seconds: number) => {
+      for (let i = 0; i < Math.round(seconds / sim.dt); i++) for (const e of sim.step([])) log.push({ at: sim.time - start, e });
+    };
+    const of = <T extends SimEvent['type']>(type: T) => log.filter((l) => l.e.type === type) as { at: number; e: Extract<SimEvent, { type: T }> }[];
+    run(warning + flight - 0.2);
+    expect(of('storm')[0].e.kind).toBe('volcano');
+    expect(of('rock').length).toBeGreaterThan(0);
+    expect(of('eliminated')).toHaveLength(0);
+    // Finché non arriva il primo masso il gregge non scappa.
+    expect(of('panic')).toHaveLength(0);
+    run(perWave * boltEvery + 0.3);
+    expect(of('rock')).toHaveLength(perWave);
+    expect(new Set(of('rock').map((r) => r.e.id)).size).toBe(perWave);
+    expect(of('eliminated').map((d) => d.e.id)).toEqual(of('rock').map((r) => r.e.id));
+    of('impact').forEach((hit, i) => {
+      expect(hit.at - of('rock')[i].at).toBeCloseTo(flight, 1);
+      const s = sim.sheep[hit.e.id];
+      expect(Math.hypot(s.x - hit.e.x, s.z - hit.e.z)).toBeLessThan(0.01);
+      expect([s.agent, s.scorched, s.killedBy]).toEqual([null, true, -1]);
+    });
+    const [panic] = of('panic');
+    expect([panic.e.kind, panic.e.x, panic.e.z]).toEqual(['rock', of('impact')[0].e.x, of('impact')[0].e.z]);
+    expect(of('lightning')).toHaveLength(0);
+    // Fino in fondo: cadono tutte le pecore vere e nessun agente.
+    run((Math.ceil(sim.sheep.length / perWave) + 1) * waveEvery);
+    expect(sim.sheep.filter((s) => s.alive && !s.agent)).toHaveLength(0);
+    expect(sim.aliveAgents()).toHaveLength(agents);
+    expect(of('final')).toHaveLength(1);
+  });
+
+  it('un masso su una pecora già abbattuta cade lo stesso, senza ucciderla due volte', () => {
+    const sim = makeSim(30, true);
+    sim.tick = Math.round(sim.mode.duration * sim.cfg.sim.tickRate) - 1;
+    let id = -1;
+    while (id < 0) for (const e of sim.step([])) if (e.type === 'rock') id = e.id;
+    sim.sheep[id].alive = false;
+    const events: SimEvent[] = [];
+    for (let i = 0; i < Math.round((sim.cfg.storm.flight + 0.1) / sim.dt); i++) events.push(...sim.step([]));
+    expect(events.some((e) => e.type === 'impact' && e.id === id)).toBe(true);
+    expect(events.some((e) => e.type === 'eliminated' && e.id === id)).toBe(false);
+  });
+
+  it('fulmini o vulcano: lo decide il seed, circa metà delle partite ciascuno', () => {
+    const kinds = Array.from({ length: 200 }, (_, seed) => {
+      const make = () => new Simulation({ seed, config: cloneConfig(), mode: new ClassicMode(240, 1) }).deadline;
+      const kind = make();
+      if (seed < 5) expect(make()).toBe(kind);
+      return kind;
+    });
+    const share = kinds.filter((k) => k === 'volcano').length / kinds.length;
+    expect(share).toBeGreaterThan(0.38);
+    expect(share).toBeLessThan(0.62);
   });
 
   it('finite le pecore vere non c’è limite di tempo: i bot si cercano, e trovano anche chi resta nascosto', () => {

@@ -21,6 +21,8 @@ const STEP_RUN = 0.16;
 const STEP_OWN = 0.5;
 const STEP_SECONDS = 0.13;
 const RAIN_GAIN = 0.022;
+/** Brontolio del vulcano: sotto passi e belati, che servono per giocare. */
+const RUMBLE_GAIN = 0.16;
 /** Posti in 3D per i passi: gli altri restano a spari, belati e abbai. */
 const STEP_ROOM = 8;
 /** Entro questa distanza la musica si fa da parte per quella di chi balla. */
@@ -38,6 +40,7 @@ export class Sfx {
   private brown: AudioBuffer | null = null;
   private ambient: AudioBufferSourceNode | null = null;
   private shower: { src: AudioBufferSourceNode; gain: GainNode; level: number } | null = null;
+  private lava: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
   private volume = 0.8;
   private readonly listener = { x: 0, z: 0 };
   private spatial: Spatial | null = null;
@@ -361,6 +364,86 @@ export class Sfx {
     crack.stop(t + 0.75);
   }
 
+  /** La cima salta: botto profondo da là in fondo e brontolio lungo. */
+  eruption(x: number, z: number): void {
+    this.music.alarm();
+    const out = this.out(x, z, 1.5, 80, 7);
+    if (!out) return;
+    const ctx = this.ctx!;
+    const t = ctx.currentTime;
+    const boom = ctx.createOscillator();
+    boom.frequency.setValueAtTime(95, t);
+    boom.frequency.exponentialRampToValueAtTime(28, t + 1.4);
+    const bg = ctx.createGain();
+    bg.gain.setValueAtTime(0.001, t);
+    bg.gain.exponentialRampToValueAtTime(1.3, t + 0.04);
+    bg.gain.exponentialRampToValueAtTime(0.001, t + 1.8);
+    boom.connect(bg).connect(out);
+    boom.start(t);
+    boom.stop(t + 1.9);
+    const roar = this.noiseSrc(this.brown);
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(1600, t);
+    lp.frequency.exponentialRampToValueAtTime(140, t + 5);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(2.4, t + 0.06);
+    for (let k = 1; k < 9; k++) g.gain.linearRampToValueAtTime(0.7 + Math.random() * 1.1, t + k * 0.5);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 6.2);
+    roar.connect(lp).connect(g).connect(out);
+    roar.start(t);
+    roar.stop(t + 6.3);
+  }
+
+  /** Il vulcano sputa un masso: tonfo lontano. */
+  launch(x: number, z: number): void {
+    const out = this.out(x, z, 0.5, 80);
+    if (!out) return;
+    const ctx = this.ctx!;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator();
+    const f = 80 + Math.random() * 25;
+    o.frequency.setValueAtTime(f, t);
+    o.frequency.exponentialRampToValueAtTime(32, t + 0.4);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.9, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
+    o.connect(g).connect(out);
+    o.start(t);
+    o.stop(t + 0.55);
+  }
+
+  /** Un masso si schianta nel pascolo: colpo sordo e pietre che rotolano. */
+  impact(x: number, z: number): void {
+    this.music.alarm();
+    const out = this.out(x, z, 1.1, 12);
+    if (!out) return;
+    const ctx = this.ctx!;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator();
+    o.frequency.setValueAtTime(120, t);
+    o.frequency.exponentialRampToValueAtTime(34, t + 0.35);
+    const og = ctx.createGain();
+    og.gain.setValueAtTime(1.2, t);
+    og.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
+    o.connect(og).connect(out);
+    o.start(t);
+    o.stop(t + 0.55);
+    const n = this.noiseSrc();
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(3200, t);
+    lp.frequency.exponentialRampToValueAtTime(260, t + 0.6);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.9, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.7);
+    n.connect(lp).connect(g).connect(out);
+    n.start(t);
+    n.stop(t + 0.75);
+    for (let k = 0; k < 4; k++) this.knock(out, t + 0.18 + k * 0.11 + Math.random() * 0.06, 700 + Math.random() * 900, 0.35 - k * 0.06, 0.07);
+  }
+
   /** `far`: un colpo sordo in lontananza (falso allarme). La musica non si fa tesa. */
   shot(x: number, z: number, far = false): void {
     if (!far) this.music.alarm();
@@ -653,6 +736,30 @@ export class Sfx {
     this.ambient = src;
   }
 
+  /** Brontolio continuo del vulcano: si può chiamare a ogni fotogramma. */
+  rumble(on: boolean): void {
+    if (!this.ctx || on === (this.lava !== null)) return;
+    const { ctx } = this;
+    const t = ctx.currentTime;
+    if (this.lava) {
+      const { src, gain } = this.lava;
+      gain.gain.setTargetAtTime(0, t, 0.4);
+      src.stop(t + 2);
+      this.lava = null;
+      return;
+    }
+    const src = this.noiseSrc(this.brown);
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 130;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.setTargetAtTime(RUMBLE_GAIN, t, 2);
+    src.connect(lp).connect(gain).connect(this.master!);
+    src.start();
+    this.lava = { src, gain };
+  }
+
   /** Scroscio della pioggia, sotto passi e belati che servono a giocare. `level`: quanto piove, da 0 a 1. */
   rain(level: number): void {
     const on = level > 0.02;
@@ -688,6 +795,7 @@ export class Sfx {
   stopAmbient(): void {
     this.music.calm();
     this.rain(0);
+    this.rumble(false);
     if (this.ambient) {
       this.ambient.stop();
       this.ambient = null;
@@ -697,8 +805,8 @@ export class Sfx {
   tick(now: number): void {
     this.music.tick();
     if (!this.ctx || !this.ambient) return;
-    // Con la pioggia gli uccellini tacciono.
-    if (now < this.nextBird || this.shower) return;
+    // Con la pioggia o il vulcano gli uccellini tacciono.
+    if (now < this.nextBird || this.shower || this.lava) return;
     this.nextBird = now + 4 + Math.random() * 9;
     const out = this.out(null, null, 0.05);
     if (!out) return;

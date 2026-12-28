@@ -448,6 +448,7 @@ describe('partita online', () => {
     const { bed, a, b, sa, sb } = playing();
     const sim = (bed.room as unknown as { sim: Simulation }).sim;
     const { warning, waveEvery, perWave } = sim.cfg.storm;
+    sim.deadline = 'lightning';
     const real = sim.sheep.length - 2;
     const events = () => a.messages.flatMap((m) => (m.t === 'ev' ? m.e : []));
     bed.run(sim.mode.duration - sim.time - 1);
@@ -472,6 +473,29 @@ describe('partita online', () => {
     b2.tell({ t: 'leave' });
     bed.run(0.2);
     expect(a.last('end')!.reason).toBe('last-standing');
+  });
+
+  it('con il vulcano tutti vedono gli stessi massi; che toccherà a lui si sa solo a tempo scaduto', () => {
+    const { bed, a, b } = playing();
+    const sim = (bed.room as unknown as { sim: Simulation }).sim;
+    const { warning, flight, perWave, boltEvery } = sim.cfg.storm;
+    sim.deadline = 'volcano';
+    bed.run(sim.mode.duration - sim.time - 1);
+    for (const p of [a, b]) {
+      expect(p.snaps.every((s) => s.deadline === null)).toBe(true);
+      expect(p.raw.some((r) => /volcano|lightning/.test(r))).toBe(false);
+    }
+    bed.run(1 + warning + flight + perWave * boltEvery + 0.3);
+    const seen = [a, b].map((p) => p.messages.flatMap((m) => (m.t === 'ev' ? m.e : [])).filter((e) => e.type === 'rock' || e.type === 'impact' || e.type === 'storm'));
+    expect(seen[0]).toEqual(seen[1]);
+    expect(seen[0].filter((e) => e.type === 'rock')).toHaveLength(perWave);
+    expect(seen[0].filter((e) => e.type === 'impact')).toHaveLength(perWave);
+    // Chi si ricollega a eruzione iniziata trova il vulcano acceso.
+    b.drop();
+    const b2 = bed.join('Bruno', b.token);
+    bed.run(0.5);
+    expect(b2.snaps.at(-1)!.deadline).toBe('volcano');
+    expect(b2.snaps.at(-1)!.sheep.filter((s) => s.scorched)).toHaveLength(perWave);
   });
 
   it('durante i fulmini vince subito chi resta l’ultimo agente', () => {
