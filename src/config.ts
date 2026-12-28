@@ -514,6 +514,54 @@ export const CONFIG = {
       /** Pistola in pugno e pecore in mezzo: per quanto aspetta un varco (s). */
       holdFire: 2.5,
     },
+    /**
+     * Come tiene d'occhio un sospettato: resta nel gregge e gli lancia occhiate, si avvicina al riparo delle altre
+     * o esce allo scoperto (`src/bots/watchPlan.ts`). Isolarsi per andare a vedere lo tradisce.
+     */
+    watch: {
+      stay: 0.75,
+      /** Quanto conta il carattere che ama mimetizzarsi (`profiles.blend`). */
+      blend: 0.3,
+      cover: 0.5,
+      gain: 0.5,
+      /** Avvicinarsi di tanto vale il massimo; meno di `gainMin` non vale il viaggio (m). */
+      gainFull: 10,
+      gainMin: 3,
+      open: 0.05,
+      bold: 0.5,
+      evidence: 0.45,
+      restless: 0.3,
+      noise: 0.6,
+      /** Tolto a ciò che ha appena fatto. */
+      again: 0.25,
+      /** Fino a questa distanza dal gregge non è isolato; oltre, ogni metro è un rischio (m). */
+      safeGap: 4,
+      perMeter: 0.06,
+      watched: 0.15,
+      /** Un'altra pecora sola è già lì attorno: in due si noterebbero subito. Entro quanto dal sospettato (m). */
+      taken: 0.35,
+      takenDist: 14,
+      riskBase: 0.7,
+      /** Nella confusione di uno spavento esporsi costa meno. */
+      chaos: 0.6,
+      /** Quanto si allontana al massimo dal gregge: arrivato lì si ferma e guarda da dov'è (m). */
+      nerve: 4.5,
+      nerveBold: 5,
+      /** Uscendo cammina a tratti e si ferma a brucare, come una pecora che vaga (s). */
+      legMin: 3,
+      legMax: 6,
+      grazeMin: 2,
+      grazeMax: 4,
+      /** Occhiate: più corte di `cues.stareTime`, o sembrerebbe fissare (s). */
+      glanceMin: 0.8,
+      glanceMax: 2,
+      glanceEvery: 5,
+      /** Restando nel gregge ci ripensa dopo questo tempo (s). */
+      stayMin: 5,
+      stayMax: 12,
+      /** Accanto alla pecora scelta come riparo (m). */
+      besideDist: 1.9,
+    },
     /** Finite le pecore vere: perlustra il pascolo di corsa finché non trova un altro agente. */
     showdown: {
       /** Si avvicina a chi vede fino a questa distanza (m). */
@@ -525,8 +573,12 @@ export const CONFIG = {
     rejoin: {
       aloneDist: 5,
       /** Attesa prima di accorgersene, in multipli del tempo di reazione massimo. */
-      patience: 3,
+      patience: 2,
       nearDist: 2.5,
+      /** Una pecora fa compagnia solo se ne ha un'altra entro questa distanza: chi è solo non è un gregge (m). */
+      groupDist: 5,
+      /** Per quanto ricorda dov'era il gregge, se non lo vede (s). */
+      remember: 60,
     },
     cues: {
       /** Sotto questa velocità una pecora è ferma, sopra l'altra corre, sopra `walkingSpeed` cammina (m/s). */
@@ -569,7 +621,7 @@ export const CONFIG = {
       easy: {
         reactMin: 0.9, reactMax: 2.2,
         ignoreChance: 0.15, wrongReactChance: 0.2,
-        stareChance: 0.5, wanderOffChance: 0.25, straightWalkChance: 0.4,
+        stareChance: 0.5, wanderOffChance: 0.12, straightWalkChance: 0.4,
         threshold: 75, fireRange: 18, aimErrorDeg: 5,
         decisionDelay: 1.6, perception: 0.6, waitForPanic: false, cooldown: 8,
         warmupMin: 35, warmupMax: 80, isolationWeight: 2.2,
@@ -577,7 +629,7 @@ export const CONFIG = {
       medium: {
         reactMin: 0.5, reactMax: 1.4,
         ignoreChance: 0.07, wrongReactChance: 0.1,
-        stareChance: 0.3, wanderOffChance: 0.12, straightWalkChance: 0.2,
+        stareChance: 0.3, wanderOffChance: 0.08, straightWalkChance: 0.2,
         threshold: 55, fireRange: 22, aimErrorDeg: 2.5,
         decisionDelay: 1.0, perception: 0.85, waitForPanic: false, cooldown: 10,
         warmupMin: 40, warmupMax: 90, isolationWeight: 1.2,

@@ -27,10 +27,16 @@ export interface ShotSituation {
 }
 
 export interface ShotPlan {
-  /** `reposition`: cerca un punto migliore da cui sparare. `stalk`: nessuno sparo, va a guardare da vicino un sospettato. */
-  choice: 'investigate' | 'chase' | 'stalk' | 'reposition';
-  /** Chi sta tenendo d'occhio (`stalk` e `reposition`). */
+  /** `reposition`: cerca un punto migliore da cui sparare. `stalk`: nessuno sparo, va a guardare da vicino un sospettato. `cover`: ci si avvicina restando accanto ad altre. */
+  choice: 'investigate' | 'chase' | 'stalk' | 'cover' | 'reposition';
+  /** Chi sta tenendo d'occhio (`stalk`, `cover` e `reposition`). */
   target?: number;
+  /** `cover`: la pecora accanto a cui si mette. */
+  beside?: number;
+  /** `stalk`: quanto si allontana al massimo dal gregge (m). */
+  nerve?: number;
+  /** `stalk`: quando finisce il tratto o la sosta in corso, e se sta brucando. */
+  leg?: { until: number; graze: boolean };
   /** Dove crede che sia chi ha sparato: si aggiorna se lo vede con la pistola in mano. */
   x: number;
   z: number;
