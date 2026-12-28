@@ -204,6 +204,75 @@ function smoothFace(n: number): Section[] {
   return Array.from({ length: n + 1 }, (_, i) => [z, y, rx, ry].map((c) => c.getPoint(i / n).y) as [number, number, number, number]);
 }
 
+/** Sorriso, visto di fronte: (x, altezza) nel piano di `FRONT`. */
+const SMILE: [number, number][] = [[-0.158, -0.262], [-0.153, -0.3], [-0.118, -0.358], [-0.055, -0.392], [0.03, -0.394], [0.105, -0.36], [0.148, -0.295], [0.156, -0.245]];
+const NOSTRIL: [number, number][] = [[0.03, -0.29], [0.046, -0.268], [0.068, -0.256]];
+/** Il muso si guarda da davanti e un po' da sopra. */
+const FRONT = new THREE.Vector3(0, -0.2, -0.98).normalize();
+const FRONT_UP = new THREE.Vector3().crossVectors(FRONT, new THREE.Vector3(1, 0, 0)).negate();
+
+/** Distanza di (x, y) da una linea spezzata. */
+function awayFrom(line: THREE.Vector2[], x: number, y: number): number {
+  let best = Infinity;
+  for (let i = 0; i + 1 < line.length; i++) {
+    const [a, b] = [line[i], line[i + 1]];
+    const [dx, dy] = [b.x - a.x, b.y - a.y];
+    const t = clamp(((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy), 0, 1);
+    best = Math.min(best, Math.hypot(x - a.x - dx * t, y - a.y - dy * t));
+  }
+  return best;
+}
+
+const bump = (d: number, wide: number) => Math.exp(-((d / wide) ** 2));
+
+/**
+ * Rilievo del muso: orbite con il bordo carnoso e l'arcata sopra gli occhi, guance che il sorriso solleva, labbra
+ * attorno alla piega della bocca, narici scavate. Sposta la pelle e scurisce le pieghe, dove arriva meno luce.
+ */
+function sculpt(face: THREE.BufferGeometry): THREE.BufferGeometry {
+  // Vertici in comune: servono normali continue.
+  const g = share(face);
+  const pos = g.getAttribute('position');
+  const nor = g.getAttribute('normal');
+  const curve = (pts: [number, number][], n: number) => new THREE.CatmullRomCurve3(pts.map(([x, y]) => new THREE.Vector3(x, y, 0))).getPoints(n).map((v) => new THREE.Vector2(v.x, v.y));
+  const smile = curve(SMILE, 24);
+  const nostril = curve(NOSTRIL, 4);
+  const eye = new THREE.Vector3(EYE.x, EYE.y, EYE.z).divideScalar(HEAD_SIZE);
+  const r = EYE.r / HEAD_SIZE;
+  const p = new THREE.Vector3();
+  const n = new THREE.Vector3();
+  const side = new THREE.Vector3();
+  const shadow = new Float32Array(pos.count).fill(1);
+  for (let i = 0; i < pos.count; i++) {
+    p.fromBufferAttribute(pos, i);
+    n.fromBufferAttribute(nor, i);
+    side.set(Math.abs(p.x), p.y, p.z).sub(eye);
+    const d = side.length() - r;
+    const above = smoothstep(side.y, -0.03, 0.07);
+    let h = 0.015 * bump(d - 0.018, 0.022) + 0.014 * above * bump(d - 0.035, 0.035) - 0.007 * (1 - above) * bump(d - 0.068, 0.036);
+    let dark = 0.5 * bump(d, 0.013) + 0.14 * (1 - above) * bump(d - 0.06, 0.03);
+    // Bocca e narici stanno solo sul davanti.
+    const ahead = smoothstep(-n.dot(FRONT), -0.1, 0.25);
+    if (ahead > 0) {
+      const y = p.dot(FRONT_UP);
+      const m = awayFrom(smile, p.x, y);
+      const o = awayFrom(nostril, Math.abs(p.x), y);
+      const cheek = Math.hypot((Math.abs(p.x) - 0.172) / 0.045, (y + 0.225) / 0.055);
+      h += ahead * (-0.017 * bump(m, 0.016) + 0.011 * bump(m - 0.036, 0.022) + 0.018 * Math.exp(-cheek * cheek)
+        - 0.02 * bump(o, 0.0125) + 0.007 * bump(o - 0.028, 0.015));
+      dark += ahead * (0.62 * bump(m, 0.015) + 1.1 * bump(o, 0.0115));
+    }
+    shadow[i] = 1 - Math.min(0.92, dark);
+    p.addScaledVector(n, h);
+    pos.setXYZ(i, p.x, p.y, p.z);
+  }
+  g.computeVertexNormals();
+  const col = g.getAttribute('color');
+  for (let i = 0; i < pos.count; i++) col.setXYZ(i, col.getX(i) * shadow[i], col.getY(i) * shadow[i], col.getZ(i) * shadow[i]);
+  return g.toNonIndexed();
+}
+
+/** Muso liscio. Quello da vicino, più fitto, ha anche il rilievo (`sculpt`). */
 function faceSurface(rings = 26, seg = 24): THREE.BufferGeometry {
   const c = new THREE.Color();
   return at(loft(smoothFace(rings), seg, (_x, y, z) => c.copy(SKIN_DEEP).lerp(SKIN, clamp(0.5 + smoothstep(y, -0.2, 0.08) * 0.5 + smoothstep(z, 0.3, 0.5) * 0.12, 0, 1))), 0, 0, 0, FACE_TILT);
@@ -270,27 +339,27 @@ function ear(sx: number, seg = 14): THREE.BufferGeometry {
   return at(g, sx * 0.2, 0.14, 0.06, 0, sx * 0.12, sx * -0.3);
 }
 
-/** Il muso si guarda da davanti e un po' da sopra. */
-const FRONT = new THREE.Vector3(0, -0.2, -0.98).normalize();
-
 const grow = (g: THREE.BufferGeometry) => g.scale(HEAD_SIZE, HEAD_SIZE, HEAD_SIZE);
-const target = () => new THREE.Mesh(faceSurface(), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+/** Muso da vicino. Si scolpisce una volta sola: serve anche ad appoggiarci sorriso e ghigno. */
+let carved: THREE.BufferGeometry | undefined;
+const carvedFace = () => (carved ??= sculpt(faceSurface(60, 56))).clone();
+const target = () => new THREE.Mesh(carvedFace(), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
 
 /** Testa senza occhi e bocca. Il perno è alla nuca. */
 export function sheepHeadGeometry(far = false): THREE.BufferGeometry {
   if (far) return share(grow(merge([faceSurface(10, 12), ear(1, 7), ear(-1, 7), nostrils()])));
-  return share(grow(merge([faceSurface(), ear(1), ear(-1), nostrils()])));
+  return share(grow(merge([carvedFace(), ear(1), ear(-1)])));
 }
 
-/** Narici a virgola. */
+/** Narici a virgola per il muso liscio: da vicino sono scavate nella pelle. */
 function nostrils(): THREE.BufferGeometry {
-  const face = target();
-  return merge([-1, 1].map((sx) => stroke(face, [[sx * 0.03, -0.29], [sx * 0.046, -0.268], [sx * 0.068, -0.256]], (t) => 0.006 + 0.0085 * Math.sin(Math.PI * Math.min(1, t * 1.15)), FRONT, 0.42)));
+  const face = new THREE.Mesh(faceSurface(), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  return merge([-1, 1].map((sx) => stroke(face, NOSTRIL.map(([x, y]) => [sx * x, y]), (t) => 0.006 + 0.0085 * Math.sin(Math.PI * Math.min(1, t * 1.15)), FRONT, 0.42)));
 }
 
 /** Bocca chiusa: un sorriso che sale ai lati. Lascia il posto a quella aperta, al ghigno e alla lingua. */
 export function smileGeometry(): THREE.BufferGeometry {
-  return share(grow(stroke(target(), [[-0.158, -0.262], [-0.153, -0.3], [-0.118, -0.358], [-0.055, -0.392], [0.03, -0.394], [0.105, -0.36], [0.148, -0.295], [0.156, -0.245]], (t) => 0.003 + 0.003 * Math.sin(Math.PI * t), FRONT)));
+  return share(grow(stroke(target(), SMILE, (t) => 0.003 + 0.003 * Math.sin(Math.PI * t), FRONT)));
 }
 
 /** Sagoma leggera per le sole ombre: testa con orecchie e ciuffo. */
@@ -302,9 +371,9 @@ export function sheepLegShadowGeometry(): THREE.BufferGeometry {
   return loft([[0.0, 0, 0.09, 0.094], [0.4, 0, 0.086, 0.09], [0.52, 0.01, 0.095, 0.105]], 5, solid(0)).rotateX(Math.PI / 2);
 }
 
-/** Bulbo dell'occhio con l'orlo scuro, centrato nell'origine. */
+/** Bulbo dell'occhio, centrato nell'origine: l'orlo lo fa la palpebra carnosa del muso (`sculpt`). */
 export function eyeballGeometry(): THREE.BufferGeometry {
-  return share(merge([ball(0xffffff, 0, 0, 0, EYE.r, EYE.r, EYE.r, 3), ball(0x2c2321, 0, -0.002, -0.02, EYE.r * 1.045, EYE.r * 1.06, EYE.r, 1)]));
+  return share(ball(0xffffff, 0, 0, 0, EYE.r, EYE.r, EYE.r, 5));
 }
 
 /** Pupilla grande, con due riflessi. */
@@ -320,9 +389,9 @@ export function pupilGeometry(): THREE.BufferGeometry {
 export function eyelidGeometry(): THREE.BufferGeometry {
   const r = EYE.r * 1.06;
   const skin = solid(0x544946);
-  const g = new THREE.SphereGeometry(r, 12, 5, 0, Math.PI * 2, 0, Math.PI / 2);
+  const g = new THREE.SphereGeometry(r, 20, 7, 0, Math.PI * 2, 0, Math.PI / 2);
   g.deleteAttribute('uv');
-  const edge = new THREE.TorusGeometry(r * 0.99, 0.0055, 3, 12).rotateX(Math.PI / 2);
+  const edge = new THREE.TorusGeometry(r * 0.99, 0.0055, 4, 20).rotateX(Math.PI / 2);
   edge.deleteAttribute('uv');
   return share(merge([tone(g, (_p, c) => c.copy(skin(0, 0, 0))), tone(edge, (_p, c) => c.set(0x33271f))].map((x) => x.toNonIndexed())));
 }
@@ -343,12 +412,25 @@ export function sheepLegGeometry(far = false): THREE.BufferGeometry {
 /** Bocca aperta, nello spazio della testa: `tilt` la appoggia al muso. */
 export const MOUTH = { y: -0.365, z: 0.51, tilt: 0.42 };
 
-/** Bocca spalancata, alta 1 di scala: scura dentro, con denti e lingua. */
+/** Bocca spalancata, alta 1 di scala: scura in fondo, con labbra, denti e lingua. */
 export function mouthGeometry(): THREE.BufferGeometry {
+  const c = new THREE.Color();
+  const deep = new THREE.Color(0x14070a);
+  const inner = new THREE.Color(0x4a2226);
+  const hollow = smoothSphere(5);
+  const at0 = hollow.getAttribute('position');
+  // Quasi piatta davanti, o il mento la bucherebbe: la profondità la danno il fondo scuro e le labbra che sporgono.
+  for (let i = 0; i < at0.count; i++) {
+    const [x, y, z] = [at0.getX(i), at0.getY(i), at0.getZ(i)];
+    at0.setXYZ(i, x * 0.135, y * 0.115 - 0.01, 0.046 + z * (z > 0 ? 0.012 : 0.1));
+  }
+  hollow.computeVertexNormals();
+  const lips = new THREE.TorusGeometry(1, 0.1, 8, 32).scale(0.13, 0.11, 0.17).translate(0, -0.01, 0.05);
   const g = merge([
-    ball(0x3a1b1e, 0, -0.01, 0, 0.135, 0.115, 0.055, 4),
-    ball(0xd96a70, 0, -0.066, 0.034, 0.082, 0.045, 0.034, 3),
-    ball(0xfffaf0, 0, 0.066, 0.03, 0.088, 0.018, 0.022, 2),
+    shade(hollow, (x, y) => c.copy(deep).lerp(inner, smoothstep(Math.hypot(x / 0.135, (y + 0.01) / 0.115), 0.45, 0.95))),
+    shade(lips, (_x, y) => c.copy(SKIN_DEEP).lerp(SKIN, smoothstep(y, -0.12, 0.08))),
+    ball(0xd96a70, 0, -0.072, 0.044, 0.078, 0.04, 0.034, 3),
+    ball(0xfffaf0, 0, 0.07, 0.048, 0.084, 0.02, 0.02, 2),
   ]);
   // Si piega attorno al muso: dritta, ai lati ne sporgerebbe.
   const pos = g.getAttribute('position');
@@ -463,7 +545,7 @@ export function earpieceGeometry(): THREE.BufferGeometry {
 
 /** Ghigno storto dell'agente svelato, steso sulla superficie del muso. Da morto lo perde. */
 export function grinGeometry(): THREE.BufferGeometry {
-  const snout = new THREE.Mesh(grow(faceSurface()));
+  const snout = new THREE.Mesh(grow(carvedFace()));
   const ray = new THREE.Raycaster();
   const place = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(MOUTH.tilt, 0, 0.2)).setPosition(0, -0.325, 0.5);
   const inward = new THREE.Vector3(0, 0, -1).transformDirection(place);
