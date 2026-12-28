@@ -11,6 +11,7 @@ Gioco 3D nel browser (TypeScript, Three.js, Vite): agenti segreti travestiti da 
 - `node scripts/prova-online.mjs`: tre browser nella stessa stanza (richiede `playwright`)
 - `node scripts/prova-mouse.mjs`: mira e sparo da PC con l'aggancio del mouse concesso, rifiutato, senza risposta o tolto subito
 - `node scripts/prova-tocchi.mjs`: pulsanti del menu toccati con un dito che si sposta un po'
+- `node scripts/prova-scorrimento.mjs`: risultati scorsi con il dito a misura di iPhone, con i pulsanti sempre interi
 - `node scripts/prova-risultati.mjs`: da eliminati e rivedendo una partita, «Vai ai risultati» arriva in un attimo senza mostrare nulla
 - `npm run simula -- 100`: gioca 100 partite per ogni livello e tipo di giocatore, in parallelo, e misura vittorie, sopravvivenza e falsi positivi, anche per carattere dei bot (`-- --aiuto` per le opzioni; `npm run bilancia` è lo stesso comando). Le statistiche finiscono in `simulazioni.json`
 - `npm run simula -- --semi 30 --livello medium`: rigioca le stesse partenze con bot diversi e trova i seed e le situazioni che favoriscono qualcuno; i sospetti li rigioca da capo prima di chiamarli sbilanciati

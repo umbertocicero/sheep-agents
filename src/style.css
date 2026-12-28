@@ -46,6 +46,9 @@ body {
   background: #9cc9e8;
   overscroll-behavior: none;
   touch-action: none;
+  /* In orizzontale Safari su iPhone ingrandisce da solo i testi lunghi. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   position: fixed;
   inset: 0;
 }
@@ -1038,9 +1041,40 @@ body:has(#credits:not(.hidden)) #settings {
   }
 }
 
-.card.scroll {
+.card.scroll,
+.end-card > .scroll {
   -webkit-overflow-scrolling: touch;
   touch-action: pan-y;
+  overscroll-behavior: contain;
+}
+
+/* Risultati: scorre tutto ciò che sta sopra i pulsanti, che restano fermi e interi. */
+.card.end-card {
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+
+.end-card > .scroll {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px 26px 12px;
+}
+
+.end-card > .scroll > * {
+  flex: none;
+}
+
+.end-card > .actions {
+  position: relative;
+  flex: none;
+  padding: 6px 26px 18px;
+  /* Il testo sfuma sotto i pulsanti: si capisce che l'elenco continua. */
+  box-shadow: 0 -4px 8px var(--wool);
 }
 
 h1 {
@@ -2340,6 +2374,15 @@ input[type='range']::-moz-range-thumb {
     gap: 9px;
   }
 
+  .end-card > .scroll {
+    padding: 14px 20px 12px;
+    gap: 9px;
+  }
+
+  .end-card > .actions {
+    padding: 4px 20px 14px;
+  }
+
   h2 {
     font-size: 26px;
   }
@@ -2413,10 +2456,13 @@ input[type='range']::-moz-range-thumb {
     white-space: nowrap;
   }
 
-  #results .card,
-  .end-card {
-    max-width: 760px;
+  .end-card > .scroll {
+    padding: 10px 16px 12px;
     gap: 5px;
+  }
+
+  .end-card > .actions {
+    padding: 2px 16px 10px;
   }
 
   #end-why summary {
