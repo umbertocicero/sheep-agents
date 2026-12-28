@@ -238,23 +238,26 @@
       </div>
     </div>
 
-    <div id="debug" class="hidden">
-      <b>Debug</b>
+    <button id="dbg-open" class="hidden">Debug</button>
+    <div id="debug" class="scroll hidden">
+      <div class="dbg-head">
+        <b>Debug</b>
+        <button id="dbg-close">Close</button>
+      </div>
+      <div class="dbg-events">
+        <button data-end="volcano">Time's up: volcano</button>
+        <button data-end="lightning">Time's up: lightning</button>
+        <button data-ev="bark">Bark</button>
+        <button data-ev="thunder">Thunder</button>
+        <button data-ev="shot">Gunshot</button>
+        <button data-ev="shot" data-faint>False alarm</button>
+      </div>
       <label><input type="checkbox" id="dbg-agents" /> Show agents</label>
       <label><input type="checkbox" id="dbg-fps" /> Show FPS</label>
       <label>Match seed (empty = random) <input type="text" id="set-seed" inputmode="numeric" placeholder="random" /></label>
       <label>Watch a saved match <input type="file" id="open-tape" accept=".json,application/json" /></label>
       <p class="hint" id="open-tape-error" role="status"></p>
-      <div class="dbg-events">
-        <button data-ev="bark">Bark</button>
-        <button data-ev="thunder">Thunder</button>
-        <button data-ev="shot">Gunshot</button>
-        <button data-ev="shot" data-faint>False alarm</button>
-        <button data-end="lightning">Time's up: lightning</button>
-        <button data-end="volcano">Time's up: volcano</button>
-      </div>
       <pre id="dbg-info"></pre>
-      <button id="dbg-close">Close</button>
     </div>
 
     <div id="rotate">

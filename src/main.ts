@@ -128,6 +128,7 @@ function goMenu(): void {
   sfx.stopAmbient();
   for (const id of ['hud', 'tutorial', 'pausemenu', 'end', 'settings', 'credits', 'multi', 'lobby', 'results', 'online-menu', 'link-lost']) show(id, false);
   show('menu', true);
+  openDebug(false);
   scene.reset();
   void freshness.check();
 }
@@ -143,7 +144,7 @@ const online = new OnlineUi({
   enter: () => {
     state = 'online';
     match = null;
-    show('debug', false);
+    openDebug(false);
     show('spec-end', false);
   },
   showFps: () => showFps,
@@ -391,11 +392,17 @@ $('open-tape').addEventListener('change', async (e) => {
 });
 
 // ------------------------------------------------------------ debug nascosto
+const debugLink = new URLSearchParams(location.search).has('debug');
 let timerTaps: number[] = [];
 function toggleDebug(): void {
   // Online il pannello non esiste: niente aiuti.
   if (state === 'online') return;
-  $('debug').classList.toggle('hidden');
+  openDebug($('debug').classList.contains('hidden'));
+}
+/** Con `?debug` il pannello parte chiuso e resta a portata di dito il pulsante che lo apre: sul telefono coprirebbe il menu. */
+function openDebug(open: boolean): void {
+  show('debug', open);
+  show('dbg-open', debugLink && !open && state !== 'online');
 }
 input.onDebug = toggleDebug;
 $('timer').addEventListener('pointerdown', (e) => {
@@ -408,7 +415,7 @@ $('timer').addEventListener('pointerdown', (e) => {
     toggleDebug();
   }
 });
-$('dbg-close').addEventListener('click', toggleDebug);
+for (const id of ['dbg-open', 'dbg-close']) $(id).addEventListener('click', toggleDebug);
 ($('dbg-agents') as HTMLInputElement).addEventListener('change', (e) => {
   showAgents = (e.target as HTMLInputElement).checked;
   renderer.sheep.showAgents = showAgents;
@@ -433,13 +440,17 @@ for (const b of Array.from(document.querySelectorAll<HTMLElement>('#debug [data-
 }
 for (const b of Array.from(document.querySelectorAll<HTMLElement>('#debug [data-end]'))) {
   b.addEventListener('click', () => {
-    if (match && state === 'playing') match.forceDeadline(b.dataset.end === 'volcano' ? 'volcano' : 'lightning');
+    // Dal menu fa partire una partita: senza, il pulsante sembrerebbe rotto.
+    if (state === 'menu') startMatch();
+    if (!match || state !== 'playing') return;
+    match.forceDeadline(b.dataset.end === 'volcano' ? 'volcano' : 'lightning');
+    openDebug(false);
   });
 }
-for (const el of Array.from(document.querySelectorAll<HTMLElement>('#debug, #debug *'))) {
+for (const el of Array.from(document.querySelectorAll<HTMLElement>('#dbg-open, #debug, #debug *'))) {
   el.addEventListener('pointerdown', (e) => e.stopPropagation());
 }
-if (new URLSearchParams(location.search).has('debug')) toggleDebug();
+openDebug(false);
 online.openFromLink();
 
 // ------------------------------------------------------------ loop

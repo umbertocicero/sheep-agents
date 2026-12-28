@@ -384,6 +384,16 @@ button {
   opacity: 1;
 }
 
+/* Safari con le barre visibili: a destra coprirebbe i pulsanti, quindi va accanto all'elenco degli agenti. */
+@media (max-height: 340px) {
+  #eruption {
+    top: calc(56px + var(--st));
+    right: auto;
+    left: calc(128px + var(--sl));
+    width: 150px;
+  }
+}
+
 #toast {
   position: absolute;
   top: calc(60px + var(--st));
@@ -1976,51 +1986,96 @@ input[type='range']::-moz-range-thumb {
 #debug {
   position: fixed;
   z-index: 20;
-  top: calc(60px + var(--st));
-  left: calc(10px + var(--sl));
-  background: rgba(20, 20, 20, 0.85);
-  color: #fff;
-  padding: 10px;
-  border-radius: 10px;
-  font: 12px ui-monospace, monospace;
+  top: calc(8px + var(--st));
+  left: calc(8px + var(--sl));
+  width: min(340px, 60vw);
+  /* Mai oltre il fondo dello schermo: il resto si raggiunge scorrendo. */
+  max-height: calc(100% - 16px - var(--st) - var(--sb));
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  max-width: 260px;
-  max-height: 80vh;
-  overflow: auto;
+  gap: 8px;
+  padding: 0 12px 12px;
+  border-radius: 14px;
+  background: var(--ink);
+  color: var(--wool);
+  font-size: 14px;
+}
+
+#debug > * {
+  flex-shrink: 0;
+}
+
+/* «Chiudi» resta in vista anche scorrendo. */
+.dbg-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 0;
+  background: var(--ink);
+}
+
+#debug button,
+#dbg-open {
+  min-height: 40px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: var(--wool);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+/* Tra i pulsanti in alto a sinistra e il tempo, sopra il titolo del menu. */
+#dbg-open {
+  position: fixed;
+  z-index: 20;
+  top: calc(4px + var(--st));
+  left: calc(124px + var(--sl));
+  min-height: 32px;
+  padding: 4px 12px;
+  background: var(--glass);
+  color: var(--wool);
+}
+
+#debug label {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  font-weight: 400;
+}
+
+#debug input[type='text'] {
+  min-width: 0;
+  width: 110px;
+  margin-left: auto;
 }
 
 #debug input[type='file'] {
   display: block;
   width: 100%;
+  margin-top: 4px;
 }
 
 #debug label:has([type='file']) {
   display: block;
 }
 
-#debug label {
-  flex-direction: row;
-  gap: 6px;
-  font-weight: 400;
-}
-
-#debug button {
-  font: 12px ui-monospace, monospace;
-  padding: 4px 6px;
-  border-radius: 6px;
-  border: 0;
-}
-
 .dbg-events {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
 }
 
 #dbg-info {
   margin: 0;
+  font: 12px ui-monospace, monospace;
   white-space: pre-wrap;
 }
 
