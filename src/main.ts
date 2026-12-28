@@ -338,12 +338,14 @@ function showEnd(s: MatchSummary): void {
   $('end-mistakes').innerHTML = items.join('');
   $<HTMLDetailsElement>('end-why').open = false;
   show('end', true);
-  $('end').querySelector('.card')!.scrollTop = 0;
+  $('end').querySelector('.scroll')!.scrollTop = 0;
 }
-// Aperto, il dettaglio va portato in vista: su un telefono sta sotto il bordo della scheda.
+// Aperto, il dettaglio va portato in vista: su un telefono sta sotto il bordo. Si sposta solo l'elenco: `scrollIntoView` muoverebbe anche la pagina.
 $('end-why').addEventListener('toggle', (e) => {
   const box = e.currentTarget as HTMLDetailsElement;
-  if (box.open) box.scrollIntoView({ block: 'start' });
+  if (!box.open) return;
+  const list = box.closest('.scroll')!;
+  list.scrollTo({ top: list.scrollTop + box.getBoundingClientRect().top - list.getBoundingClientRect().top, behavior: 'smooth' });
 });
 $('again').addEventListener('click', () => {
   sfx.ui();
@@ -459,8 +461,13 @@ let dbgNext = 0;
 /** Quanti disegni del menu servono dietro «Ruota il telefono»: i primi preparano tutto, poi il telefono riposa. */
 const WARM_UP = 3;
 let drawn = 0;
+/** Ultimo scorrimento di un elenco, con il dito o per inerzia. */
+let scrolledAt = -Infinity;
+document.addEventListener('scroll', () => (scrolledAt = performance.now()), { capture: true, passive: true });
 function loop(t: number): void {
   requestAnimationFrame(loop);
+  // Mentre si scorrono i risultati la scena dietro aspetta: disegnarla toglierebbe fluidità al dito.
+  if (state === 'end' && t - scrolledAt < 120) return;
   const dt = Math.min(0.1, (t - last) / 1000);
   last = t;
   const wall = t / 1000;
