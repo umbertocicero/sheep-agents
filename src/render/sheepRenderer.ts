@@ -249,7 +249,7 @@ export class SheepRenderer {
 
   constructor(count: number) {
     this.n = count;
-    const skin = feltMat({ emissive: 0x2c2829 }, 0.9, 0.3, 0.3);
+    const skin = feltMat({ emissive: 0x353131 }, 0.9, 0.3, 0.3);
     // Un velo di luce propria tiene bianca la lana anche dal lato in ombra.
     const wool = feltMat({ emissive: 0x43454c }, 1, 0.45, 0.16);
     const gloss = (emissive: number, specular: number, shininess: number) => new THREE.MeshPhongMaterial({ vertexColors: true, emissive, specular, shininess });

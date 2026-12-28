@@ -11,8 +11,8 @@ const WOOL = new THREE.Color(0xfcfdff);
 /** Fondo delle fessure tra i batuffoli: caldo, come se la luce passasse nella lana. */
 const CREASE = new THREE.Color(0xa08e88);
 /** Pelle grigia e non troppo scura: occhiali neri, occhi e bocca devono staccarsi con ogni luce, temporale compreso. */
-const SKIN = new THREE.Color(0x82797a);
-const SKIN_DEEP = new THREE.Color(0x5f5656);
+const SKIN = new THREE.Color(0x726c6b);
+const SKIN_DEEP = new THREE.Color(0x544e4e);
 const EAR_PINK = new THREE.Color(0xc98079);
 const DARK = 0x1a1413;
 const HOOF = 0x352e2d;
@@ -389,7 +389,7 @@ export function pupilGeometry(): THREE.BufferGeometry {
 
 export function eyelidGeometry(): THREE.BufferGeometry {
   const r = EYE.r * 1.06;
-  const skin = solid(0x706768);
+  const skin = solid(0x625c5b);
   const g = new THREE.SphereGeometry(r, 20, 7, 0, Math.PI * 2, 0, Math.PI / 2);
   g.deleteAttribute('uv');
   const edge = new THREE.TorusGeometry(r * 0.99, 0.0055, 4, 20).rotateX(Math.PI / 2);
@@ -469,7 +469,7 @@ export function tongueGeometry(): THREE.BufferGeometry {
 export function mouthfulGeometry(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
   for (const sx of [-1, 1]) {
-    parts.push(ball(0x7b7273, sx * 0.145, 0.03, -0.1, 0.105, 0.105, 0.11, 2));
+    parts.push(ball(0x6c6665, sx * 0.145, 0.03, -0.1, 0.105, 0.105, 0.11, 2));
     for (let i = 0; i < 4; i++) {
       const blade = new THREE.ConeGeometry(0.013, 0.17 + (i % 2) * 0.05, 4).translate(0, 0.085, 0);
       parts.push(paint(at(blade, sx * (0.03 + i * 0.013), 0, 0.045, 0.5, 0, sx * -(1.75 + i * 0.27)), i % 2 ? 0x6fb52e : 0x549a24));
