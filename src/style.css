@@ -2165,7 +2165,7 @@ input[type='range']::-moz-range-thumb {
 /* ---------------- orientamento */
 #rotate {
   --sky: #4799f6;
-  --grass: #91ad20;
+  --grass: #98b726;
   /* Le pecore occupano il fondo della figura: scritta e telefono stanno nel cielo che resta sopra. */
   --flock: max(92vw, 46dvh);
   --turn: min(54vw, (100dvh - var(--flock) - var(--st)) * 0.52);
@@ -2188,30 +2188,46 @@ input[type='range']::-moz-range-thumb {
   object-position: bottom;
 }
 
-/* Safari colora la barra in alto con lo sfondo di ciò che è fisso lassù: senza, sarebbe color prato. */
-.rot-sky {
+/*
+ * Safari 26 tinge le fasce dietro l'orologio e dietro i suoi pulsanti con lo sfondo dell'elemento fisso che trova sul bordo
+ * (almeno 6 px, a tutta larghezza, senza nulla sopra). Se non ne trova usa `body`, che qui è prato: il cielo diventava verde.
+ */
+.rot-edge {
   position: fixed;
-  inset: 0 0 auto;
-  height: 6px;
-  background: var(--sky);
+  left: 0;
+  right: 0;
+  z-index: 2;
+  height: 12px;
+}
+
+.rot-edge.sky {
+  top: 0;
+  background-color: var(--sky);
+}
+
+.rot-edge.grass {
+  bottom: 0;
+  background-color: var(--grass);
+}
+
+/* La figura sfuma nel colore delle fasce, sotto scritta e telefono: nessuna riga dove finisce la pagina. */
+#rotate::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(var(--sky) 12px, rgba(71, 153, 246, 0) 22dvh),
+    linear-gradient(rgba(152, 183, 38, 0) 85%, var(--grass) 98%);
 }
 
 .rot-in {
   position: absolute;
+  z-index: 1;
   inset: var(--st) 0 var(--flock);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: space-evenly;
-}
-
-/* Dove la figura è tagliata in alto, il cielo raggiunge comunque il colore della barra. */
-.rot-sky::after {
-  content: '';
-  position: absolute;
-  inset: 100% 0 auto;
-  height: 22dvh;
-  background: linear-gradient(var(--sky), transparent);
 }
 
 .rot-in p {
@@ -2326,7 +2342,7 @@ input[type='range']::-moz-range-thumb {
   /* Dalla schermata Home l'iPhone lascia una striscia sotto la pagina, tinta con lo sfondo di body: qui è prato. */
   html,
   body {
-    background: #91ad20;
+    background: #98b726;
   }
 
   #rotate {
@@ -2344,6 +2360,11 @@ input[type='range']::-moz-range-thumb {
     position: absolute;
     bottom: auto;
     height: 100vh;
+  }
+
+  /* `fixed` si fermerebbe sopra quella striscia. */
+  .installed .rot-edge {
+    position: absolute;
   }
 }
 

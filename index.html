@@ -7,6 +7,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Sheep Agents" />
+    <meta name="theme-color" media="(orientation: portrait) and (pointer: coarse)" content="#4799f6" />
     <meta name="theme-color" content="#221d29" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./favicon.png" type="image/png" sizes="64x64" />
@@ -275,7 +276,6 @@
     <div id="rotate">
       <!-- `lazy`: chi parte in orizzontale non la scarica. -->
       <img id="rot-flock" src="./src/assets/tutorial/ruota.webp" alt="" loading="lazy" />
-      <i class="rot-sky"></i>
       <div class="rot-in">
         <p>Rotate your phone!</p>
         <div class="rot-turn" aria-hidden="true">
@@ -283,6 +283,9 @@
           <div class="rot-phone"></div>
         </div>
       </div>
+      <!-- Per ultime, sopra a tutto: Safari guarda che cosa c'è sui bordi. -->
+      <i class="rot-edge sky"></i>
+      <i class="rot-edge grass"></i>
     </div>
 
     <script type="module" src="./src/start.ts"></script>
