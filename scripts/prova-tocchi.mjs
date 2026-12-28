@@ -13,6 +13,8 @@ await page.addInitScript(() => {
   window.requestAnimationFrame = (f) => setTimeout(() => raf(f), 300);
 });
 await page.goto(base);
+// Il menu risponde quando sparisce la schermata di caricamento.
+await page.locator('#boot.done').waitFor({ state: 'attached' });
 const cdp = await ctx.newCDPSession(page);
 const touch = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points });
 
