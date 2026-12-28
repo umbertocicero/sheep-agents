@@ -19,7 +19,8 @@ const HOOF = 0x352e2d;
 
 const { smoothstep, clamp } = THREE.MathUtils;
 
-interface Puff { c: THREE.Vector3; r: number }
+/** Un batuffolo e il centro del vello di cui fa parte. */
+interface Puff { c: THREE.Vector3; r: number; hub: THREE.Vector3 }
 
 /** Colora i vertici secondo la posizione. */
 function tone(g: THREE.BufferGeometry, fn: (p: THREE.Vector3, c: THREE.Color) => void): THREE.BufferGeometry {
@@ -64,13 +65,27 @@ function scatter(rx: number, ry: number, rz: number, count: number, spread: numb
       p.multiplyScalar(1 / Math.hypot(p.x / axes.x, p.y / axes.y, p.z / axes.z));
     });
   }
-  return spots.map((c, i) => ({ c, r: puff * (1 + Math.sin(i * 5.7 + seed * 3) * 0.11) }));
+  return spots.map((c, i) => ({ c, r: puff * (1.03 + Math.sin(i * 5.7 + seed * 3) * 0.15 + Math.sin(i * 2.3 + seed) * 0.1), hub: new THREE.Vector3() }));
 }
 
+/** Bitorzoli di un batuffolo: nessuno è una sfera perfetta. Restituisce il raggio (1 = sfera) e piega la normale `n`. */
+function lump(n: THREE.Vector3, b: Puff): number {
+  const [a, k, m] = [b.c.x * 31 + b.c.z * 17, b.c.y * 23, b.c.z * 41];
+  const [x, y, z] = [n.x * 3.1 + a, n.y * 2.7 + k, n.z * 3.4 + m];
+  const h = 1 + LUMP * (Math.sin(x + n.y) + Math.sin(y + n.z) + Math.sin(z + n.x));
+  const slope = new THREE.Vector3(3.1 * Math.cos(x + n.y) + Math.cos(z + n.x), 2.7 * Math.cos(y + n.z) + Math.cos(x + n.y), 3.4 * Math.cos(z + n.x) + Math.cos(y + n.z));
+  n.addScaledVector(slope.addScaledVector(n, -slope.dot(n)), -LUMP).normalize();
+  return h;
+}
+const LUMP = 0.042;
+
 /**
- * Sfere vere, tagliate dove entrano l'una nell'altra: le fessure restano nette, come tra batuffoli di feltro.
- * Vicino a un altro batuffolo il colore scurisce.
+ * Sfere quasi tonde, tagliate dove entrano l'una nell'altra: le fessure restano nette, come tra batuffoli di feltro.
+ * Vicino a un altro batuffolo il colore scurisce. La luce segue anche la forma del vello intero (`SOFT`): è lana, non un
+ * grappolo di palline.
  */
+const SOFT = 0.45;
+
 function puffs(balls: Puff[], detail: number): THREE.BufferGeometry {
   const pos: number[] = [];
   const nor: number[] = [];
@@ -79,14 +94,18 @@ function puffs(balls: Puff[], detail: number): THREE.BufferGeometry {
   const p = [0, 1, 2].map(() => new THREE.Vector3());
   const n = [0, 1, 2].map(() => new THREE.Vector3());
   const c = new THREE.Color();
+  const out = new THREE.Vector3();
   for (const b of balls) {
     const near = balls.filter((o) => o !== b && o.c.distanceTo(b.c) < o.r + b.r + 0.12);
     for (let i = 0; i < unit.count; i += 3) {
       for (let k = 0; k < 3; k++) {
         n[k].fromBufferAttribute(unit, i + k);
-        p[k].copy(n[k]).multiplyScalar(b.r).add(b.c);
+        p[k].copy(n[k]);
+        const h = lump(n[k], b);
+        p[k].multiplyScalar(b.r * h).add(b.c);
+        n[k].lerp(out.subVectors(p[k], b.hub).normalize(), SOFT).normalize();
       }
-      if (near.some((o) => p.every((v) => v.distanceTo(o.c) < o.r))) continue;
+      if (near.some((o) => p.every((v) => v.distanceTo(o.c) < o.r * (1 - LUMP * 2)))) continue;
       for (let k = 0; k < 3; k++) {
         let open = 1;
         for (const o of near) open *= 0.42 + 0.58 * smoothstep(p[k].distanceTo(o.c) - o.r, -0.012, b.r * 0.42);
@@ -104,7 +123,7 @@ function puffs(balls: Puff[], detail: number): THREE.BufferGeometry {
   return g;
 }
 
-const move = (balls: Puff[], x: number, y: number, z: number): Puff[] => balls.map((b) => ({ c: b.c.clone().add(new THREE.Vector3(x, y, z)), r: b.r }));
+const move = (balls: Puff[], x: number, y: number, z: number): Puff[] => balls.map((b) => ({ c: b.c.clone().add(new THREE.Vector3(x, y, z)), r: b.r, hub: b.hub.clone().add(new THREE.Vector3(x, y, z)) }));
 
 /**
  * La stessa lana in una pelle sola, tesa sopra i batuffoli: pochi triangoli, per chi è lontano e per le ombre.
@@ -175,10 +194,11 @@ export function sheepNeckGeometry(far = false): THREE.BufferGeometry {
 /** Cuffia: una fila di batuffoli grossi sulla fronte e altri dietro. */
 export function sheepCapGeometry(far = false): THREE.BufferGeometry {
   const balls: Puff[] = [];
+  const hub = new THREE.Vector3(0, 0.2, -0.02);
   const row = (n: number, rx: number, rz: number, y: number, z: number, r: number, from: number, to: number, seed: number) => {
     for (let i = 0; i < n; i++) {
       const a = from + ((to - from) * i) / Math.max(1, n - 1);
-      balls.push({ c: new THREE.Vector3(Math.sin(a) * rx, y + Math.sin(i * 4.1 + seed) * 0.012, z + Math.cos(a) * rz), r: r * (1 + Math.sin(i * 5.3 + seed) * 0.12) });
+      balls.push({ c: new THREE.Vector3(Math.sin(a) * rx, y + Math.sin(i * 4.1 + seed) * 0.012, z + Math.cos(a) * rz), r: r * (1 + Math.sin(i * 5.3 + seed) * 0.12), hub });
     }
   };
   row(7, 0.205, 0.175, 0.237, 0.012, 0.084, -1.8, 1.8, 1);
@@ -190,6 +210,24 @@ export function sheepCapGeometry(far = false): THREE.BufferGeometry {
   // Come nel corpo, un nucleo chiude ciò che resta tra un batuffolo e l'altro.
   const core = tone(ball(0, 0, 0.225, -0.04, 0.185, 0.14, 0.16, far ? 1 : 2), (_p, c) => c.copy(CREASE));
   return share(merge([puffs(balls, far ? 1 : 2), core]).scale(HEAD_SIZE, HEAD_SIZE, HEAD_SIZE));
+}
+
+/** Ciuffo spettinato: un mazzetto di batuffoli, più piccoli in cima. La radice è nell'origine e cresce verso +Y. */
+export function tuftGeometry(): THREE.BufferGeometry {
+  const hub = new THREE.Vector3(0, 0.03, 0);
+  const curl: [number, number, number, number][] = [
+    [0, 0.01, 0, 0.09], [0.066, 0.05, 0.012, 0.064], [-0.062, 0.058, 0.02, 0.068], [0.012, 0.09, -0.042, 0.066], [0.004, 0.105, 0.05, 0.064], [-0.018, 0.158, 0.012, 0.05],
+  ];
+  return share(puffs(curl.map(([x, y, z, r]) => ({ c: new THREE.Vector3(x, y, z), r, hub })), 1));
+}
+
+/** Margherita rivolta verso +Z: i petali prendono il colore della copia, il cuore resta giallo o arancio. */
+export function flowerGeometry(): THREE.BufferGeometry {
+  const petals = Array.from({ length: 6 }, (_, i) => {
+    const a = (i / 6) * Math.PI * 2;
+    return at(ball(0xffffff, 0, 0.062, 0, 0.036, 0.05, 0.015, 1), 0, 0, 0, 0.22, 0, a);
+  });
+  return share(merge([...petals, ball(0xffb400, 0, 0, 0.014, 0.034, 0.034, 0.024, 1)]));
 }
 
 /** Muso prima dell'inclinazione: fronte larga, punta piena e tonda. [z, centro y, semiassi] */
@@ -597,10 +635,11 @@ export function sootyGeometry(geo: THREE.BufferGeometry): THREE.BufferGeometry {
 
 /**
  * Feltro: luce che avvolge le forme invece di spegnersi di colpo, fibre in rilievo e un orlo chiaro di peluria
- * controluce. `fuzz` è quanto si vedono le fibre, `soft` quanto la luce gira attorno. Tutto nello shader, senza texture.
+ * controluce. `fuzz` è quanto si vedono le fibre, `soft` quanto la luce gira attorno, `glow` il bordo
+ * acceso dal sole: con `glow` ci sono anche i riccioli della lana. Tutto nello shader, senza texture.
  */
-export function feltMat(opts: THREE.MeshLambertMaterialParameters, fuzz: number, soft: number, rim: number): THREE.MeshLambertMaterial {
-  return patch(inSun(new THREE.MeshLambertMaterial({ vertexColors: true, ...opts }), 'wool'), `felt ${fuzz} ${soft} ${rim}`, (s) => {
+export function feltMat(opts: THREE.MeshLambertMaterialParameters, fuzz: number, soft: number, rim: number, glow = 0): THREE.MeshLambertMaterial {
+  return patch(inSun(new THREE.MeshLambertMaterial({ vertexColors: true, ...opts }), 'wool'), `felt ${fuzz} ${soft} ${rim} ${glow}`, (s) => {
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vFelt;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFelt = position;');
@@ -622,7 +661,7 @@ float felt(vec3 p) {
       .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
 float feltNear = 1.0 - smoothstep(0.0025, 0.012, length(fwidth(vFelt)));
 float fibre = 0.5;
-if (feltNear > 0.0) fibre = felt(vFelt);
+if (feltNear > 0.0) fibre = felt(vFelt)${glow ? ' + (feltNoise(vFelt * 34.0 + 3.0 * feltNoise(vFelt * 15.0)) - 0.5) * 2.2' : ''};
 {
   vec3 dx = dFdx(-vViewPosition); vec3 dy = dFdy(-vViewPosition);
   float hx = dFdx(fibre); float hy = dFdy(fibre);
@@ -631,9 +670,13 @@ if (feltNear > 0.0) fibre = felt(vFelt);
   normal = normalize(abs(det) * normal - sign(det) * (hx * r1 + hy * r2) * ${(fuzz * 0.0019).toFixed(5)} * feltNear);
 }`)
       .replace('#include <opaque_fragment>', /* glsl */ `
-outgoingLight *= 1.0 + (fibre - 0.5) * ${(fuzz * 0.16).toFixed(3)} * feltNear;
+outgoingLight *= 1.0 + clamp(fibre - 0.5, -0.6, 0.6) * ${(fuzz * 0.16).toFixed(3)} * feltNear;
 float feltRim = pow(1.0 - saturate(dot(normalize(vViewPosition), normal)), 2.5);
 outgoingLight += diffuseColor.rgb * feltRim * ${rim.toFixed(3)};
+${glow ? `// Il sole basso filtra nella peluria sul contorno. Dentro il vello, dove le fessure sono scure, no.
+#if NUM_DIR_LIGHTS > 0
+outgoingLight += diffuseColor.rgb * diffuseColor.g * directionalLights[0].color * sunShare * pow(feltRim, 1.3) * ${glow.toFixed(3)};
+#endif` : ''}
 #include <opaque_fragment>`)
       .replace('#include <lights_lambert_pars_fragment>', THREE.ShaderChunk.lights_lambert_pars_fragment.replace(
         'float dotNL = saturate( dot( geometryNormal, directLight.direction ) );',
