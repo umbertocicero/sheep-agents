@@ -218,6 +218,7 @@ export class GameRenderer {
     this.env.flyers.startle();
     this.fx.shot(e.x, e.z, e.tx, e.ty, e.tz, own, this.sheep.muzzle(e.id));
     this.sheep.recoil(e.id);
+    this.sheep.startle(e.x, e.z);
     if (own) this.rig.recoil(0.4);
     const { particles } = this.fx;
     const d = Math.hypot(e.tx - e.x, e.tz - e.z) || 1;
@@ -284,6 +285,7 @@ export class GameRenderer {
   /** Un fulmine cade in (x, z). La luce generale la dà il tuono, una volta per ondata: lampi troppo fitti danno fastidio. */
   lightning(x: number, z: number): void {
     this.fx.lightning(x, z);
+    this.sheep.startle(x, z);
     for (let i = 0; i < 5; i++) this.fx.smoke(x, z, SMOKE, 0.6);
     this.embers.push({ x, z, left: EMBER_TIME });
     if (Math.hypot(x - this.camera.position.x, z - this.camera.position.z) < 18) this.rig.addShake(0.08);
@@ -304,6 +306,7 @@ export class GameRenderer {
   /** Un masso si schianta in (x, z). */
   impact(x: number, z: number): void {
     crash(this.fx.particles, x, z);
+    this.sheep.startle(x, z);
     this.fx.burst(x, 0.6, z, 16, ROCK, 1.5);
     this.fx.burst(x, 0.2, z, 10, SOIL, 1.2);
     this.embers.push({ x, z, left: EMBER_TIME });
