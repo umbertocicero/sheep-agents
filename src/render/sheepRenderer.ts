@@ -5,7 +5,7 @@ import type { DogView } from '../sim/dog';
 import { DANCE_BEATS, lerpDance } from '../sim/dance';
 import { lerpPhase } from '../sim/jump';
 import { clamp, lerp, wrapAngle } from '../sim/math';
-import { SHOCK_TIME, blink, bouncy, chewPhase, earAngles, lively, lookOf, ruminate, shock, sideEye, squash, sway, type Bang, type Gait, type Look } from './character';
+import { FLOWER, SHOCK_TIME, blink, bouncy, chewPhase, earAngles, hasFlower, lively, lookOf, ruminate, shock, sideEye, squash, sway, type Bang, type Gait, type Look } from './character';
 import { dancePose } from './dancePose';
 import { Droppings } from './droppings';
 import { Dust } from './dust';
@@ -661,11 +661,10 @@ export class SheepRenderer {
           this.mPart.copy(this.mHead).multiply(this.mTmp.compose(this.v.set(t.x, t.y, t.z), this.q, this.s.setScalar(t.size)));
           this.put(this.tufts, this.mPart, sh.scorched ? SOOT : a.tint);
         }
-        if (look.flower && !sh.scorched) {
-          const { side, color } = look.flower;
-          this.q.setFromEuler(this.e.set(-0.5, side * 0.75, side * (0.2 + this.fleece[0] * 4), 'YXZ'));
-          this.mPart.copy(this.mHead).multiply(this.mTmp.compose(this.v.set(side * 0.225, 0.365 + this.fleece[1] * 0.7, 0.195), this.q, this.s.setScalar(1)));
-          this.put(this.flowers, this.mPart, color);
+        if (hasFlower(sh.id) && !sh.scorched) {
+          this.q.setFromEuler(this.e.set(-0.5, 0.75, 0.2 + this.fleece[0] * 4, 'YXZ'));
+          this.mPart.copy(this.mHead).multiply(this.mTmp.compose(this.v.set(0.225, 0.365 + this.fleece[1] * 0.7, 0.195), this.q, this.s.setScalar(1)));
+          this.put(this.flowers, this.mPart, FLOWER);
         }
       }
       if (cast) this.put(this.castHead, this.mHead);
