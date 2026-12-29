@@ -300,7 +300,7 @@ export class Match {
     this.flock.tick(dt, this.sim.sheep, this.playing ? p : null, this.renderer.camera);
     this.sfx.tick(this.wall);
     this.sfx.dances(this.sim.sheep);
-    this.sfx.steps(this.sim.sheep, still ? 0 : dt * this.speed);
+    this.sfx.steps(this.renderer.sheep.footfalls, still ? 0 : dt);
     this.updateHud(false);
   }
 

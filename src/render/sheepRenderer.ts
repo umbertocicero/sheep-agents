@@ -9,6 +9,7 @@ import { FLOWER, SHOCK_TIME, blink, bouncy, chewPhase, earAngles, hasFlower, liv
 import { dancePose } from './dancePose';
 import { Droppings } from './droppings';
 import { Dust } from './dust';
+import { SHUFFLE, beats, cadence, effort, lift, type Footfall, type Surface } from './gait';
 import { WATER_LEVEL, type Sip } from './water';
 import { SUN, sunShadows } from './sunShadow';
 import { ball, crossGeometry, flatMat, softMat, gunGeometry, shadowGeometry } from './geometry';
@@ -442,6 +443,11 @@ export class SheepRenderer {
   /** Musi a mollo in questo fotogramma. */
   readonly sips: Sip[] = [];
 
+  /** Su che cosa si cammina in un punto. */
+  surface: (x: number, z: number) => Surface = () => 'grass';
+  /** Zoccoli che toccano terra in questo fotogramma: li fa suonare `Sfx.steps`. */
+  readonly footfalls: Footfall[] = [];
+
   /** Quanto il muso di chi abbassa la testa in (x,z) sta sopra l'acqua, da 0 a 1. */
   private overWater(x: number, z: number): number {
     const t = this.trough;
@@ -456,6 +462,7 @@ export class SheepRenderer {
   update(sim: SimView, alpha: number, dt: number, hideId: number, camera?: THREE.Camera, still = false): void {
     for (const m of this.meshes) m.count = 0;
     this.sips.length = 0;
+    this.footfalls.length = 0;
     this.tips.clear();
     if (camera) this.frustum.setFromProjectionMatrix(this.mTmp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const now = sim.time;
@@ -482,7 +489,9 @@ export class SheepRenderer {
       const headYaw = sh.headYaw * (1 - aim);
       const speed = still ? 0 : Math.hypot(sh.vx, sh.vz);
       a.speed = lerp(a.speed, speed, Math.min(1, dt * 10));
-      a.phase += dt * (4 + a.speed * 5.5) * Math.min(1, a.speed / 0.3);
+      const rate = cadence(a.speed);
+      const before = a.phase;
+      a.phase += dt * rate;
       a.x = x;
       a.z = z;
       a.yaw = simYaw;
@@ -495,7 +504,7 @@ export class SheepRenderer {
         || this.frustum.intersectsSphere(this.castSphere.set(this.castSphere.center.set(x - SUN.x * 1.8, 0.5, z - SUN.z * 1.8), 3.5)));
       const moving = Math.min(1, a.speed / 1.2);
       const running = Math.min(1, Math.max(0, (a.speed - 2) / 2));
-      let bob = Math.abs(Math.sin(a.phase)) * (0.04 * moving + 0.14 * running);
+      let bob = lift(a.phase) * (0.04 * moving + 0.14 * running);
       let roll = 0;
       let drop = 0;
       let legSwingK = 0.55 * moving + 0.25 * running;
@@ -523,6 +532,10 @@ export class SheepRenderer {
       let rock = Math.sin(a.phase * 2) * 0.05 * (jump > 0 ? 0 : running);
       const dancing = sh.alive ? lerpDance(sh.pdance, sh.dance, alpha) : 0;
       if (dancing > 0) a.danceAt = dancing;
+      // Il rumore nasce qui, dalle stesse zampe che si disegnano: nel fotogramma in cui lo zoccolo tocca.
+      if (sh.alive && !still && speed > SHUFFLE && a.speed > SHUFFLE && jump === 0 && dancing === 0) {
+        for (const b of beats(before, a.phase, rate)) this.footfalls.push({ ...b, id: i, x, z, effort: effort(a.speed), surface: this.surface(x, z), own: i === this.self });
+      }
       a.danceK = !sh.alive || jump > 0 ? 0 : clamp(a.danceK + (dancing > 0 ? dt : -dt) * 8, 0, 1);
       const dance = a.danceK > 0 ? dancePose(a.danceAt) : null;
       const dk = a.danceK;

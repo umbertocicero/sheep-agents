@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { World } from '../sim/world';
+import { earth, floored } from './footing';
 import { merge } from './geometry';
 import { MIRRORED, wetGround } from './rain';
 import { blotch, tint } from './soft';
@@ -73,12 +74,7 @@ function wear(world: World): THREE.DataTexture {
   const D = world.halfD + MARGIN;
   const nx = 512;
   const nz = Math.round((nx * D) / W);
-  const drink = world.trough;
-  const barn = world.boxes.find((b) => b.kind === 'barn')!;
-  const mud = [
-    { x: barn.minX - 0.6, z: (barn.minZ + barn.maxZ) / 2, rx: 4.6, rz: 3.2 },
-    { x: (drink.minX + drink.maxX) / 2, z: drink.minZ - 0.5, rx: 4, rz: 2.4 },
-  ];
+  const bare = earth(world);
   return texture(nx, nz, (i) => {
     const x = (((i % nx) + 0.5) / nx) * 2 * W - W;
     const z = ((Math.floor(i / nx) + 0.5) / nz) * 2 * D - D;
@@ -92,15 +88,11 @@ function wear(world: World): THREE.DataTexture {
       const out = Math.hypot(x - t.x, z - t.z) - t.r * 1.2;
       if (out < 1.1) shade = Math.min(shade, 0.6 + 0.4 * THREE.MathUtils.smoothstep(out, 0, 1.1));
     }
-    let earth = 0;
-    for (const m of mud) {
-      const k = Math.hypot((x - m.x) / m.rx, (z - m.z) / m.rz) + blotch(x * 1.9, 1, z * 1.9) * 0.16 + blotch(x * 5, 3, z * 5) * 0.06;
-      earth = Math.max(earth, 1 - THREE.MathUtils.smoothstep(k, 0.55, 1.05));
-    }
+    const mud = bare(x, z);
     // Fuori dal pascolo tutto sfuma nel prato com'è: il bordo della mappa si ripete all'infinito.
     const edge = 1 - THREE.MathUtils.smoothstep(Math.max(Math.abs(x) - world.halfW, Math.abs(z) - world.halfD), 0.5, MARGIN - 1);
-    const ground = EARTH.map((e) => 128 * (1 + ((1 + spots) * shade * (1 + (e - 1) * earth * 0.85) - 1) * edge)) as [number, number, number];
-    const hollow = 0.42 + blotch(x * 0.52 + 4, 5, z * 0.6) * 0.42 + blotch(x * 1.7, 7, z * 1.9) * 0.13 + blotch(x * 4.6, 1, z * 5) * 0.035 + earth * (0.2 + blotch(x * 1.1 + 2, 4, z * 1.3) * 0.22);
+    const ground = EARTH.map((e) => 128 * (1 + ((1 + spots) * shade * (1 + (e - 1) * mud * 0.85) - 1) * edge)) as [number, number, number];
+    const hollow = 0.42 + blotch(x * 0.52 + 4, 5, z * 0.6) * 0.42 + blotch(x * 1.7, 7, z * 1.9) * 0.13 + blotch(x * 4.6, 1, z * 5) * 0.035 + mud * (0.2 + blotch(x * 1.1 + 2, 4, z * 1.3) * 0.22);
     return [...ground, Math.round(255 * THREE.MathUtils.clamp(hollow * edge, 0, 1))] as [number, number, number, number];
   }, false);
 }
@@ -248,7 +240,8 @@ class Leaves {
 export function flowerbeds(world: World, grass: THREE.Color, R: () => number): THREE.BufferGeometry {
   const leaves = new Leaves();
   const hearts: THREE.BufferGeometry[] = [];
-  const free = (x: number, z: number) => Math.abs(x) < world.halfW - 0.3 && Math.abs(z) < world.halfD - 0.3
+  const paved = floored(world);
+  const free = (x: number, z: number) => !paved(x, z) && Math.abs(x) < world.halfW - 0.3 && Math.abs(z) < world.halfD - 0.3
     && !world.boxes.some((b) => x > b.minX - 0.15 && x < b.maxX + 0.15 && z > b.minZ - 0.15 && z < b.maxZ + 0.15)
     && !world.trees.some((t) => Math.hypot(x - t.x, z - t.z) < t.r * 1.2);
   const root = grass.clone().multiplyScalar(0.62);

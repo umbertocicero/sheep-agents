@@ -4,8 +4,10 @@ import { BARK_BEATS } from '../sim/dog';
 import { BARK_URLS } from './barks';
 import { BLEAT_URLS } from './bleats';
 import { Music } from './music';
-import { Spatial } from './spatial';
-import { Footsteps, type Walker } from './steps';
+import type { Beat, Footfall, Surface } from '../render/gait';
+import { hoof } from './hoofSynth';
+import { Spatial, type Follower } from './spatial';
+import { BEATS, Footsteps, STEPS_RUSH, SURFACES, TAKES } from './steps';
 
 /** Melodia del balletto: due note per battuta (semitoni dal La3), e il basso. */
 const DANCE_TUNE = [0, 7, 3, 7, 5, 8, 12, 8, 10, 7, 12, 15, 14, 10, 12, 12];
@@ -13,18 +15,17 @@ const DANCE_BASS = [0, 0, 5, 5, 3, 3, -2, 0];
 
 /** Porta le registrazioni al volume del vecchio belato procedurale. */
 const BLEAT_GAIN = 0.35;
+/** Un belato entro questa distanza abbassa un po' i passi delle altre (m). */
+const BLEAT_NEAR = 12;
 /** L'abbaio si deve sentire da tutto il pascolo. */
 const BARK_GAIN = 0.75;
-/** Passi sull'erba: sotto belati e spari. I propri sono appena accennati, o coprirebbero quelli altrui. */
-const STEP_WALK = 0.14;
-const STEP_RUN = 0.16;
-const STEP_OWN = 0.5;
-const STEP_SECONDS = 0.13;
+/** Da questa distanza in poi i passi si affievoliscono (m). */
+const STEP_REF = 2.5;
+/** Posti dei passi in 3D completo: agli altri basta il calcolo leggero, e il 3D resta a spari, belati e abbai. */
+const STEP_HRTF = 4;
 const RAIN_GAIN = 0.022;
 /** Brontolio del vulcano: sotto passi e belati, che servono per giocare. */
 const RUMBLE_GAIN = 0.16;
-/** Posti in 3D per i passi: gli altri restano a spari, belati e abbai. */
-const STEP_ROOM = 8;
 /** Entro questa distanza la musica si fa da parte per quella di chi balla. */
 const DANCE_DUCK = 20;
 
@@ -46,7 +47,12 @@ export class Sfx {
   private spatial: Spatial | null = null;
   private nextBird = 0;
   private readonly footsteps = new Footsteps();
-  private hooves: AudioBuffer[] = [];
+  /** Suoni degli zoccoli, calcolati allo sblocco. */
+  private hooves = new Map<Surface, Record<Beat, AudioBuffer[]>>();
+  /** Posti delle pecore che si sentono camminare, e i volumi comuni: dei passi altrui e dei propri. */
+  private seats: Follower[] = [];
+  private herd: GainNode | null = null;
+  private mine: GainNode | null = null;
   /** Ultima battuta suonata per ogni pecora che balla. */
   private readonly beats = new Map<number, number>();
   /** Belati registrati; null finché non sono pronti o se non si caricano. */
@@ -66,7 +72,7 @@ export class Sfx {
       const comp = this.ctx.createDynamicsCompressor();
       this.master.connect(comp).connect(this.ctx.destination);
       this.spatial = new Spatial(this.ctx, this.master);
-      this.hooves = Array.from({ length: 5 }, () => this.makeStep());
+      this.shoe(this.ctx, this.master, this.spatial);
       this.noise = this.makeNoise(2, false);
       this.brown = this.makeNoise(4, true);
       const b = this.ctx.createBuffer(1, 1, 22050);
@@ -126,52 +132,70 @@ export class Sfx {
     return buf;
   }
 
-  /** Una zampata sull'erba: tonfo morbido e un fruscio. Preparata prima, perché ne servono tante. */
-  private makeStep(): AudioBuffer {
-    const ctx = this.ctx!;
-    const rate = ctx.sampleRate;
-    const buf = ctx.createBuffer(1, Math.floor(rate * STEP_SECONDS), rate);
-    const d = buf.getChannelData(0);
-    // Il tonfo sta sui 400-700 Hz: più in basso l'altoparlante di un telefono non lo farebbe sentire.
-    const cut = 1 - Math.exp((-2 * Math.PI * (450 + Math.random() * 250)) / rate);
-    const low = 1 - Math.exp((-2 * Math.PI * 250) / rate);
-    const grass = 1 - Math.exp((-2 * Math.PI * 3500) / rate);
-    let thud = 0;
-    let soft = 0;
-    let deep = 0;
-    let rustle = 0;
-    for (let i = 0; i < d.length; i++) {
-      const t = i / rate;
-      const w = Math.random() * 2 - 1;
-      thud += cut * (w - thud);
-      soft += cut * (thud - soft);
-      deep += low * (soft - deep);
-      rustle += grass * (w - rustle);
-      const end = 1 - i / d.length;
-      d[i] = ((soft - deep) * 9 * Math.min(1, t / 0.004) * Math.exp(-t / 0.022) + (rustle - thud) * 0.35 * Math.min(1, t / 0.02) * Math.exp(-t / 0.035)) * end;
-    }
-    return buf;
+  /** Prepara i passi: suoni di ogni superficie e posti nello spazio. */
+  private shoe(ctx: AudioContext, master: AudioNode, spatial: Spatial): void {
+    const take = (surface: Surface, beat: Beat): AudioBuffer => {
+      const d = hoof(surface, beat, ctx.sampleRate);
+      const buf = ctx.createBuffer(1, d.length, ctx.sampleRate);
+      buf.copyToChannel(d, 0);
+      return buf;
+    };
+    // L'erba subito, le altre poco dopo e una per volta: tutte insieme bloccherebbero il telefono al primo tocco.
+    SURFACES.forEach((surface, i) => {
+      const make = (): void => {
+        const [touch, load] = BEATS.map((beat) => Array.from({ length: TAKES }, () => take(surface, beat)));
+        this.hooves.set(surface, { touch, load });
+      };
+      if (i === 0) make();
+      else setTimeout(make, i * 150);
+    });
+    const herd = ctx.createGain();
+    const mine = ctx.createGain();
+    herd.connect(master);
+    mine.connect(master);
+    this.seats = Array.from({ length: STEPS_RUSH }, (_, i) => spatial.follow(STEP_REF, i < STEP_HRTF, herd));
+    [this.herd, this.mine] = [herd, mine];
   }
 
-  /** Passi delle pecore vicine. Da chiamare a ogni fotogramma dopo `setListener`; `dt` 0 a partita ferma. */
-  steps(sheep: readonly Walker[], dt: number): void {
-    if (!this.ctx || dt <= 0) return;
-    for (const s of this.footsteps.tick(sheep, this.listener, dt)) {
-      const level = (s.run ? STEP_RUN : STEP_WALK) * (0.8 + Math.random() * 0.4);
-      const out = s.own ? this.out(null, null, level * STEP_OWN) : this.out(s.x, s.z, level, 2.5, STEP_SECONDS + 0.1, STEP_ROOM);
-      if (!out) return;
-      const src = this.ctx.createBufferSource();
-      src.buffer = this.hooves[Math.floor(Math.random() * this.hooves.length)];
-      src.playbackRate.value = 0.9 + Math.random() * 0.25;
-      src.connect(out);
-      src.start();
+  /** Passi: ogni zoccolo suona nel fotogramma in cui tocca terra. Dopo `setListener`; `dt` 0 a partita ferma. */
+  steps(falls: readonly Footfall[], dt: number): void {
+    const { ctx, mine } = this;
+    // Con l'audio sospeso l'orologio è fermo: i suoni si accumulerebbero e partirebbero tutti insieme.
+    if (!ctx || !mine || ctx.state !== 'running') return;
+    for (const s of this.footsteps.tick(falls, this.listener, dt)) {
+      const seat = s.seat < 0 ? null : this.seats[s.seat];
+      seat?.move(s.x, s.z, s.fresh);
+      const src = ctx.createBufferSource();
+      src.buffer = (this.hooves.get(s.surface) ?? this.hooves.get('grass')!)[s.beat][s.take];
+      src.playbackRate.value = s.pitch;
+      const g = ctx.createGain();
+      g.gain.value = s.level;
+      src.connect(g).connect(seat ? seat.input : mine);
+      src.start(ctx.currentTime + s.wait);
+      // Finito, si stacca: altrimenti i nodi si accumulerebbero sui posti, che restano sempre aperti.
+      src.onended = () => g.disconnect();
     }
+  }
+
+  /** I passi si fanno da parte per ciò che conta: spari, tuoni e abbai (`danger`) su tutti, un belato solo su quelli altrui. */
+  private hushSteps(danger: boolean, seconds: number): void {
+    const { ctx } = this;
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const dip = (g: GainNode | null, to: number): void => {
+      if (!g) return;
+      g.gain.cancelScheduledValues(t);
+      g.gain.setTargetAtTime(to, t, 0.015);
+      g.gain.setTargetAtTime(1, t + seconds, 0.2);
+    };
+    dip(this.herd, danger ? 0.35 : 0.7);
+    if (danger) dip(this.mine, 0.6);
   }
 
   /** Nodo d'uscita: nello spazio se il suono nasce in un punto (vedi `Spatial`), altrimenti al centro. `life`: entro quanto si spegne (s). */
-  private out(x: number | null, z: number | null, gain: number, ref = 8, life = 3, room?: number): AudioNode | null {
+  private out(x: number | null, z: number | null, gain: number, ref = 8, life = 3): AudioNode | null {
     if (!this.ctx || !this.master || !this.spatial) return null;
-    if (x !== null && z !== null) return this.spatial.open(x, z, gain, ref, life, room);
+    if (x !== null && z !== null) return this.spatial.open(x, z, gain, ref, life);
     const g = this.ctx.createGain();
     g.gain.value = gain * Math.SQRT1_2;
     g.connect(this.master);
@@ -187,6 +211,8 @@ export class Sfx {
 
   /** `voice`: quale belato registrato usa questa pecora (vedi `bleatVoices`). */
   bleat(x: number, z: number, id: number, voice: number): void {
+    // Solo se è vicino: uno lontano non va protetto, e i belati sono tanti.
+    if (Math.hypot(x - this.listener.x, z - this.listener.z) < BLEAT_NEAR) this.hushSteps(false, 0.5);
     const buf = this.bleats[voice];
     if (!buf) {
       this.synthBleat(x, z, id * 7 + 3);
@@ -250,6 +276,7 @@ export class Sfx {
     const ctx = this.ctx;
     if (!ctx) return;
     this.hush();
+    this.hushSteps(true, barks > 1 ? 1.4 : 0.5);
     const ready = this.barks.filter((b) => b !== null);
     if (!ready.length) {
       this.synthBark(ctx, x, z, beats);
@@ -313,6 +340,7 @@ export class Sfx {
    * `far`: solo un brontolio lontano, senza lo schianto.
    */
   thunder(at: { x: number; z: number } | null, far = false): void {
+    this.hushSteps(true, far ? 0.5 : 1.2);
     const out = this.out(at?.x ?? null, at?.z ?? null, far ? 0.5 : 1.3, 60, 4.5);
     if (!out) return;
     const ctx = this.ctx!;
@@ -344,6 +372,7 @@ export class Sfx {
 
   /** Schianto secco di un fulmine vicino; il brontolio lo fa `thunder`. */
   lightning(x: number, z: number): void {
+    this.hushSteps(true, 0.7);
     this.music.alarm();
     const out = this.out(x, z, 0.9, 10);
     if (!out) return;
@@ -416,6 +445,7 @@ export class Sfx {
 
   /** Un masso si schianta nel pascolo: colpo sordo e pietre che rotolano. */
   impact(x: number, z: number): void {
+    this.hushSteps(true, 0.7);
     this.music.alarm();
     const out = this.out(x, z, 1.1, 12);
     if (!out) return;
@@ -446,6 +476,7 @@ export class Sfx {
 
   /** `far`: un colpo sordo in lontananza (falso allarme). La musica non si fa tesa. */
   shot(x: number, z: number, far = false): void {
+    this.hushSteps(true, 0.6);
     if (!far) this.music.alarm();
     const out = this.out(x, z, far ? 0.9 : 1.6, 25);
     if (!out) return;
