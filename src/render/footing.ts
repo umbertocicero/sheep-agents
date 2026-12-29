@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Rng } from '../sim/rng';
 import type { World } from '../sim/world';
 import type { Surface } from './gait';
 import { at } from './geometry';
@@ -6,32 +7,42 @@ import { blotch, box, tint } from './soft';
 import { SKIN, skin } from './surface';
 
 /**
- * Su che cosa si cammina: erba, terra calpestata, le lastre di pietra dell'abbeveratoio e il tavolato del fienile.
+ * Su che cosa si cammina: erba, terra calpestata e le lastre di pietra dell'abbeveratoio, messe dove il gregge farebbe solo fango.
  * Solo aspetto e suono dei passi: per la simulazione il pascolo è tutto uguale.
  */
 
 interface Rect { minX: number; maxX: number; minZ: number; maxZ: number }
 
-/** Quanto spuntano dal prato lastre e assi: sotto ombre e cerchi disegnati a terra (m). */
+/** Quanto spuntano dal prato le lastre: sotto ombre e cerchi disegnati a terra (m). */
 const TOP = 0.012;
 
-export function paving(world: World): Rect {
+const inside = (r: Rect, x: number, z: number, pad = 0): boolean => x > r.minX - pad && x < r.maxX + pad && z > r.minZ - pad && z < r.maxZ + pad;
+
+/** Lastre a file sfalsate davanti all'abbeveratoio: intere dove si beve, sempre più rade verso il prato. */
+export function slabs(world: World): Rect[] {
   const t = world.trough;
-  return { minX: t.minX - 0.7, maxX: t.maxX + 0.7, minZ: t.minZ - 2.5, maxZ: t.minZ + 0.1 };
+  const R = new Rng(88);
+  const out: Rect[] = [];
+  const deep = 0.62;
+  for (let row = 0; row < 4; row++) {
+    const maxZ = t.minZ + 0.1 - row * deep;
+    const out0 = 0.5 - row * 0.25;
+    const end = t.maxX + out0 + R.range(-0.2, 0.2);
+    for (let x = t.minX - out0 + R.range(-0.2, 0.2); x < end - 0.25;) {
+      let len = R.range(0.6, 1.15);
+      if (end - x - len < 0.4) len = end - x;
+      const lost = R.next() < [0, 0, 0.12, 0.45][row];
+      if (!lost) out.push({ minX: x, maxX: x + len, minZ: maxZ - deep, maxZ });
+      x += len;
+    }
+  }
+  return out;
 }
 
-export function decking(world: World): Rect {
-  const b = world.boxes.find((o) => o.kind === 'barn')!;
-  const z = (b.minZ + b.maxZ) / 2;
-  return { minX: b.minX - 3.6, maxX: b.minX, minZ: z - 1.7, maxZ: z + 1.7 };
-}
-
-const inside = (r: Rect, x: number, z: number): boolean => x > r.minX && x < r.maxX && z > r.minZ && z < r.maxZ;
-
-/** Le lastre o le assi coprono questo punto. */
-export function floored(world: World): (x: number, z: number) => boolean {
-  const rects = [paving(world), decking(world)];
-  return (x, z) => rects.some((r) => inside(r, x, z));
+/** Una lastra copre questo punto, o ci arriva a meno di `pad` metri. */
+export function floored(world: World, pad = 0): (x: number, z: number) => boolean {
+  const rects = slabs(world);
+  return (x, z) => rects.some((r) => inside(r, x, z, pad));
 }
 
 /** Quanta terra nuda c'è davanti a fienile e abbeveratoio, da 0 a 1. */
@@ -39,7 +50,7 @@ export function earth(world: World): (x: number, z: number) => number {
   const drink = world.trough;
   const barn = world.boxes.find((b) => b.kind === 'barn')!;
   const mud = [
-    { x: barn.minX - 0.6, z: (barn.minZ + barn.maxZ) / 2, rx: 6, rz: 3.8 },
+    { x: barn.minX - 0.6, z: (barn.minZ + barn.maxZ) / 2, rx: 4.6, rz: 3.2 },
     { x: (drink.minX + drink.maxX) / 2, z: drink.minZ - 0.9, rx: 5.2, rz: 4 },
   ];
   return (x, z) => {
@@ -54,40 +65,22 @@ export function earth(world: World): (x: number, z: number) => number {
 
 /** Che cosa c'è sotto gli zoccoli in un punto. */
 export function footing(world: World): (x: number, z: number) => Surface {
-  const [stones, boards, bare] = [paving(world), decking(world), earth(world)];
+  const [stones, bare] = [slabs(world), earth(world)];
   const logs = world.props.filter((p) => p.kind === 'wood');
   return (x, z) => {
-    if (inside(stones, x, z)) return 'stone';
-    if (inside(boards, x, z)) return 'wood';
+    // Una pecora è più larga di una lastra: ai bordi ne calpesta comunque una.
+    if (stones.some((r) => inside(r, x, z, 0.1))) return 'stone';
     // Una catasta distrutta si sparge a terra, e ci si passa sopra.
     if (logs.some((p) => world.stage(p) === 2 && inside(p.box!, x, z))) return 'wood';
     return bare(x, z) > 0.5 ? 'mud' : 'grass';
   };
 }
 
-/** Lastre irregolari a file sfalsate, e assi larghe da stalla. */
+/** Lastre un po' storte e non tutte alla stessa altezza. */
 export function floorGeometries(world: World, R: () => number): THREE.BufferGeometry[] {
-  const out: THREE.BufferGeometry[] = [];
-  const stones = paving(world);
-  const rows = 4;
-  const deep = (stones.maxZ - stones.minZ) / rows;
-  for (let r = 0; r < rows; r++) {
-    const z = stones.minZ + (r + 0.5) * deep;
-    for (let x = stones.minX + R() * 0.12; x < stones.maxX - 0.25;) {
-      let len = 0.6 + R() * 0.55;
-      if (stones.maxX - x - len < 0.4) len = stones.maxX - x - R() * 0.12;
-      const top = TOP - R() * 0.008;
-      out.push(skin(SKIN.stone, tint(at(box(len - 0.06, 0.1, deep - 0.06 - R() * 0.03, 0.035), x + len / 2, top - 0.05, z, 0, (R() - 0.5) * 0.05), 0xa39b8e, 0.09, R() * 99)));
-      x += len;
-    }
-  }
-  const boards = decking(world);
-  const n = 11;
-  const wide = (boards.maxX - boards.minX) / n;
-  for (let i = 0; i < n; i++) {
-    const len = boards.maxZ - boards.minZ - R() * 0.16;
-    // Di traverso alla venatura del materiale, che corre lungo X: si gira tutta l'asse.
-    out.push(skin(SKIN.woodFlat, tint(at(box(wide - 0.03, 0.1, len, 0.02), boards.minX + (i + 0.5) * wide, TOP - R() * 0.008 - 0.05, (boards.minZ + boards.maxZ) / 2 + (R() - 0.5) * 0.08), 0x8a6a48, 0.1, R() * 99)));
-  }
-  return out;
+  return slabs(world).map((r) => {
+    const [w, d] = [r.maxX - r.minX - 0.06, r.maxZ - r.minZ - 0.06 - R() * 0.05];
+    const stone = at(box(w, 0.1, d, 0.035), (r.minX + r.maxX) / 2, TOP - R() * 0.01 - 0.05, (r.minZ + r.maxZ) / 2, 0, (R() - 0.5) * 0.09);
+    return skin(SKIN.stone, tint(stone, 0xa39b8e, 0.09, R() * 99));
+  });
 }
