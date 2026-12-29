@@ -17,7 +17,7 @@ import type { Taken } from './wolves';
 import { SUN, sunShadows } from './sunShadow';
 import { ball, crossGeometry, flatMat, softMat, gunGeometry, shadowGeometry, shearsGeometry } from './geometry';
 import {
-  EYE, LENS, earpieceGeometry, bareBodyGeometry, bareCapGeometry, bareNeckGeometry, eyeballGeometry, eyelidGeometry, feltMat, flowerGeometry, glassesGeometry, grassGeometry, grinGeometry, mouthGeometry, pupilGeometry,
+  EYE, LENS, earpieceGeometry, bareBodyGeometry, bareCapGeometry, bareNeckGeometry, bareLegGeometry, eyeballGeometry, eyelidGeometry, feltMat, flowerGeometry, glassesGeometry, grassGeometry, grinGeometry, mouthGeometry, pupilGeometry,
   sheepBodyGeometry, sheepCapGeometry, sheepHeadGeometry, sheepHeadShadowGeometry, sheepLegGeometry, sheepLegShadowGeometry, sheepNeckGeometry, smileGeometry, sootyGeometry, tongueGeometry, tuftGeometry,
 } from './sheepGeometry';
 
@@ -141,7 +141,7 @@ const RECOIL = { time: 0.34, lift: 0.75, rear: 0.2, back: 0.16 };
 const FLIGHT = 0.62;
 const FLIGHT_HEIGHT = 1.15;
 
-const LEGS: [number, number][] = [[0.2, 0.33], [-0.2, 0.33], [0.2, -0.36], [-0.2, -0.36]];
+export const LEGS: [number, number][] = [[0.2, 0.33], [-0.2, 0.33], [0.2, -0.36], [-0.2, -0.36]];
 
 /** X sugli occhi dei morti: nera sull'occhio bianco, bianca sugli occhiali neri dell'agente. */
 const CROSS_EYE = new THREE.Color(0x0d0b0b);
@@ -153,7 +153,7 @@ const SOOT = new THREE.Color(0x6a6560);
 
 /** Quanto si assottiglia la lana prima di lasciare la pelle, e il rosa che comincia a vedersi sotto. */
 const BLUSH = new THREE.Color(0xf6c4ba);
-const SLIM = { x: 0.7, y: 0.72, z: 0.86 };
+const SLIM = { x: 0.7, y: 0.8, z: 0.9 };
 /** Centro del corpo. */
 const CORE = { y: 0.84, z: -0.04 };
 /** Zampa alzata con le forbici (rad). */
@@ -232,6 +232,7 @@ export class SheepRenderer {
   private readonly bareBody: THREE.InstancedMesh;
   private readonly bareNeck: THREE.InstancedMesh;
   private readonly bareCap: THREE.InstancedMesh;
+  private readonly bareLegs: THREE.InstancedMesh;
   private readonly legs: THREE.InstancedMesh;
   private readonly legsFar: THREE.InstancedMesh;
   private readonly glasses: THREE.InstancedMesh;
@@ -353,7 +354,8 @@ export class SheepRenderer {
     this.bareBody = new THREE.InstancedMesh(once('bareBody', () => bareBodyGeometry()), nude, count);
     this.bareBody.name = 'bare';
     this.bareNeck = new THREE.InstancedMesh(once('bareNeck', () => bareNeckGeometry()), nude, count);
-    this.bareCap = new THREE.InstancedMesh(once('bareCap', () => bareCapGeometry()), nude, count);
+    this.bareCap = new THREE.InstancedMesh(once('bareCap', () => bareCapGeometry()), skin, count);
+    this.bareLegs = new THREE.InstancedMesh(once('bareLegs', () => bareLegGeometry()), nude, count * 4);
     this.legs = new THREE.InstancedMesh(once('legs', () => sheepLegGeometry()), skin, count * 4);
     this.legsFar = new THREE.InstancedMesh(once('legsFar', () => sheepLegGeometry(true)), skin, count * 4);
     const shiny = gloss(0, 0x5f8f78, 60);
@@ -418,7 +420,7 @@ export class SheepRenderer {
     this.drop.name = 'drop';
     this.drop.layers.set(ABOVE);
     this.meshes = [
-      this.body, this.bodyMid, this.bodyFar, this.bodySooty, this.capSooty, this.neck, this.neckFar, this.bareBody, this.bareNeck, this.bareCap, this.head, this.headFar, this.cap, this.capFar, this.tufts, this.flowers, this.eyes, this.pupils, this.lids, this.crosses, this.smile, this.mouth, this.grass, this.legs, this.legsFar, this.glasses, this.earpiece, this.grin, this.tongue, this.gun, this.shears,
+      this.body, this.bodyMid, this.bodyFar, this.bodySooty, this.capSooty, this.neck, this.neckFar, this.bareBody, this.bareNeck, this.bareCap, this.bareLegs, this.head, this.headFar, this.cap, this.capFar, this.tufts, this.flowers, this.eyes, this.pupils, this.lids, this.crosses, this.smile, this.mouth, this.grass, this.legs, this.legsFar, this.glasses, this.earpiece, this.grin, this.tongue, this.gun, this.shears,
       this.shadow, this.castBody, this.castHead, this.castNeck, this.castLegs, this.castGun, this.ring, this.crescent, this.spot, this.drop, this.markerEdges, this.markers,
     ];
     for (const m of [this.body, this.bodyMid, this.bodyFar, this.bodySooty, this.cap, this.capFar, this.capSooty]) this.enliven(m, 3);
@@ -801,7 +803,7 @@ export class SheepRenderer {
       const nz = headZ - NECK_Z;
       this.mPart.copy(this.mBody);
       this.q.setFromEuler(this.e.set(-Math.atan2(ny, nz), 0, 0, 'XYZ'));
-      const thin = 1 - 0.32 * slim;
+      const thin = nude ? 1 : 1 - 0.32 * slim;
       this.mTmp.compose(this.v.set(0, NECK_Y, NECK_Z), this.q, this.s.set(thin, thin, Math.hypot(ny, nz)));
       this.mPart.multiply(this.mTmp);
       if (!hidden) this.put(nude ? this.bareNeck : far ? this.neckFar : this.neck, this.mPart, nude ? WHITE : coat);
@@ -833,7 +835,9 @@ export class SheepRenderer {
           this.mTmp.makeRotationFromEuler(this.e.set(swing, 0, 0.38 * stiff * Math.sign(lx), 'ZXY'));
           this.mPart.multiply(this.mTmp);
         }
-        if (!hidden) this.put(far ? this.legsFar : this.legs, this.mPart);
+        // Appena la lana si assottiglia serve la zampa con la coscia: l'altra resterebbe staccata dal corpo.
+        if (slim > 0.15 && !hidden) this.put(this.bareLegs, this.mPart, sh.scorched ? SOOT : WHITE);
+        else if (!hidden) this.put(far ? this.legsFar : this.legs, this.mPart);
         if (cast) this.put(this.castLegs, this.mPart);
       }
 
