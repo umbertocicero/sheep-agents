@@ -3,6 +3,9 @@ import type { CameraRig } from '../render/cameraRig';
 import type { SheepView } from '../render/sheepRenderer';
 import { clamp, lerp } from '../sim/math';
 
+/** Fin dove la vista segue chi viene trascinato via dai lupi (m oltre il recinto). */
+const CHASE = 5;
+
 /**
  * Chi è stato eliminato (o è arrivato tardi) guarda la partita. Prima resta
  * sul proprio corpo, poi la telecamera si alza e segue il gregge; con il
@@ -19,6 +22,8 @@ export class Spectator {
   /** Segue il gregge da sola finché non si tocca il joystick. */
   private auto = true;
   private spin = true;
+  /** Quanto oltre il recinto può ancora stare (m). */
+  private outside = 0;
   private where: (() => { x: number; z: number }) | null = null;
 
   constructor(private readonly cfg: Config, private readonly rig: CameraRig) {
@@ -61,8 +66,11 @@ export class Spectator {
       this.hold -= dt;
       const at = this.where?.();
       if (at) {
-        this.x = at.x;
-        this.z = at.z;
+        // Dietro ai lupi non si va fino in fondo: spariscono nell'erba alta.
+        const { halfWidth: w, halfDepth: d } = this.cfg.world;
+        this.x = clamp(at.x, -w - CHASE, w + CHASE);
+        this.z = clamp(at.z, -d - CHASE, d + CHASE);
+        this.outside = Math.max(0, Math.abs(this.x) - w, Math.abs(this.z) - d);
       }
       // Un mezzo giro lento, per vedersi a zampe all'aria anche di fianco.
       if (this.spin) rig.yaw += dt * 0.4;
@@ -96,7 +104,11 @@ export class Spectator {
         this.z = lerp(this.z, cz / n, k);
       }
     }
-    this.x = clamp(this.x, -this.cfg.world.halfWidth, this.cfg.world.halfWidth);
-    this.z = clamp(this.z, -this.cfg.world.halfDepth, this.cfg.world.halfDepth);
+    // Chi l'hanno preso i lupi comincia da fuori: rientra con calma, senza uno stacco.
+    const { halfWidth, halfDepth } = this.cfg.world;
+    const back = Math.max(0, this.outside - dt * 9);
+    this.outside = back;
+    this.x = clamp(this.x, -halfWidth - back, halfWidth + back);
+    this.z = clamp(this.z, -halfDepth - back, halfDepth + back);
   }
 }

@@ -185,8 +185,9 @@ export class Match {
     const fz = Math.cos(rig.yaw);
     const rx = -fz;
     const rz = fx;
-    const edges = firstSub ? this.input.consumeEdges() : { bleat: false, fire: false, jump: false, dance: false, grab: false };
+    const edges = firstSub ? this.input.consumeEdges() : { bleat: false, fire: false, jump: false, dance: false, grab: false, struggle: false };
     const carrying = p.carrying >= 0;
+    if (edges.struggle) this.wiggle();
     // Con la pecora in braccio anche SPARA la lancia; in braccio a un altro non si estrae niente.
     const grab = edges.grab || (carrying && edges.fire);
     if (carrying || p.toss > 0) {
@@ -214,6 +215,7 @@ export class Match {
       jump: edges.jump,
       dance: edges.dance,
       grab,
+      struggle: edges.struggle,
       aim: aiming,
       fire,
       lookYaw: this.gazeYaw,
@@ -222,6 +224,11 @@ export class Match {
       aimSlope: this.aimProbe.slope,
       aimFrom: this.aimProbe.from,
     };
+  }
+
+  /** Ogni tocco per divincolarsi scuote un po' la vista: si sente che serve. */
+  private wiggle(): void {
+    this.renderer.rig.addShake(0.05);
   }
 
   /** Dove guarda davvero la pecora di chi gioca: lì attorno prende le altre. */
@@ -235,7 +242,7 @@ export class Match {
     sheep.target = null;
     if (!this.playing || this.finished || p.toss > 0) return null;
     if (p.carrying >= 0) {
-      sheep.target = landingSpot(this.sim.sheep[p.carrying], rig.yaw, throwPitch(rig.pitch, this.cfg), this.sim.world, this.cfg);
+      sheep.target = landingSpot(this.sim.sheep[p.carrying], rig.yaw, throwPitch(rig.pitch, this.cfg), this.sim.world, this.cfg, this.sim.sheep[p.carrying].heldFor);
       return 'held';
     }
     if (this.input.aiming || p.agent!.aimT > 0 || p.jump > 0 || this.sim.time < p.agent!.grabReadyAt) return null;
@@ -245,6 +252,7 @@ export class Match {
 
   /** Si torna al menu: niente strisce del finale rimaste sullo schermo. */
   stop(): void {
+    this.input.held = false;
     this.finale.close();
   }
 
@@ -323,6 +331,7 @@ export class Match {
     const still = this.paused || this.finished;
     const alpha = still ? 1 : clamp(this.acc / this.sim.dt, 0, 1);
     this.grabState = this.carryState();
+    this.input.held = this.playing && !this.finished && p.heldBy >= 0;
     const aimingVisual = !!p.agent && p.agent.aimT > 0 && p.alive;
     if (this.spectator.active) this.renderer.renderWatch(this.sim, alpha, dt, this.wall, this.spectator, still);
     else this.renderer.render(this.sim, alpha, dt, p.id, aimingVisual, this.wall, still);
@@ -388,9 +397,10 @@ export class Match {
           break;
         case 'grab':
         case 'throw':
+        case 'wolves':
         case 'thud': {
-          const msg = playCarry(this.sfx, this.renderer, e, p.id);
-          if (msg) this.toast(msg, 2);
+          const msg = playCarry(this.sfx, this.renderer, e, p.id, this.sim.time);
+          if (msg) this.toast(msg, 2.4);
           break;
         }
         case 'draw': {
@@ -420,7 +430,7 @@ export class Match {
           break;
         case 'eliminated':
           playDown(this.sfx, this.renderer, e);
-          if (e.id === p.id) this.playerDied();
+          if (e.id === p.id) this.playerDied(!!e.wolves);
           else if (e.wasAgent) this.toast(agentDownText(e.by === p.id), 2.2);
           else if (e.by === p.id) this.toast(innocentText(), 2.2);
           break;
@@ -437,7 +447,7 @@ export class Match {
   }
 
   /** La partita continua: da qui in poi si guarda. */
-  private playerDied(): void {
+  private playerDied(wolves: boolean): void {
     const p = this.sim.player!;
     this.coach.finish();
     this.lastOpinion = this.coach.botOpinions(this.bots);
@@ -445,7 +455,7 @@ export class Match {
     this.input.watch(true);
     this.spectator.begin(p, () => this.renderer.sheep.position(p.id));
     this.markAgents();
-    this.toast(tr("You're out!", 'Sei stato eliminato!'), 3);
+    this.toast(wolves ? tr('The wolves got you!', 'Ti hanno preso i lupi!') : tr("You're out!", 'Sei stato eliminato!'), 3);
   }
 
   get watchingFreely(): boolean {
@@ -480,7 +490,7 @@ export class Match {
       left: Math.max(0, this.mode.duration - sim.time),
       storm: this.storming,
       aiming: a.aimT > 0,
-      ready: a.aimT >= this.cfg.agent.drawTime - 1e-6, alive: this.playing, dancing: p.dance > 0, grab: this.grabState, caught: this.playing && p.toss > 0, tell: this.tell,
+      ready: a.aimT >= this.cfg.agent.drawTime - 1e-6, alive: this.playing, dancing: p.dance > 0, grab: this.grabState, caught: this.playing && p.toss > 0, freed: this.playing && !this.finished && p.heldBy >= 0 ? p.freed : null, tell: this.tell,
       onTarget: this.aimProbe.hitId !== null, queued: this.trigger.queued,
       watching: !this.playing, marked: !this.playing,
     }, force);
@@ -526,6 +536,7 @@ export class Match {
       seed: this.seed, difficulty: this.difficulty, tape: this.taping.tape,
     };
     this.input.aimToggle = false;
+    this.input.held = false;
     this.input.watch(true);
     if (this.skipping) this.hud.toast.classList.remove('on');
     const end = (): void => this.onEnd?.(summary);

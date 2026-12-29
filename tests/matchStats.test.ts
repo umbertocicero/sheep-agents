@@ -28,13 +28,13 @@ describe('statistiche di partita', () => {
   it('contano ciò che è successo', () => {
     const agents = new Set(sim.sheep.filter((s) => s.agent).map((s) => s.id));
     const count = (t: SimEvent['type']) => events.filter((e) => e.type === t).length;
-    const sum = (k: 'shots' | 'draws' | 'jumps' | 'kills' | 'innocent' | 'bleats') => stats.agents.reduce((n, a) => n + a[k], 0);
+    const sum = (k: 'shots' | 'draws' | 'jumps' | 'kills' | 'innocent' | 'fed' | 'bleats') => stats.agents.reduce((n, a) => n + a[k], 0);
     expect(sum('shots')).toBe(count('shot'));
     expect(sum('draws')).toBe(count('draw'));
     expect(sum('jumps')).toBe(count('jump'));
     expect(sum('bleats')).toBe(events.filter((e) => e.type === 'bleat' && agents.has(e.id)).length);
     expect(sum('kills')).toBe(events.filter((e) => e.type === 'eliminated' && e.wasAgent).length);
-    expect(sum('innocent') + stats.boltKills).toBe(events.filter((e) => e.type === 'eliminated' && !e.wasAgent).length);
+    expect(sum('innocent') + sum('fed') + stats.boltKills).toBe(events.filter((e) => e.type === 'eliminated' && !e.wasAgent).length);
     expect(stats.agents.filter((a) => a.won)).toHaveLength(1);
     expect(stats.agents.filter((a) => a.diedAt === null)).toHaveLength(1);
     expect(stats.outcome).toBe('last-standing');

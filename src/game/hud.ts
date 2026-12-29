@@ -33,6 +33,8 @@ export interface Hud {
   bleat: HTMLElement;
   /** PRENDI, che con una pecora in braccio diventa LANCIA. */
   grab: HTMLElement;
+  /** Preso in braccio: invito a toccare in fretta, con la barra che si riempie. */
+  struggle: HTMLElement;
   /** I pulsanti dell'agente e, al loro posto, i comandi di chi guarda. */
   buttons: HTMLElement;
   spectator: HTMLElement;
@@ -53,6 +55,8 @@ export interface HudState {
   grab: 'near' | 'held' | null;
   /** È in braccio a un altro, in volo o per terra: non comanda niente. */
   caught: boolean;
+  /** In braccio a un altro: quanto manca a divincolarsi, 0..1. */
+  freed: number | null;
   /** Cosa lo sta rendendo sospetto, se c'è. */
   tell: TellName | null;
   /** Il colpo prenderà la pecora sotto il mirino. */
@@ -93,6 +97,8 @@ export function paintHud(hud: Hud, input: Input, s: HudState, force = false): vo
   hud.crosshair.classList.toggle('target', s.ready && s.onTarget);
   hud.fire.classList.toggle('ready', s.ready);
   hud.fire.classList.toggle('queued', s.queued);
+  hud.struggle.classList.toggle('on', s.freed !== null);
+  if (s.freed !== null) hud.struggle.style.setProperty('--freed', String(s.freed));
   const busy = s.caught || s.grab === 'held';
   hud.fire.classList.toggle('disabled', busy || (!s.aiming && !device.pc));
   hud.aim.classList.toggle('disabled', busy);
@@ -151,6 +157,11 @@ export function playShot(sfx: Sfx, renderer: GameRenderer, hints: DirectionHints
 
 /** Una pecora è a terra: se è stato uno sparo, vola via con un ciuffo di lana. */
 export function playDown(sfx: Sfx, renderer: GameRenderer, e: Extract<SimEvent, { type: 'eliminated' }>): void {
+  if (e.wolves) {
+    sfx.snarl(e.x, e.z);
+    renderer.fx.woolPuff(e.x, e.z, 26, 0.9, 1.2);
+    return;
+  }
   if (e.by >= 0) renderer.fling(e.id, e.by, e.x, e.z);
   renderer.fx.woolPuff(e.x, e.z, 26, 0.9, 1.2);
   sfx.poof(e.x, e.z);
@@ -208,16 +219,25 @@ export function playDamage(sfx: Sfx, renderer: GameRenderer, world: World, e: Ex
 
 /** Presa, lancio e tonfo. Restituisce l'avviso da mostrare a chi gioca, se riguarda lui. */
 export function playCarry(
-  sfx: Sfx, renderer: GameRenderer, e: Extract<SimEvent, { type: 'grab' | 'throw' | 'thud' }>, selfId: number | null,
+  sfx: Sfx, renderer: GameRenderer, e: Extract<SimEvent, { type: 'grab' | 'throw' | 'thud' | 'wolves' }>, selfId: number | null, time: number,
 ): string | null {
   switch (e.type) {
     case 'grab':
       sfx.heave(e.x, e.z);
       renderer.fx.woolPuff(e.x, e.z, 5, 0.6, 0.5);
-      return e.id === selfId ? tr("You've been grabbed!", 'Ti hanno preso!') : null;
+      if (e.id === selfId) return tr("You've been grabbed!", 'Ti hanno preso!');
+      return e.by === selfId ? tr('Over the fence, the wolves will take it', 'Oltre il recinto la prendono i lupi') : null;
     case 'throw':
       if (!e.dropped) sfx.toss(e.x, e.z);
-      return null;
+      if (!e.escaped) return null;
+      sfx.heave(e.x, e.z);
+      renderer.fx.woolPuff(e.x, e.z, 8, 0.9, 0.7);
+      if (e.id === selfId) return tr('You broke free!', 'Ti sei liberato!');
+      return e.by === selfId ? tr('It wriggled free!', 'Si è divincolata!') : null;
+    case 'wolves':
+      renderer.wolves.hunt(e.id, e.x, e.z, time, e.bite);
+      sfx.howl(e.x, e.z);
+      return e.id === selfId ? tr('Wolves!', 'I lupi!') : null;
     case 'thud':
       sfx.land(e.x, e.z, true);
       renderer.crashLanding(e.x, e.z);

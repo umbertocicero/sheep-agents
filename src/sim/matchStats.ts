@@ -78,6 +78,8 @@ export interface AgentStats {
   dances: number;
   /** Pecore lanciate. */
   throws: number;
+  /** Pecore vere date ai lupi: gli agenti contano tra gli eliminati. */
+  fed: number;
   bleats: number;
   /** Secondi di corsa e a brucare. */
   runTime: number;
@@ -129,7 +131,7 @@ export class MatchRecorder {
         sheep, agent: sheep.agent!,
         stats: {
           kind: sheep.role === 'bot' ? 'bot' : 'human', profile: profileOf(id), won: false, start: spot(sheep), diedAt: null, died: null, killedBy: null, left: false,
-          kills: 0, innocent: 0, shots: 0, firstShotAt: null, draws: 0, jumps: 0, dances: 0, throws: 0, bleats: 0, runTime: 0, grazeTime: 0,
+          kills: 0, innocent: 0, shots: 0, firstShotAt: null, draws: 0, jumps: 0, dances: 0, throws: 0, fed: 0, bleats: 0, runTime: 0, grazeTime: 0,
         },
       };
       this.byId.set(id, row);
@@ -228,7 +230,7 @@ export class MatchRecorder {
       panics: { ...this.panics }, boltKills: this.boltKills, volcano: this.volcano, propHits: this.propHits,
       agents: this.rows.map(({ sheep, agent, stats }) => ({
         ...stats, won: sim.result?.winnerId === sheep.id, left: stats.left || !sheep.agent, diedAt: at(stats.diedAt), firstShotAt: at(stats.firstShotAt),
-        kills: agent.kills, innocent: agent.innocentHits, shots: agent.shotsFired,
+        kills: agent.kills, innocent: agent.innocentHits, fed: agent.fed, shots: agent.shotsFired,
         runTime: round(stats.runTime), grazeTime: round(stats.grazeTime),
       })),
     };
@@ -301,7 +303,7 @@ export function parseMatchStats(raw: unknown): MatchStats | null {
           kills: int(a.kills), innocent: int(a.innocent), shots: int(a.shots), firstShotAt: maybe(a.firstShotAt, time),
           ...(a.suspectedReal !== undefined && { suspectedReal: int(a.suspectedReal) }),
           ...(a.suspectedAgents !== undefined && { suspectedAgents: int(a.suspectedAgents) }), draws: int(a.draws), jumps: int(a.jumps),
-          dances: int(a.dances), throws: int(a.throws ?? 0), bleats: int(a.bleats), runTime: time(a.runTime), grazeTime: time(a.grazeTime),
+          dances: int(a.dances), throws: int(a.throws ?? 0), fed: int(a.fed ?? 0), bleats: int(a.bleats), runTime: time(a.runTime), grazeTime: time(a.grazeTime),
         };
       }),
     };

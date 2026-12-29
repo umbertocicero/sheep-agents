@@ -32,6 +32,9 @@ export class Input {
   private jumpEdge = false;
   private danceEdge = false;
   private grabEdge = false;
+  /** Tocchi per divincolarsi non ancora letti. */
+  private taps = 0;
+  private wriggling = false;
   private lookDX = 0;
   private lookDY = 0;
   private zoomD = 0;
@@ -76,6 +79,14 @@ export class Input {
     private readonly joyKnob: HTMLElement,
     private readonly canvas: HTMLCanvasElement,
   ) {
+    // In braccio a un altro ogni tocco conta, anche sopra un pulsante. Prima di tutti: i pulsanti fermano l'evento.
+    window.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'mouse') this.wriggle();
+    }, true);
+    window.addEventListener('mousedown', () => {
+      // Sul telefono arriva anche dopo ogni tocco: conterebbe doppio.
+      if (device.pc) this.wriggle();
+    }, true);
     layer.addEventListener('pointerdown', (e) => this.down(e));
     window.addEventListener('pointermove', (e) => this.move(e), { passive: false });
     window.addEventListener('pointerup', (e) => this.up(e));
@@ -253,7 +264,22 @@ export class Input {
     return this.runToggle || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
   }
 
+  /** Preso in braccio: finché dura i pulsanti non fanno altro che divincolarsi. */
+  set held(on: boolean) {
+    if (on === this.wriggling) return;
+    this.wriggling = on;
+    this.taps = 0;
+    if (!on) return;
+    this.runToggle = false;
+    this.grazeToggle = false;
+  }
+
+  private wriggle(): void {
+    if (this.enabled && this.wriggling) this.taps = Math.min(4, this.taps + 1);
+  }
+
   press(action: ButtonAction): void {
+    if (this.wriggling) return;
     switch (action) {
       case 'run':
         // In mira non si corre: CORRI abbassa la pistola e parte, anche se era già acceso.
@@ -403,6 +429,7 @@ export class Input {
         return;
       }
       if (!this.keys.has(k)) {
+        this.wriggle();
         if (k === 'KeyE') this.press('bleat');
         if (k === 'KeyQ' || k === 'KeyC') this.press('graze');
         if (k === 'Space') this.press('jump');
@@ -461,8 +488,9 @@ export class Input {
     this.quickAim = false;
   }
 
-  consumeEdges(): { bleat: boolean; fire: boolean; jump: boolean; dance: boolean; grab: boolean } {
-    const r = { bleat: this.bleatEdge, fire: this.fireEdge, jump: this.jumpEdge, dance: this.danceEdge, grab: this.grabEdge };
+  consumeEdges(): { bleat: boolean; fire: boolean; jump: boolean; dance: boolean; grab: boolean; struggle: boolean } {
+    const r = { bleat: this.bleatEdge, fire: this.fireEdge, jump: this.jumpEdge, dance: this.danceEdge, grab: this.grabEdge, struggle: this.taps > 0 };
+    if (this.taps > 0) this.taps--;
     this.grabEdge = false;
     this.danceEdge = false;
     this.jumpEdge = false;

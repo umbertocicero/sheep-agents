@@ -2,7 +2,7 @@ import * as Math from '../sim/exactMath';
 import type { BotDifficulty, BotProfile, Config, ProfileName } from '../config';
 import { CalmBrain, keepsFleeing, newPanicMemory, panicDesire, panicSettled, type PanicMemory } from '../sim/behavior';
 import { LateWatch, alarmHeading, followHeading, witnesses } from '../sim/contagion';
-import { grabTarget, isAloft } from '../sim/carry';
+import { grabTarget, heldAt, isAloft, landingSpot } from '../sim/carry';
 import { clamp, wrapAngle, yawOf, type Vec2 } from '../sim/math';
 import { PanicTrack } from '../sim/panicTrack';
 import { Rng, deriveSeed } from '../sim/rng';
@@ -144,6 +144,8 @@ export class BotBrain {
   private glance = { id: -1, until: 0, from: 0, to: 0 };
   /** Quando lancia la pecora che porta in braccio. */
   private throwAt = 0;
+  /** Ha deciso di darla ai lupi: verso quale recinto va, e da quando la porta. */
+  private feast: { yaw: number; from: number } | null = null;
   /** Finale: punto del pascolo che sta andando a controllare, e fino a quando. */
   private patrol = { x: 0, z: 0, until: 0 };
 
@@ -195,6 +197,7 @@ export class BotBrain {
 
     if (self.toss > 0) {
       this.struggle(view);
+      cmd.struggle = this.rng.chance(this.d.struggle * dt);
       return cmd;
     }
     if (self.carrying >= 0) {
@@ -207,7 +210,7 @@ export class BotBrain {
     if (this.aimTarget !== null) {
       const t = visibleAlive.find((v) => v.id === this.aimTarget);
       // In braccio a un'altra non è più un bersaglio: il colpo prenderebbe chi la porta.
-      if (!t || isAloft(t.toss)) {
+      if (!t || this.outOfReach(t)) {
         this.aimTarget = null;
         this.cooldownUntil = now + 1.5;
       } else if (now >= this.engageAt) {
@@ -363,7 +366,13 @@ export class BotBrain {
   /** Porta un sospettato lontano dal gregge e lo lancia ancora più in là, dove si vede bene cosa fa. */
   private carry(cmd: Command, self: PublicSheep, vs: PublicSheep[], now: number): void {
     const c = this.cfg.carry;
-    if (this.throwAt === 0) this.throwAt = now + this.rng.range(c.botHoldMin, c.botHoldMax);
+    if (this.throwAt === 0) {
+      this.throwAt = now + this.rng.range(c.botHoldMin, c.botHoldMax);
+      const sure = this.suspicionOf(self.carrying) >= this.d.threshold * this.cfg.wolves.botSuspect;
+      const yaw = sure ? this.nearFence(self) : null;
+      this.feast = yaw === null ? null : { yaw, from: now };
+    }
+    if (this.feast && this.toTheWolves(cmd, self, this.feast, now)) return;
     const mid = this.centroid(self, vs.filter((v) => v.id !== self.carrying), 15);
     const away = mid ? yawOf(self.x - mid.x, self.z - mid.z) : self.yaw;
     // Contro il recinto non c'è un «lontano»: lancia verso il centro.
@@ -382,12 +391,57 @@ export class BotBrain {
     this.hideUntil = now + this.profile.hide;
   }
 
+  /** Verso quale lato il recinto è abbastanza vicino da portarci una pecora, o null. */
+  private nearFence(self: Vec2): number | null {
+    const w = this.cfg.wolves;
+    let best: number | null = null;
+    let least = w.reach + w.botWalk;
+    for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+      const [dx, dz] = [Math.sin(yaw), Math.cos(yaw)];
+      const gap = this.world.edge(self.x, self.z, dx, dz);
+      const near = Math.max(0, gap - 2);
+      if (gap >= least || !landingSpot({ x: self.x + dx * near, z: self.z + dz * near }, yaw, 0, this.world, this.cfg, Infinity).out) continue;
+      least = gap;
+      best = yaw;
+    }
+    return best;
+  }
+
+  /** Porta la pecora al recinto e la lancia di là appena può. Falso se ci mette troppo: allora la lancia e basta. */
+  private toTheWolves(cmd: Command, self: PublicSheep, plan: { yaw: number; from: number }, now: number): boolean {
+    const held = now - plan.from - this.cfg.carry.liftTime - 0.2;
+    if (held > this.cfg.wolves.botHold) {
+      this.feast = null;
+      return false;
+    }
+    const w = this.cfg.flock.walkSpeed;
+    const [dx, dz] = [Math.sin(plan.yaw), Math.cos(plan.yaw)];
+    const gap = Math.max(0.5, this.world.edge(self.x, self.z, dx, dz));
+    const [vx, vz] = this.world.avoid(self.x, self.z, dx * w, dz * w, self.x + dx * gap, self.z + dz * gap);
+    this.applyVelocity(cmd, vx, vz);
+    cmd.lookYaw = plan.yaw;
+    cmd.lookPitch = 0;
+    if (!landingSpot(heldAt(self, this.cfg), plan.yaw, 0, this.world, this.cfg, held).out) return true;
+    cmd.grab = true;
+    this.throwAt = 0;
+    this.feast = null;
+    this.hideUntil = now + this.profile.hide;
+    return true;
+  }
+
+  /** In braccio o in volo il colpo prenderebbe altro; oltre il recinto ci pensano i lupi. */
+  private outOfReach(v: PublicSheep): boolean {
+    return isAloft(v.toss) || this.world.beyond(v.x, v.z) > 0.3;
+  }
+
   /** Ha un sospettato a un passo: chi ne ha il carattere ogni tanto lo prende in braccio. */
   private considerGrab(cmd: Command, self: PublicSheep, vs: PublicSheep[], now: number, dt: number): boolean {
     if (!this.profile.grab || now < this.cooldownUntil || self.aimProgress > 0 || self.grazing) return false;
     const id = grabTarget(self, self.yaw + self.headYaw, vs, this.cfg);
     if (id === null || this.suspicionOf(id) < this.d.threshold * this.cfg.carry.botSuspect) return false;
-    if (!this.rng.chance(this.profile.grab * dt)) return false;
+    // Vicino al recinto è un'occasione: di là ci sono i lupi.
+    const eager = this.nearFence(self) === null ? 1 : this.cfg.wolves.botEager;
+    if (!this.rng.chance(this.profile.grab * eager * dt)) return false;
     cmd.grab = true;
     this.throwAt = 0;
     return true;
@@ -1098,7 +1152,7 @@ export class BotBrain {
     let bestCertain = false;
     for (const v of vs) {
       const rec = this.sus.get(v.id);
-      if (!rec || isAloft(v.toss)) continue;
+      if (!rec || this.outOfReach(v)) continue;
       const dist = Math.hypot(v.x - self.x, v.z - self.z);
       const certain = now - rec.certainAt < 1.5;
       const range = certain ? this.d.fireRange * 1.25 : this.d.fireRange;
