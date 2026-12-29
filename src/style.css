@@ -2156,6 +2156,16 @@ input[type='range']::-moz-range-thumb {
   animation-delay: -0.3s;
 }
 
+#boot.stuck span {
+  display: none;
+}
+
+#boot small {
+  max-width: 80vw;
+  font: 500 14px / 1.35 'Figtree', system-ui, sans-serif;
+  text-align: center;
+}
+
 @keyframes boot {
   to {
     transform: translateY(-14px);
