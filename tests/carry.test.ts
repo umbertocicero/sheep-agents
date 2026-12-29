@@ -57,6 +57,7 @@ describe('prendi e lancia', () => {
     f.step({ grab: true });
     // Un doppio tocco non la butta via.
     f.step({ grab: true });
+    f.wool.freeAfter = Infinity;
     f.run(120);
     expect(f.wool.toss).toBe(HELD);
     const x = f.me.x;
@@ -216,6 +217,7 @@ describe('prendi e lancia', () => {
     const f = field();
     f.near(f.wool);
     f.step({ grab: true });
+    f.wool.freeAfter = Infinity;
     const b: Body = { x: f.me.x, z: f.me.z, vx: f.me.vx, vz: f.me.vz, yaw: f.me.yaw, ...newJump() };
     for (let i = 0; i < 300; i++) {
       const c = { moveX: Math.sin(i / 25), moveZ: Math.cos(i / 40), run: i % 90 < 40, jump: i % 25 === 0, lookYaw: i / 50 };
@@ -272,5 +274,114 @@ describe('prendi e lancia', () => {
     for (let i = 0; i < 30 * 4 && f.bot.carrying >= 0; i++) f.step({}, brain.think(f.sim.botView(f.bot.id), f.sim.dt));
     expect(f.bot.carrying).toBe(-1);
     expect(f.events.some((e) => e.type === 'throw' && !e.dropped)).toBe(true);
+  });
+});
+
+describe('i lupi oltre il recinto', () => {
+  /** Chi gioca a `gap` metri dal recinto, girato verso di lui, con qualcuno in braccio. */
+  function edge(who: 'bot' | 'wool', gap = 2) {
+    const f = field();
+    const x = f.sim.world.halfW - gap;
+    f.at(f.me, x, 0);
+    f.at(f[who], x + 1.2, 0);
+    f.step({ grab: true });
+    f[who].freeAfter = Infinity;
+    return { ...f, prey: f[who] };
+  }
+  const up: Partial<Command> = { lookPitch: 0 };
+
+  it('un agente lanciato di là muore, e l’eliminazione è di chi l’ha lanciato', () => {
+    const f = edge('bot');
+    expect(f.me.carrying).toBe(f.bot.id);
+    f.run(2.6, up);
+    f.step({ ...up, grab: true });
+    f.run(1.5, {}, { moveX: -1, run: true, aim: true, fire: true });
+    expect(f.sim.world.beyond(f.bot.x, f.bot.z)).toBeGreaterThan(1);
+    // Di là non può fare più niente, e per un attimo è ancora viva.
+    expect(f.bot.alive).toBe(true);
+    expect(f.bot.agent!.aimT).toBe(0);
+    f.run(2);
+    expect(f.bot.alive).toBe(false);
+    expect(f.me.agent!.victims).toEqual([f.bot.id]);
+    expect(f.events.find((e) => e.type === 'eliminated')).toMatchObject({ id: f.bot.id, by: f.me.id, wolves: true });
+  });
+
+  it('prendono anche le pecore vere, senza smascherare chi l’ha lanciata', () => {
+    const f = edge('wool');
+    f.run(2.6, up);
+    f.step({ ...up, grab: true });
+    f.run(4);
+    expect(f.wool.alive).toBe(false);
+    expect(f.me.agent).toMatchObject({ fed: 1, kills: 0, innocentHits: 0 });
+    expect(f.me.agent!.revealedUntil).toBeLessThan(f.sim.time);
+  });
+
+  it('appena presa, o lontano dal recinto, il lancio resta dentro', () => {
+    for (const [gap, wait] of [[2, 1], [9, 4]]) {
+      const f = edge('wool', gap);
+      f.run(wait, up);
+      f.step({ ...up, grab: true });
+      f.run(4);
+      expect(f.wool.alive).toBe(true);
+      expect(f.sim.world.beyond(f.wool.x, f.wool.z)).toBeLessThanOrEqual(0);
+    }
+  });
+
+  it('chi è in braccio si libera a forza di tocchi, non tenendo premuto', () => {
+    const f = edge('bot');
+    const { escapeTaps } = f.cfg.carry;
+    f.run(8, {}, { struggle: false });
+    expect(f.me.carrying).toBe(f.bot.id);
+    let taps = 0;
+    for (; f.me.carrying >= 0 && taps < 60; taps++) {
+      f.step({}, { struggle: true });
+      f.run(0.13);
+    }
+    expect(taps).toBeGreaterThanOrEqual(escapeTaps);
+    expect(taps).toBeLessThan(escapeTaps * 1.4);
+    expect(f.events.some((e) => e.type === 'throw' && e.escaped)).toBe(true);
+    // Toccare più in fretta di quanto si possa non aiuta.
+    const g = edge('bot');
+    g.run(0.8, {}, { struggle: true });
+    expect(g.me.carrying).toBe(g.bot.id);
+  });
+
+  it('si liberano anche le pecore vere, dopo un tempo simile: liberarsi non dice chi è un agente', () => {
+    const f = edge('wool');
+    f.wool.freeAfter = 5;
+    f.run(4.5);
+    expect(f.me.carrying).toBe(f.wool.id);
+    f.run(1.5);
+    expect(f.me.carrying).toBe(-1);
+    expect(f.wool.alive).toBe(true);
+  });
+
+  it('un bot sicuro del suo sospettato lo porta dai lupi; uno poco convinto no', () => {
+    for (const [doubt, fate] of [[200, true], [0, false]] as const) {
+      const f = field();
+      const x = f.sim.world.halfW - 5;
+      f.at(f.bot, x, 0);
+      f.at(f.wool, x + 1.2, 0);
+      const brain = new BotBrain(f.bot.id, f.cfg.bots.difficulty.medium, new Rng(3), f.cfg, f.sim.world);
+      const think = (): Command => brain.think(f.sim.botView(f.bot.id), f.sim.dt);
+      think();
+      const memory = brain as unknown as { suspicionOf: (id: number) => number };
+      memory.suspicionOf = () => doubt;
+      f.step({}, { grab: true });
+      f.wool.freeAfter = Infinity;
+      for (let i = 0; i < 30 * 16; i++) f.step({}, think());
+      expect(!f.wool.alive, `sospetto ${doubt}`).toBe(fate);
+    }
+  });
+
+  it('chi è fuori resta fuori e la cadenza del gioco non cambia: due partite uguali danno lo stesso risultato', () => {
+    const play = () => {
+      const f = edge('wool');
+      f.run(2.6, up);
+      f.step({ ...up, grab: true });
+      f.run(4);
+      return [f.wool.x, f.wool.z, f.wool.deathTime];
+    };
+    expect(play()).toEqual(play());
   });
 });

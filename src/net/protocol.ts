@@ -47,7 +47,7 @@ export const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 export const CODE_LENGTH = 5;
 export const CODE_RE = new RegExp(`^[${CODE_ALPHABET}]{${CODE_LENGTH}}$`);
 
-export const FLAG = { run: 1, graze: 2, aim: 4, bleat: 8, fire: 16, jump: 32, dance: 64, grab: 128 } as const;
+export const FLAG = { run: 1, graze: 2, aim: 4, bleat: 8, fire: 16, jump: 32, dance: 64, grab: 128, struggle: 256 } as const;
 
 export interface NetCommand {
   t: 'cmd';
@@ -154,7 +154,7 @@ const STRIDE = 14;
 /** In coda, dopo le pecore: il cane. */
 const DOG_BYTES = 8;
 /** Cambia con il formato: una pagina vecchia rifiuta le istantanee nuove. */
-const VERSION = 5;
+const VERSION = 6;
 const DEADLINES: readonly Deadline[] = ['lightning', 'volcano'];
 
 export interface SnapSheep {
@@ -196,6 +196,8 @@ export interface Snapshot {
   time: number;
   /** Tick locale del client a cui corrisponde questo stato. */
   ack: number;
+  /** In braccio a un altro: quanto manca a divincolarsi, 0..1. Lo sa solo chi è preso. */
+  freed: number;
   agentsAlive: number;
   /** Solo a tempo scaduto: prima nessuno sa cosa toccherà. */
   deadline: Deadline | null;
@@ -240,10 +242,11 @@ export function encodeSnapshot(
 }
 
 /** Aggiunge i dati personali su una copia. */
-export function personalize(base: ArrayBuffer, ack: number): ArrayBuffer {
+export function personalize(base: ArrayBuffer, ack: number, freed = 0): ArrayBuffer {
   const buf = base.slice(0);
   const v = new DataView(buf);
   v.setInt32(8, ack, true);
+  v.setUint8(12, Math.round(freed * 255));
   return buf;
 }
 
@@ -271,5 +274,5 @@ export function decodeSnapshot(buf: ArrayBuffer): Snapshot | null {
     x: v.getInt16(o, true) / 100, z: v.getInt16(o + 2, true) / 100, yaw: v.getInt16(o + 4, true) / 10000, alive: !!(f & 1), barking: !!(f & 2),
     barks: f & 4 ? 1 : BARK_BEATS.length,
   };
-  return { agentsAlive: v.getUint8(1), deadline: DEADLINES[v.getUint8(2) - 1] ?? null, time: v.getFloat32(4, true), ack: v.getInt32(8, true), sheep, dog };
+  return { agentsAlive: v.getUint8(1), deadline: DEADLINES[v.getUint8(2) - 1] ?? null, time: v.getFloat32(4, true), ack: v.getInt32(8, true), freed: v.getUint8(12) / 255, sheep, dog };
 }

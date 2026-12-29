@@ -84,6 +84,7 @@ const MOVES: { name: string; unit: Move['unit']; of(a: AgentStats): number }[] =
   { name: 'Saltare', unit: 'volte', of: (a) => a.jumps },
   { name: 'Ballare', unit: 'volte', of: (a) => a.dances },
   { name: 'Lanciare pecore', unit: 'volte', of: (a) => a.throws ?? 0 },
+  { name: 'Dare pecore vere ai lupi', unit: 'volte', of: (a) => a.fed ?? 0 },
 ];
 
 /** Quanto le persone usano ogni mossa, e quanto vince chi la usa. */

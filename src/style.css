@@ -397,6 +397,41 @@ button {
   }
 }
 
+/* Preso in braccio: tocchi veloci per liberarsi. Sta in basso al centro, lontano dalla propria pecora. */
+#struggle {
+  position: absolute;
+  left: 50%;
+  bottom: calc(18px + var(--sb));
+  transform: translateX(-50%);
+  width: min(290px, 40vw);
+  padding: 9px 16px 12px;
+  background: var(--glass);
+  border-radius: 16px;
+  color: #fff;
+  font-size: 17px;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+/* Su PC in basso c'è la fila dei tasti. */
+body.pc #struggle {
+  bottom: 66px;
+}
+
+#struggle.on {
+  visibility: visible;
+}
+
+#struggle i {
+  display: block;
+  height: 10px;
+  margin-top: 7px;
+  border-radius: 999px;
+  background: linear-gradient(var(--tag), var(--tag)) left / calc(var(--freed, 0) * 100%) 100% no-repeat rgb(255 255 255 / 22%);
+}
+
 #toast {
   position: absolute;
   top: calc(60px + var(--st));
@@ -867,6 +902,7 @@ kbd {
 }
 
 body:not(.pc) kbd,
+body.pc .phone-only,
 body:not(.pc) .pc-only {
   display: none;
 }

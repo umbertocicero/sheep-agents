@@ -70,7 +70,7 @@ export class Storm {
     const { x, z } = this.center;
     const far = (s: Sheep) => Math.hypot(s.x - x, s.z - z);
     const doomed = new Set(this.rocks.map((r) => r.target));
-    const near = realSheep(sim).filter((s) => !doomed.has(s)).sort((a, b) => far(a) - far(b));
+    const near = realSheep(sim).filter((s) => !doomed.has(s) && !s.prey).sort((a, b) => far(a) - far(b));
     const pool = near.slice(0, first ? 1 : sim.cfg.storm.pool);
     return pool.length ? sim.rng.pick(pool) : null;
   }
@@ -80,7 +80,7 @@ export class Storm {
       sim.emit({ type: 'impact', id: s.id, x: s.x, z: s.z });
       if (first) sim.triggerPanic('rock', s.x, s.z);
       // Intanto può averla abbattuta uno sparo, o può essere tornato chi la guidava online.
-      if (s.alive && !s.agent) sim.strike(s);
+      if (s.alive && !s.agent && !s.prey) sim.strike(s);
     }
     this.rocks = this.rocks.filter((r) => now < r.landsAt);
   }

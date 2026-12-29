@@ -28,6 +28,8 @@ export interface Command {
   dance: boolean;
   /** Fronte: prende la pecora a un passo o, se ne porta già una, la lancia dove guarda (`lookYaw`, `lookPitch`). */
   grab: boolean;
+  /** Fronte: un tocco per divincolarsi. Conta solo in braccio a un'altra. */
+  struggle: boolean;
   aim: boolean;
   /** Fronte: true solo nel tick in cui si preme. */
   fire: boolean;
@@ -46,7 +48,7 @@ export interface Command {
 
 export function emptyCommand(id: number, lookYaw = 0): Command {
   return {
-    id, moveX: 0, moveZ: 0, run: false, graze: false, bleat: false, jump: false, dance: false, grab: false,
+    id, moveX: 0, moveZ: 0, run: false, graze: false, bleat: false, jump: false, dance: false, grab: false, struggle: false,
     aim: false, fire: false, lookYaw, lookPitch: 0, aimYaw: lookYaw,
   };
 }
@@ -104,8 +106,10 @@ export type SimEvent =
   | { type: 'land'; id: number; x: number; z: number; roll: boolean }
   /** `by` prende in braccio `id`. */
   | { type: 'grab'; id: number; by: number; x: number; z: number }
-  /** `by` lancia `id`, o la lascia cadere. */
-  | { type: 'throw'; id: number; by: number; x: number; z: number; dropped: boolean }
+  /** `by` lancia `id`, o la lascia cadere. `escaped`: si è divincolata da sola. */
+  | { type: 'throw'; id: number; by: number; x: number; z: number; dropped: boolean; escaped?: boolean }
+  /** `id` è atterrata oltre il recinto: tra `bite` secondi i lupi la prendono. */
+  | { type: 'wolves'; id: number; x: number; z: number; bite: number }
   /** Chi è stata lanciata tocca terra. */
   | { type: 'thud'; id: number; x: number; z: number }
   | { type: 'draw'; id: number }
@@ -125,8 +129,8 @@ export type SimEvent =
   | { type: 'impact'; id: number; x: number; z: number }
   /** Restano solo agenti. */
   | { type: 'final' }
-  /** `by` è -1 se è stato un fulmine o un masso. */
-  | { type: 'eliminated'; id: number; by: number; wasAgent: boolean; x: number; z: number }
+  /** `by` è -1 se è stato un fulmine o un masso. `wolves`: l'hanno presa i lupi, lanciata da `by`. */
+  | { type: 'eliminated'; id: number; by: number; wasAgent: boolean; x: number; z: number; wolves?: boolean }
   | { type: 'penalty'; id: number }
   | { type: 'end' };
 

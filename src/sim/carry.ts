@@ -69,16 +69,32 @@ export function grabTarget(self: { id: number; x: number; z: number }, yaw: numb
   return best;
 }
 
-/** Dove cadrà chi viene lanciato: più si guarda in alto, più lontano. Mai fuori dal recinto o dentro un oggetto. */
-export function landingSpot(from: Vec2, yaw: number, pitch: number, world: World, cfg: Config): Vec2 {
+/** Dove si atterra. `out`: oltre il recinto, dai lupi. */
+export interface Landing extends Vec2 {
+  out: boolean;
+}
+
+/**
+ * Dove cadrà chi viene lanciato: più si guarda in alto, più lontano. Mai dentro un oggetto, e fuori dal recinto
+ * solo se è vicino e la pecora è in braccio da abbastanza (`held`, in secondi).
+ */
+export function landingSpot(from: Vec2, yaw: number, pitch: number, world: World, cfg: Config, held = 0): Landing {
   const c = cfg.carry;
+  const w = cfg.wolves;
   const dx = Math.sin(yaw);
   const dz = Math.cos(yaw);
   const want = lerp(c.throwMin, c.throwMax, clamp((pitch - LOOK_LOW) / (LOOK_HIGH - LOOK_LOW), 0, 1));
+  const edge = Math.max(0, world.edge(from.x, from.z, dx, dz));
+  if (held >= w.holdMin && edge <= w.reach && want > edge) {
+    const far = clamp(want, edge + w.outMin, edge + w.outMax);
+    const to = { x: from.x + dx * far, z: from.z + dz * far };
+    // Rasente al recinto non lo si scavalca davvero, e il fienile fa da muro.
+    if (world.beyond(to.x, to.z) >= 1 && world.shotHit(from.x, from.z, dx, dz, far, c.clears).dist >= far) return { ...to, out: true };
+  }
   // Le balle si scavalcano, fienile e tronchi no.
   const { dist } = world.shotHit(from.x, from.z, dx, dz, want, c.clears);
   const d = dist < want ? Math.max(0, dist - cfg.flock.radius) : want;
-  return settle({ x: from.x + dx * d, z: from.z + dz * d }, world, cfg);
+  return { ...settle({ x: from.x + dx * d, z: from.z + dz * d }, world, cfg), out: false };
 }
 
 /** Il posto libero più vicino a un punto. */

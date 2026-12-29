@@ -1,6 +1,6 @@
 import * as Math from './exactMath';
 import { cloneConfig, type Config } from '../config';
-import { FLYING, HELD, TUMBLING, aloftHeight, flightTime, grabTarget, heldAt, isAloft, landingSpot, settle } from './carry';
+import { FLYING, HELD, TUMBLING, aloftHeight, flightTime, grabTarget, heldAt, isAloft, landingSpot, settle, type Landing } from './carry';
 import { CalmBrain, keepsFleeing, newPanicMemory, panicDesire, type NeighborLike, type PanicMemory } from './behavior';
 import { alarms, followHeading } from './contagion';
 import { Director } from './director';
@@ -26,6 +26,8 @@ export interface AgentState {
   /** Gli agenti che ha eliminato, in ordine. */
   victims: number[];
   innocentHits: number;
+  /** Pecore vere date ai lupi. */
+  fed: number;
   lastFireAt: number;
   shotsFired: number;
   lookYaw: number;
@@ -75,8 +77,17 @@ export interface Sheep extends Jumper, Dancer {
   ptoss: number;
   heldBy: number;
   carrying: number;
-  /** Volo in corso: da dove a dove e quanto dura (s). */
-  flight: { x: number; z: number; toX: number; toZ: number; time: number } | null;
+  /** Volo in corso: da dove a dove e quanto dura (s). `out`: oltre il recinto. */
+  flight: { x: number; z: number; toX: number; toZ: number; time: number; out: boolean } | null;
+  /** Da quanto è in braccio (s), quanto manca a divincolarsi (0..1) e ultimo tocco. */
+  heldFor: number;
+  freed: number;
+  tapAt: number;
+  /** Chi non ha nessuno che la guida si divincola da sola dopo tanto così (s), o mai. */
+  freeAfter: number;
+  /** Oltre il recinto: quando i lupi la prendono, e chi ce l'ha buttata. */
+  prey: { at: number; by: number } | null;
+  thrownBy: number;
   // Pecore normali (`brain` anche per l'agente di chi è scollegato: vedi `autopilot`)
   brain: CalmBrain | null;
   dumb: boolean;
@@ -194,7 +205,7 @@ export class Simulation {
         headYaw: 0, headPitch: 0, targetHeadYaw: 0, targetHeadPitch: 0, dvx: 0, dvz: 0,
         accel: this.cfg.flock.accel, alive: true, deathTime: -1, killedBy: -1, scorched: false, grazing: false, bleatUntil: 0,
         ...newJump(), wantsJump: false, jump: 0, pjump: 0, danceT: -1, dance: 0, pdance: 0,
-        toss: 0, ptoss: 0, heldBy: -1, carrying: -1, flight: null,
+        toss: 0, ptoss: 0, heldBy: -1, carrying: -1, flight: null, heldFor: 0, freed: 0, tapAt: -1, freeAfter: Infinity, prey: null, thrownBy: -1,
         brain: new CalmBrain(this.rng, this.cfg), dumb: this.rng.chance(this.cfg.panic.dumbFraction),
         panicEv: null, panicFrom: 0, panicNext: null, panicIgnore: false, panicAloneAt: 0, panicNotBefore: 0, panicTail: 0, panicLook: false,
         panicMem: newPanicMemory(this.rng, this.cfg), inPanic: false, stuckT: 0, wiggleUntil: 0, wiggleSign: 1,
@@ -213,7 +224,7 @@ export class Simulation {
     s.brain = null;
     s.dumb = false;
     s.agent = {
-      aimT: 0, aiming: false, revealedUntil: -1, kills: 0, victims: [], innocentHits: 0,
+      aimT: 0, aiming: false, revealedUntil: -1, kills: 0, victims: [], innocentHits: 0, fed: 0,
       lastFireAt: -99, shotsFired: 0, lookYaw: s.yaw, lookPitch: 0,
       grabReadyAt: 0, thrown: -1,
     };
@@ -440,7 +451,8 @@ export class Simulation {
       this.updateJump(s, dt);
     }
 
-    const grounded = alive.filter((s) => !isAloft(s.toss));
+    this.feedWolves(now);
+    const grounded = alive.filter((s) => !isAloft(s.toss) && !s.prey);
     this.integrate(grounded, dt);
     this.placeHeld(alive);
     this.dog.update(now, dt, grounded);
@@ -493,21 +505,58 @@ export class Simulation {
     s.accel = this.cfg.flock.panicAccel;
     const before = s.toss;
     this.advanceToss(s, dt);
+    if (s.heldBy >= 0) this.wriggle(s, !!cmd?.struggle, now, dt);
     if (s.toss > 0 && s.toss <= HELD && this.rng.chance(this.cfg.carry.bleatPerSecond * dt)) this.bleat(s, now);
-    if (s.toss > FLYING) {
+    if (s.toss > FLYING && !s.prey) {
       // Rotola ancora un po' nella direzione del lancio.
       const f = s.flight!;
       const d = Math.hypot(f.toX - f.x, f.toZ - f.z);
       const k = d > 0.5 ? (this.cfg.carry.tumbleSpeed * (TUMBLING - s.toss)) / d : 0;
       s.dvx = (f.toX - f.x) * k;
       s.dvz = (f.toZ - f.z) * k;
-    } else if (before > FLYING) {
+    } else if (before > FLYING && !s.prey) {
       s.flight = null;
       s.brain?.reset(now, 'idle');
     }
     // Si dimena: dove guarda dipende solo da numero e tempo.
     s.targetHeadYaw = 0.9 * Math.sin(now * 5 + s.id);
     s.targetHeadPitch = 0.25;
+  }
+
+  /** In braccio: chi gioca si divincola a forza di tocchi, le altre da sole dopo un po'. Il tempo è simile apposta. */
+  private wriggle(s: Sheep, tap: boolean, now: number, dt: number): void {
+    const c = this.cfg.carry;
+    if (s.toss < HELD) return;
+    s.heldFor += dt;
+    if (s.brain) s.freed = Math.min(1, s.heldFor / s.freeAfter);
+    else {
+      s.freed = Math.max(0, s.freed - c.escapeDecay * dt);
+      if (tap && now - s.tapAt >= c.escapeTapEvery) {
+        s.tapAt = now;
+        s.freed += 1 / c.escapeTaps;
+      }
+    }
+    if (s.freed < 1) return;
+    const thief = this.sheep[s.heldBy];
+    this.drop(thief, true);
+    // Ripartono alla pari, come dopo un lancio.
+    thief.agent!.thrown = s.id;
+    thief.agent!.grabReadyAt = now + c.cooldown;
+  }
+
+  /** I lupi prendono chi è atterrato oltre il recinto. L'eliminazione è di chi l'ha lanciata. */
+  private feedWolves(now: number): void {
+    for (const s of this.sheep) {
+      if (!s.alive || !s.prey || now < s.prey.at) continue;
+      const { by } = s.prey;
+      const a = this.sheep[by].agent;
+      this.eliminate(s, by, now, true);
+      if (!a) continue;
+      if (s.agent) {
+        a.kills++;
+        a.victims.push(s.id);
+      } else a.fed++;
+    }
   }
 
   /** Fa andare avanti presa, volo e rotolata. Chi è morto in aria cade e resta lì. */
@@ -520,6 +569,15 @@ export class Simulation {
     const f = s.flight!;
     if (s.toss > FLYING) {
       s.toss += dt / c.tumbleTime;
+      if (s.prey) {
+        // Oltre il recinto rotola appena e resta lì, a tremare.
+        s.toss = Math.min(TUMBLING, s.toss);
+        const d = Math.hypot(f.toX - f.x, f.toZ - f.z) || 1;
+        const k = (c.tumbleSpeed * 0.5 * (TUMBLING - s.toss) * dt) / d;
+        s.x += (f.toX - f.x) * k;
+        s.z += (f.toZ - f.z) * k;
+        return;
+      }
       if (s.toss >= TUMBLING) s.toss = 0;
       return;
     }
@@ -530,6 +588,10 @@ export class Simulation {
     if (s.toss < FLYING) return;
     this.events.push({ type: 'thud', id: s.id, x: s.x, z: s.z });
     s.toss = s.alive ? FLYING + 1e-6 : 0;
+    if (!f.out) return;
+    const { bite } = this.cfg.wolves;
+    s.prey = { at: this.time + bite, by: s.thrownBy };
+    this.events.push({ type: 'wolves', id: s.id, x: s.x, z: s.z, bite });
   }
 
   private grab(s: Sheep, now: number): void {
@@ -547,6 +609,11 @@ export class Simulation {
     o.dance = 0;
     o.grazing = false;
     o.vx = o.vz = 0;
+    o.heldFor = o.freed = 0;
+    // Si tira a sorte per tutte, agenti compresi: chi si scollega in braccio si comporta come una pecora vera.
+    const c = this.cfg.carry;
+    const after = this.rng.range(c.sheepEscapeMin, c.sheepEscapeMax);
+    o.freeAfter = this.rng.chance(c.sheepEscapes) ? after : Infinity;
     this.events.push({ type: 'grab', id, by: s.id, x: o.x, z: o.z });
     this.bleat(o, now);
   }
@@ -555,25 +622,26 @@ export class Simulation {
   private throwHeld(s: Sheep, now: number): void {
     const a = s.agent!;
     const o = this.sheep[s.carrying];
-    this.launch(s, o, landingSpot(o, a.lookYaw, a.lookPitch, this.world, this.cfg), false);
+    this.launch(s, o, landingSpot(o, a.lookYaw, a.lookPitch, this.world, this.cfg, o.heldFor), 'thrown');
     a.thrown = o.id;
     a.grabReadyAt = now + this.cfg.carry.cooldown;
   }
 
   /** Lascia cadere chi porta in braccio, se c'è. */
-  private drop(s: Sheep): void {
+  private drop(s: Sheep, escaped = false): void {
     if (s.carrying < 0) return;
     const o = this.sheep[s.carrying];
-    this.launch(s, o, settle(o, this.world, this.cfg), true);
+    this.launch(s, o, { ...settle(o, this.world, this.cfg), out: false }, escaped ? 'escaped' : 'dropped');
   }
 
-  private launch(s: Sheep, o: Sheep, to: Vec2, dropped: boolean): void {
+  private launch(s: Sheep, o: Sheep, to: Landing, how: 'thrown' | 'dropped' | 'escaped'): void {
     s.carrying = -1;
+    o.thrownBy = s.id;
     o.heldBy = -1;
     o.vx = o.vz = 0;
     o.toss = HELD + 1e-6;
-    o.flight = { x: o.x, z: o.z, toX: to.x, toZ: to.z, time: flightTime(o, to, this.cfg) };
-    this.events.push({ type: 'throw', id: o.id, by: s.id, x: o.x, z: o.z, dropped });
+    o.flight = { x: o.x, z: o.z, toX: to.x, toZ: to.z, time: flightTime(o, to, this.cfg), out: to.out };
+    this.events.push({ type: 'throw', id: o.id, by: s.id, x: o.x, z: o.z, dropped: how !== 'thrown', ...(how === 'escaped' && { escaped: true }) });
   }
 
   /** Chi è in braccio segue chi lo porta, messo di traverso; chi vola si mette di traverso al lancio. */
@@ -817,7 +885,7 @@ export class Simulation {
     this.events.push(e);
   }
 
-  private eliminate(o: Sheep, by: number, now: number): void {
+  private eliminate(o: Sheep, by: number, now: number, wolves = false): void {
     o.alive = false;
     o.deathTime = now;
     o.killedBy = by;
@@ -828,9 +896,9 @@ export class Simulation {
       o.agent.aiming = false;
     }
     this.drop(o);
-    if (o.heldBy >= 0) this.launch(this.sheep[o.heldBy], o, settle(o, this.world, this.cfg), true);
+    if (o.heldBy >= 0) this.drop(this.sheep[o.heldBy]);
     else if (o.toss > FLYING) o.toss = 0;
-    this.events.push({ type: 'eliminated', id: o.id, by, wasAgent: !!o.agent, x: o.x, z: o.z });
+    this.events.push({ type: 'eliminated', id: o.id, by, wasAgent: !!o.agent, x: o.x, z: o.z, ...(wolves && { wolves }) });
   }
 
   private integrate(alive: Sheep[], dt: number): void {

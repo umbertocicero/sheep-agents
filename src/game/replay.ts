@@ -77,8 +77,11 @@ export class Replay {
       Object.assign(s, p, { agent: p.agent && { ...p.agent } });
       const yaw = p.yaw + wrapAngle(q.yaw - p.yaw) * k;
       const move = p.alive ? glide : 0;
-      s.x = s.px = clamp(lerp(p.x, q.x, k) + p.vx * move, -inside.halfW + 0.6, inside.halfW - 0.6);
-      s.z = s.pz = clamp(lerp(p.z, q.z, k) + p.vz * move, -inside.halfD + 0.6, inside.halfD - 0.6);
+      // Chi è stato lanciato oltre il recinto resta di là.
+      const w = Math.max(inside.halfW - 0.6, Math.abs(p.x), Math.abs(q.x));
+      const d = Math.max(inside.halfD - 0.6, Math.abs(p.z), Math.abs(q.z));
+      s.x = s.px = clamp(lerp(p.x, q.x, k) + p.vx * move, -w, w);
+      s.z = s.pz = clamp(lerp(p.z, q.z, k) + p.vz * move, -d, d);
       s.yaw = s.pyaw = yaw;
       s.vx = p.vx * slow;
       s.vz = p.vz * slow;

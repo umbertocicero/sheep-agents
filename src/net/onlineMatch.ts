@@ -57,6 +57,9 @@ export class OnlineMatch {
   private jump = false;
   private dance = false;
   private grab = false;
+  private struggle = false;
+  /** Da quando la pecora che porto è in braccio, in secondi di partita. */
+  private heldSince = 0;
   /** In braccio a un altro, in volo o a terra: comanda il server, qui si guarda e basta. */
   private caught = false;
   /** Ultima pecora presa: lanciata, non si spara finché non si rialza. */
@@ -179,6 +182,7 @@ export class OnlineMatch {
   }
 
   stop(): void {
+    this.input.held = false;
     this.finale.close();
   }
 
@@ -203,7 +207,12 @@ export class OnlineMatch {
     const edges = this.input.consumeEdges();
     const srv = this.view.latest!.sheep;
     const carrying = srv[id].carrying >= 0;
+    if (!carrying || srv[srv[id].carrying].toss < HELD) this.heldSince = this.view.latest!.time;
     if (carrying) this.lastHeld = srv[id].carrying;
+    if (edges.struggle) {
+      this.struggle = true;
+      rig.addShake(0.05);
+    }
     // Con la pecora in braccio anche SPARA la lancia; in braccio a un altro non si estrae niente.
     // Finché il server non risponde un secondo tocco non conta: gli arriverebbe come LANCIA.
     if ((edges.grab || (carrying && edges.fire)) && !this.caught && (carrying ? srv[this.lastHeld].toss >= HELD : this.wall - this.grabAt > 0.5)) {
@@ -288,7 +297,7 @@ export class OnlineMatch {
     const mine = this.view.sheep[this.sheepId!];
     const held = this.view.latest!.sheep[mine.id].carrying;
     if (held >= 0) {
-      sheep.target = landingSpot(heldAt(mine, this.cfg), rig.yaw, throwPitch(rig.pitch, this.cfg), this.world, this.cfg);
+      sheep.target = landingSpot(heldAt(mine, this.cfg), rig.yaw, throwPitch(rig.pitch, this.cfg), this.world, this.cfg, this.view.latest!.time - this.heldSince);
       return 'held';
     }
     if (this.input.aiming || this.aimT > 0 || mine.jump > 0 || this.view.latest!.time < this.grabReadyAt) return null;
@@ -311,14 +320,14 @@ export class OnlineMatch {
     const last = this.sent;
     const age = last ? this.tick - last.s : Infinity;
     const stopped = !!last && !c.moveX && !c.moveZ && (last.x !== 0 || last.z !== 0);
-    const urgent = !last || this.bleat || this.fire || this.jump || this.dance || this.grab || stopped || flags !== (last.f & 7);
+    const urgent = !last || this.bleat || this.fire || this.jump || this.dance || this.grab || this.struggle || stopped || flags !== (last.f & 7);
     const changed = !!last && (
       Math.hypot(c.moveX - last.x, c.moveZ - last.z) > 0.06 || Math.abs(wrapAngle(c.lookYaw - last.y)) > 0.03 || Math.abs(pitch - last.p) > 0.06);
     if (!urgent && !(changed && age >= SEND_EVERY) && age < KEEPALIVE) return;
     const r = (v: number): number => Math.round(v * 1000) / 1000;
     const { from } = this.aimProbe;
     const cmd: NetCommand = {
-      t: 'cmd', s: this.tick, x: r(c.moveX), z: r(c.moveZ), f: flags | (this.bleat ? FLAG.bleat : 0) | (this.fire ? FLAG.fire : 0) | (this.jump ? FLAG.jump : 0) | (this.dance ? FLAG.dance : 0) | (this.grab ? FLAG.grab : 0),
+      t: 'cmd', s: this.tick, x: r(c.moveX), z: r(c.moveZ), f: flags | (this.bleat ? FLAG.bleat : 0) | (this.fire ? FLAG.fire : 0) | (this.jump ? FLAG.jump : 0) | (this.dance ? FLAG.dance : 0) | (this.grab ? FLAG.grab : 0) | (this.struggle ? FLAG.struggle : 0),
       y: r(wrapAngle(c.lookYaw)), p: r(pitch), a: r(this.aimProbe.yaw), r: r(this.view.time),
       h: r(this.aimProbe.slope), o: [r(from.x), r(from.y), r(from.z)],
     };
@@ -327,6 +336,7 @@ export class OnlineMatch {
     this.jump = false;
     this.dance = false;
     this.grab = false;
+    this.struggle = false;
     this.sent = cmd;
     this.send(cmd);
   }
@@ -334,6 +344,7 @@ export class OnlineMatch {
   frame(dt: number, inputOn: boolean): void {
     this.wall += dt;
     if (this.finale.active) {
+      this.input.held = false;
       this.input.consumeLook();
       this.finale.frame();
       this.sfx.tick(this.wall);
@@ -410,6 +421,8 @@ export class OnlineMatch {
       if (mine.agent) mine.agent.aimT = this.aimT;
     }
     this.grabState = this.carryState(alive);
+    const inArms = alive && !this.ending && latest.sheep.some((s) => s.alive && s.carrying === id);
+    this.input.held = inArms;
     this.finale.record(this.view);
     this.playEvents();
     const storm = latest.deadline;
@@ -447,7 +460,7 @@ export class OnlineMatch {
       storm,
       aiming: alive && this.aimT > 0, ready: this.aimT >= this.cfg.agent.drawTime - 1e-6, alive, dancing: this.dancer.danceT >= 0,
       tell: alive ? this.suspicion.tick(dt, this.view.time, mine, this.view.sheep, this.aimT > 0 || showdown) : null,
-      grab: this.grabState, caught: alive && this.caught,
+      grab: this.grabState, caught: alive && this.caught, freed: inArms ? latest.freed : null,
       onTarget: this.aimProbe.hitId !== null, queued: this.trigger.queued,
       watching: !alive, marked: this.agents !== null,
     });
@@ -492,9 +505,10 @@ export class OnlineMatch {
           break;
         case 'grab':
         case 'throw':
+        case 'wolves':
         case 'thud': {
-          const msg = playCarry(this.sfx, this.renderer, e, this.sheepId);
-          if (msg) this.toast(msg, 2);
+          const msg = playCarry(this.sfx, this.renderer, e, this.sheepId, this.view.time);
+          if (msg) this.toast(msg, 2.4);
           break;
         }
         case 'draw': {
@@ -526,8 +540,9 @@ export class OnlineMatch {
           break;
         case 'eliminated':
           playDown(this.sfx, this.renderer, e);
-          if (e.id === this.sheepId) this.toast(tr("You're out! Now you're watching", 'Sei stato eliminato! Ora guardi la partita'), 4);
+          if (e.id === this.sheepId) this.toast(e.wolves ? tr('The wolves got you!', 'Ti hanno preso i lupi!') : tr("You're out! Now you're watching", 'Sei stato eliminato! Ora guardi la partita'), 4);
           else if (e.wasAgent) this.toast(agentDownText(e.by === this.sheepId), 2.2);
+          else if (e.by === this.sheepId && e.wolves) this.toast(innocentText(), 2.2);
           else if (e.by === this.sheepId) this.toast(`${innocentText()} ${tr('Revealed +5 s', 'Rivelato +5 s')}`, 2.6);
           break;
       }

@@ -32,6 +32,8 @@ export interface BotDifficulty {
   warmupMax: number;
   /** Quanto pesa vedere qualcuno solo, lontano dal gregge. */
   isolationWeight: number;
+  /** Preso in braccio, quante volte al secondo si dimena per scappare. */
+  struggle: number;
 }
 
 export type ProfileName = 'cautious' | 'aggressive' | 'paranoid' | 'investigator' | 'mimic';
@@ -158,7 +160,7 @@ export const CONFIG = {
     /** Durata del balletto (s): otto battute. */
     duration: 3.2,
   },
-  /** Prendere in braccio una pecora vicina e lanciarla (`src/sim/carry.ts`). Si può tenerla quanto si vuole. */
+  /** Prendere in braccio una pecora vicina e lanciarla (`src/sim/carry.ts`). Si tiene finché non si divincola. */
   carry: {
     /** Fin dove arriva la presa, e quanto di lato rispetto a dove si guarda (m, rad). */
     reach: 1.9,
@@ -190,6 +192,33 @@ export const CONFIG = {
     botHoldMin: 1.2,
     botHoldMax: 2.8,
     botSuspect: 0.4,
+    /** Ogni tocco di chi è in braccio lo avvicina alla libertà; se smette, perde terreno (parte al secondo). */
+    escapeTaps: 20,
+    escapeDecay: 0.06,
+    /** Tocchi più fitti di così non contano (s). */
+    escapeTapEvery: 0.08,
+    /** Le pecore vere si divincolano spesso, in un tempo da agente: se no chi scappa si tradirebbe. */
+    sheepEscapes: 0.75,
+    sheepEscapeMin: 4,
+    sheepEscapeMax: 11,
+  },
+  /** Fuori dal recinto: chi ci finisce lanciato lo prendono i lupi (`src/sim/carry.ts`, `src/render/wolves.ts`). */
+  wolves: {
+    /** Quanto si deve essere vicini al recinto per scavalcarlo con un lancio (m). */
+    reach: 4.5,
+    /** Prima bisogna averla tenuta tanto così: chi è preso accanto al recinto ha il tempo di divincolarsi (s). */
+    holdMin: 2,
+    /** Quanto oltre il recinto atterra (m): prima degli alberi e delle colline. */
+    outMin: 1.8,
+    outMax: 4,
+    /** Dall'atterraggio al morso (s). */
+    bite: 1.8,
+    /** I bot buttano ai lupi solo chi pesa almeno questa parte della soglia, e ce lo portano se il recinto è vicino (m, s). */
+    botSuspect: 0.6,
+    botWalk: 7,
+    /** Quanto più volentieri un bot prende in braccio un sospettato quando il recinto è vicino. */
+    botEager: 12,
+    botHold: 9,
   },
   behavior: {
     grazeMin: 3,
@@ -661,7 +690,7 @@ export const CONFIG = {
         stareChance: 0.5, wanderOffChance: 0.12, straightWalkChance: 0.4,
         threshold: 75, fireRange: 18, aimErrorDeg: 5,
         decisionDelay: 1.6, perception: 0.6, waitForPanic: false, cooldown: 8,
-        warmupMin: 35, warmupMax: 80, isolationWeight: 2.2,
+        warmupMin: 35, warmupMax: 80, isolationWeight: 2.2, struggle: 3.4,
       },
       medium: {
         reactMin: 0.5, reactMax: 1.4,
@@ -669,7 +698,7 @@ export const CONFIG = {
         stareChance: 0.3, wanderOffChance: 0.08, straightWalkChance: 0.2,
         threshold: 55, fireRange: 22, aimErrorDeg: 2.5,
         decisionDelay: 1.0, perception: 0.85, waitForPanic: false, cooldown: 10,
-        warmupMin: 40, warmupMax: 90, isolationWeight: 1.2,
+        warmupMin: 40, warmupMax: 90, isolationWeight: 1.2, struggle: 4.6,
       },
       hard: {
         reactMin: 0.25, reactMax: 0.95,
@@ -677,7 +706,7 @@ export const CONFIG = {
         stareChance: 0.12, wanderOffChance: 0.05, straightWalkChance: 0.07,
         threshold: 45, fireRange: 28, aimErrorDeg: 1.2,
         decisionDelay: 0.6, perception: 1.1, waitForPanic: true, cooldown: 4,
-        warmupMin: 10, warmupMax: 20, isolationWeight: 1,
+        warmupMin: 10, warmupMax: 20, isolationWeight: 1, struggle: 5.8,
       },
     } as Record<Difficulty, BotDifficulty>,
   },

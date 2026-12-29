@@ -113,7 +113,8 @@ Si entra con un QR, un link o un codice di 5 caratteri. Gli agenti sono solo le 
 | Belare | **BELA** | E |
 | Ballare | **BALLA** | B |
 | Prendere una pecora vicina | **PRENDI**, compare quando ne hai una a un passo | V |
-| Lanciarla | **LANCIA**: gira la visuale per scegliere dove, il cerchio giallo mostra il punto | V o clic |
+| Liberarsi quando si è in braccio | tocca lo schermo tante volte | clic o tasti, tante volte |
+| Lanciarla | **LANCIA**: gira la visuale per scegliere dove, il cerchio giallo mostra il punto. Se è rosso cade oltre il recinto, dai lupi | V o clic |
 | Mirare | **MIRA** | tieni premuto il tasto destro, oppure R |
 | Sparare | **SPARA** | click sinistro o F: estrae la pistola, spara e la rimette via |
 | Pausa | ❚❚ | Esc / P |

@@ -24,7 +24,7 @@ export interface Tape {
 /** Cinque secondi di gioco. */
 export const CHECK_EVERY = 150;
 
-const FLAGS = ['run', 'graze', 'bleat', 'jump', 'dance', 'aim', 'fire', 'grab'] as const;
+const FLAGS = ['run', 'graze', 'bleat', 'jump', 'dance', 'aim', 'fire', 'grab', 'struggle'] as const;
 /** Campi: movimento, sguardo, mira, pulsanti, origine del colpo (assente se il primo è 0). */
 const FIELDS = 11;
 
@@ -50,7 +50,7 @@ function unpack(id: number, v: readonly number[]): Command {
   const on = (f: (typeof FLAGS)[number]): boolean => !!(v[6] & (1 << FLAGS.indexOf(f)));
   return {
     id, moveX: v[0], moveZ: v[1], lookYaw: v[2], lookPitch: v[3], aimYaw: v[4], aimSlope: v[5],
-    run: on('run'), graze: on('graze'), bleat: on('bleat'), jump: on('jump'), dance: on('dance'), aim: on('aim'), fire: on('fire'), grab: on('grab'),
+    run: on('run'), graze: on('graze'), bleat: on('bleat'), jump: on('jump'), dance: on('dance'), aim: on('aim'), fire: on('fire'), grab: on('grab'), struggle: on('struggle'),
     aimFrom: v[7] ? { x: v[8], y: v[9], z: v[10] } : null,
   };
 }

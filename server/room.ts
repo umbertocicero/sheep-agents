@@ -59,6 +59,8 @@ interface Player extends Listed {
   /** PRENDI o LANCIA: vale per un attimo, e solo se da allora non è già successo. */
   grabUntil: number;
   grabHad: boolean;
+  /** Tocchi per divincolarsi ancora da eseguire: la rete può portarne più d'uno insieme. */
+  taps: number;
   fireUntil: number;
   firedBefore: number;
   // Limite di messaggi
@@ -100,6 +102,8 @@ export interface SavedRoom {
 const MAX_MESSAGE = 512;
 const SOFT_RATE = 45;
 const HARD_RATE = 250;
+/** Tocchi per divincolarsi tenuti in coda. */
+const MAX_TAPS = 4;
 /** Online il livello dei bot non si sceglie. */
 const BOT_LEVEL: Difficulty = 'medium';
 /** Quanti tick si giocano a ogni giro quando restano solo bot da far finire: i risultati devono arrivare in un attimo. */
@@ -145,7 +149,7 @@ export class Room {
   private newPlayer(id: number, token: string, name: string, now: number, color = this.freeColor()): Player {
     return {
       id, token, name, color, conn: null, heardAt: now, offlineSince: now, away: false, waiting: false, sheep: null, out: false, loot: [], cmd: null, shot: null, cmdTick: 0,
-      bleat: false, jumpUntil: -1, dance: false, grabUntil: -1, grabHad: false, fireUntil: -1, firedBefore: 0, windowAt: now, windowCount: 0,
+      bleat: false, jumpUntil: -1, dance: false, grabUntil: -1, grabHad: false, taps: 0, fireUntil: -1, firedBefore: 0, windowAt: now, windowCount: 0,
     };
   }
 
@@ -314,7 +318,7 @@ export class Room {
 
   private command(p: Player, m: Record<string, unknown>): void {
     if (!this.sim || p.sheep === null) return;
-    const f = num(m.f, 0, 255) | 0;
+    const f = num(m.f, 0, 511) | 0;
     p.cmd = {
       t: 'cmd', s: num(m.s, 0, 2 ** 30) | 0, x: num(m.x, -1, 1), z: num(m.z, -1, 1), f,
       y: num(m.y, -1000, 1000), p: num(m.p, -2, 2), a: num(m.a, -1000, 1000), r: num(m.r, 0, 1e6),
@@ -324,6 +328,7 @@ export class Room {
     p.cmdTick = this.sim.tick;
     if (f & FLAG.bleat) p.bleat = true;
     if (f & FLAG.dance) p.dance = true;
+    if (f & FLAG.struggle) p.taps = Math.min(MAX_TAPS, p.taps + 1);
     if (f & FLAG.grab) {
       // Qui la pecora a un passo può arrivarci un attimo dopo che sul telefono.
       p.grabUntil = this.sim.time + 0.3;
@@ -462,6 +467,7 @@ export class Room {
       p.jumpUntil = -1;
       p.dance = false;
       p.grabUntil = -1;
+      p.taps = 0;
       p.fireUntil = -1;
       p.heardAt = now;
     });
@@ -511,11 +517,14 @@ export class Room {
     if (!c || !p.conn || now - p.heardAt > NET.silentNeutral * 1000) {
       return { ...emptyCommand(id, s.agent!.lookYaw), graze: true };
     }
+    if (s.toss <= 0) p.taps = 0;
+    const struggle = p.taps > 0 && sim.time - s.tapAt >= sim.cfg.carry.escapeTapEvery;
+    if (struggle) p.taps--;
     const fire = sim.time <= p.fireUntil && s.agent!.shotsFired === p.firedBefore;
     const shot = (fire && p.shot) || c;
     const cmd: Command = {
       id, moveX: c.x, moveZ: c.z, run: !!(c.f & FLAG.run), graze: !!(c.f & FLAG.graze), bleat: p.bleat, jump: sim.time <= p.jumpUntil, dance: p.dance,
-      grab: sim.time <= p.grabUntil && (s.carrying >= 0) === p.grabHad,
+      grab: sim.time <= p.grabUntil && (s.carrying >= 0) === p.grabHad, struggle,
       aim: !!(c.f & FLAG.aim), fire, lookYaw: c.y, lookPitch: c.p, aimYaw: shot.a, aimSlope: shot.h,
       aimFrom: shot.o ? { x: shot.o[0], y: shot.o[1], z: shot.o[2] } : null,
       rewind: clamp(sim.time - shot.r, 0, NET.maxRewind),
@@ -587,7 +596,7 @@ export class Room {
       sim.time >= sim.mode.duration ? sim.deadline : null);
     for (const p of this.online()) {
       const ack = p.cmd && p.sheep !== null ? p.cmd.s + sim.tick - p.cmdTick : -1;
-      this.sendRaw(p.conn!, personalize(base, ack));
+      this.sendRaw(p.conn!, personalize(base, ack, p.sheep !== null && sim.sheep[p.sheep].heldBy >= 0 ? sim.sheep[p.sheep].freed : 0));
     }
   }
 

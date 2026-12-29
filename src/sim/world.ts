@@ -387,6 +387,17 @@ export class World {
     return Infinity;
   }
 
+  /** Quanto manca al confine del prato andando da (x,z) verso (dx,dz) unitaria (m). */
+  edge(x: number, z: number, dx: number, dz: number): number {
+    const side = (at: number, dir: number, half: number): number => (Math.abs(dir) < 1e-6 ? Infinity : ((dir > 0 ? half : -half) - at) / dir);
+    return Math.min(side(x, dx, this.halfW), side(z, dz, this.halfD));
+  }
+
+  /** Di quanto un punto sta oltre il recinto: 0 = è dentro (m). */
+  beyond(x: number, z: number): number {
+    return Math.max(0, Math.abs(x) - this.halfW, Math.abs(z) - this.halfD);
+  }
+
   /** Spinge un cerchio fuori da recinzioni e ostacoli. Restituisce true se è stato spostato. */
   resolveCircle(p: Vec2, r: number): boolean {
     let moved = false;

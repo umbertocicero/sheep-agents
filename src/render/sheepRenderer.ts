@@ -12,6 +12,7 @@ import { Droppings } from './droppings';
 import { Dust } from './dust';
 import { SHUFFLE, beats, cadence, effort, lift, type Footfall, type Surface } from './gait';
 import { WATER_LEVEL, type Sip } from './water';
+import type { Taken } from './wolves';
 import { SUN, sunShadows } from './sunShadow';
 import { ball, crossGeometry, flatMat, softMat, gunGeometry, shadowGeometry } from './geometry';
 import {
@@ -252,9 +253,12 @@ export class SheepRenderer {
   /** La pecora che chi gioca prenderebbe adesso, segnata con un cerchio giallo. Solo sul suo schermo. */
   reach: number | null = null;
   /** Dove cadrebbe la pecora che porta in braccio. */
-  target: { x: number; z: number } | null = null;
+  target: { x: number; z: number; out: boolean } | null = null;
   /** Freccetta sopra la propria pecora, 0..1: solo quando un'altra la copre. */
   private cover = 0;
+
+  /** Dove si vede chi è stato preso dai lupi (`wolves.ts`), o null. */
+  taken: (id: number, x: number, z: number, time: number) => Taken | null = () => null;
 
   /** Verso e distanza del volo di chi è stato colpito da uno sparo. */
   private readonly flights = new Map<number, { dx: number; dz: number; dist: number }>();
@@ -515,6 +519,8 @@ export class SheepRenderer {
       const dead = sh.alive ? 0 : Math.max(0, now - sh.deathTime);
       const flight = sh.alive ? undefined : this.flights.get(i);
       if (flight) ({ x, z } = this.landing(i, x, z, dead));
+      const taken = sh.alive ? null : this.taken(i, x, z, now);
+      if (taken) ({ x, z } = taken);
       const simYaw = sh.pyaw + wrapAngle(sh.yaw - sh.pyaw) * alpha;
       const agent = sh.agent;
       const aimP = agent && sh.alive ? Math.min(1, agent.aimT / sim.cfg.agent.drawTime) : 0;
@@ -533,7 +539,7 @@ export class SheepRenderer {
 
       // Chi è fuori dall'inquadratura non si disegna. La telecamera è quella del fotogramma prima: il raggio è largo apposta.
       this.sphere.center.set(x, 0.8, z);
-      const skip = i === hideId || this.unseen.has(i);
+      const skip = i === hideId || this.unseen.has(i) || !!taken?.gone;
       const hidden = skip || (camera !== undefined && !this.frustum.intersectsSphere(this.sphere));
       const cast = !skip && (camera === undefined
         || this.frustum.intersectsSphere(this.castSphere.set(this.castSphere.center.set(x - SUN.x * 1.8, 0.5, z - SUN.z * 1.8), 3.5)));
@@ -620,7 +626,7 @@ export class SheepRenderer {
         legUp = Math.sin(t * 25) * Math.exp(-t * 2) * 0.5;
       }
 
-      bob += up;
+      bob += up + (taken?.y ?? 0);
 
       const kicked = now - a.shotAt;
       const recoil = sh.alive && kicked >= 0 && kicked < RECOIL.time ? (1 - kicked / RECOIL.time) ** 2 : 0;
@@ -876,7 +882,9 @@ export class SheepRenderer {
       }
     }
     if (this.target) {
-      const { x, z } = this.target;
+      const { x, z, out } = this.target;
+      // Rosso: di là ci sono i lupi.
+      (this.drop.material as THREE.MeshBasicMaterial).color.set(out ? 0xff3b30 : 0xffc72e);
       const beat = 1 + 0.08 * Math.sin(now * 7);
       this.put(this.drop, this.mPart.compose(this.v.set(x, 0.055, z), this.q.identity(), this.s.set(beat, 1, beat)));
     }

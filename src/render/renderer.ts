@@ -21,6 +21,7 @@ import { Sky } from './sky';
 import { SUN, SunShadows } from './sunShadow';
 import { detail } from './surface';
 import { weatherAt } from './weather';
+import { Wolves } from './wolves';
 import { MOUTH, Volcano } from './volcano';
 import { footing } from './footing';
 import { ABOVE, SheepRenderer, type SimView } from './sheepRenderer';
@@ -74,6 +75,7 @@ export class GameRenderer {
   env: Environment;
   sheep: SheepRenderer;
   private readonly dog = new DogRenderer();
+  readonly wolves: Wolves;
   private readonly rain = new Rain();
   private readonly volcano = new Volcano();
   private readonly boulders = new Boulders(this.fx.particles);
@@ -138,8 +140,11 @@ export class GameRenderer {
     this.sheep = new SheepRenderer(sheepCount);
     this.sheep.trough = world.trough;
     this.sheep.surface = footing(world);
+    this.wolves = new Wolves(world);
+    this.wolves.trees = this.env.outerTrees;
+    this.sheep.taken = (...a) => this.wolves.taken(...a);
     this.scene.add(this.sheep.group);
-    this.scene.add(this.dog.group, this.dog.cast, this.fx.group, this.rain.group, this.volcano.group, this.boulders.group);
+    this.scene.add(this.wolves.group, this.dog.group, this.dog.cast, this.fx.group, this.rain.group, this.volcano.group, this.boulders.group);
     this.env.breakables.onLand = (x, z, x2, z2, scale) => {
       const n = Math.round(Math.hypot(x2 - x, z2 - z) / 1.2) + 1;
       for (let i = 0; i <= n; i++) this.fx.burst(lerp(x, x2, i / n), 0.8, lerp(z, z2, i / n), 6, LEAVES, 1.1);
@@ -169,6 +174,8 @@ export class GameRenderer {
     this.sheep = new SheepRenderer(count);
     this.sheep.trough = world.trough;
     this.sheep.surface = footing(world);
+    this.sheep.taken = (...a) => this.wolves.taken(...a);
+    this.wolves.reset(world);
     this.sheep.showAgents = show;
     this.sheep.light = !this.filming;
     this.scene.add(this.sheep.group);
@@ -431,6 +438,7 @@ export class GameRenderer {
   private draw(sim: SimView, dt: number, wallTime: number, x: number, z: number): void {
     this.watched.x = x;
     this.watched.z = z;
+    this.wolves.update(sim, dt, (id) => this.sheep.position(id));
     const mood = this.updateWeather(sim.time, dt);
     this.env.update(wallTime, this.camera.position, x, z, this.sheep.sips);
     this.env.breakables.update(dt);
@@ -514,6 +522,8 @@ export class GameRenderer {
   renderFree(sim: SimView, alpha: number, dt: number, wallTime: number, cx: number, cy: number, cz: number, tx: number, ty: number, tz: number, focus: number): void {
     this.sheep.update(sim, alpha, dt, -1, this.camera);
     this.dog.update(sim.dog, sim.time, alpha, dt);
+    // Nel menu niente lupi: sono una sorpresa della partita.
+    this.wolves.group.visible = false;
     this.camera.position.set(cx, cy, cz);
     this.camera.lookAt(tx, ty, tz);
     if (this.camera.fov !== 60) {

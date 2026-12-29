@@ -579,6 +579,88 @@ export class Sfx {
     o.stop(t + 0.85);
   }
 
+  /** Due lupi ululano, uno dopo l'altro. */
+  howl(x: number, z: number): void {
+    this.hushSteps(false, 1.2);
+    const out = this.out(x, z, 0.5, 22);
+    if (!out) return;
+    const ctx = this.ctx!;
+    [[0, 1], [0.38, 1.26]].forEach(([wait, pitch]) => {
+      const t = ctx.currentTime + wait;
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'bandpass';
+      lp.Q.value = 1.1;
+      lp.frequency.setValueAtTime(520, t);
+      lp.frequency.linearRampToValueAtTime(1000, t + 0.45);
+      lp.frequency.linearRampToValueAtTime(600, t + 1.8);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.75, t + 0.3);
+      g.gain.setValueAtTime(0.75, t + 1.05);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 1.95);
+      for (const [type, detune, vol] of [['sine', 0, 1], ['sawtooth', 6, 0.35]] as const) {
+        const o = ctx.createOscillator();
+        o.type = type;
+        o.detune.value = detune;
+        // Sale di slancio, tiene la nota tremando appena e ricade.
+        o.frequency.setValueAtTime(250 * pitch, t);
+        o.frequency.exponentialRampToValueAtTime(560 * pitch, t + 0.4);
+        o.frequency.linearRampToValueAtTime(530 * pitch, t + 1.1);
+        o.frequency.exponentialRampToValueAtTime(300 * pitch, t + 1.95);
+        const v = ctx.createGain();
+        v.gain.value = vol;
+        const wobble = ctx.createOscillator();
+        wobble.frequency.value = 5.5;
+        const depth = ctx.createGain();
+        depth.gain.value = 7;
+        wobble.connect(depth).connect(o.frequency);
+        o.connect(v).connect(lp);
+        for (const s of [o, wobble]) {
+          s.start(t);
+          s.stop(t + 2);
+        }
+      }
+      lp.connect(g).connect(out);
+    });
+  }
+
+  /** Il morso: un ringhio che raschia e le mascelle che si chiudono. */
+  snarl(x: number, z: number): void {
+    this.hushSteps(false, 0.8);
+    this.poof(x, z);
+    const out = this.out(x, z, 0.7, 14);
+    if (!out) return;
+    const ctx = this.ctx!;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(95, t);
+    o.frequency.linearRampToValueAtTime(130, t + 0.2);
+    o.frequency.linearRampToValueAtTime(70, t + 0.9);
+    const rasp = ctx.createOscillator();
+    rasp.type = 'square';
+    rasp.frequency.value = 27;
+    const depth = ctx.createGain();
+    depth.gain.value = 0.35;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.6, t + 0.06);
+    g.gain.setValueAtTime(0.6, t + 0.55);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.95);
+    const am = ctx.createGain();
+    am.gain.value = 0.6;
+    rasp.connect(depth).connect(am.gain);
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 1100;
+    o.connect(am).connect(lp).connect(g).connect(out);
+    for (const s of [o, rasp]) {
+      s.start(t);
+      s.stop(t + 1);
+    }
+    for (const at of [0, 0.16]) this.knock(out, t + at, 1500, 0.5, 0.05);
+  }
+
   /** Musica di chi balla: a ogni battuta nuova suona la sua, così se il balletto si interrompe tace anche lei. */
   dances(sheep: readonly { id: number; x: number; z: number; dance: number; alive: boolean }[]): void {
     for (const s of sheep) {

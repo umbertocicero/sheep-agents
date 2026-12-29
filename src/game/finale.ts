@@ -92,7 +92,7 @@ export class Finale {
   /** Tiene a mente l'ultimo sparo che ha eliminato un agente. */
   note(e: SimEvent, time: number): void {
     if (e.type === 'shot') this.pending = e;
-    else if (e.type === 'eliminated' && e.wasAgent && this.pending?.id === e.by) this.last = { shot: this.pending, down: e, at: time };
+    else if (e.type === 'eliminated' && e.wasAgent && !e.wolves && this.pending?.id === e.by) this.last = { shot: this.pending, down: e, at: time };
   }
 
   /** Comincia il finale; `done` arriva alla fine o quando si salta. Falso se non c'è niente da mostrare. */
