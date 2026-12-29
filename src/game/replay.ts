@@ -50,7 +50,7 @@ export class Replay {
       frame.sheep[i] = Object.assign(frame.sheep[i] ?? {}, {
         id: s.id, role: s.role, x: s.x, z: s.z, px: s.x, pz: s.z, yaw: s.yaw, pyaw: s.yaw, vx: s.vx, vz: s.vz,
         headYaw: s.headYaw, headPitch: s.headPitch, grazing: s.grazing, alive: s.alive, deathTime: s.deathTime, bleatUntil: s.bleatUntil,
-        jump: s.jump, pjump: s.jump, dance: s.dance, pdance: s.dance, toss: s.toss, ptoss: s.toss, carrying: s.carrying, agent: s.agent && { aimT: s.agent.aimT }, revealed: view.isRevealed(s),
+        jump: s.jump, pjump: s.jump, dance: s.dance, pdance: s.dance, toss: s.toss, ptoss: s.toss, carrying: s.carrying, shear: s.shear, shearing: s.shearing, agent: s.agent && { aimT: s.agent.aimT }, revealed: view.isRevealed(s),
       });
     });
     frame.dog = view.dog ? { ...view.dog } : null;

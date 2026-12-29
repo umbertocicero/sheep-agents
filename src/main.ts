@@ -66,7 +66,7 @@ renderer.rig.distance = settings.dist;
 
 const hud: Hud = {
   timer: $('timer'), players: $('players'), toast: $('toast'), tell: $('tell'),
-  crosshair: $('crosshair'), hints: $('hints'), flock: $('flock'), fire: $('b-fire'), aim: $('b-aim'), run: $('b-run'), graze: $('b-graze'), jump: $('b-jump'), dance: $('b-dance'), bleat: $('b-bleat'), grab: $('b-grab'), struggle: $('struggle'), buttons: $('buttons'), spectator: $('spectator'), fps: $('fps'),
+  crosshair: $('crosshair'), hints: $('hints'), flock: $('flock'), fire: $('b-fire'), aim: $('b-aim'), run: $('b-run'), graze: $('b-graze'), jump: $('b-jump'), dance: $('b-dance'), bleat: $('b-bleat'), grab: $('b-grab'), shear: $('b-shear'), struggle: $('struggle'), buttons: $('buttons'), spectator: $('spectator'), fps: $('fps'),
 };
 renderer.sight = hud.crosshair;
 renderer.window = $('eruption');

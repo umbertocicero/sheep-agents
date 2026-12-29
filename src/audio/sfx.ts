@@ -4,7 +4,7 @@ import { BARK_BEATS } from '../sim/dog';
 import { BARK_URLS } from './barks';
 import { BLEAT_URLS } from './bleats';
 import { Music } from './music';
-import type { Beat, Footfall, Surface } from '../render/gait';
+import { SNIP, type Beat, type Footfall, type Surface } from '../render/gait';
 import { hoof } from './hoofSynth';
 import { Spatial, type Follower } from './spatial';
 import { BEATS, Footsteps, STEPS_RUSH, SURFACES, TAKES } from './steps';
@@ -659,6 +659,27 @@ export class Sfx {
       s.stop(t + 1);
     }
     for (const at of [0, 0.16]) this.knock(out, t + at, 1500, 0.5, 0.05);
+  }
+
+  /** Chi sta tosando: quando ha dato l'ultimo colpo di forbici. */
+  private readonly snipAt = new Map<number, number>();
+
+  /** Le forbici della pecora `id`, a ritmo di gioco. Vero quando danno un colpo. */
+  snips(id: number, x: number, z: number, time: number): boolean {
+    const beat = Math.floor(time / SNIP);
+    if (this.snipAt.get(id) === beat) return false;
+    this.snipAt.set(id, beat);
+    this.hushSteps(false, 0.3);
+    const out = this.out(x, z, 0.75, 14);
+    if (!out) return true;
+    const t = this.ctx!.currentTime;
+    // Due lame che scorrono, la chiusura metallica e un «crac» di lana. Mai due colpi identici.
+    const pitch = 1 + ((beat * 7 + id * 3) % 5) * 0.035;
+    this.whoosh(x, z, 0.09, 3200 * pitch, 6400 * pitch, 0.32);
+    this.knock(out, t + 0.08, 2900 * pitch, 0.6, 0.045);
+    this.knock(out, t + 0.1, 4700 * pitch, 0.42, 0.07);
+    this.knock(out, t + 0.105, 1300 * pitch, 0.35, 0.03);
+    return true;
   }
 
   /** Musica di chi balla: a ogni battuta nuova suona la sua, così se il balletto si interrompe tace anche lei. */

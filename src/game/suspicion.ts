@@ -4,14 +4,17 @@ import { tr } from '../i18n';
 import { panicSettled } from '../sim/behavior';
 import { PanicTrack } from '../sim/panicTrack';
 import { LateWatch } from '../sim/contagion';
+import { SHORN } from '../sim/shear';
 import { fleeContext, isolationContext, runContext, stareContext, walkContext, type Company } from '../sim/context';
 import type { PanicKind } from '../sim/types';
 import type { World } from '../sim/world';
 
 /** Ciò che si può correggere mentre si gioca: gli indizi dei bot, visti da chi li dà. */
-export type TellName = Exclude<CueName, 'revealed'>;
+export type TellName = Exclude<CueName, 'revealed'> | 'shorn';
 
 export const TELL_LABEL: Record<TellName, string> = {
+  shorn: tr('No wool: your glasses show', 'Senza lana: si vedono gli occhiali'),
+  shear: tr("You're shearing a sheep", 'Stai tosando una pecora'),
   carry: tr("You're carrying a sheep", 'Hai una pecora in braccio'),
   dance: tr("You're dancing", 'Stai ballando'),
   jump: tr("You're jumping", 'Stai saltando'),
@@ -53,6 +56,8 @@ export interface Self extends Seen {
   dance: number;
   toss: number;
   carrying: number;
+  shear: number;
+  shearing: number;
 }
 
 /**
@@ -156,6 +161,8 @@ export class Suspicion {
       mz += o.vz;
     }
 
+    if (me.shear >= SHORN) out.push('shorn');
+    if (me.shearing >= 0) out.push('shear');
     if (me.carrying >= 0) out.push('carry');
     if (me.dance > 0) out.push('dance');
     if (me.jump > 0) out.push('jump');
@@ -179,7 +186,8 @@ export class Suspicion {
     }
 
     const calm = sinceFright > c.calmAfterPanic;
-    if (calm && sp > c.runningSpeed && matters(runContext(me, near, this.cfg))) out.push('calmRun');
+    const clipped = me.shear > 0 && me.shear < SHORN;
+    if (calm && sp > c.runningSpeed && !clipped && matters(runContext(me, near, this.cfg))) out.push('calmRun');
     const { nearDist, nearTime } = this.cfg.bots.source;
     const source = this.shots.find((s) => now - s.at < nearTime && Math.hypot(s.x - me.x, s.z - me.z) < nearDist);
     if (source && near.filter((o) => Math.hypot(o.x - source.x, o.z - source.z) < nearDist).length < CROWDED) out.push('nearShot');

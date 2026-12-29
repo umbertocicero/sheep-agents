@@ -3,6 +3,7 @@ import type { Config } from '../config';
 import type { Role } from '../sim/types';
 import type { DogView } from '../sim/dog';
 import { FLYING, HELD, aloftHeight, isAloft, lerpToss } from '../sim/carry';
+import { SHORN, bareness } from '../sim/shear';
 import { DANCE_BEATS, lerpDance } from '../sim/dance';
 import { lerpPhase } from '../sim/jump';
 import { clamp, lerp, wrapAngle } from '../sim/math';
@@ -10,13 +11,13 @@ import { FLOWER, SHOCK_TIME, blink, bouncy, chewPhase, earAngles, hasFlower, liv
 import { dancePose } from './dancePose';
 import { Droppings } from './droppings';
 import { Dust } from './dust';
-import { SHUFFLE, beats, cadence, effort, lift, type Footfall, type Surface } from './gait';
+import { SHUFFLE, SNIP, beats, cadence, effort, lift, type Footfall, type Surface } from './gait';
 import { WATER_LEVEL, type Sip } from './water';
 import type { Taken } from './wolves';
 import { SUN, sunShadows } from './sunShadow';
-import { ball, crossGeometry, flatMat, softMat, gunGeometry, shadowGeometry } from './geometry';
+import { ball, crossGeometry, flatMat, softMat, gunGeometry, shadowGeometry, shearsGeometry } from './geometry';
 import {
-  EYE, LENS, earpieceGeometry, eyeballGeometry, eyelidGeometry, feltMat, flowerGeometry, glassesGeometry, grassGeometry, grinGeometry, mouthGeometry, pupilGeometry,
+  EYE, LENS, earpieceGeometry, bareBodyGeometry, bareCapGeometry, bareNeckGeometry, eyeballGeometry, eyelidGeometry, feltMat, flowerGeometry, glassesGeometry, grassGeometry, grinGeometry, mouthGeometry, pupilGeometry,
   sheepBodyGeometry, sheepCapGeometry, sheepHeadGeometry, sheepHeadShadowGeometry, sheepLegGeometry, sheepLegShadowGeometry, sheepNeckGeometry, smileGeometry, sootyGeometry, tongueGeometry, tuftGeometry,
 } from './sheepGeometry';
 
@@ -51,6 +52,9 @@ export interface SheepView {
   ptoss: number;
   /** La pecora che porta in braccio, o -1. */
   carrying: number;
+  /** Lana, 0..2 (vedi `shear.ts`), e la pecora che sta tosando, o -1. */
+  shear: number;
+  shearing: number;
   agent: { aimT: number } | null;
 }
 
@@ -86,6 +90,8 @@ interface Anim {
   danceAt: number;
   /** Quanto è in piedi con una pecora in braccio, 0..1. */
   carryK: number;
+  /** Quanto è alzata la zampa con le forbici, 0..1. */
+  snipK: number;
   /** Altezza da terra mentre è in braccio o in volo (m). */
   up: number;
   /** Istante dell'ultimo sparo, per il contraccolpo. */
@@ -141,8 +147,17 @@ const LEGS: [number, number][] = [[0.2, 0.33], [-0.2, 0.33], [0.2, -0.36], [-0.2
 const CROSS_EYE = new THREE.Color(0x0d0b0b);
 const CROSS_LENS = new THREE.Color(0xffffff);
 
-/** Ciuffo di chi è stato colpito da un fulmine. */
+const WHITE = new THREE.Color(0xffffff);
+/** Lana e pelle di chi è stato colpito da un fulmine. */
 const SOOT = new THREE.Color(0x6a6560);
+
+/** Quanto si assottiglia la lana prima di lasciare la pelle, e il rosa che comincia a vedersi sotto. */
+const BLUSH = new THREE.Color(0xf6c4ba);
+const SLIM = { x: 0.7, y: 0.72, z: 0.86 };
+/** Centro del corpo. */
+const CORE = { y: 0.84, z: -0.04 };
+/** Zampa alzata con le forbici (rad). */
+const SNIP_LIFT = 1.45;
 
 /** Anche: il perno quando si alza sulle zampe di dietro. */
 const HIP_Y = 0.52;
@@ -213,6 +228,10 @@ export class SheepRenderer {
   private readonly headFar: THREE.InstancedMesh;
   private readonly neck: THREE.InstancedMesh;
   private readonly neckFar: THREE.InstancedMesh;
+  /** Corpo, collo e testa di chi è senza lana. */
+  private readonly bareBody: THREE.InstancedMesh;
+  private readonly bareNeck: THREE.InstancedMesh;
+  private readonly bareCap: THREE.InstancedMesh;
   private readonly legs: THREE.InstancedMesh;
   private readonly legsFar: THREE.InstancedMesh;
   private readonly glasses: THREE.InstancedMesh;
@@ -220,6 +239,7 @@ export class SheepRenderer {
   private readonly grin: THREE.InstancedMesh;
   private readonly tongue: THREE.InstancedMesh;
   private readonly gun: THREE.InstancedMesh;
+  private readonly shears: THREE.InstancedMesh;
   private readonly shadow: THREE.InstancedMesh;
   /** Ombre lunghe del corpo, una mesh per parte. */
   private readonly castBody: THREE.InstancedMesh;
@@ -252,6 +272,8 @@ export class SheepRenderer {
   shots: readonly ShotFrom[] = [];
   /** La pecora che chi gioca prenderebbe adesso, segnata con un cerchio giallo. Solo sul suo schermo. */
   reach: number | null = null;
+  /** La stanno tosando alle spalle e non lo sa: sul suo schermo la lana resta al suo posto. */
+  unaware = false;
   /** Dove cadrebbe la pecora che porta in braccio. */
   target: { x: number; z: number; out: boolean } | null = null;
   /** Freccetta sopra la propria pecora, 0..1: solo quando un'altra la copre. */
@@ -271,6 +293,8 @@ export class SheepRenderer {
 
   private readonly mBody = new THREE.Matrix4();
   private readonly mTmp = new THREE.Matrix4();
+  private readonly mWool = new THREE.Matrix4();
+  private readonly coat = new THREE.Color();
   private readonly mHead = new THREE.Matrix4();
   private readonly mPart = new THREE.Matrix4();
   private readonly mArm = new THREE.Matrix4();
@@ -325,6 +349,11 @@ export class SheepRenderer {
     this.headFar = new THREE.InstancedMesh(once('headFar', () => sheepHeadGeometry(true)), face, count);
     this.neck = new THREE.InstancedMesh(once('neck', () => sheepNeckGeometry()), wool, count);
     this.neckFar = new THREE.InstancedMesh(once('neckFar', () => sheepNeckGeometry(true)), wool, count);
+    const nude = feltMat({ emissive: 0x3a2a28 }, 0.5, 0.45, 0.2);
+    this.bareBody = new THREE.InstancedMesh(once('bareBody', () => bareBodyGeometry()), nude, count);
+    this.bareBody.name = 'bare';
+    this.bareNeck = new THREE.InstancedMesh(once('bareNeck', () => bareNeckGeometry()), nude, count);
+    this.bareCap = new THREE.InstancedMesh(once('bareCap', () => bareCapGeometry()), nude, count);
     this.legs = new THREE.InstancedMesh(once('legs', () => sheepLegGeometry()), skin, count * 4);
     this.legsFar = new THREE.InstancedMesh(once('legsFar', () => sheepLegGeometry(true)), skin, count * 4);
     const shiny = gloss(0, 0x5f8f78, 60);
@@ -336,6 +365,9 @@ export class SheepRenderer {
     this.tongue = new THREE.InstancedMesh(once('tongue', () => tongueGeometry()), gloss(0x30282a, 0x444444, 60), count);
     this.tongue.name = 'tongue';
     this.gun = new THREE.InstancedMesh(gunGeometry(), flatMat(), count);
+    // Due copie per paio: le lame si aprono e si chiudono.
+    this.shears = new THREE.InstancedMesh(once('shears', () => shearsGeometry()), flatMat(), count * 2);
+    this.shears.name = 'shears';
     this.shadow = new THREE.InstancedMesh(
       shadowGeometry(),
       new THREE.MeshBasicMaterial({ color: 0x2a3a10, vertexColors: true, transparent: true, opacity: 0.28, depthWrite: false }),
@@ -386,7 +418,7 @@ export class SheepRenderer {
     this.drop.name = 'drop';
     this.drop.layers.set(ABOVE);
     this.meshes = [
-      this.body, this.bodyMid, this.bodyFar, this.bodySooty, this.capSooty, this.neck, this.neckFar, this.head, this.headFar, this.cap, this.capFar, this.tufts, this.flowers, this.eyes, this.pupils, this.lids, this.crosses, this.smile, this.mouth, this.grass, this.legs, this.legsFar, this.glasses, this.earpiece, this.grin, this.tongue, this.gun,
+      this.body, this.bodyMid, this.bodyFar, this.bodySooty, this.capSooty, this.neck, this.neckFar, this.bareBody, this.bareNeck, this.bareCap, this.head, this.headFar, this.cap, this.capFar, this.tufts, this.flowers, this.eyes, this.pupils, this.lids, this.crosses, this.smile, this.mouth, this.grass, this.legs, this.legsFar, this.glasses, this.earpiece, this.grin, this.tongue, this.gun, this.shears,
       this.shadow, this.castBody, this.castHead, this.castNeck, this.castLegs, this.castGun, this.ring, this.crescent, this.spot, this.drop, this.markerEdges, this.markers,
     ];
     for (const m of [this.body, this.bodyMid, this.bodyFar, this.bodySooty, this.cap, this.capFar, this.capSooty]) this.enliven(m, 3);
@@ -407,7 +439,7 @@ export class SheepRenderer {
       const h = Math.sin(i * 12.9898) * 43758.5453;
       const r = h - Math.floor(h);
       c.setRGB(1, 1, 1).lerp(new THREE.Color(0xdccfba), r * 0.6);
-      this.anim.push({ phase: r * 10, speed: 0, x: 0, z: 0, yaw: 0, chew: 0, scare: 0, danceK: 0, danceAt: 0, carryK: 0, up: 0, shotAt: -9, jump: 0, landAt: -9, tint: c.clone(), face: FACES[Math.floor(r * 997) % FACES.length], look: lookOf(i) });
+      this.anim.push({ phase: r * 10, speed: 0, x: 0, z: 0, yaw: 0, chew: 0, scare: 0, danceK: 0, danceAt: 0, carryK: 0, snipK: 0, up: 0, shotAt: -9, jump: 0, landAt: -9, tint: c.clone(), face: FACES[Math.floor(r * 997) % FACES.length], look: lookOf(i) });
     }
   }
 
@@ -590,6 +622,8 @@ export class SheepRenderer {
       }
       a.carryK = clamp(a.carryK + (sh.alive && sh.carrying >= 0 ? dt : -dt) * 5, 0, 1);
       const ck = sh.alive ? THREE.MathUtils.smoothstep(a.carryK, 0, 1) : 0;
+      a.snipK = clamp(a.snipK + (sh.alive && sh.shearing >= 0 ? dt : -dt) * 6, 0, 1);
+      const sk = sh.alive && aim === 0 ? THREE.MathUtils.smoothstep(a.snipK, 0, 1) : 0;
       const rear = (dance ? dance.rear * dk : 0) + CARRY_REAR * ck;
       let bodyYaw = yaw + (dance ? dance.yaw * dk : 0);
       // Presa: si dimena tutta, scalciando. Vale per chiunque, e dipende solo da numero e tempo.
@@ -679,8 +713,22 @@ export class SheepRenderer {
       const far = this.light || away > FAR;
       sway(gait, this.fleece);
       if (!sh.alive) this.fleece.fill(0);
-      if (!hidden) this.put(sh.scorched ? this.bodySooty : away > VERY_FAR || (this.light && away > FAR) ? this.bodyFar : far ? this.bodyMid : this.body, this.mBody, a.tint, this.fleece);
-      if (cast) this.put(this.castBody, this.mBody);
+      // Lana: tosandola si assottiglia, poi resta la pelle. Vale per tutte: di diverso ci sono solo gli occhiali.
+      const bare = bareness(sh.shear, sim.cfg);
+      const cut = sh.shear < SHORN ? (this.unaware && i === this.self ? 0 : sh.shear) : 0;
+      const nude = bare > 0.5;
+      // Ricrescendo, la lana rispunta sottile e si gonfia.
+      const slim = Math.max(bare, cut * 0.75);
+      const coat = slim > 0 ? this.coat.copy(a.tint).lerp(BLUSH, slim) : a.tint;
+      this.mWool.copy(this.mBody);
+      if (slim > 0) {
+        const [sx, sy, sz] = [lerp(1, SLIM.x, slim), lerp(1, SLIM.y, slim), lerp(1, SLIM.z, slim)];
+        this.mTmp.makeScale(sx, sy, sz).setPosition(0, CORE.y * (1 - sy), CORE.z * (1 - sz));
+        this.mWool.multiply(this.mTmp);
+      }
+      if (nude && !hidden) this.put(this.bareBody, this.mBody, sh.scorched ? SOOT : WHITE);
+      else if (!hidden) this.put(sh.scorched ? this.bodySooty : away > VERY_FAR || (this.light && away > FAR) ? this.bodyFar : far ? this.bodyMid : this.body, this.mWool, coat, this.fleece);
+      if (cast) this.put(this.castBody, this.mWool);
 
       // testa
       const curl = Math.max(0, tuck) / 1.5;
@@ -732,13 +780,15 @@ export class SheepRenderer {
       this.mug[5] = full;
       if (!hidden) {
         this.put(far ? this.headFar : this.head, this.mHead, undefined, this.mug);
-        this.put(sh.scorched ? this.capSooty : far ? this.capFar : this.cap, this.mHead, a.tint, this.fleece);
-        for (const t of look.tufts) {
+        // Senza lana anche la testa resta nuda: via cuffia, ciuffi e fiore.
+        if (nude) this.put(this.bareCap, this.mHead, sh.scorched ? SOOT : WHITE);
+        else this.put(sh.scorched ? this.capSooty : far ? this.capFar : this.cap, this.mHead, coat, this.fleece);
+        for (const t of nude ? [] : look.tufts) {
           this.q.setFromEuler(this.e.set(t.tilt - this.fleece[1] * 7, 0, t.lean - this.fleece[0] * 7, 'XYZ'));
           this.mPart.copy(this.mHead).multiply(this.mTmp.compose(this.v.set(t.x, t.y, t.z), this.q, this.s.setScalar(t.size)));
           this.put(this.tufts, this.mPart, sh.scorched ? SOOT : a.tint);
         }
-        if (hasFlower(sh.id) && !sh.scorched) {
+        if (hasFlower(sh.id) && !sh.scorched && !nude) {
           this.q.setFromEuler(this.e.set(-0.5, 0.75, 0.2 + this.fleece[0] * 4, 'YXZ'));
           this.mPart.copy(this.mHead).multiply(this.mTmp.compose(this.v.set(0.225, 0.365 + this.fleece[1] * 0.7, 0.195), this.q, this.s.setScalar(1)));
           this.put(this.flowers, this.mPart, FLOWER);
@@ -751,9 +801,10 @@ export class SheepRenderer {
       const nz = headZ - NECK_Z;
       this.mPart.copy(this.mBody);
       this.q.setFromEuler(this.e.set(-Math.atan2(ny, nz), 0, 0, 'XYZ'));
-      this.mTmp.compose(this.v.set(0, NECK_Y, NECK_Z), this.q, this.s.set(1, 1, Math.hypot(ny, nz)));
+      const thin = 1 - 0.32 * slim;
+      this.mTmp.compose(this.v.set(0, NECK_Y, NECK_Z), this.q, this.s.set(thin, thin, Math.hypot(ny, nz)));
       this.mPart.multiply(this.mTmp);
-      if (!hidden) this.put(far ? this.neckFar : this.neck, this.mPart, a.tint);
+      if (!hidden) this.put(nude ? this.bareNeck : far ? this.neckFar : this.neck, this.mPart, nude ? WHITE : coat);
       if (cast) this.put(this.castNeck, this.mPart);
 
       // zampe: da morta restano all'aria, divaricate e rigide
@@ -768,6 +819,12 @@ export class SheepRenderer {
           // La zampa si alza in avanti, un po' in fuori per non coprire il muso.
           this.q.setFromEuler(this.e.set(lerp(swing, -AIM_LIFT - sh.headPitch * 0.6 - recoil * RECOIL.lift, aim), -0.12 * aim, 0, 'YXZ'));
           this.mTmp.compose(this.v.set(lerp(lx, -0.33, aim), lerp(0.52, 0.72, aim), lerp(lz, 0.46, aim)), this.q, this.s.set(1, 1, 1));
+          this.mPart.multiply(this.mTmp);
+          this.mArm.copy(this.mPart);
+        } else if (l === GUN_LEG && sk > 0) {
+          // Le forbici: la zampa va su e giù lungo il fianco dell'altra.
+          this.q.setFromEuler(this.e.set(lerp(swing, -SNIP_LIFT + 0.16 * Math.sin(now * 5), sk), 0.22 * Math.sin(now * 2.3) * sk, 0, 'YXZ'));
+          this.mTmp.compose(this.v.set(lerp(lx, -0.24, sk), lerp(0.52, 0.66, sk), lerp(lz, 0.46, sk)), this.q, this.s.set(1, 1, 1));
           this.mPart.multiply(this.mTmp);
           this.mArm.copy(this.mPart);
         } else {
@@ -847,6 +904,15 @@ export class SheepRenderer {
           this.tips.set(i, new THREE.Vector3(0, 0.105, 0.36).applyMatrix4(this.mPart));
         }
         if (cast) this.put(this.castGun, this.mPart);
+      }
+
+      if (sk > 0.01 && !hidden) {
+        const open = 0.12 + 0.3 * Math.abs(Math.sin((now * Math.PI) / SNIP));
+        for (const side of [1, -1]) {
+          this.q.setFromEuler(this.e.set(SNIP_LIFT, side * open, 1.1, 'XZY'));
+          this.mTmp.compose(this.v.set(0, -0.6, 0.03), this.q, this.s.set(side * sk * 1.6, sk * 1.6, sk * 1.6));
+          this.put(this.shears, this.mPart.copy(this.mArm).multiply(this.mTmp));
+        }
       }
 
       // ombra

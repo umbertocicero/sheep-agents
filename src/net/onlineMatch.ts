@@ -4,7 +4,7 @@ import { CONFIG, cloneConfig, type Config } from '../config';
 import { HeadLook } from '../game/headLook';
 import { agentDownText, innocentText } from '../game/texts';
 import { Finale } from '../game/finale';
-import { clearMessages, paintHud, playCarry, playDamage, playDogDown, playDown, playLanding, playPanic, playShot, playStorm, type Hud, type HudState } from '../game/hud';
+import { clearMessages, paintHud, playCarry, playShear, playShears, playDamage, playDogDown, playDown, playLanding, playPanic, playShot, playStorm, type Hud, type HudState } from '../game/hud';
 import { DirectionHints } from '../game/directionHint';
 import { FlockArrow } from '../game/flockArrow';
 import { Suspicion } from '../game/suspicion';
@@ -13,6 +13,7 @@ import { Trigger } from '../game/trigger';
 import { tr } from '../i18n';
 import type { Input } from '../input/input';
 import { NO_AIM, type AimProbe, type GameRenderer } from '../render/renderer';
+import { SHORN } from '../sim/shear';
 import { HELD, grabTarget, heldAt, isAloft, landingSpot, throwPitch } from '../sim/carry';
 import { dancePhase, lerpDance, stepDance } from '../sim/dance';
 import { isJumping, jumpPhase, lerpPhase, newJump } from '../sim/jump';
@@ -57,6 +58,8 @@ export class OnlineMatch {
   private jump = false;
   private dance = false;
   private grab = false;
+  private shear = false;
+  private shearAt = -9;
   private struggle = false;
   /** Da quando la pecora che porto è in braccio, in secondi di partita. */
   private heldSince = 0;
@@ -219,6 +222,11 @@ export class OnlineMatch {
       this.grab = true;
       this.grabAt = this.wall;
     }
+    const shearing = srv[id].shearing;
+    if (edges.shear && !carrying && !this.caught && shearing < 0 && this.wall - this.shearAt > 0.5) {
+      this.shear = true;
+      this.shearAt = this.wall;
+    }
     if (carrying || this.caught) {
       this.input.lowerGun();
       edges.fire = edges.jump = edges.dance = false;
@@ -232,8 +240,8 @@ export class OnlineMatch {
       grazing: this.input.grazeToggle,
     }, 1 / 30);
     const c: LocalInput = {
-      moveX: -fz * mv.x + fx * mv.y, moveZ: fx * mv.x + fz * mv.y, run: mv.run, jump: edges.jump, aiming, carrying,
-      lookYaw: carrying ? rig.yaw : aiming ? lookAt : gaze.yaw,
+      moveX: -fz * mv.x + fx * mv.y, moveZ: fx * mv.x + fz * mv.y, run: mv.run, jump: edges.jump, aiming, carrying, shearing: shearing >= 0,
+      lookYaw: shearing >= 0 ? yawOf(srv[shearing].x - this.me.x, srv[shearing].z - this.me.z) : carrying ? rig.yaw : aiming ? lookAt : gaze.yaw,
     };
     this.gazeYaw = c.lookYaw;
     const lookPitch = carrying ? throwPitch(rig.pitch, this.cfg) : aiming ? clamp((this.cfg.camera.pitch - rig.pitch) * 0.8, -0.5, 0.4) : gaze.pitch;
@@ -288,6 +296,15 @@ export class OnlineMatch {
   /** Dove guarda davvero la propria pecora: lì attorno prende le altre. */
   private gazeYaw = 0;
 
+  /** TOSA: vedi `Match`. */
+  private get shearState(): HudState['shear'] {
+    const srv = this.view.latest!.sheep;
+    const { reach } = this.renderer.sheep;
+    const { shearing } = srv[this.sheepId ?? 0];
+    if (this.playing && !this.caught && shearing >= 0) return srv[shearing].shear;
+    return this.grabState === 'near' && reach !== null && srv[reach].shear < SHORN ? 'near' : null;
+  }
+
   /** PRENDI o LANCIA, con il cerchio sotto chi si prenderebbe o dove cadrebbe chi si porta in braccio. */
   private carryState(alive: boolean): HudState['grab'] {
     const { sheep, rig } = this.renderer;
@@ -320,14 +337,14 @@ export class OnlineMatch {
     const last = this.sent;
     const age = last ? this.tick - last.s : Infinity;
     const stopped = !!last && !c.moveX && !c.moveZ && (last.x !== 0 || last.z !== 0);
-    const urgent = !last || this.bleat || this.fire || this.jump || this.dance || this.grab || this.struggle || stopped || flags !== (last.f & 7);
+    const urgent = !last || this.bleat || this.fire || this.jump || this.dance || this.grab || this.shear || this.struggle || stopped || flags !== (last.f & 7);
     const changed = !!last && (
       Math.hypot(c.moveX - last.x, c.moveZ - last.z) > 0.06 || Math.abs(wrapAngle(c.lookYaw - last.y)) > 0.03 || Math.abs(pitch - last.p) > 0.06);
     if (!urgent && !(changed && age >= SEND_EVERY) && age < KEEPALIVE) return;
     const r = (v: number): number => Math.round(v * 1000) / 1000;
     const { from } = this.aimProbe;
     const cmd: NetCommand = {
-      t: 'cmd', s: this.tick, x: r(c.moveX), z: r(c.moveZ), f: flags | (this.bleat ? FLAG.bleat : 0) | (this.fire ? FLAG.fire : 0) | (this.jump ? FLAG.jump : 0) | (this.dance ? FLAG.dance : 0) | (this.grab ? FLAG.grab : 0) | (this.struggle ? FLAG.struggle : 0),
+      t: 'cmd', s: this.tick, x: r(c.moveX), z: r(c.moveZ), f: flags | (this.bleat ? FLAG.bleat : 0) | (this.fire ? FLAG.fire : 0) | (this.jump ? FLAG.jump : 0) | (this.dance ? FLAG.dance : 0) | (this.grab ? FLAG.grab : 0) | (this.shear ? FLAG.shear : 0) | (this.struggle ? FLAG.struggle : 0),
       y: r(wrapAngle(c.lookYaw)), p: r(pitch), a: r(this.aimProbe.yaw), r: r(this.view.time),
       h: r(this.aimProbe.slope), o: [r(from.x), r(from.y), r(from.z)],
     };
@@ -336,6 +353,7 @@ export class OnlineMatch {
     this.jump = false;
     this.dance = false;
     this.grab = false;
+    this.shear = false;
     this.struggle = false;
     this.sent = cmd;
     this.send(cmd);
@@ -453,6 +471,7 @@ export class OnlineMatch {
     this.flock.tick(dt, this.view.sheep, alive ? mine : null, this.renderer.camera);
     this.sfx.tick(this.wall);
     this.sfx.dances(this.view.sheep);
+    playShears(this.sfx, this.renderer, this.view.sheep, this.view.time);
     this.sfx.steps(this.renderer.sheep.footfalls, dt);
 
     paintHud(this.hud, this.input, {
@@ -460,7 +479,7 @@ export class OnlineMatch {
       storm,
       aiming: alive && this.aimT > 0, ready: this.aimT >= this.cfg.agent.drawTime - 1e-6, alive, dancing: this.dancer.danceT >= 0,
       tell: alive ? this.suspicion.tick(dt, this.view.time, mine, this.view.sheep, this.aimT > 0 || showdown) : null,
-      grab: this.grabState, caught: alive && this.caught, freed: inArms ? latest.freed : null,
+      grab: this.grabState, shear: this.shearState, caught: alive && this.caught, freed: inArms ? latest.freed : null,
       onTarget: this.aimProbe.hitId !== null, queued: this.trigger.queued,
       watching: !alive, marked: this.agents !== null,
     });
@@ -509,6 +528,13 @@ export class OnlineMatch {
         case 'thud': {
           const msg = playCarry(this.sfx, this.renderer, e, this.sheepId, this.view.time);
           if (msg) this.toast(msg, 2.4);
+          break;
+        }
+        case 'shear':
+        case 'alarm':
+        case 'shorn': {
+          const msg = playShear(this.sfx, this.renderer, e, this.sheepId);
+          if (msg) this.toast(msg, 2.6);
           break;
         }
         case 'draw': {

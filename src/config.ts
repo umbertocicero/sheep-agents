@@ -75,6 +75,8 @@ export interface BotProfile {
   paranoia: number;
   /** Voglia di prendere in braccio un sospettato a un passo e lanciarlo lontano dal gregge (probabilità al secondo). */
   grab: number;
+  /** Voglia di tosare un sospettato a un passo per vedere se sotto ha gli occhiali (probabilità al secondo). */
+  shear: number;
 }
 
 export const CONFIG = {
@@ -197,6 +199,40 @@ export const CONFIG = {
     escapeDecay: 0.06,
     /** Tocchi più fitti di così non contano (s). */
     escapeTapEvery: 0.08,
+  },
+  /** Tosare una pecora vicina: sotto la lana si vedono gli occhiali di un agente (`src/sim/shear.ts`). */
+  shear: {
+    /** Quanto ci vuole, sempre fermi, e per quanto resta nuda (s). */
+    time: 3,
+    bareTime: 30,
+    /** La lana rispunta in questi ultimi istanti (s): fino ad allora si vedono gli occhiali. */
+    regrow: 1.5,
+    /** Se si allontana più di così la tosatura si interrompe (m). */
+    breakAt: 2.6,
+    /** All'inizio muoversi non la interrompe: il dito può essere ancora sul joystick (s). */
+    grace: 0.5,
+    /** Smettendo a metà la lana già tolta ricresce piano (parte al secondo). */
+    decay: 0.1,
+    /** Se ne accorge chi vede arrivare chi tosa: fin dove arriva la coda dell'occhio, da una parte e dall'altra (rad). */
+    sight: 1.75,
+    /** Una pecora vera che se ne accorge scappa solo a volte, dopo un attimo e per poco: così chi scappa non è per forza un agente (s). */
+    boltChance: 0.6,
+    boltMin: 0.3,
+    boltMax: 1,
+    boltTime: 2,
+    boltSpeed: 4.4,
+    /** Il rumore si sente fin qui, e qualche pecora alza la testa a guardare (m, probabilità, s). */
+    hear: 14,
+    lookChance: 0.35,
+    lookMin: 1,
+    lookMax: 2.4,
+    /** Gli occhiali si vedono solo dalla parte del muso (rad). */
+    face: 1.9,
+    /** I bot tosano solo chi pesa almeno questa parte della soglia, e di fronte ci provano di rado. */
+    botSuspect: 0.35,
+    botFront: 0.2,
+    /** In quanto un bot che se ne accorge comincia a scappare, rispetto ai suoi riflessi. */
+    botReact: 0.7,
   },
   /** Fuori dal recinto: chi ci finisce lanciato lo prendono i lupi (`src/sim/carry.ts`, `src/render/wolves.ts`). */
   wolves: {
@@ -414,27 +450,27 @@ export const CONFIG = {
       /** Accumula indizi, li ricorda a lungo e spara di rado. */
       cautious: {
         boldness: 0.15, threshold: 1.5, confidence: 0.88, restless: 0.3, cooldown: 2, forget: 0.4,
-        blend: 0.3, investigate: 0, chase: -0.5, stalkFrom: 1.6, scan: 1, slips: 0.7, waitForPanic: false, hide: 6, caution: 1.1, paranoia: 0, grab: 0,
+        blend: 0.3, investigate: 0, chase: -0.5, stalkFrom: 1.6, scan: 1, slips: 0.7, waitForPanic: false, hide: 6, caution: 1.1, paranoia: 0, grab: 0, shear: 0.4,
       },
       /** Cerca le occasioni: segue presto i sospettati e corre verso gli spari. */
       aggressive: {
         boldness: 0.95, threshold: 0.85, confidence: 0.45, restless: 1.3, cooldown: 0.6, forget: 1,
-        blend: -0.3, investigate: -0.3, chase: 0.5, stalkFrom: 0.7, scan: 0.7, slips: 1.2, waitForPanic: false, hide: 1.5, caution: 0.3, paranoia: 0, grab: 0.12,
+        blend: -0.3, investigate: -0.3, chase: 0.5, stalkFrom: 0.7, scan: 0.7, slips: 1.2, waitForPanic: false, hide: 1.5, caution: 0.3, paranoia: 0, grab: 0.12, shear: 0.5,
       },
       /** Si fissa su pecore qualunque e finisce per colpire innocenti. */
       paranoid: {
         boldness: 0.5, threshold: 0.95, confidence: 0.3, restless: 1, cooldown: 1, forget: 0.7,
-        blend: 0.1, investigate: 0, chase: 0, stalkFrom: 1, scan: 1, slips: 1.3, waitForPanic: false, hide: 4, caution: 0.6, paranoia: 1.5, grab: 0.08,
+        blend: 0.1, investigate: 0, chase: 0, stalkFrom: 1, scan: 1, slips: 1.3, waitForPanic: false, hide: 4, caution: 0.6, paranoia: 1.5, grab: 0.08, shear: 1.2,
       },
       /** Va dove si è sparato, si ferma e osserva a lungo. */
       investigator: {
         boldness: 0.6, threshold: 1.1, confidence: 0.75, restless: 0.8, cooldown: 1.1, forget: 0.6,
-        blend: -0.4, investigate: 0.6, chase: -0.3, stalkFrom: 0.6, scan: 3, slips: 1, waitForPanic: false, hide: 3, caution: 0.8, paranoia: 0, grab: 0.08,
+        blend: -0.4, investigate: 0.6, chase: -0.3, stalkFrom: 0.6, scan: 3, slips: 1, waitForPanic: false, hide: 3, caution: 0.8, paranoia: 0, grab: 0.08, shear: 1.6,
       },
       /** Fa la pecora: pochi errori, non insegue nessuno e spara solo nella confusione. */
       mimic: {
         boldness: 0.25, threshold: 1.1, confidence: 0.6, restless: 0.5, cooldown: 1.2, forget: 1,
-        blend: 0.9, investigate: -0.3, chase: -0.6, stalkFrom: 3, scan: 1, slips: 0.15, waitForPanic: true, hide: 8, caution: 1.3, paranoia: 0, grab: 0,
+        blend: 0.9, investigate: -0.3, chase: -0.6, stalkFrom: 3, scan: 1, slips: 0.15, waitForPanic: true, hide: 8, caution: 1.3, paranoia: 0, grab: 0, shear: 0.6,
       },
     } as Record<ProfileName, BotProfile>,
     /** Il paranoico cambia fissazione dopo un tempo tra questi due (s). */
@@ -660,6 +696,8 @@ export const CONFIG = {
       dancing: 25,
       /** Portare in braccio una pecora: solo gli agenti. Un lancio svelto si può perdonare, tenerla a lungo no. */
       carrying: 30,
+      /** Tosare una pecora: solo gli agenti, e ci vuole tempo. */
+      shearing: 30,
       /** Trovarsi dove si è appena sparato: si divide tra tutte le pecore che erano lì. */
       nearShot: 45,
       isolation: 3,

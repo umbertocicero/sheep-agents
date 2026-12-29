@@ -805,18 +805,31 @@ body:not(.pc) #tell {
   box-shadow: none;
 }
 
-/* PRENDI c'è solo con una pecora a un passo. */
-#b-grab {
+/* Mentre si tosa l'orlo si riempie: finito il giro, la lana è via. */
+#buttons #b-shear.on {
+  background: radial-gradient(closest-side, var(--tag) 80%, transparent 81%), conic-gradient(#fff calc(var(--done, 0) * 1turn), rgba(34, 29, 41, 0.55) 0);
+}
+
+/* Nella fila dei tasti si riempie da sinistra. */
+.pc #buttons #b-shear.on {
+  background: linear-gradient(90deg, var(--tag) calc(var(--done, 0) * 100%), #ffe9b0 0);
+}
+
+/* PRENDI e TOSA ci sono solo con una pecora a un passo. */
+#b-grab,
+#b-shear {
   transition: opacity 0.12s, transform 0.12s;
 }
 
-body:not(.pc) #b-grab.off {
+body:not(.pc) #b-grab.off,
+body:not(.pc) #b-shear.off {
   opacity: 0;
   transform: scale(0.6);
   pointer-events: none;
 }
 
-.pc #b-grab.off {
+.pc #b-grab.off,
+.pc #b-shear.off {
   background: rgba(34, 29, 41, 0.42);
   color: rgba(255, 255, 255, 0.62);
   box-shadow: none;
@@ -827,6 +840,7 @@ body:not(.pc) #b-grab.off {
 #b-jump { right: 82px; bottom: 82px; }
 #b-run { right: 111px; bottom: 13px; }
 #b-grab { right: 79px; bottom: 163px; }
+#b-shear { right: 9px; bottom: 189px; }
 #b-dance { right: 143px; bottom: 131px; }
 #b-bleat { right: 177px; bottom: 74px; }
 #b-graze { right: 187px; bottom: 8px; }

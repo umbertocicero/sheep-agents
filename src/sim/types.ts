@@ -28,6 +28,8 @@ export interface Command {
   dance: boolean;
   /** Fronte: prende la pecora a un passo o, se ne porta già una, la lancia dove guarda (`lookYaw`, `lookPitch`). */
   grab: boolean;
+  /** Fronte: comincia a tosare la pecora a un passo. Va avanti da sé finché chi tosa sta fermo. */
+  shear: boolean;
   /** Fronte: un tocco per divincolarsi. Conta solo in braccio a un'altra. */
   struggle: boolean;
   aim: boolean;
@@ -48,7 +50,7 @@ export interface Command {
 
 export function emptyCommand(id: number, lookYaw = 0): Command {
   return {
-    id, moveX: 0, moveZ: 0, run: false, graze: false, bleat: false, jump: false, dance: false, grab: false, struggle: false,
+    id, moveX: 0, moveZ: 0, run: false, graze: false, bleat: false, jump: false, dance: false, grab: false, shear: false, struggle: false,
     aim: false, fire: false, lookYaw, lookPitch: 0, aimYaw: lookYaw,
   };
 }
@@ -84,6 +86,12 @@ export interface PublicSheep {
   toss: number;
   /** La pecora che porta in braccio, o -1. */
   carrying: number;
+  /** Lana: 0 = intera, fino a 1 = la stanno tosando, fino a 2 = nuda (vedi `shear.ts`). */
+  shear: number;
+  /** La pecora che sta tosando, o -1. */
+  shearing: number;
+  /** Nuda, e senza la lana le si vedono gli occhiali. */
+  unmasked: boolean;
 }
 
 export interface PanicEvent {
@@ -110,6 +118,12 @@ export type SimEvent =
   | { type: 'throw'; id: number; by: number; x: number; z: number; dropped: boolean; escaped?: boolean }
   /** `id` è atterrata oltre il recinto: tra `bite` secondi i lupi la prendono. */
   | { type: 'wolves'; id: number; x: number; z: number; bite: number }
+  /** `by` comincia a tosare `id`. */
+  | { type: 'shear'; id: number; by: number; x: number; z: number }
+  /** `id` si è accorta che `by` la sta tosando: dipende solo da dove guardava, mai dal ruolo. */
+  | { type: 'alarm'; id: number; by: number }
+  /** `id` è rimasta senza lana. `agent`: le si vedono gli occhiali. */
+  | { type: 'shorn'; id: number; by: number; x: number; z: number; agent: boolean }
   /** Chi è stata lanciata tocca terra. */
   | { type: 'thud'; id: number; x: number; z: number }
   | { type: 'draw'; id: number }
@@ -156,7 +170,10 @@ export interface HeardSound {
 /** Ciò che un bot può percepire: niente ruoli, solo ciò che vede e sente. */
 export interface BotView {
   now: number;
-  self: PublicSheep & { aimT: number };
+  /** `shearedBy`: chi lo sta tosando, solo se se n'è accorto; altrimenti -1. */
+  self: PublicSheep & { aimT: number; shearedBy: number };
+  /** Dove sente tosare qualcuno, abbastanza vicino. */
+  snips: { x: number; z: number }[];
   visible: PublicSheep[];
   heard: HeardSound[];
   /** Scontro finale: le pecore vere sono finite. Lo sanno tutti, anche le persone lo leggono a schermo. */
