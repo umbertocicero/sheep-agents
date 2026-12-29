@@ -124,7 +124,7 @@ export function buildEnvironment(world: World): Environment {
   root.add(water.mesh);
   colliders.push(boxOf(tr));
 
-  // ---------------- lastre e assi a terra
+  // ---------------- lastre a terra
   statics.push(...floorGeometries(world, rand(88)));
 
   // ---------------- alberi fuori dal recinto
@@ -170,7 +170,8 @@ export function buildEnvironment(world: World): Environment {
 
   // ---------------- fiori, ciuffi e sassi
   const flowers = flowerbeds(world, grass, rand(5150));
-  const paved = floored(world);
+  // Un sasso davanti a dove si beve sembrerebbe un ostacolo.
+  const paved = floored(world, 1.2);
   const covered = (x: number, z: number) => paved(x, z) || world.boxes.some((b) => x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ);
   for (let i = 0; i < 10; i++) {
     const x = (R() * 2 - 1) * (W - 3);

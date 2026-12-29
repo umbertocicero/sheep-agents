@@ -9,9 +9,9 @@ export const TAKES = 6;
 export const STEPS_RANGE = 13;
 /** Pecore che si sentono insieme, oltre alla propria: poche nel gregge calmo, di più in una fuga. */
 export const STEPS_CALM = 4;
-export const STEPS_RUSH = 9;
+export const STEPS_RUSH = 6;
 /** Suoni di zoccoli in corso insieme, per non saturare e non pesare sui telefoni. I propri passano sempre. */
-export const STEPS_VOICES = 22;
+export const STEPS_VOICES = 14;
 /** Pecore in corsa qui attorno con cui la fuga comincia e con cui è piena. */
 const STAMPEDE = { from: 2, full: 12 };
 /** In quanto tempo la fuga sale e si spegne (s). */
@@ -22,9 +22,14 @@ const RECENT = 0.4;
 /** Per prendere il posto di un'altra bisogna essere più vicine di così, o i posti cambierebbero di continuo. */
 const CLOSER = 0.75;
 
-/** Volumi. I propri si distinguono sempre; gli altri restano sotto belati e spari. */
-const OWN = { walk: 0.2, run: 0.2 };
-const OTHERS = { walk: 0.12, run: 0.09, rush: 0.02 };
+/**
+ * Volumi. I propri si distinguono sempre; gli altri restano sotto belati e spari. In corsa i passi sono tre volte
+ * più fitti: ognuno deve essere più piano, o la fuga diventa un frastuono (Umberto: «Troppo rumorosa la fuga»).
+ */
+const OWN = { walk: 0.17, run: 0.1 };
+const OTHERS = { walk: 0.085, run: 0.024, rush: 0.012 };
+/** Già al trotto i passi sono fitti: il volume scende subito, non solo in piena corsa. */
+const quick = (effort: number): number => Math.min(1, effort * 6);
 
 /** Uno zoccolo da far suonare. */
 export interface Step {
@@ -81,12 +86,12 @@ export class Footsteps {
     near.sort((a, b) => Number(b.f.own) - Number(a.f.own) || a.d - b.d);
     for (const { f, d } of near) {
       if (f.own) {
-        out.push(this.step(f, -1, false, OWN.walk + (OWN.run - OWN.walk) * f.effort));
+        out.push(this.step(f, -1, false, OWN.walk + (OWN.run - OWN.walk) * quick(f.effort)));
         continue;
       }
       const { seat, fresh } = this.sit(f, d);
       if (seat < 0 || this.ends.length >= STEPS_VOICES) continue;
-      out.push(this.step(f, seat, fresh, OTHERS.walk + (OTHERS.run - OTHERS.walk) * f.effort + OTHERS.rush * this.rush * f.effort));
+      out.push(this.step(f, seat, fresh, OTHERS.walk + (OTHERS.run - OTHERS.walk) * quick(f.effort) + OTHERS.rush * this.rush * f.effort));
     }
     return out;
   }

@@ -3,7 +3,7 @@ import { hoof, loudness } from '../src/audio/hoofSynth';
 import { BEATS, Footsteps, STEPS_CALM, STEPS_RANGE, STEPS_RUSH, STEPS_VOICES, SURFACES, type Step } from '../src/audio/steps';
 import { cloneConfig } from '../src/config';
 import { HEEL, beats, cadence, effort, lift, type Footfall, type Surface } from '../src/render/gait';
-import { decking, footing, paving } from '../src/render/footing';
+import { footing, slabs } from '../src/render/footing';
 import { SheepRenderer } from '../src/render/sheepRenderer';
 import { ClassicMode } from '../src/sim/modes/classic';
 import { Rng } from '../src/sim/rng';
@@ -131,7 +131,7 @@ describe('quali passi si sentono', () => {
     const audible = (from: number, to: number): number => new Set(all.filter((s) => s.t >= from && s.t < to).map((s) => s.seat)).size;
     const power = (from: number): number => all.filter((s) => s.t >= from && s.t < from + 0.5).reduce((n, s) => n + s.level ** 2, 0);
     expect(audible(0, 0.15)).toBeLessThanOrEqual(STEPS_CALM + 1);
-    expect(audible(5, 6)).toBeGreaterThan(STEPS_CALM + 2);
+    expect(audible(5, 6)).toBeGreaterThan(STEPS_CALM);
     const full = (power(3) + power(4) + power(5)) / 3;
     expect(power(0)).toBeLessThan(power(0.5));
     expect(power(0)).toBeLessThan(full * 0.7);
@@ -154,12 +154,11 @@ describe('quali passi si sentono', () => {
 describe('superfici', () => {
   const world = new World(cloneConfig());
   const at = footing(world);
-  const middle = (r: { minX: number; maxX: number; minZ: number; maxZ: number }): Surface => at((r.minX + r.maxX) / 2, (r.minZ + r.maxZ) / 2);
 
-  it('lastre all\'abbeveratoio, assi al fienile, terra attorno e poi erba', () => {
-    expect(middle(paving(world))).toBe('stone');
-    expect(middle(decking(world))).toBe('wood');
-    expect(at(decking(world).minX - 0.7, (decking(world).minZ + decking(world).maxZ) / 2)).toBe('mud');
+  it('lastre all\'abbeveratoio, terra davanti al fienile e poi erba', () => {
+    for (const r of slabs(world)) expect(at((r.minX + r.maxX) / 2, (r.minZ + r.maxZ) / 2)).toBe('stone');
+    const barn = world.boxes.find((b) => b.kind === 'barn')!;
+    expect(at(barn.minX - 0.7, (barn.minZ + barn.maxZ) / 2)).toBe('mud');
     expect(at(-5, 0)).toBe('grass');
     // Chi beve sta sulle lastre.
     for (const p of world.troughSpots) expect(at(p.x, p.z)).toBe('stone');
