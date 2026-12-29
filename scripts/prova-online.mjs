@@ -130,6 +130,10 @@ try {
   // Carla ora guarda e basta: disegna di rado, così Bruno rientra nei 30 s in cui il posto resta suo.
   await Promise.all([pace(anna, DRAW), pace(bruno, DRAW), pace(carla, 4000)]);
 
+  /** Aspetta che sia arrivato l'n-esimo «match». */
+  const got = async (p, n) => {
+    for (const end = Date.now() + 5000; p.sheep.length < n && Date.now() < end;) await new Promise((r) => setTimeout(r, 50));
+  };
   // Bruno resta senza rete: per Anna lampeggia, poi torna e riprende la sua pecora.
   const away = (on) => anna.page.waitForFunction(
     (x) => !!document.querySelector('#players li.away') === x, on, { timeout: 25000, polling: POLL }).then(() => true, () => false);
@@ -142,6 +146,8 @@ try {
   bruno.mute(false);
   check(await away(false), 'quando torna smette di lampeggiare');
   await wait(bruno, 'link-lost', 'hidden');
+  // «match» arriva subito dopo «joined», che spegne l'avviso: la prova può accorgersene un attimo più tardi.
+  await got(bruno, 2);
   check(bruno.sheep.length === 2 && bruno.sheep[0] === bruno.sheep[1], 'e riprende la stessa pecora da solo');
 
   // Bruno ricarica la pagina e riprende la sua pecora. Ha 30 s.
@@ -149,6 +155,7 @@ try {
   await wait(bruno, 'mp-enter');
   await bruno.page.click('#mp-enter');
   await wait(bruno, 'hud');
+  await got(bruno, 3);
   check(bruno.sheep.length === 3 && bruno.sheep[0] !== null && bruno.sheep[0] === bruno.sheep[2], 'dopo la ricarica si riprende la stessa pecora');
   await Promise.all([pace(anna, DRAW), pace(carla, DRAW)]);
 

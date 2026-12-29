@@ -285,6 +285,8 @@ export class Finale {
       s.vx = s.vz = 0;
       s.headPitch = 0;
       s.jump = s.pjump = 0;
+      s.toss = s.ptoss = 0;
+      s.carrying = -1;
       if (s.agent) s.agent.aimT = 0;
     }
     Object.assign(w, { x, z, px: x, pz: z, yaw: facing, pyaw: facing, headYaw: 0, grazing: false, agent: { aimT: 0 } });

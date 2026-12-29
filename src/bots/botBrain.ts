@@ -2,6 +2,7 @@ import * as Math from '../sim/exactMath';
 import type { BotDifficulty, BotProfile, Config, ProfileName } from '../config';
 import { CalmBrain, keepsFleeing, newPanicMemory, panicDesire, panicSettled, type PanicMemory } from '../sim/behavior';
 import { LateWatch, alarmHeading, followHeading, witnesses } from '../sim/contagion';
+import { grabTarget, isAloft } from '../sim/carry';
 import { clamp, wrapAngle, yawOf, type Vec2 } from '../sim/math';
 import { PanicTrack } from '../sim/panicTrack';
 import { Rng, deriveSeed } from '../sim/rng';
@@ -18,7 +19,7 @@ interface CueMemory {
   amount: number;
 }
 
-export type CueName = 'revealed' | 'late' | 'wrongPanic' | 'calmRun' | 'stare' | 'isolated' | 'nonstop' | 'jump' | 'dance' | 'nearShot';
+export type CueName = 'revealed' | 'late' | 'wrongPanic' | 'calmRun' | 'stare' | 'isolated' | 'nonstop' | 'jump' | 'dance' | 'carry' | 'nearShot';
 
 export interface SuspicionRecord {
   value: number;
@@ -79,7 +80,7 @@ interface BotPanic {
 /** Senza carattere: segue solo il livello di difficoltà. Per le prove. */
 export const PLAIN: BotProfile = {
   boldness: 0.5, threshold: 1, confidence: 0, restless: 1, cooldown: 1, forget: 1, blend: 0, investigate: 0, chase: 0,
-  stalkFrom: 1, scan: 1, slips: 1, waitForPanic: false, hide: 4, caution: 0, paranoia: 0,
+  stalkFrom: 1, scan: 1, slips: 1, waitForPanic: false, hide: 4, caution: 0, paranoia: 0, grab: 0,
 };
 
 /** Il livello di difficoltà visto attraverso il carattere. Mira, vista e riflessi restano quelli del livello. */
@@ -141,6 +142,8 @@ export class BotBrain {
   private lastWatch: WatchChoice | null = null;
   /** Restando nel gregge: chi sta tenendo d'occhio, e la prossima occhiata. */
   private glance = { id: -1, until: 0, from: 0, to: 0 };
+  /** Quando lancia la pecora che porta in braccio. */
+  private throwAt = 0;
   /** Finale: punto del pascolo che sta andando a controllare, e fino a quando. */
   private patrol = { x: 0, z: 0, until: 0 };
 
@@ -168,7 +171,7 @@ export class BotBrain {
     if (!r) {
       r = {
         value: 0, stareT: 0, aloneT: 0, moveT: 0, drinkT: 0, lastSeen: 0, x: 0, z: 0, certainAt: -99, gunT: 0, seen: {}, clarity: 0, company: null, mingled: false,
-        cues: { revealed: 0, late: 0, wrongPanic: 0, calmRun: 0, stare: 0, isolated: 0, nonstop: 0, jump: 0, dance: 0, nearShot: 0 },
+        cues: { revealed: 0, late: 0, wrongPanic: 0, calmRun: 0, stare: 0, isolated: 0, nonstop: 0, jump: 0, dance: 0, carry: 0, nearShot: 0 },
       };
       this.sus.set(id, r);
     }
@@ -190,11 +193,21 @@ export class BotBrain {
 
     const visibleAlive = view.visible.filter((v) => v.alive);
 
+    if (self.toss > 0) {
+      this.struggle(view);
+      return cmd;
+    }
+    if (self.carrying >= 0) {
+      this.carry(cmd, self, visibleAlive, now);
+      return cmd;
+    }
+
     // ---- ingaggio
     if (this.aimTarget === null && now >= this.cooldownUntil) this.chooseTarget(view, visibleAlive);
     if (this.aimTarget !== null) {
       const t = visibleAlive.find((v) => v.id === this.aimTarget);
-      if (!t) {
+      // In braccio a un'altra non è più un bersaglio: il colpo prenderebbe chi la porta.
+      if (!t || isAloft(t.toss)) {
         this.aimTarget = null;
         this.cooldownUntil = now + 1.5;
       } else if (now >= this.engageAt) {
@@ -300,6 +313,8 @@ export class BotBrain {
       return cmd;
     }
 
+    if (this.considerGrab(cmd, self, visibleAlive, now, dt)) return cmd;
+
     const intent = this.calm.update(now, dt, { x: self.x, z: self.z, yaw: self.yaw }, visibleAlive, this.world, {
       straightWalkChance: this.d.straightWalkChance,
       wanderOffChance: this.d.wanderOffChance,
@@ -324,6 +339,58 @@ export class BotBrain {
       if (t) cmd.lookYaw = yawOf(t.x - self.x, t.z - self.z);
     } else if (now < this.glance.until && !intent.graze) this.peek(cmd, self, visibleAlive, now);
     return cmd;
+  }
+
+  /** L'hanno preso in braccio: chi lo tiene è di certo un agente. Appena rimesso a terra può sparargli. */
+  private struggle(view: BotView): void {
+    const { now, self } = view;
+    this.aimTarget = null;
+    this.plan = null;
+    this.throwAt = 0;
+    const thief = view.visible.find((v) => v.alive && v.carrying === self.id);
+    if (thief) {
+      const rec = this.record(thief.id);
+      rec.certainAt = now;
+      rec.value = Math.max(rec.value, 150);
+      rec.cues.carry += this.cfg.bots.cues.carrying * this.cfg.bots.senseInterval;
+      // Per lui la tregua dell'inizio è finita.
+      this.warmupUntil = Math.min(this.warmupUntil, now);
+    }
+    this.cooldownUntil = Math.max(this.warmupUntil, now + this.d.reactMax * 0.5);
+    this.calm.reset(now, 'idle');
+  }
+
+  /** Porta un sospettato lontano dal gregge e lo lancia ancora più in là, dove si vede bene cosa fa. */
+  private carry(cmd: Command, self: PublicSheep, vs: PublicSheep[], now: number): void {
+    const c = this.cfg.carry;
+    if (this.throwAt === 0) this.throwAt = now + this.rng.range(c.botHoldMin, c.botHoldMax);
+    const mid = this.centroid(self, vs.filter((v) => v.id !== self.carrying), 15);
+    const away = mid ? yawOf(self.x - mid.x, self.z - mid.z) : self.yaw;
+    // Contro il recinto non c'è un «lontano»: lancia verso il centro.
+    const { halfW, halfD } = this.world;
+    const tight = Math.abs(self.x + Math.sin(away) * 5) > halfW || Math.abs(self.z + Math.cos(away) * 5) > halfD;
+    const yaw = tight ? yawOf(-self.x, -self.z) : away;
+    const w = this.cfg.flock.walkSpeed;
+    const [vx, vz] = this.world.avoid(self.x, self.z, Math.sin(yaw) * w, Math.cos(yaw) * w, self.x + Math.sin(yaw) * 5, self.z + Math.cos(yaw) * 5);
+    this.applyVelocity(cmd, vx, vz);
+    cmd.lookYaw = yaw;
+    if (now < this.throwAt) return;
+    cmd.grab = true;
+    cmd.lookPitch = this.rng.range(-0.1, 0.4);
+    this.throwAt = 0;
+    // L'hanno visto tutti: sparisce tra le altre.
+    this.hideUntil = now + this.profile.hide;
+  }
+
+  /** Ha un sospettato a un passo: chi ne ha il carattere ogni tanto lo prende in braccio. */
+  private considerGrab(cmd: Command, self: PublicSheep, vs: PublicSheep[], now: number, dt: number): boolean {
+    if (!this.profile.grab || now < this.cooldownUntil || self.aimProgress > 0 || self.grazing) return false;
+    const id = grabTarget(self, self.yaw + self.headYaw, vs, this.cfg);
+    if (id === null || this.suspicionOf(id) < this.d.threshold * this.cfg.carry.botSuspect) return false;
+    if (!this.rng.chance(this.profile.grab * dt)) return false;
+    cmd.grab = true;
+    this.throwAt = 0;
+    return true;
   }
 
   /** Dal gregge, ogni tanto, una breve occhiata a chi sospetta. */
@@ -747,8 +814,8 @@ export class BotBrain {
         m.amount = 0;
       }
       m.last = now;
-      // Salto e balletto li fanno solo gli agenti: valgono sempre per intero.
-      const proof = cue === 'jump' || cue === 'dance';
+      // Salto, balletto e prese li fanno solo gli agenti: valgono sempre per intero.
+      const proof = cue === 'jump' || cue === 'dance' || cue === 'carry';
       const recall = proof ? 1 : (1 + (cue === 'late' ? repeatLate : repeat) * Math.min(m.times, repeatMax)) / (1 + m.amount / saturate);
       const amount = w * context * recall * (proof ? 1 : clear * this.cfg.bots.reliability.gain) * dtSense * per * this.rng.range(0.6, 1.4);
       m.amount += amount;
@@ -794,6 +861,13 @@ export class BotBrain {
         rec.certainAt = now;
         rec.value = Math.max(rec.value, 150);
       }
+      if (v.toss > 0) {
+        // Non è lei a decidere cosa fa: niente di ciò che si vede la tradisce. Dove atterra è sola per forza.
+        rec.stareT = rec.aloneT = rec.moveT = 0;
+        rec.company = { x: v.x, z: v.z, at: now };
+        continue;
+      }
+      if (v.carrying >= 0) add(rec, 'carry', c.carrying);
       const overdue = this.late.overdue(now, v, alive) && !mixed;
       // Con due spaventi insieme, o dopo un falso allarme, non c'è un modo giusto di scappare.
       const inPanicWindow = p !== null && !p.faint && !mixed && sincePanic > c.panicWindowStart && sincePanic < c.panicWindowEnd;
@@ -981,7 +1055,8 @@ export class BotBrain {
     const dz = v.z - self.z;
     const d = Math.hypot(dx, dz) || 1;
     return alive.some((o) => {
-      if (o.id === v.id) return false;
+      // Chi è in braccio o in volo passa sopra la linea.
+      if (o.id === v.id || isAloft(o.toss)) return false;
       const ox = o.x - self.x;
       const oz = o.z - self.z;
       const along = (ox * dx + oz * dz) / d;
@@ -1023,7 +1098,7 @@ export class BotBrain {
     let bestCertain = false;
     for (const v of vs) {
       const rec = this.sus.get(v.id);
-      if (!rec) continue;
+      if (!rec || isAloft(v.toss)) continue;
       const dist = Math.hypot(v.x - self.x, v.z - self.z);
       const certain = now - rec.certainAt < 1.5;
       const range = certain ? this.d.fireRange * 1.25 : this.d.fireRange;

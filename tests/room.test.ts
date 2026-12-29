@@ -773,6 +773,38 @@ describe('rete e previsione', () => {
     expect(Math.abs(b.yaw - s.yaw)).toBeLessThan(0.01);
   });
 
+  it('PRENDI e LANCIA arrivano al server, e chi è preso non sa altro che ciò che si vede', () => {
+    const bed = new Bed();
+    const a = bed.join('Anna');
+    const b = bed.join('Bruno');
+    bed.start(a);
+    const sim = (bed.room as unknown as { sim: Simulation }).sim;
+    const [me, he] = [a, b].map((p) => sim.sheep[p.last('match')!.sheep!]);
+    for (const s of sim.sheep) if (s !== me && s !== he) s.alive = false;
+    Object.assign(me, { x: -20, z: 0, yaw: Math.PI / 2, vx: 0, vz: 0 });
+    Object.assign(he, { x: -18.7, z: 0, vx: 0, vz: 0 });
+    let s = 0;
+    const cmd = (p: Phone, f: number): void => p.tell({ t: 'cmd', s: s++, x: 0, z: 0, f, y: Math.PI / 2, p: 0, a: 0, h: 0, r: sim.time });
+    cmd(a, FLAG.grab);
+    bed.run(0.1);
+    expect(me.carrying).toBe(he.id);
+    // Un solo tocco non basta anche per lanciare.
+    bed.run(2);
+    expect(me.carrying).toBe(he.id);
+    cmd(b, FLAG.aim | FLAG.fire);
+    bed.run(0.5);
+    expect(he.agent!.aimT).toBe(0);
+    expect(b.snaps.at(-1)!.sheep[me.id].carrying).toBe(he.id);
+    cmd(a, FLAG.grab);
+    bed.run(0.1);
+    expect(me.carrying).toBe(-1);
+    expect(he.toss).toBeGreaterThan(1);
+    // Nessun messaggio dice che la pecora presa è una persona.
+    const seen = a.messages.filter((m) => m.t === 'ev').flatMap((m) => (m.t === 'ev' ? m.e : [])).filter((e) => e.type === 'grab' || e.type === 'throw');
+    expect(seen.length).toBe(2);
+    expect(JSON.stringify(seen)).not.toMatch(/agent|role|name/i);
+  });
+
   it('le istantanee si interpolano senza salti', () => {
     const bed = new Bed();
     const a = bed.join('Anna');

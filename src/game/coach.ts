@@ -26,6 +26,7 @@ export const CUE_LABEL: Record<CueName, string> = {
   nearShot: tr('you were right where a shot came from', 'eri proprio dove avevano sparato'),
   jump: tr('they saw you jump, and only agents do that', 'ti hanno visto saltare, e lo fanno solo gli agenti'),
   dance: tr('they saw you dance, and only agents do that', 'ti hanno visto ballare, e lo fanno solo gli agenti'),
+  carry: tr('they saw you pick up a sheep, and only agents do that', 'ti hanno visto prendere in braccio una pecora, e lo fanno solo gli agenti'),
 };
 
 export interface Mistake {
@@ -82,6 +83,11 @@ export class Coach {
     const sim = this.sim;
     const p = sim.player;
     if (!p || !p.alive) return;
+    // In braccio a un altro non dipende da lui.
+    if (p.toss > 0) {
+      this.pending = [];
+      return;
+    }
     const now = sim.time;
     const dt = sim.dt;
     const sp = Math.hypot(p.vx, p.vz);

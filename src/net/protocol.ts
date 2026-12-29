@@ -47,7 +47,7 @@ export const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 export const CODE_LENGTH = 5;
 export const CODE_RE = new RegExp(`^[${CODE_ALPHABET}]{${CODE_LENGTH}}$`);
 
-export const FLAG = { run: 1, graze: 2, aim: 4, bleat: 8, fire: 16, jump: 32, dance: 64 } as const;
+export const FLAG = { run: 1, graze: 2, aim: 4, bleat: 8, fire: 16, jump: 32, dance: 64, grab: 128 } as const;
 
 export interface NetCommand {
   t: 'cmd';
@@ -150,11 +150,11 @@ export type ServerMessage =
 // ------------------------------------------------------------ istantanee binarie
 
 const HEADER = 16;
-const STRIDE = 12;
+const STRIDE = 14;
 /** In coda, dopo le pecore: il cane. */
 const DOG_BYTES = 8;
 /** Cambia con il formato: una pagina vecchia rifiuta le istantanee nuove. */
-const VERSION = 4;
+const VERSION = 5;
 const DEADLINES: readonly Deadline[] = ['lightning', 'volcano'];
 
 export interface SnapSheep {
@@ -176,6 +176,10 @@ export interface SnapSheep {
   jump: number;
   /** Fase del balletto, 0..1. */
   dance: number;
+  /** In braccio, in volo o a terra che rotola, 0..3 (vedi `carry.ts`). */
+  toss: number;
+  /** La pecora che porta in braccio, o -1. */
+  carrying: number;
 }
 
 export interface SnapDog {
@@ -223,6 +227,9 @@ export function encodeSnapshot(
     v.setUint8(o + 9, Math.round(s.aimProgress * 255));
     v.setUint8(o + 10, Math.round(s.jump * 127));
     v.setUint8(o + 11, Math.round(s.dance * 255));
+    // Arrotondato per eccesso: appena preso è già in braccio.
+    v.setUint8(o + 12, s.toss > 0 ? Math.min(255, Math.max(1, Math.ceil(s.toss * 85 - 1e-3))) : 0);
+    v.setUint8(o + 13, s.carrying + 1);
     o += STRIDE;
   }
   v.setInt16(o, Math.round(dog.x * 100), true);
@@ -255,7 +262,7 @@ export function decodeSnapshot(buf: ArrayBuffer): Snapshot | null {
       headYaw: v.getInt8(o + 6) / 50,
       headPitch: v.getInt8(o + 7) / 50,
       grazing: !!(f & 1), bleating: !!(f & 2), alive: !!(f & 4), revealed: !!(f & 8), deadAgent: !!(f & 16), scorched: !!(f & 32),
-      aim: v.getUint8(o + 9) / 255, jump: v.getUint8(o + 10) / 127, dance: v.getUint8(o + 11) / 255,
+      aim: v.getUint8(o + 9) / 255, jump: v.getUint8(o + 10) / 127, dance: v.getUint8(o + 11) / 255, toss: v.getUint8(o + 12) / 85, carrying: v.getUint8(o + 13) - 1,
     });
   }
   const o = HEADER + n * STRIDE;

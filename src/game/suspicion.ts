@@ -12,6 +12,7 @@ import type { World } from '../sim/world';
 export type TellName = Exclude<CueName, 'revealed'>;
 
 export const TELL_LABEL: Record<TellName, string> = {
+  carry: tr("You're carrying a sheep", 'Hai una pecora in braccio'),
   dance: tr("You're dancing", 'Stai ballando'),
   jump: tr("You're jumping", 'Stai saltando'),
   late: tr("You're still while the flock flees", 'Sei fermo mentre il gregge scappa'),
@@ -50,6 +51,8 @@ export interface Self extends Seen {
   grazing: boolean;
   jump: number;
   dance: number;
+  toss: number;
+  carrying: number;
 }
 
 /**
@@ -89,6 +92,12 @@ export class Suspicion {
 
   /** `quiet`: niente da dire (pistola in pugno, scontro tra soli agenti). */
   tick(dt: number, now: number, me: Self, flock: readonly Seen[], quiet: boolean): TellName | null {
+    // In braccio a un altro, o appena lanciato, non è colpa sua.
+    if (me.toss > 0) {
+      this.company = { x: me.x, z: me.z, at: now };
+      this.walkT = this.stareT = 0;
+      quiet = true;
+    }
     const active = quiet ? [] : this.cues(dt, now, me, flock);
     let next: TellName | null = null;
     for (const name of Object.keys(TELL_LABEL) as TellName[]) {
@@ -147,6 +156,7 @@ export class Suspicion {
       mz += o.vz;
     }
 
+    if (me.carrying >= 0) out.push('carry');
     if (me.dance > 0) out.push('dance');
     if (me.jump > 0) out.push('jump');
 

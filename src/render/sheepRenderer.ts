@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Config } from '../config';
 import type { Role } from '../sim/types';
 import type { DogView } from '../sim/dog';
+import { FLYING, HELD, aloftHeight, isAloft, lerpToss } from '../sim/carry';
 import { DANCE_BEATS, lerpDance } from '../sim/dance';
 import { lerpPhase } from '../sim/jump';
 import { clamp, lerp, wrapAngle } from '../sim/math';
@@ -44,6 +45,11 @@ export interface SheepView {
   /** Fase del balletto a fine e a inizio tick: 0 = non balla, poi fino a 1. */
   dance: number;
   pdance: number;
+  /** In braccio, in volo o a terra che rotola, a fine e a inizio tick (vedi `carry.ts`). */
+  toss: number;
+  ptoss: number;
+  /** La pecora che porta in braccio, o -1. */
+  carrying: number;
   agent: { aimT: number } | null;
 }
 
@@ -77,6 +83,10 @@ interface Anim {
   /** Quanto si vede il balletto (sfuma se interrotto) e ultimo passo. */
   danceK: number;
   danceAt: number;
+  /** Quanto è in piedi con una pecora in braccio, 0..1. */
+  carryK: number;
+  /** Altezza da terra mentre è in braccio o in volo (m). */
+  up: number;
   /** Istante dell'ultimo sparo, per il contraccolpo. */
   shotAt: number;
   /** Salto all'ultimo fotogramma e istante in cui ha toccato terra. */
@@ -143,6 +153,10 @@ const NECK_Z = 0.4;
 
 /** Zampa anteriore destra: è quella che impugna la pistola. */
 const GUN_LEG = 1;
+/** Chi porta una pecora sta in piedi sulle zampe di dietro, con quelle davanti in alto (rad). */
+const CARRY_REAR = 0.95;
+const CARRY_ARMS = -1.75;
+
 /** Angolo della zampa alzata per mirare (0 = a terra). */
 const AIM_LIFT = 1.72;
 
@@ -216,6 +230,10 @@ export class SheepRenderer {
   private readonly markerEdges: THREE.InstancedMesh;
   private readonly ring: THREE.InstancedMesh;
   private readonly crescent: THREE.InstancedMesh;
+  /** Sotto chi si può prendere. */
+  private readonly spot: THREE.InstancedMesh;
+  /** Dove cadrà chi si lancia: si vede anche attraverso le altre pecore. */
+  private readonly drop: THREE.InstancedMesh;
   private readonly meshes: THREE.InstancedMesh[];
   private readonly anim: Anim[] = [];
   private readonly dust: Dust;
@@ -231,6 +249,10 @@ export class SheepRenderer {
   self: number | null = null;
   /** Spari altrui appena sentiti: finché ce ne sono, il cerchio è una semiluna rossa con la gobba verso ognuno. */
   shots: readonly ShotFrom[] = [];
+  /** La pecora che chi gioca prenderebbe adesso, segnata con un cerchio giallo. Solo sul suo schermo. */
+  reach: number | null = null;
+  /** Dove cadrebbe la pecora che porta in braccio. */
+  target: { x: number; z: number } | null = null;
   /** Freccetta sopra la propria pecora, 0..1: solo quando un'altra la copre. */
   private cover = 0;
 
@@ -346,9 +368,22 @@ export class SheepRenderer {
       MAX_SHOTS,
     );
     this.crescent.name = 'shots';
+    this.spot = new THREE.InstancedMesh(
+      new THREE.RingGeometry(0.8, 0.97, 40, 1).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0xffc72e, fog: false, transparent: true, opacity: 0.9, depthWrite: false }),
+      1,
+    );
+    this.spot.name = 'spot';
+    this.drop = new THREE.InstancedMesh(
+      new THREE.RingGeometry(0.62, 1.05, 40, 1).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0xffc72e, fog: false, transparent: true, opacity: 1, toneMapped: false, depthTest: false, depthWrite: false }),
+      1,
+    );
+    this.drop.name = 'drop';
+    this.drop.layers.set(ABOVE);
     this.meshes = [
       this.body, this.bodyMid, this.bodyFar, this.bodySooty, this.capSooty, this.neck, this.neckFar, this.head, this.headFar, this.cap, this.capFar, this.tufts, this.flowers, this.eyes, this.pupils, this.lids, this.crosses, this.smile, this.mouth, this.grass, this.legs, this.legsFar, this.glasses, this.earpiece, this.grin, this.tongue, this.gun,
-      this.shadow, this.castBody, this.castHead, this.castNeck, this.castLegs, this.castGun, this.ring, this.crescent, this.markerEdges, this.markers,
+      this.shadow, this.castBody, this.castHead, this.castNeck, this.castLegs, this.castGun, this.ring, this.crescent, this.spot, this.drop, this.markerEdges, this.markers,
     ];
     for (const m of [this.body, this.bodyMid, this.bodyFar, this.bodySooty, this.cap, this.capFar, this.capSooty]) this.enliven(m, 3);
     for (const m of [this.head, this.headFar, this.smile, this.mouth, this.grass]) this.enliven(m, 6);
@@ -368,13 +403,13 @@ export class SheepRenderer {
       const h = Math.sin(i * 12.9898) * 43758.5453;
       const r = h - Math.floor(h);
       c.setRGB(1, 1, 1).lerp(new THREE.Color(0xdccfba), r * 0.6);
-      this.anim.push({ phase: r * 10, speed: 0, x: 0, z: 0, yaw: 0, chew: 0, scare: 0, danceK: 0, danceAt: 0, shotAt: -9, jump: 0, landAt: -9, tint: c.clone(), face: FACES[Math.floor(r * 997) % FACES.length], look: lookOf(i) });
+      this.anim.push({ phase: r * 10, speed: 0, x: 0, z: 0, yaw: 0, chew: 0, scare: 0, danceK: 0, danceAt: 0, carryK: 0, up: 0, shotAt: -9, jump: 0, landAt: -9, tint: c.clone(), face: FACES[Math.floor(r * 997) % FACES.length], look: lookOf(i) });
     }
   }
 
   /** C'è almeno una freccia da disegnare. */
   get marked(): boolean {
-    return this.markers.count > 0;
+    return this.markers.count > 0 || this.drop.count > 0;
   }
 
   /** La pecora ha appena sparato: contraccolpo. */
@@ -511,9 +546,12 @@ export class SheepRenderer {
       let legUp = 0;
       let flip = 0;
       let tuck = 0;
+      const toss = lerpToss(sh.ptoss, sh.toss, alpha);
+      const up = aloftHeight(toss, sim.cfg);
+      a.up = up;
       const jump = sh.alive ? lerpPhase(sh.pjump, sh.jump, alpha) : 0;
-      this.dust.track(i, x, z, simYaw, a.speed, sh.alive && jump === 0);
-      this.droppings.track(i, x, z, simYaw, now, sh.alive && jump === 0);
+      this.dust.track(i, x, z, simYaw, a.speed, sh.alive && jump === 0 && toss === 0);
+      this.droppings.track(i, x, z, simYaw, now, sh.alive && jump === 0 && toss === 0);
       if (jump > 0) legSwingK = 0;
       if (jump > 0 && jump <= 1) {
         // In aria: muso su allo stacco, giù prima di toccare terra; zampe distese.
@@ -533,7 +571,7 @@ export class SheepRenderer {
       const dancing = sh.alive ? lerpDance(sh.pdance, sh.dance, alpha) : 0;
       if (dancing > 0) a.danceAt = dancing;
       // Il rumore nasce qui, dalle stesse zampe che si disegnano: nel fotogramma in cui lo zoccolo tocca.
-      if (sh.alive && !still && speed > SHUFFLE && a.speed > SHUFFLE && jump === 0 && dancing === 0) {
+      if (sh.alive && !still && speed > SHUFFLE && a.speed > SHUFFLE && jump === 0 && dancing === 0 && toss === 0) {
         for (const b of beats(before, a.phase, rate)) this.footfalls.push({ ...b, id: i, x, z, effort: effort(a.speed), surface: this.surface(x, z), own: i === this.self });
       }
       a.danceK = !sh.alive || jump > 0 ? 0 : clamp(a.danceK + (dancing > 0 ? dt : -dt) * 8, 0, 1);
@@ -544,8 +582,26 @@ export class SheepRenderer {
         roll = dance.roll * dk;
         legSwingK *= 1 - dk * 0.6;
       }
-      const rear = dance ? dance.rear * dk : 0;
-      const bodyYaw = yaw + (dance ? dance.yaw * dk : 0);
+      a.carryK = clamp(a.carryK + (sh.alive && sh.carrying >= 0 ? dt : -dt) * 5, 0, 1);
+      const ck = sh.alive ? THREE.MathUtils.smoothstep(a.carryK, 0, 1) : 0;
+      const rear = (dance ? dance.rear * dk : 0) + CARRY_REAR * ck;
+      let bodyYaw = yaw + (dance ? dance.yaw * dk : 0);
+      // Presa: si dimena tutta, scalciando. Vale per chiunque, e dipende solo da numero e tempo.
+      const aloft = isAloft(toss);
+      let kick = 0;
+      if (sh.alive && toss > 0) {
+        legSwingK = 0;
+        rock = 0;
+        const t = now + i * 1.7;
+        const held = toss <= HELD ? toss : 0;
+        kick = aloft ? 1 : 0.4;
+        roll = held * (0.26 * Math.sin(t * 9) + 0.12 * Math.sin(t * 5.3));
+        flip = held * 0.2 * Math.sin(t * 7.1);
+        bodyYaw += held * 0.24 * Math.sin(t * 6.2);
+        // In volo gira su sé stessa, poi fa un altro giro a terra.
+        if (toss > HELD) roll = Math.PI * 2 * (aloft ? toss - HELD : 1 - (1 - (toss - FLYING)) ** 2);
+        bob = toss > FLYING ? 0.12 * Math.sin((toss - FLYING) * Math.PI) : 0;
+      }
       if (!sh.alive) {
         const t = dead;
         const k = Math.min(1, t / (flight ? FLIGHT : 0.45));
@@ -564,6 +620,8 @@ export class SheepRenderer {
         legUp = Math.sin(t * 25) * Math.exp(-t * 2) * 0.5;
       }
 
+      bob += up;
+
       const kicked = now - a.shotAt;
       const recoil = sh.alive && kicked >= 0 && kicked < RECOIL.time ? (1 - kicked / RECOIL.time) ** 2 : 0;
       if (recoil > 0) {
@@ -577,8 +635,8 @@ export class SheepRenderer {
       a.jump = jump;
       const loose = sh.alive ? 1 - aim : 0;
       const gait: Gait = {
-        id: i, clock, phase: dance ? a.danceAt * DANCE_BEATS * Math.PI : a.phase, moving: Math.max(moving, dk) * loose, running: running * loose,
-        jump, landed: now >= a.landAt ? now - a.landAt : 99, graze: Math.max(0, -sh.headPitch), shock: sh.alive ? shock(i, x, z, now, this.bangs) : 0,
+        id: i, clock, phase: dance ? a.danceAt * DANCE_BEATS * Math.PI : a.phase, moving: Math.max(moving, dk, kick) * loose, running: Math.max(running, kick * 0.8) * loose,
+        jump, landed: now >= a.landAt ? now - a.landAt : 99, graze: Math.max(0, -sh.headPitch), shock: sh.alive ? Math.max(kick, shock(i, x, z, now, this.bangs)) : 0,
       };
       const press = squash(gait) * loose;
       const { look } = a;
@@ -660,7 +718,7 @@ export class SheepRenderer {
       this.mug[2] = jawX;
       this.mug[3] = jawY;
       // Il ghigno di chi è svelato è steso sul muso chiuso: finché c'è, bocca e guance restano a riposo.
-      a.scare = lerp(a.scare, sh.alive ? running : 1, Math.min(1, dt * 6));
+      a.scare = lerp(a.scare, sh.alive ? Math.max(running, kick) : 1, Math.min(1, dt * 6));
       const mouthFree = sh.alive ? clamp(1 - gS, 0, 1) : 1;
       const open = (bleating ? 0.75 + Math.sin(now * 40) * 0.15 : a.scare * 0.9) * mouthFree;
       const full = a.chew * (1 + Math.sin(bite) * 0.12) * (1 - open) * mouthFree;
@@ -698,7 +756,7 @@ export class SheepRenderer {
         const [lx, lz] = LEGS[l];
         const sign = l === 0 || l === 3 ? 1 : -1;
         const swing = Math.sin(a.phase) * legSwingK * sign + legUp * sign + tuck * (lz > 0 ? 1 : -1) - 0.35 * stiff * Math.sign(lz)
-          + (dance ? dance.legs[l] * dk + (lz < 0 ? rear : 0) : 0);
+          + (dance ? dance.legs[l] * dk : 0) + (lz < 0 ? rear : CARRY_ARMS * ck) + kick * 0.75 * Math.sin((now + i) * 19 + l * 2.1);
         this.mPart.copy(this.mBody);
         if (l === GUN_LEG && aim > 0) {
           // La zampa si alza in avanti, un po' in fuori per non coprire il muso.
@@ -786,7 +844,7 @@ export class SheepRenderer {
       }
 
       // ombra
-      const sScale = sh.alive ? 1 - bob * 0.6 : 1.1;
+      const sScale = sh.alive ? Math.max(0.55, 1 - bob * 0.6) : 1.1;
       this.q.setFromEuler(this.e.set(0, bodyYaw, 0, 'XYZ'));
       this.mPart.compose(this.v.set(x, 0.03, z), this.q, this.s.set(sScale, 1, sScale));
       if (!hidden) this.put(this.shadow, this.mPart);
@@ -795,7 +853,7 @@ export class SheepRenderer {
       if (i === this.self && sh.alive && !hidden) {
         this.putRing(x, z);
         // Se un'altra pecora la copre il cerchio non basta. In mira no: starebbe davanti al mirino.
-        const want = camera && aimP === 0 && this.covered(sim, i, camera) ? 1 : 0;
+        const want = camera && aimP === 0 && toss === 0 && sh.carrying < 0 && this.covered(sim, i, camera) ? 1 : 0;
         this.cover = clamp(this.cover + Math.sign(want - this.cover) * dt * 6, 0, 1);
         if (this.cover > 0) {
           this.mPart.compose(this.v.set(x, 1.95 + bob, z), this.q.identity(), this.s.setScalar(0.6 * this.cover));
@@ -804,16 +862,23 @@ export class SheepRenderer {
         }
       }
 
+      if (i === this.reach && sh.alive && toss === 0 && !hidden) this.put(this.spot, this.mPart.makeTranslation(x, 0.055, z));
+
       // frecce sugli agenti: per chi guarda, o dal pannello di debug
       const mark = this.marks.get(i) ?? (this.showAgents && agent ? (sh.role === 'player' ? '#3fa9ff' : '#ff3b3b') : undefined);
       if (mark && sh.alive && !hidden) {
         // Da lontano cresce, così resta leggibile sul telefono.
         const size = camera ? Math.max(1, Math.hypot(camera.position.x - x, camera.position.y, camera.position.z - z) / 11) : 1;
-        const y = 1.75 + size * (0.45 + Math.sin(now * 4) * 0.1);
+        const y = up + 1.75 + size * (0.45 + Math.sin(now * 4) * 0.1);
         this.mPart.compose(this.v.set(x, y, z), this.q.identity(), this.s.setScalar(size));
         this.put(this.markerEdges, this.mPart);
         this.put(this.markers, this.mPart, markerColor.set(mark));
       }
+    }
+    if (this.target) {
+      const { x, z } = this.target;
+      const beat = 1 + 0.08 * Math.sin(now * 7);
+      this.put(this.drop, this.mPart.compose(this.v.set(x, 0.055, z), this.q.identity(), this.s.set(beat, 1, beat)));
     }
     for (const m of this.meshes) {
       m.instanceMatrix.needsUpdate = true;
@@ -864,6 +929,11 @@ export class SheepRenderer {
     }
     this.dust.dispose();
     this.droppings.dispose();
+  }
+
+  /** A che altezza si vede: conta per chi è in braccio o in volo (m). */
+  height(i: number): number {
+    return this.anim[i].up;
   }
 
   /** Posizione interpolata (per telecamera e mira). */

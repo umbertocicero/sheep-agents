@@ -1,3 +1,4 @@
+import { FLYING, HELD, TUMBLING } from '../sim/carry';
 import type { SheepView, SimView } from '../render/sheepRenderer';
 import type { DogView } from '../sim/dog';
 import { clamp, lerp, wrapAngle } from '../sim/math';
@@ -49,7 +50,7 @@ export class Replay {
       frame.sheep[i] = Object.assign(frame.sheep[i] ?? {}, {
         id: s.id, role: s.role, x: s.x, z: s.z, px: s.x, pz: s.z, yaw: s.yaw, pyaw: s.yaw, vx: s.vx, vz: s.vz,
         headYaw: s.headYaw, headPitch: s.headPitch, grazing: s.grazing, alive: s.alive, deathTime: s.deathTime, bleatUntil: s.bleatUntil,
-        jump: s.jump, pjump: s.jump, dance: s.dance, pdance: s.dance, agent: s.agent && { aimT: s.agent.aimT }, revealed: view.isRevealed(s),
+        jump: s.jump, pjump: s.jump, dance: s.dance, pdance: s.dance, toss: s.toss, ptoss: s.toss, carrying: s.carrying, agent: s.agent && { aimT: s.agent.aimT }, revealed: view.isRevealed(s),
       });
     });
     frame.dog = view.dog ? { ...view.dog } : null;
@@ -85,6 +86,12 @@ export class Replay {
       s.headPitch = lerp(p.headPitch, q.headPitch, k);
       if (q.jump >= p.jump) s.jump = s.pjump = lerp(p.jump, q.jump, k);
       if (q.dance >= p.dance) s.dance = s.pdance = lerp(p.dance, q.dance, k);
+      if (q.toss >= p.toss) s.toss = s.ptoss = lerp(p.toss, q.toss, k);
+      // La partita si è fermata con qualcuno in aria: finisce di cadere.
+      if (over > 0 && p.toss > HELD) {
+        const t = p.toss + over / 0.7;
+        s.toss = s.ptoss = t < (p.alive ? TUMBLING : FLYING) ? t : 0;
+      }
       if (over > 0.6) s.jump = s.pjump = 0;
       if (p.agent && q.agent) s.agent!.aimT = lerp(p.agent.aimT, q.agent.aimT, k);
       out.revealed[id] = p.revealed;

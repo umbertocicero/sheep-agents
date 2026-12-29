@@ -30,6 +30,9 @@ export interface Hud {
   graze: HTMLElement;
   jump: HTMLElement;
   dance: HTMLElement;
+  bleat: HTMLElement;
+  /** PRENDI, che con una pecora in braccio diventa LANCIA. */
+  grab: HTMLElement;
   /** I pulsanti dell'agente e, al loro posto, i comandi di chi guarda. */
   buttons: HTMLElement;
   spectator: HTMLElement;
@@ -46,6 +49,10 @@ export interface HudState {
   ready: boolean;
   alive: boolean;
   dancing: boolean;
+  /** PRENDI: c'è una pecora a un passo, la porta già in braccio, o niente. */
+  grab: 'near' | 'held' | null;
+  /** È in braccio a un altro, in volo o per terra: non comanda niente. */
+  caught: boolean;
   /** Cosa lo sta rendendo sospetto, se c'è. */
   tell: TellName | null;
   /** Il colpo prenderà la pecora sotto il mirino. */
@@ -86,13 +93,24 @@ export function paintHud(hud: Hud, input: Input, s: HudState, force = false): vo
   hud.crosshair.classList.toggle('target', s.ready && s.onTarget);
   hud.fire.classList.toggle('ready', s.ready);
   hud.fire.classList.toggle('queued', s.queued);
-  hud.fire.classList.toggle('disabled', !s.aiming && !device.pc);
-  hud.aim.classList.toggle('on', input.aiming);
-  hud.jump.classList.toggle('disabled', input.aiming);
-  hud.dance.classList.toggle('disabled', input.aiming);
+  const busy = s.caught || s.grab === 'held';
+  hud.fire.classList.toggle('disabled', busy || (!s.aiming && !device.pc));
+  hud.aim.classList.toggle('disabled', busy);
+  hud.aim.classList.toggle('on', input.aiming && !busy);
+  hud.bleat.classList.toggle('disabled', s.caught);
+  hud.jump.classList.toggle('disabled', input.aiming || busy);
+  hud.dance.classList.toggle('disabled', input.aiming || busy);
+  hud.run.classList.toggle('disabled', busy);
+  hud.graze.classList.toggle('disabled', busy);
+  // Sul telefono compare solo quando serve; nella fila dei tasti su PC resta al suo posto.
+  hud.grab.classList.toggle('off', s.grab === null || input.aiming);
+  hud.grab.classList.toggle('on', s.grab === 'held');
+  const word = s.grab === 'held' ? tr('THROW', 'LANCIA') : tr('GRAB', 'PRENDI');
+  const label = hud.grab.querySelector('span')!;
+  if (label.textContent !== word) label.textContent = word;
   hud.dance.classList.toggle('on', s.dancing);
-  hud.run.classList.toggle('on', input.running);
-  hud.graze.classList.toggle('on', input.grazeToggle);
+  hud.run.classList.toggle('on', input.running && !busy);
+  hud.graze.classList.toggle('on', input.grazeToggle && !busy);
 }
 
 /** Suono ed effetto di un evento di panico, con la lunetta che dice da che parte arriva: il tuono viene da tutto il cielo. */
@@ -186,6 +204,26 @@ export function playDamage(sfx: Sfx, renderer: GameRenderer, world: World, e: Ex
   if (!p) return;
   renderer.damage(e);
   sfx.smash(e.x, e.z, p.kind, world.stage(p) === 2);
+}
+
+/** Presa, lancio e tonfo. Restituisce l'avviso da mostrare a chi gioca, se riguarda lui. */
+export function playCarry(
+  sfx: Sfx, renderer: GameRenderer, e: Extract<SimEvent, { type: 'grab' | 'throw' | 'thud' }>, selfId: number | null,
+): string | null {
+  switch (e.type) {
+    case 'grab':
+      sfx.heave(e.x, e.z);
+      renderer.fx.woolPuff(e.x, e.z, 5, 0.6, 0.5);
+      return e.id === selfId ? tr("You've been grabbed!", 'Ti hanno preso!') : null;
+    case 'throw':
+      if (!e.dropped) sfx.toss(e.x, e.z);
+      return null;
+    case 'thud':
+      sfx.land(e.x, e.z, true);
+      renderer.crashLanding(e.x, e.z);
+      if (e.id === selfId) renderer.rig.addShake(0.12);
+      return null;
+  }
 }
 
 /** Tonfo di un atterraggio, con un po' di lana se la pecora rotola. */

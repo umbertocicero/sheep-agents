@@ -1,6 +1,6 @@
 import { device } from './device';
 
-export type ButtonAction = 'run' | 'graze' | 'bleat' | 'aim' | 'fire' | 'jump' | 'dance';
+export type ButtonAction = 'run' | 'graze' | 'bleat' | 'aim' | 'fire' | 'jump' | 'dance' | 'grab';
 
 /** Quanto pesa il trascinamento del dito rispetto al mouse. */
 const TOUCH_LOOK = 1.4;
@@ -31,6 +31,7 @@ export class Input {
   private fireEdge = false;
   private jumpEdge = false;
   private danceEdge = false;
+  private grabEdge = false;
   private lookDX = 0;
   private lookDY = 0;
   private zoomD = 0;
@@ -282,6 +283,11 @@ export class Input {
         this.runToggle = false;
         this.grazeToggle = false;
         break;
+      case 'grab':
+        this.grabEdge = true;
+        this.runToggle = false;
+        this.grazeToggle = false;
+        break;
     }
     this.onAction?.(action);
   }
@@ -401,6 +407,7 @@ export class Input {
         if (k === 'KeyQ' || k === 'KeyC') this.press('graze');
         if (k === 'Space') this.press('jump');
         if (k === 'KeyB') this.press('dance');
+        if (k === 'KeyV') this.press('grab');
         if (k === 'KeyR') this.press('aim');
         if (k === 'KeyF' || k === 'Enter') this.quickFire();
       }
@@ -447,8 +454,16 @@ export class Input {
     return r;
   }
 
-  consumeEdges(): { bleat: boolean; fire: boolean; jump: boolean; dance: boolean } {
-    const r = { bleat: this.bleatEdge, fire: this.fireEdge, jump: this.jumpEdge, dance: this.danceEdge };
+  /** Con le zampe occupate non si mira: la pistola non deve uscire da sola appena tornano libere. */
+  lowerGun(): void {
+    this.aimToggle = false;
+    this.mouseAim = false;
+    this.quickAim = false;
+  }
+
+  consumeEdges(): { bleat: boolean; fire: boolean; jump: boolean; dance: boolean; grab: boolean } {
+    const r = { bleat: this.bleatEdge, fire: this.fireEdge, jump: this.jumpEdge, dance: this.danceEdge, grab: this.grabEdge };
+    this.grabEdge = false;
     this.danceEdge = false;
     this.jumpEdge = false;
     this.bleatEdge = false;
@@ -467,6 +482,7 @@ export class Input {
     this.quickHeld = false;
     this.jumpEdge = false;
     this.danceEdge = false;
+    this.grabEdge = false;
     this.bleatEdge = false;
     this.fireEdge = false;
     this.lookDX = 0;
