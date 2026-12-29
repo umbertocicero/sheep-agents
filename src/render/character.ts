@@ -26,14 +26,11 @@ export interface Look {
   /** Orecchie storte: quanto sta su la sinistra e quanto la destra (rad). */
   ears: [number, number];
   tufts: readonly Tuft[];
-  /** Fiore dietro un orecchio: lato (1 = sinistra) e colore. */
-  flower?: { side: 1 | -1; color: THREE.Color };
 }
 
 const QUIFF: Tuft[] = [{ x: 0, y: 0.43, z: 0.03, tilt: 0.15, lean: 0.1, size: 1.1 }];
 const FRINGE: Tuft[] = [{ x: 0.03, y: 0.4, z: 0.15, tilt: 1.05, lean: -0.35, size: 1 }];
 const BUNCHES: Tuft[] = [{ x: 0.17, y: 0.38, z: 0, tilt: 0, lean: -0.75, size: 0.95 }, { x: -0.17, y: 0.38, z: 0, tilt: 0, lean: 0.75, size: 0.95 }];
-const flower = (side: 1 | -1, color: number) => ({ side, color: new THREE.Color(color) });
 
 /**
  * Pochi aspetti, ognuno portato da più pecore del gregge: danno varietà, ma chi ha perso di vista una sospettata non
@@ -44,15 +41,22 @@ export const LOOKS: readonly Look[] = [
   { size: 1.05, wide: 1.04, ears: [-0.1, -0.1], tufts: [] },
   { size: 0.95, wide: 0.97, ears: [0.1, 0.1], tufts: BUNCHES },
   { size: 1.02, wide: 1, ears: [-0.45, 0.3], tufts: [] },
-  { size: 0.98, wide: 1.05, ears: [0, 0], tufts: [], flower: flower(1, 0xff8fb8) },
+  { size: 0.98, wide: 1.05, ears: [0, 0], tufts: [] },
   { size: 1.04, wide: 0.98, ears: [-0.3, -0.35], tufts: FRINGE },
   { size: 0.96, wide: 1.02, ears: [0.35, 0.3], tufts: [] },
   { size: 1.01, wide: 0.97, ears: [0.25, -0.5], tufts: QUIFF },
-  { size: 0.97, wide: 1, ears: [-0.15, 0.1], tufts: [], flower: flower(-1, 0x7fb4ff) },
+  { size: 0.97, wide: 1, ears: [-0.15, 0.1], tufts: [] },
   { size: 1.03, wide: 1.03, ears: [0.1, -0.2], tufts: FRINGE },
 ];
 
 export const lookOf = (id: number): Look => LOOKS[id % LOOKS.length];
+
+export const FLOWER = new THREE.Color(0xff8fb8);
+/**
+ * Fiore dietro l'orecchio sinistro: lo portano solo tre pecore del gregge (Umberto: «Troppe pecore con il fiore in
+ * testa»), con lo stesso aspetto e lo stesso colore, così tra loro si confondono. Mai una sola: si ritroverebbe sempre.
+ */
+export const hasFlower = (id: number): boolean => id < 30 && id % LOOKS.length === 4;
 
 // ------------------------------------------------------------ occhi e bocca
 

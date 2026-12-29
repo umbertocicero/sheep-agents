@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { cloneConfig } from '../src/config';
-import { LOOKS, earAngles, lookOf, shock, sideEye, squash, sway, type Gait } from '../src/render/character';
+import { LOOKS, earAngles, hasFlower, lookOf, shock, sideEye, squash, sway, type Gait } from '../src/render/character';
 import { SheepRenderer, type SimView } from '../src/render/sheepRenderer';
 import { ClassicMode } from '../src/sim/modes/classic';
 import { Simulation } from '../src/sim/simulation';
@@ -39,6 +39,12 @@ describe('carattere delle pecore', () => {
 
   it('ogni aspetto lo portano più pecore: nessuna è riconoscibile da sola', () => {
     for (const look of LOOKS) expect(Array.from({ length: 50 }, (_, i) => lookOf(i)).filter((l) => l === look).length).toBeGreaterThanOrEqual(5);
+  });
+
+  it('il fiore lo portano solo tre pecore, uguali tra loro', () => {
+    const ids = Array.from({ length: 50 }, (_, i) => i).filter(hasFlower);
+    expect(ids).toHaveLength(3);
+    expect(new Set(ids.map(lookOf)).size).toBe(1);
   });
 
   it('atterrando si schiaccia, poi torna com\'era', () => {
