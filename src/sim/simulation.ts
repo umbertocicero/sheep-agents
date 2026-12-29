@@ -6,6 +6,7 @@ import { alarms, followHeading } from './contagion';
 import { Director } from './director';
 import { DOG_ID, DOG_SHAPE, Dog } from './dog';
 import { dancePhase, stepDance, type Dancer } from './dance';
+import { REGROWN, SHORN, inSight, shearTarget } from './shear';
 import { isJumping, jumpPhase, newJump, stepJump, type Jumper } from './jump';
 import { approach, approachAngle, clamp, turnsWithMotion, wrapAngle, yawOf, type Vec2 } from './math';
 import type { GameMode } from './modes/gameMode';
@@ -86,6 +87,16 @@ export interface Sheep extends Jumper, Dancer {
   /** Oltre il recinto: quando i lupi la prendono, e chi ce l'ha buttata. */
   prey: { at: number; by: number } | null;
   thrownBy: number;
+  /** Lana (vedi `shear.ts`), chi sta tosando e da quando, chi la sta tosando e se se n'è accorta. */
+  shear: number;
+  shearing: number;
+  shearFrom: number;
+  shearedBy: number;
+  alarmed: boolean;
+  /** Pecora vera che scappa da chi la tosa. */
+  bolt: { x: number; z: number; from: number; until: number } | null;
+  /** Ha sentito tosare lì vicino: alza la testa a guardare. */
+  curious: { x: number; z: number; from: number; until: number } | null;
   // Pecore normali (`brain` anche per l'agente di chi è scollegato: vedi `autopilot`)
   brain: CalmBrain | null;
   dumb: boolean;
@@ -204,6 +215,7 @@ export class Simulation {
         accel: this.cfg.flock.accel, alive: true, deathTime: -1, killedBy: -1, scorched: false, grazing: false, bleatUntil: 0,
         ...newJump(), wantsJump: false, jump: 0, pjump: 0, danceT: -1, dance: 0, pdance: 0,
         toss: 0, ptoss: 0, heldBy: -1, carrying: -1, flight: null, heldFor: 0, freed: 0, tapAt: -1, prey: null, thrownBy: -1,
+        shear: 0, shearing: -1, shearFrom: 0, shearedBy: -1, alarmed: false, bolt: null, curious: null,
         brain: new CalmBrain(this.rng, this.cfg), dumb: this.rng.chance(this.cfg.panic.dumbFraction),
         panicEv: null, panicFrom: 0, panicNext: null, panicIgnore: false, panicAloneAt: 0, panicNotBefore: 0, panicTail: 0, panicLook: false,
         panicMem: newPanicMemory(this.rng, this.cfg), inPanic: false, stuckT: 0, wiggleUntil: 0, wiggleSign: 1,
@@ -236,6 +248,7 @@ export class Simulation {
     const s = this.sheep[id];
     if (!s.agent || !s.alive) return;
     this.drop(s);
+    this.stopShearing(s);
     s.role = 'normal';
     s.agent = null;
     s.brain = new CalmBrain(this.rng, this.cfg);
@@ -259,6 +272,7 @@ export class Simulation {
       return;
     }
     this.drop(s);
+    this.stopShearing(s);
     s.brain = new CalmBrain(this.rng, this.cfg);
     s.brain.reset(this.time, 'idle');
     s.danceT = -1;
@@ -279,10 +293,21 @@ export class Simulation {
     return this.sheep[this.playerId];
   }
 
+  /** Ha gli occhiali addosso, perché è armato o senza lana. */
   isRevealed(s: Sheep): boolean {
+    return this.isArmed(s) || this.isUnmasked(s);
+  }
+
+  /** Ha la pistola in mano o ha appena sparato. */
+  private isArmed(s: Sheep): boolean {
     const a = s.agent;
     if (!a || !s.alive) return false;
     return a.aimT > 0 || this.time < a.revealedUntil;
+  }
+
+  /** Senza lana a un agente si vedono gli occhiali, finché non ricresce. */
+  isUnmasked(s: Sheep): boolean {
+    return s.alive && !!s.agent && s.shear >= SHORN;
   }
 
   // ---------------------------------------------------------------- panico
@@ -449,6 +474,7 @@ export class Simulation {
       this.updateJump(s, dt);
     }
 
+    this.updateShearing(now, dt);
     this.feedWolves(now);
     const grounded = alive.filter((s) => !isAloft(s.toss) && !s.prey);
     this.integrate(grounded, dt);
@@ -587,6 +613,71 @@ export class Simulation {
     const { bite } = this.cfg.wolves;
     s.prey = { at: this.time + bite, by: s.thrownBy };
     this.events.push({ type: 'wolves', id: s.id, x: s.x, z: s.z, bite });
+  }
+
+  // --------------------------------------------------------------- tosatura
+
+  private startShearing(s: Sheep, now: number): void {
+    const a = s.agent!;
+    if (a.aimT > 0 || s.toss > 0 || isJumping(s, this.cfg)) return;
+    const id = shearTarget(s, a.lookYaw, this.sheep, this.cfg);
+    if (id === null || this.sheep[id].shearedBy >= 0) return;
+    const o = this.sheep[id];
+    s.shearing = id;
+    s.shearFrom = now;
+    s.danceT = -1;
+    s.dance = 0;
+    o.shearedBy = s.id;
+    o.alarmed = false;
+    this.events.push({ type: 'shear', id, by: s.id, x: o.x, z: o.z });
+    // Il rumore: qualcuna alza la testa a guardare. I bot fanno lo stesso, per conto loro.
+    const c = this.cfg.shear;
+    for (const v of this.sheep) {
+      if (!v.alive || !v.brain || v === o || Math.hypot(v.x - o.x, v.z - o.z) > c.hear || !this.rng.chance(c.lookChance)) continue;
+      const from = now + this.rng.range(0.2, 1);
+      v.curious = { x: o.x, z: o.z, from, until: from + this.rng.range(c.lookMin, c.lookMax) };
+    }
+  }
+
+  private stopShearing(s: Sheep): void {
+    if (s.shearing < 0) return;
+    const o = this.sheep[s.shearing];
+    o.shearedBy = -1;
+    o.alarmed = false;
+    s.shearing = -1;
+  }
+
+  /** Fa avanzare le tosature in corso e ricrescere la lana. Agenti e pecore vere passano tutti di qui. */
+  private updateShearing(now: number, dt: number): void {
+    const c = this.cfg.shear;
+    for (const s of this.sheep) {
+      if (s.shearing < 0) continue;
+      const o = this.sheep[s.shearing];
+      if (!s.alive || s.toss > 0 || !o.alive || o.toss > 0 || o.jump > 0 || Math.hypot(o.x - s.x, o.z - s.z) > c.breakAt) {
+        this.stopShearing(s);
+        continue;
+      }
+      if (!o.alarmed && inSight(o, s, this.cfg)) {
+        o.alarmed = true;
+        this.events.push({ type: 'alarm', id: o.id, by: s.id });
+        // Una pecora vera a volte scappa e a volte lascia fare: chi scappa non è per forza un agente.
+        if (o.brain && this.rng.chance(c.boltChance)) {
+          const from = now + this.rng.range(c.boltMin, c.boltMax);
+          o.bolt = { x: s.x, z: s.z, from, until: from + c.boltTime };
+        }
+      }
+      o.shear += dt / c.time;
+      if (o.shear < SHORN) continue;
+      o.shear = SHORN;
+      this.stopShearing(s);
+      this.events.push({ type: 'shorn', id: o.id, by: s.id, x: o.x, z: o.z, agent: !!o.agent });
+    }
+    for (const s of this.sheep) {
+      if (!s.alive || s.shear <= 0 || s.shearedBy >= 0) continue;
+      if (s.shear < SHORN) s.shear = Math.max(0, s.shear - c.decay * dt);
+      else s.shear += dt / c.bareTime;
+      if (s.shear >= REGROWN) s.shear = 0;
+    }
   }
 
   private grab(s: Sheep, now: number): void {
@@ -745,9 +836,31 @@ export class Simulation {
     s.dvx = intent.vx;
     s.dvz = intent.vz;
     s.accel = f.accel;
+    if (s.bolt && now >= s.bolt.from) {
+      const { x, z, until } = s.bolt;
+      if (now >= until) {
+        s.bolt = null;
+        s.brain!.reset(now, 'idle');
+      } else {
+        // Scappa da chi la tosa.
+        const d = Math.hypot(s.x - x, s.z - z) || 1;
+        const [ux, uz] = [(s.x - x) / d, (s.z - z) / d];
+        const v = this.cfg.shear.boltSpeed;
+        [s.dvx, s.dvz] = this.world.avoid(s.x, s.z, ux * v, uz * v, s.x + ux * 5, s.z + uz * 5);
+        s.accel = f.panicAccel;
+        s.grazing = false;
+        s.targetHeadYaw = 0;
+        s.targetHeadPitch = this.cfg.panic.headPitch;
+        return;
+      }
+    }
     s.grazing = intent.graze && Math.hypot(s.vx, s.vz) < 0.4;
     s.targetHeadYaw = intent.headYawRel;
     s.targetHeadPitch = intent.headPitch;
+    if (s.curious && now >= s.curious.until) s.curious = null;
+    if (s.curious && now >= s.curious.from && !s.grazing) {
+      s.targetHeadYaw = clamp(wrapAngle(yawOf(s.curious.x - s.x, s.curious.z - s.z) - s.yaw), -f.headYawLimit, f.headYawLimit);
+    }
     if (intent.bleat) this.bleat(s, now);
   }
 
@@ -788,6 +901,16 @@ export class Simulation {
       // Mentre la alza un altro tocco non conta: con due tocchi di fila la butterebbe via appena presa.
       if (cmd.grab && this.sheep[s.carrying].toss >= HELD) this.throwHeld(s, now);
     } else if (cmd.grab && !cmd.aim) this.grab(s, now);
+    // Chi tosa sta fermo: muovendosi, saltando o estraendo la pistola smette.
+    if (s.shearing >= 0) {
+      const moves = Math.hypot(cmd.moveX, cmd.moveZ) > 0.3 && now - s.shearFrom > this.cfg.shear.grace;
+      if (moves || cmd.aim || cmd.jump || cmd.dance || s.carrying >= 0) this.stopShearing(s);
+    } else if (cmd.shear && !cmd.aim && s.carrying < 0) this.startShearing(s, now);
+    const shearing = s.shearing >= 0;
+    if (shearing) {
+      const o = this.sheep[s.shearing];
+      a.lookYaw = yawOf(o.x - s.x, o.z - s.z);
+    }
     const carrying = s.carrying >= 0;
     const disarmed = this.disarmed(a);
     const wantsAim = cmd.aim && !carrying && !disarmed && !isJumping(s, this.cfg);
@@ -809,17 +932,18 @@ export class Simulation {
 
     let mx = Number.isFinite(cmd.moveX) ? cmd.moveX : 0;
     let mz = Number.isFinite(cmd.moveZ) ? cmd.moveZ : 0;
+    if (shearing) mx = mz = 0;
     const m = Math.hypot(mx, mz);
     if (m > 1) {
       mx /= m;
       mz /= m;
     }
-    const running = cmd.run && !a.aiming && !carrying;
+    const running = cmd.run && !a.aiming && !carrying && !shearing;
     const speed = running ? f.runSpeed : f.walkSpeed * (a.aiming ? ac.aimWalkFactor : carrying ? this.cfg.carry.walkFactor : 1);
     s.dvx = mx * speed;
     s.dvz = mz * speed;
     s.accel = running ? f.panicAccel : f.accel * 1.5;
-    s.grazing = cmd.graze && m < 0.1 && !a.aiming && !carrying && Math.hypot(s.vx, s.vz) < 0.4;
+    s.grazing = cmd.graze && m < 0.1 && !a.aiming && !carrying && !shearing && Math.hypot(s.vx, s.vz) < 0.4;
     if (cmd.bleat) this.bleat(s, now);
     s.targetHeadPitch = s.grazing ? -1.0 : clamp(a.lookPitch, -0.5, 0.4);
   }
@@ -887,6 +1011,8 @@ export class Simulation {
       o.agent.aiming = false;
     }
     this.drop(o);
+    this.stopShearing(o);
+    if (o.shearedBy >= 0) this.stopShearing(this.sheep[o.shearedBy]);
     if (o.heldBy >= 0) this.drop(this.sheep[o.heldBy]);
     else if (o.toss > FLYING) o.toss = 0;
     this.events.push({ type: 'eliminated', id: o.id, by, wasAgent: !!o.agent, x: o.x, z: o.z, ...(wolves && { wolves }) });
@@ -972,8 +1098,8 @@ export class Simulation {
       }
       if (s.agent && !s.brain) {
         const rel = wrapAngle(s.agent.lookYaw - s.yaw);
-        // Chi porta una pecora si volta tutto dove guarda: è lì che la lancia.
-        if (Math.abs(rel) > (s.carrying >= 0 ? this.cfg.carry.turnFrom : f.headYawLimit * 0.8) && sp < 0.25) {
+        // Chi porta una pecora si volta tutto dove guarda: è lì che la lancia. Lo stesso chi la tosa.
+        if (Math.abs(rel) > (s.carrying >= 0 || s.shearing >= 0 ? this.cfg.carry.turnFrom : f.headYawLimit * 0.8) && sp < 0.25) {
           s.yaw = approachAngle(s.yaw, s.agent.lookYaw, f.standTurnRate * dt);
         }
         s.targetHeadYaw = clamp(wrapAngle(s.agent.lookYaw - s.yaw), -f.headYawLimit, f.headYawLimit);
@@ -997,8 +1123,8 @@ export class Simulation {
     return {
       id: s.id, x: s.x, z: s.z, vx: s.vx, vz: s.vz, yaw: s.yaw, headYaw: s.headYaw, headPitch: s.headPitch,
       grazing: s.grazing, bleating: this.time < s.bleatUntil, alive: s.alive, deathTime: s.deathTime, scorched: s.scorched,
-      revealed: this.isRevealed(s), aimProgress: a ? a.aimT / this.cfg.agent.drawTime : 0, jump: s.jump, dance: s.dance,
-      toss: s.toss, carrying: s.carrying,
+      revealed: this.isArmed(s), aimProgress: a ? a.aimT / this.cfg.agent.drawTime : 0, jump: s.jump, dance: s.dance,
+      toss: s.toss, carrying: s.carrying, shear: s.shear, shearing: s.shearing, unmasked: this.isUnmasked(s),
     };
   }
 
@@ -1022,10 +1148,14 @@ export class Simulation {
       }
       visible.push(this.toPublic(o));
     }
+    // Chi viene tosato alle spalle non se ne accorge: per lui quel rumore non c'è.
+    const snips = this.sheep.filter((o) => o.shearing >= 0 && o !== s && (o.shearing !== id || s.alarmed) && Math.hypot(o.x - s.x, o.z - s.z) < this.cfg.shear.hear)
+      .map((o) => ({ x: o.x, z: o.z }));
     const heard: HeardSound[] = this.prevSounds.map((h) => ({ kind: h.kind, x: h.x, z: h.z, time: h.time, fromSelf: h.source === id, faint: h.faint }));
     return {
       now: this.time,
-      self: { ...this.toPublic(s), aimT: s.agent?.aimT ?? 0 },
+      self: { ...this.toPublic(s), aimT: s.agent?.aimT ?? 0, shearedBy: s.alarmed ? s.shearedBy : -1 },
+      snips,
       visible,
       heard,
       onlyAgents: this.onlyAgents,

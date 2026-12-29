@@ -14,6 +14,9 @@ const CREASE = new THREE.Color(0xa08e88);
 const SKIN = new THREE.Color(0x726c6b);
 const SKIN_DEEP = new THREE.Color(0x544e4e);
 const EAR_PINK = new THREE.Color(0xc98079);
+/** Pelle sotto la lana. */
+const BARE = new THREE.Color(0xf0a596);
+const BARE_DEEP = new THREE.Color(0xb86f66);
 const DARK = 0x1a1413;
 const HOOF = 0x352e2d;
 
@@ -181,6 +184,46 @@ export function sheepBodyGeometry(detail: number, far?: number): THREE.BufferGeo
   // Un nucleo scuro chiude i pochi varchi tra un batuffolo e l'altro.
   const core = tone(ball(0, 0, 0.84, -0.04, 0.54, 0.48, 0.64, 2), (_p, c) => c.copy(CREASE));
   return shadeBelly(merge([puffs([...body, ...tail], detail), core]));
+}
+
+/** Pelle rosa di chi è stata tosata: strisce delle forbici appena visibili e più scura sotto la pancia. */
+function pink(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  return tone(g, (p, c) => {
+    const pass = 0.5 + 0.5 * Math.sin(p.z * 34 + Math.sin(p.y * 9) * 1.4);
+    c.copy(BARE_DEEP).lerp(BARE, clamp(0.62 + 0.38 * smoothstep(p.y, 0.35, 0.95) - 0.16 * pass ** 4, 0, 1));
+  });
+}
+
+/** Corpo senza lana: spalle, pancia e fianchi tondi, e la coda che è rimasta un batuffolo. */
+export function bareBodyGeometry(): THREE.BufferGeometry {
+  const g = smoothSphere(9);
+  const pos = g.getAttribute('position');
+  const bulge = (z: number, at: number, wide: number): number => Math.exp(-(((z - at) / wide) ** 2));
+  for (let i = 0; i < pos.count; i++) {
+    const [x, y, z] = [pos.getX(i), pos.getY(i), pos.getZ(i)];
+    const wide = 0.35 + 0.075 * bulge(z, -0.55, 0.4) + 0.045 * bulge(z, 0.55, 0.35);
+    const tall = y < 0 ? 0.37 + 0.05 * bulge(z, -0.1, 0.5) : 0.35 + 0.03 * bulge(z, -0.6, 0.35);
+    pos.setXYZ(i, x * wide, 0.84 + y * tall, -0.05 + z * 0.65);
+  }
+  g.computeVertexNormals();
+  const tail = move(scatter(0.15, 0.15, 0.14, 10, 0.8, 2), 0, 1.0, -0.76);
+  return share(merge([pink(g.toNonIndexed()), puffs(tail, 1)]));
+}
+
+/** Collo senza lana, lungo 1 su Z come quello di lana. */
+export function bareNeckGeometry(): THREE.BufferGeometry {
+  const g = smoothSphere(3);
+  g.scale(0.17, 0.19, 0.72).translate(0, 0, 0.42);
+  return share(tone(g.toNonIndexed(), (p, c) => c.copy(BARE_DEEP).lerp(BARE, 0.7 + p.y)));
+}
+
+/** Testa senza cuffia: la zucca rosa e, in cima, un ciuffetto dimenticato. */
+export function bareCapGeometry(): THREE.BufferGeometry {
+  const skull = smoothSphere(4);
+  skull.scale(0.172, 0.13, 0.165).translate(0, 0.215, -0.035);
+  const tuft: Puff[] = ([[0, 0.352, 0.01, 0.05], [0.042, 0.345, -0.02, 0.036], [-0.038, 0.348, -0.012, 0.038], [0.008, 0.395, -0.002, 0.034]] as const)
+    .map(([x, y, z, r]) => ({ c: new THREE.Vector3(x, y, z), r, hub: new THREE.Vector3(0, 0.3, 0) }));
+  return share(merge([tone(skull.toNonIndexed(), (_p, c) => c.copy(BARE)), puffs(tuft, 1)]).scale(HEAD_SIZE, HEAD_SIZE, HEAD_SIZE));
 }
 
 /** Collo di lana: lungo 1 su Z, viene teso tra il petto e la testa. */

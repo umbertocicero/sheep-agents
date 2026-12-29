@@ -41,6 +41,7 @@ export const PAGE_IT: Readonly<Record<string, string>> = {
   'RUN': 'CORRI',
   'DANCE': 'BALLA',
   'GRAB': 'PRENDI',
+  'SHEAR': 'TOSA',
   'BAA': 'BELA',
   'GRAZE': 'BRUCA',
   'You are watching': 'Stai guardando',

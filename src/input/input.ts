@@ -1,6 +1,6 @@
 import { device } from './device';
 
-export type ButtonAction = 'run' | 'graze' | 'bleat' | 'aim' | 'fire' | 'jump' | 'dance' | 'grab';
+export type ButtonAction = 'run' | 'graze' | 'bleat' | 'aim' | 'fire' | 'jump' | 'dance' | 'grab' | 'shear';
 
 /** Quanto pesa il trascinamento del dito rispetto al mouse. */
 const TOUCH_LOOK = 1.4;
@@ -32,6 +32,7 @@ export class Input {
   private jumpEdge = false;
   private danceEdge = false;
   private grabEdge = false;
+  private shearEdge = false;
   /** Tocchi per divincolarsi non ancora letti. */
   private taps = 0;
   private wriggling = false;
@@ -309,6 +310,12 @@ export class Input {
         this.runToggle = false;
         this.grazeToggle = false;
         break;
+      case 'shear':
+        // Si tosa da fermi e senza pistola in mano.
+        this.shearEdge = true;
+        this.runToggle = false;
+        this.grazeToggle = false;
+        break;
       case 'grab':
         this.grabEdge = true;
         this.runToggle = false;
@@ -435,6 +442,7 @@ export class Input {
         if (k === 'Space') this.press('jump');
         if (k === 'KeyB') this.press('dance');
         if (k === 'KeyV') this.press('grab');
+        if (k === 'KeyT') this.press('shear');
         if (k === 'KeyR') this.press('aim');
         if (k === 'KeyF' || k === 'Enter') this.quickFire();
       }
@@ -488,10 +496,11 @@ export class Input {
     this.quickAim = false;
   }
 
-  consumeEdges(): { bleat: boolean; fire: boolean; jump: boolean; dance: boolean; grab: boolean; struggle: boolean } {
-    const r = { bleat: this.bleatEdge, fire: this.fireEdge, jump: this.jumpEdge, dance: this.danceEdge, grab: this.grabEdge, struggle: this.taps > 0 };
+  consumeEdges(): { bleat: boolean; fire: boolean; jump: boolean; dance: boolean; grab: boolean; shear: boolean; struggle: boolean } {
+    const r = { bleat: this.bleatEdge, fire: this.fireEdge, jump: this.jumpEdge, dance: this.danceEdge, grab: this.grabEdge, shear: this.shearEdge, struggle: this.taps > 0 };
     if (this.taps > 0) this.taps--;
     this.grabEdge = false;
+    this.shearEdge = false;
     this.danceEdge = false;
     this.jumpEdge = false;
     this.bleatEdge = false;
@@ -511,6 +520,7 @@ export class Input {
     this.jumpEdge = false;
     this.danceEdge = false;
     this.grabEdge = false;
+    this.shearEdge = false;
     this.bleatEdge = false;
     this.fireEdge = false;
     this.lookDX = 0;

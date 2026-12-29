@@ -57,7 +57,7 @@ function render(shot: Shot): HTMLCanvasElement {
     const dance = p.dance ?? 0;
     return {
       id, role: 'normal', vx: 0, vz: 0, headYaw: 0, headPitch: 0, grazing: false, alive: true, deathTime: NOW - 5, bleatUntil: 0,
-      ...p, x, z, px: x, pz: z, yaw, pyaw: yaw, jump, pjump: jump, dance, pdance: dance, toss: 0, ptoss: 0, carrying: -1,
+      ...p, x, z, px: x, pz: z, yaw, pyaw: yaw, jump, pjump: jump, dance, pdance: dance, toss: 0, ptoss: 0, carrying: -1, shear: 0, shearing: -1,
       agent: p.agent ?? (p.spy ? { aimT: 0 } : null),
     };
   });

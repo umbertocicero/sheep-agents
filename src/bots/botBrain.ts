@@ -2,6 +2,7 @@ import * as Math from '../sim/exactMath';
 import type { BotDifficulty, BotProfile, Config, ProfileName } from '../config';
 import { CalmBrain, keepsFleeing, newPanicMemory, panicDesire, panicSettled, type PanicMemory } from '../sim/behavior';
 import { LateWatch, alarmHeading, followHeading, witnesses } from '../sim/contagion';
+import { SHORN, inSight, shearTarget } from '../sim/shear';
 import { grabTarget, heldAt, isAloft, landingSpot } from '../sim/carry';
 import { clamp, wrapAngle, yawOf, type Vec2 } from '../sim/math';
 import { PanicTrack } from '../sim/panicTrack';
@@ -19,7 +20,7 @@ interface CueMemory {
   amount: number;
 }
 
-export type CueName = 'revealed' | 'late' | 'wrongPanic' | 'calmRun' | 'stare' | 'isolated' | 'nonstop' | 'jump' | 'dance' | 'carry' | 'nearShot';
+export type CueName = 'revealed' | 'late' | 'wrongPanic' | 'calmRun' | 'stare' | 'isolated' | 'nonstop' | 'jump' | 'dance' | 'carry' | 'shear' | 'nearShot';
 
 export interface SuspicionRecord {
   value: number;
@@ -80,7 +81,7 @@ interface BotPanic {
 /** Senza carattere: segue solo il livello di difficoltà. Per le prove. */
 export const PLAIN: BotProfile = {
   boldness: 0.5, threshold: 1, confidence: 0, restless: 1, cooldown: 1, forget: 1, blend: 0, investigate: 0, chase: 0,
-  stalkFrom: 1, scan: 1, slips: 1, waitForPanic: false, hide: 4, caution: 0, paranoia: 0, grab: 0,
+  stalkFrom: 1, scan: 1, slips: 1, waitForPanic: false, hide: 4, caution: 0, paranoia: 0, grab: 0, shear: 0,
 };
 
 /** Il livello di difficoltà visto attraverso il carattere. Mira, vista e riflessi restano quelli del livello. */
@@ -146,6 +147,14 @@ export class BotBrain {
   private throwAt = 0;
   /** Ha deciso di darla ai lupi: verso quale recinto va, e da quando la porta. */
   private feast: { yaw: number; from: number } | null = null;
+  /** Lo stanno tosando e se n'è accorto: da chi scappa, da quando e fino a quando. */
+  private bolt: { x: number; z: number; from: number; until: number } | null = null;
+  /** Chi l'ha tosato, anche se lo scopre solo a cose fatte. */
+  private shearer = -1;
+  private bare = false;
+  /** Ha sentito tosare: dove guarda, da quando e fino a quando. */
+  private turn = { x: 0, z: 0, from: 0, until: 0 };
+  private lastSnip = -99;
   /** Finale: punto del pascolo che sta andando a controllare, e fino a quando. */
   private patrol = { x: 0, z: 0, until: 0 };
 
@@ -173,7 +182,7 @@ export class BotBrain {
     if (!r) {
       r = {
         value: 0, stareT: 0, aloneT: 0, moveT: 0, drinkT: 0, lastSeen: 0, x: 0, z: 0, certainAt: -99, gunT: 0, seen: {}, clarity: 0, company: null, mingled: false,
-        cues: { revealed: 0, late: 0, wrongPanic: 0, calmRun: 0, stare: 0, isolated: 0, nonstop: 0, jump: 0, dance: 0, carry: 0, nearShot: 0 },
+        cues: { revealed: 0, late: 0, wrongPanic: 0, calmRun: 0, stare: 0, isolated: 0, nonstop: 0, jump: 0, dance: 0, carry: 0, shear: 0, nearShot: 0 },
       };
       this.sus.set(id, r);
     }
@@ -204,6 +213,9 @@ export class BotBrain {
       this.carry(cmd, self, visibleAlive, now);
       return cmd;
     }
+
+    this.minded(view);
+    if (this.escape(cmd, self, now)) return cmd;
 
     // ---- ingaggio
     if (this.aimTarget === null && now >= this.cooldownUntil) this.chooseTarget(view, visibleAlive);
@@ -288,6 +300,13 @@ export class BotBrain {
       }
     }
 
+    if (self.shearing >= 0) {
+      // Tosa e basta: se intanto deve sparare o scappare, muovendosi smette da sé.
+      const t = visibleAlive.find((v) => v.id === self.shearing);
+      if (t) cmd.lookYaw = yawOf(t.x - self.x, t.z - self.z);
+      return cmd;
+    }
+
     if (now < this.hideUntil) {
       // Dopo aver sparato: torna in mezzo al gregge.
       const c = this.centroid(self, visibleAlive, 25);
@@ -304,6 +323,8 @@ export class BotBrain {
         }
       }
     }
+
+    if (this.considerShear(cmd, self, visibleAlive, now, dt)) return cmd;
 
     if (!this.plan) {
       // Chi sta andando a bere, come le pecore vere, torna nel gregge dopo.
@@ -341,6 +362,7 @@ export class BotBrain {
       const t = visibleAlive.find((v) => v.id === this.stareAt);
       if (t) cmd.lookYaw = yawOf(t.x - self.x, t.z - self.z);
     } else if (now < this.glance.until && !intent.graze) this.peek(cmd, self, visibleAlive, now);
+    if (now >= this.turn.from && now < this.turn.until && !intent.graze) cmd.lookYaw = yawOf(this.turn.x - self.x, this.turn.z - self.z);
     return cmd;
   }
 
@@ -361,6 +383,67 @@ export class BotBrain {
     }
     this.cooldownUntil = Math.max(this.warmupUntil, now + this.d.reactMax * 0.5);
     this.calm.reset(now, 'idle');
+  }
+
+  /** Tosature: chi lo sta tosando, se se ne accorge, e quelle che sente lì vicino. */
+  private minded(view: BotView): void {
+    const { now, self } = view;
+    const c = this.cfg.shear;
+    if (view.snips.length && now - this.lastSnip > 1 && self.shearing < 0 && this.rng.chance(c.lookChance)) {
+      const from = now + this.rng.range(0.2, 1);
+      this.turn = { ...this.rng.pick(view.snips), from, until: from + this.rng.range(c.lookMin, c.lookMax) };
+    }
+    if (view.snips.length) this.lastSnip = now;
+
+    const by = view.visible.find((v) => v.alive && v.shearing === self.id);
+    if (by) this.shearer = by.id;
+    if (self.shearedBy >= 0) {
+      this.accuse(self.shearedBy, now);
+      if (!this.bolt && by) {
+        const from = now + this.rng.range(this.d.reactMin, this.d.reactMax) * c.botReact;
+        this.bolt = { x: by.x, z: by.z, from, until: from + c.boltTime };
+        // Per lui la tregua dell'inizio è finita: appena al sicuro può rispondere.
+        this.warmupUntil = Math.min(this.warmupUntil, now);
+        this.cooldownUntil = Math.max(this.warmupUntil, this.bolt.until);
+      }
+    }
+    // Rimasto senza lana, ormai sa chi è stato: può solo difendersi.
+    if (self.unmasked && !this.bare && this.shearer >= 0) {
+      this.accuse(this.shearer, now);
+      this.warmupUntil = Math.min(this.warmupUntil, now);
+      this.cooldownUntil = Math.min(this.cooldownUntil, now + this.d.reactMax * 0.5);
+    }
+    this.bare = self.unmasked;
+    if (self.shear === 0) this.shearer = -1;
+  }
+
+  /** L'ha visto fare una cosa che fanno solo gli agenti, e l'ha fatta a lui. */
+  private accuse(id: number, now: number): void {
+    const rec = this.record(id);
+    rec.certainAt = now;
+    rec.value = Math.max(rec.value, 150);
+    rec.cues.shear += this.cfg.bots.cues.shearing * this.cfg.bots.senseInterval;
+  }
+
+  /** Si è accorto che lo tosano: scappa prima che gli si vedano gli occhiali. */
+  private escape(cmd: Command, self: PublicSheep, now: number): boolean {
+    const b = this.bolt;
+    if (!b || now < b.from) return false;
+    if (now >= b.until) {
+      this.bolt = null;
+      this.calm.reset(now, 'idle');
+      return false;
+    }
+    this.aimTarget = null;
+    const d = Math.hypot(self.x - b.x, self.z - b.z) || 1;
+    const [ux, uz] = [(self.x - b.x) / d, (self.z - b.z) / d];
+    // Alla stessa andatura delle pecore vere che scappano da chi le tosa.
+    const v = this.cfg.shear.boltSpeed;
+    const [vx, vz] = this.world.avoid(self.x, self.z, ux * v, uz * v, self.x + ux * 5, self.z + uz * 5);
+    this.applyVelocity(cmd, vx, vz);
+    cmd.lookYaw = self.yaw;
+    cmd.lookPitch = this.cfg.panic.headPitch;
+    return true;
   }
 
   /** Porta un sospettato lontano dal gregge e lo lancia ancora più in là, dove si vede bene cosa fa. */
@@ -444,6 +527,20 @@ export class BotBrain {
     if (!this.rng.chance(this.profile.grab * eager * dt)) return false;
     cmd.grab = true;
     this.throwAt = 0;
+    return true;
+  }
+
+  /** Ha un sospettato a un passo: per togliersi il dubbio lo tosa, meglio se quello guarda altrove. */
+  private considerShear(cmd: Command, self: PublicSheep, vs: PublicSheep[], now: number, dt: number): boolean {
+    const c = this.cfg.shear;
+    if (!this.profile.shear || now < this.cooldownUntil || self.aimProgress > 0 || self.grazing) return false;
+    const id = shearTarget(self, self.yaw + self.headYaw, vs, this.cfg);
+    if (id === null || this.suspicionOf(id) < this.d.threshold * c.botSuspect) return false;
+    const v = vs.find((o) => o.id === id)!;
+    // Se corre non si lascia tosare.
+    if (Math.hypot(v.vx, v.vz) > this.cfg.bots.cues.walkingSpeed) return false;
+    if (!this.rng.chance(this.profile.shear * (inSight(v, self, this.cfg) ? c.botFront : 1) * dt)) return false;
+    cmd.shear = true;
     return true;
   }
 
@@ -869,7 +966,7 @@ export class BotBrain {
       }
       m.last = now;
       // Salto, balletto e prese li fanno solo gli agenti: valgono sempre per intero.
-      const proof = cue === 'jump' || cue === 'dance' || cue === 'carry';
+      const proof = cue === 'jump' || cue === 'dance' || cue === 'carry' || cue === 'shear';
       const recall = proof ? 1 : (1 + (cue === 'late' ? repeatLate : repeat) * Math.min(m.times, repeatMax)) / (1 + m.amount / saturate);
       const amount = w * context * recall * (proof ? 1 : clear * this.cfg.bots.reliability.gain) * dtSense * per * this.rng.range(0.6, 1.4);
       m.amount += amount;
@@ -902,8 +999,9 @@ export class BotBrain {
       rec.z = v.z;
       const sp = Math.hypot(v.vx, v.vz);
       clear = this.reliability(self, v, alive);
-      const gun = v.revealed && this.seesGun(self, v, alive);
-      if (!v.revealed) rec.gunT = 0;
+      const face = v.shear >= SHORN && this.seesFace(self, v);
+      const gun = (v.revealed || (v.unmasked && face)) && this.seesGun(self, v, alive);
+      if (!v.revealed && !v.unmasked) rec.gunT = 0;
       else if (gun) rec.gunT += dtSense;
       if (gun && rec.gunT >= this.noticeTime(self, v)) {
         if (now - rec.certainAt > 1) rec.cues.revealed += 100;
@@ -921,7 +1019,15 @@ export class BotBrain {
         rec.company = { x: v.x, z: v.z, at: now };
         continue;
       }
+      if (face && !v.unmasked && this.seesGun(self, v, alive)) {
+        // Sotto la lana non c'era niente: è una pecora vera.
+        rec.value = 0;
+        rec.stareT = rec.aloneT = rec.moveT = 0;
+        continue;
+      }
       if (v.carrying >= 0) add(rec, 'carry', c.carrying);
+      // Chi lo tosa alle spalle non lo sente.
+      if (v.shearing >= 0 && (v.shearing !== self.id || view.self.shearedBy === v.id)) add(rec, 'shear', c.shearing);
       const overdue = this.late.overdue(now, v, alive) && !mixed;
       // Con due spaventi insieme, o dopo un falso allarme, non c'è un modo giusto di scappare.
       const inPanicWindow = p !== null && !p.faint && !mixed && sincePanic > c.panicWindowStart && sincePanic < c.panicWindowEnd;
@@ -942,7 +1048,9 @@ export class BotBrain {
           if (od > 4 && (v.vx * ox + v.vz * oz) / (sp * od) > 0.8) add(rec, 'wrongPanic', c.wrongPanic);
         }
       }
-      if (sinceFright > c.calmAfterPanic && sp > c.runningSpeed) add(rec, 'calmRun', c.calmRunning, runContext(v, alive, this.cfg));
+      // Chi ha un po' di lana in meno corre perché la stavano tosando.
+      const clipped = v.shear > 0 && v.shear < SHORN;
+      if (sinceFright > c.calmAfterPanic && sp > c.runningSpeed && !clipped) add(rec, 'calmRun', c.calmRunning, runContext(v, alive, this.cfg));
 
       if (v.jump > 0) add(rec, 'jump', c.jumping);
       if (v.dance > 0) add(rec, 'dance', c.dancing);
@@ -1051,8 +1159,9 @@ export class BotBrain {
           near = o;
         }
       }
-      rec.mingled = n >= t.crowd && !v.revealed;
-      if (!rec.mingled || !near || near.revealed || rec.value < 5 || id === this.aimTarget) continue;
+      // Una pecora nuda si riconosce anche nel gregge.
+      rec.mingled = n >= t.crowd && !v.revealed && v.shear < SHORN;
+      if (!rec.mingled || !near || near.revealed || near.shear >= SHORN || rec.value < 5 || id === this.aimTarget) continue;
       const watching = (this.plan?.choice === 'stalk' || this.plan?.choice === 'cover') && this.plan.target === id;
       if (!this.rng.chance(t.mixPerSecond * (1 - this.reliability(self, v, alive)) * (watching ? t.watched : 1) * dtSense)) continue;
       const other = this.record(near.id);
@@ -1100,6 +1209,13 @@ export class BotBrain {
     const off = Math.abs(wrapAngle(yawOf(dx, dz) - self.yaw - self.headYaw));
     if (off > ((g.fovDeg / 2) * Math.PI) / 180) return false;
     return !this.covered(self, v, alive);
+  }
+
+  /** Le vede il muso: di spalle gli occhiali non si vedono, a meno di averla lì accanto. */
+  private seesFace(self: PublicSheep, v: PublicSheep): boolean {
+    const dx = self.x - v.x;
+    const dz = self.z - v.z;
+    return Math.hypot(dx, dz) < this.cfg.bots.nearSenseRange || Math.abs(wrapAngle(yawOf(dx, dz) - v.yaw - v.headYaw)) < this.cfg.shear.face;
   }
 
   /** C'è una pecora sulla linea tra il bot e `v`. */

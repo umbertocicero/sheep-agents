@@ -78,6 +78,8 @@ export interface AgentStats {
   dances: number;
   /** Pecore lanciate. */
   throws: number;
+  /** Pecore tosate, agenti o no. */
+  shears: number;
   /** Pecore vere date ai lupi: gli agenti contano tra gli eliminati. */
   fed: number;
   bleats: number;
@@ -131,7 +133,7 @@ export class MatchRecorder {
         sheep, agent: sheep.agent!,
         stats: {
           kind: sheep.role === 'bot' ? 'bot' : 'human', profile: profileOf(id), won: false, start: spot(sheep), diedAt: null, died: null, killedBy: null, left: false,
-          kills: 0, innocent: 0, shots: 0, firstShotAt: null, draws: 0, jumps: 0, dances: 0, throws: 0, fed: 0, bleats: 0, runTime: 0, grazeTime: 0,
+          kills: 0, innocent: 0, shots: 0, firstShotAt: null, draws: 0, jumps: 0, dances: 0, throws: 0, shears: 0, fed: 0, bleats: 0, runTime: 0, grazeTime: 0,
         },
       };
       this.byId.set(id, row);
@@ -176,6 +178,11 @@ export class MatchRecorder {
       case 'throw': {
         const a = e.dropped ? undefined : this.acting(e.by);
         if (a) a.throws++;
+        break;
+      }
+      case 'shorn': {
+        const a = this.acting(e.by);
+        if (a) a.shears++;
         break;
       }
       case 'bleat': {
@@ -303,7 +310,7 @@ export function parseMatchStats(raw: unknown): MatchStats | null {
           kills: int(a.kills), innocent: int(a.innocent), shots: int(a.shots), firstShotAt: maybe(a.firstShotAt, time),
           ...(a.suspectedReal !== undefined && { suspectedReal: int(a.suspectedReal) }),
           ...(a.suspectedAgents !== undefined && { suspectedAgents: int(a.suspectedAgents) }), draws: int(a.draws), jumps: int(a.jumps),
-          dances: int(a.dances), throws: int(a.throws ?? 0), fed: int(a.fed ?? 0), bleats: int(a.bleats), runTime: time(a.runTime), grazeTime: time(a.grazeTime),
+          dances: int(a.dances), throws: int(a.throws ?? 0), shears: int(a.shears ?? 0), fed: int(a.fed ?? 0), bleats: int(a.bleats), runTime: time(a.runTime), grazeTime: time(a.grazeTime),
         };
       }),
     };

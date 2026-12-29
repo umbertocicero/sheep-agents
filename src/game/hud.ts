@@ -33,6 +33,8 @@ export interface Hud {
   bleat: HTMLElement;
   /** PRENDI, che con una pecora in braccio diventa LANCIA. */
   grab: HTMLElement;
+  /** TOSA. */
+  shear: HTMLElement;
   /** Preso in braccio: invito a toccare in fretta, con la barra che si riempie. */
   struggle: HTMLElement;
   /** I pulsanti dell'agente e, al loro posto, i comandi di chi guarda. */
@@ -53,6 +55,8 @@ export interface HudState {
   dancing: boolean;
   /** PRENDI: c'è una pecora a un passo, la porta già in braccio, o niente. */
   grab: 'near' | 'held' | null;
+  /** TOSA: c'è una pecora da tosare, oppure a che punto è quella che sta tosando, 0..1. */
+  shear: 'near' | number | null;
   /** È in braccio a un altro, in volo o per terra: non comanda niente. */
   caught: boolean;
   /** In braccio a un altro: quanto manca a divincolarsi, 0..1. */
@@ -114,6 +118,9 @@ export function paintHud(hud: Hud, input: Input, s: HudState, force = false): vo
   const word = s.grab === 'held' ? tr('THROW', 'LANCIA') : tr('GRAB', 'PRENDI');
   const label = hud.grab.querySelector('span')!;
   if (label.textContent !== word) label.textContent = word;
+  hud.shear.classList.toggle('off', s.shear === null || input.aiming);
+  hud.shear.classList.toggle('on', typeof s.shear === 'number');
+  if (typeof s.shear === 'number') hud.shear.style.setProperty('--done', String(s.shear));
   hud.dance.classList.toggle('on', s.dancing);
   hud.run.classList.toggle('on', input.running && !busy);
   hud.graze.classList.toggle('on', input.grazeToggle && !busy);
@@ -243,6 +250,44 @@ export function playCarry(
       renderer.crashLanding(e.x, e.z);
       if (e.id === selfId) renderer.rig.addShake(0.12);
       return null;
+  }
+}
+
+/**
+ * Tosatura: comincia, chi è tosato se ne accorge, o resta senza lana. Restituisce l'avviso per chi gioca, se riguarda
+ * lui. Chi è preso alle spalle non riceve nessun avviso finché non è troppo tardi.
+ */
+export function playShear(
+  sfx: Sfx, renderer: GameRenderer, e: Extract<SimEvent, { type: 'shear' | 'alarm' | 'shorn' }>, selfId: number | null,
+): string | null {
+  const { sheep } = renderer;
+  switch (e.type) {
+    case 'shear':
+      if (e.id === selfId) sheep.unaware = true;
+      return e.by === selfId ? tr('Stay still for 3 seconds', 'Stai fermo per 3 secondi') : null;
+    case 'alarm':
+      if (e.id !== selfId) return null;
+      sheep.unaware = false;
+      renderer.rig.addShake(0.1);
+      return tr("They're shearing you: run!", 'Ti stanno tosando: scappa!');
+    case 'shorn':
+      if (e.id === selfId) sheep.unaware = false;
+      sfx.poof(e.x, e.z);
+      renderer.fx.woolPuff(e.x, e.z, 30, 0.9, 1.3);
+      if (e.id === selfId) return tr("You've been shorn! Everyone can see your glasses", 'Ti hanno tosato! Si vedono gli occhiali');
+      if (e.by !== selfId) return null;
+      return e.agent ? tr("It's an agent!", 'È un agente!') : tr("Just a sheep", 'È una pecora vera');
+  }
+}
+
+/** Forbici al lavoro e fiocchi che volano, finché qualcuno tosa. Chi è tosato alle spalle non sente e non vede niente. */
+export function playShears(sfx: Sfx, renderer: GameRenderer, flock: readonly { id: number; x: number; z: number; alive: boolean; shearing: number }[], time: number): void {
+  const { self, unaware } = renderer.sheep;
+  for (const s of flock) {
+    if (!s.alive || s.shearing < 0 || (unaware && s.shearing === self)) continue;
+    if (!sfx.snips(s.id, s.x, s.z, time)) continue;
+    const o = flock[s.shearing];
+    renderer.fx.woolPuff(o.x, o.z, 3, 0.9, 0.7);
   }
 }
 

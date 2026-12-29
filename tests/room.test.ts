@@ -773,6 +773,34 @@ describe('rete e previsione', () => {
     expect(Math.abs(b.yaw - s.yaw)).toBeLessThan(0.01);
   });
 
+  it('TOSA arriva al server, e gli altri vedono gli occhiali solo a tosatura finita', () => {
+    const bed = new Bed();
+    const a = bed.join('Anna');
+    const b = bed.join('Bruno');
+    bed.start(a);
+    const sim = (bed.room as unknown as { sim: Simulation }).sim;
+    const [me, he] = [a, b].map((p) => sim.sheep[p.last('match')!.sheep!]);
+    for (const s of sim.sheep) if (s !== me && s !== he) s.alive = false;
+    Object.assign(me, { x: -20, z: 0, yaw: Math.PI / 2, vx: 0, vz: 0 });
+    Object.assign(he, { x: -18.6, z: 0, yaw: Math.PI / 2, headYaw: 0, vx: 0, vz: 0 });
+    he.agent!.lookYaw = Math.PI / 2;
+    const cmd = (p: Phone, f: number, s: number): void => p.tell({ t: 'cmd', s, x: 0, z: 0, f, y: Math.PI / 2, p: 0, a: 0, h: 0, r: sim.time });
+    cmd(b, 0, 0);
+    cmd(a, FLAG.shear, 1);
+    bed.run(0.2);
+    expect(me.shearing).toBe(he.id);
+    cmd(a, 0, 2);
+    cmd(b, 0, 3);
+    bed.run(2);
+    expect(b.snaps.at(-1)!.sheep[he.id].unmasked).toBe(false);
+    cmd(a, 0, 4);
+    cmd(b, 0, 5);
+    bed.run(1.2);
+    expect(he.shear).toBeGreaterThanOrEqual(1);
+    expect(a.snaps.at(-1)!.sheep[he.id].unmasked).toBe(true);
+    expect(me.shearing).toBe(-1);
+  });
+
   it('PRENDI e LANCIA arrivano al server, e chi è preso non sa altro che ciò che si vede', () => {
     const bed = new Bed();
     const a = bed.join('Anna');

@@ -27,6 +27,7 @@ export const CUE_LABEL: Record<CueName, string> = {
   jump: tr('they saw you jump, and only agents do that', 'ti hanno visto saltare, e lo fanno solo gli agenti'),
   dance: tr('they saw you dance, and only agents do that', 'ti hanno visto ballare, e lo fanno solo gli agenti'),
   carry: tr('they saw you pick up a sheep, and only agents do that', 'ti hanno visto prendere in braccio una pecora, e lo fanno solo gli agenti'),
+  shear: tr('they saw you shear a sheep, and only agents do that', 'ti hanno visto tosare una pecora, e lo fanno solo gli agenti'),
 };
 
 export interface Mistake {

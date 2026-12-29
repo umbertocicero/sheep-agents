@@ -1,6 +1,7 @@
 import type { Config } from '../config';
 import type { SheepView, SimView } from '../render/sheepRenderer';
 import { lerpToss } from '../sim/carry';
+import { lerpShear } from '../sim/shear';
 import { lerpDance } from '../sim/dance';
 import type { DogView } from '../sim/dog';
 import { lerpPhase } from '../sim/jump';
@@ -27,7 +28,7 @@ export class NetWorld implements SimView {
     for (let id = 0; id < count; id++) {
       this.sheep.push({
         id, role: 'normal', x: 0, z: 0, px: 0, pz: 0, yaw: 0, pyaw: 0, vx: 0, vz: 0, headYaw: 0, headPitch: 0,
-        grazing: false, alive: true, deathTime: -1, bleatUntil: 0, jump: 0, pjump: 0, dance: 0, pdance: 0, toss: 0, ptoss: 0, carrying: -1, agent: null,
+        grazing: false, alive: true, deathTime: -1, bleatUntil: 0, jump: 0, pjump: 0, dance: 0, pdance: 0, toss: 0, ptoss: 0, carrying: -1, shear: 0, shearing: -1, agent: null,
       });
       this.revealed.push(false);
     }
@@ -93,11 +94,13 @@ export class NetWorld implements SimView {
       const now = k < 0.5 ? p : q;
       s.grazing = now.grazing;
       s.carrying = now.carrying;
+      s.shear = lerpShear(p.shear, q.shear, k);
+      s.shearing = now.shearing;
       s.bleatUntil = now.bleating ? this.time + 0.1 : 0;
       if (s.alive && !now.alive) s.deathTime = this.time;
       s.alive = now.alive;
       s.scorched = now.scorched;
-      this.revealed[s.id] = now.revealed;
+      this.revealed[s.id] = now.revealed || now.unmasked;
       const aim = lerp(p.aim, q.aim, k) * this.cfg.agent.drawTime;
       if (now.revealed || now.deadAgent || aim > 0) {
         if (s.agent) s.agent.aimT = aim;

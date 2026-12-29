@@ -9,6 +9,7 @@ import { PLAYER_COLORS, PlayerStrip } from '../net/playerHeads';
 import type { Standing } from '../net/standings';
 import { NO_AIM, type AimProbe, type GameRenderer } from '../render/renderer';
 import { grabTarget, landingSpot, throwPitch } from '../sim/carry';
+import { SHORN } from '../sim/shear';
 import { isJumping } from '../sim/jump';
 import { MatchRecorder, type MatchStats } from '../sim/matchStats';
 import { clamp, yawOf } from '../sim/math';
@@ -24,7 +25,7 @@ import { Spectator } from './spectator';
 import { Trigger } from './trigger';
 import { agentDownText, innocentText } from './texts';
 import { Finale } from './finale';
-import { clearMessages, fmtTime, paintHud, playCarry, playDamage, playDogDown, playDown, playLanding, playPanic, playShot, playStorm, type Hud, type HudState } from './hud';
+import { clearMessages, fmtTime, paintHud, playCarry, playShear, playShears, playDamage, playDogDown, playDown, playLanding, playPanic, playShot, playStorm, type Hud, type HudState } from './hud';
 import { DirectionHints } from './directionHint';
 import { FlockArrow } from './flockArrow';
 import { Suspicion, type TellName } from './suspicion';
@@ -185,7 +186,7 @@ export class Match {
     const fz = Math.cos(rig.yaw);
     const rx = -fz;
     const rz = fx;
-    const edges = firstSub ? this.input.consumeEdges() : { bleat: false, fire: false, jump: false, dance: false, grab: false, struggle: false };
+    const edges = firstSub ? this.input.consumeEdges() : { bleat: false, fire: false, jump: false, dance: false, grab: false, shear: false, struggle: false };
     const carrying = p.carrying >= 0;
     if (edges.struggle) this.wiggle();
     // Con la pecora in braccio anche SPARA la lancia; in braccio a un altro non si estrae niente.
@@ -215,6 +216,7 @@ export class Match {
       jump: edges.jump,
       dance: edges.dance,
       grab,
+      shear: edges.shear,
       struggle: edges.struggle,
       aim: aiming,
       fire,
@@ -233,6 +235,15 @@ export class Match {
 
   /** Dove guarda davvero la pecora di chi gioca: lì attorno prende le altre. */
   private gazeYaw = 0;
+
+  /** TOSA: compare per la stessa pecora di PRENDI, se ha ancora la lana; mentre tosa dice a che punto è. */
+  private get shearState(): HudState['shear'] {
+    const { sheep } = this.sim;
+    const p = this.sim.player!;
+    if (this.playing && p.shearing >= 0) return sheep[p.shearing].shear;
+    const { reach } = this.renderer.sheep;
+    return this.grabState === 'near' && reach !== null && sheep[reach].shear < SHORN ? 'near' : null;
+  }
 
   /** PRENDI o LANCIA, con il cerchio sotto chi si prenderebbe o dove cadrebbe chi si porta in braccio. */
   private carryState(): HudState['grab'] {
@@ -342,6 +353,7 @@ export class Match {
     this.flock.tick(dt, this.sim.sheep, this.playing ? p : null, this.renderer.camera);
     this.sfx.tick(this.wall);
     this.sfx.dances(this.sim.sheep);
+    if (!still) playShears(this.sfx, this.renderer, this.sim.sheep, this.sim.time);
     this.sfx.steps(this.renderer.sheep.footfalls, still ? 0 : dt);
     this.updateHud(false);
   }
@@ -401,6 +413,13 @@ export class Match {
         case 'thud': {
           const msg = playCarry(this.sfx, this.renderer, e, p.id, this.sim.time);
           if (msg) this.toast(msg, 2.4);
+          break;
+        }
+        case 'shear':
+        case 'alarm':
+        case 'shorn': {
+          const msg = playShear(this.sfx, this.renderer, e, p.id);
+          if (msg) this.toast(msg, 2.6);
           break;
         }
         case 'draw': {
@@ -490,7 +509,7 @@ export class Match {
       left: Math.max(0, this.mode.duration - sim.time),
       storm: this.storming,
       aiming: a.aimT > 0,
-      ready: a.aimT >= this.cfg.agent.drawTime - 1e-6, alive: this.playing, dancing: p.dance > 0, grab: this.grabState, caught: this.playing && p.toss > 0, freed: this.playing && !this.finished && p.heldBy >= 0 ? p.freed : null, tell: this.tell,
+      ready: a.aimT >= this.cfg.agent.drawTime - 1e-6, alive: this.playing, dancing: p.dance > 0, grab: this.grabState, shear: this.shearState, caught: this.playing && p.toss > 0, freed: this.playing && !this.finished && p.heldBy >= 0 ? p.freed : null, tell: this.tell,
       onTarget: this.aimProbe.hitId !== null, queued: this.trigger.queued,
       watching: !this.playing, marked: !this.playing,
     }, force);
