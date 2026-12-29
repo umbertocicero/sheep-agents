@@ -182,6 +182,7 @@ tests/                  ← Vitest: regole, calca al fienile, stanze e rete
 | Comandi e scritte sulle figure del tutorial | disegnati nel codice, `node scripts/tutorial/crea.mjs` | MIT (originali) |
 | Caratteri (`src/assets/font/`) | [Bagel Fat One](https://github.com/JAMO-TYPEFACE/BagelFat) di JAMO TYPEFACE, [Figtree](https://github.com/erikdkennedy/figtree) di Erik Kennedy | SIL OFL 1.1 |
 | [Three.js](https://github.com/mrdoob/three.js) | dipendenza runtime | MIT |
+| [Jolt Physics](https://github.com/jrouwe/JoltPhysics.js) | dipendenza runtime (rottami) | MIT |
 | Vite, TypeScript, Vitest | solo sviluppo | MIT / Apache-2.0 |
 
 Nessun altro asset di terze parti. Nomi, grafica e interfaccia sono originali.

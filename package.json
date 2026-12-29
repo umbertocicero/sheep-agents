@@ -20,6 +20,7 @@
     "bilancia": "npm run simula --"
   },
   "dependencies": {
+    "jolt-physics": "1.1.2",
     "three": "^0.188.0"
   },
   "devDependencies": {
