@@ -186,44 +186,84 @@ export function sheepBodyGeometry(detail: number, far?: number): THREE.BufferGeo
   return shadeBelly(merge([puffs([...body, ...tail], detail), core]));
 }
 
-/** Pelle rosa di chi è stata tosata: strisce delle forbici appena visibili e più scura sotto la pancia. */
-function pink(g: THREE.BufferGeometry): THREE.BufferGeometry {
-  return tone(g, (p, c) => {
-    const pass = 0.5 + 0.5 * Math.sin(p.z * 34 + Math.sin(p.y * 9) * 1.4);
-    c.copy(BARE_DEEP).lerp(BARE, clamp(0.62 + 0.38 * smoothstep(p.y, 0.35, 0.95) - 0.16 * pass ** 4, 0, 1));
-  });
-}
+/** Un muscolo del corpo nudo: centro e semiassi. */
+type Muscle = [x: number, y: number, z: number, rx: number, ry: number, rz: number];
+const pair = ([x, ...rest]: Muscle): Muscle[] => [[x, ...rest], [-x, ...rest]];
 
-/** Corpo senza lana: spalle, pancia e fianchi tondi, e la coda che è rimasta un batuffolo. */
-export function bareBodyGeometry(): THREE.BufferGeometry {
-  const g = smoothSphere(9);
+/** Pelle unica tesa sopra i muscoli, che si fondono l'uno nell'altro senza spigoli (`soft`, in metri). Da `from` si vedono tutti. */
+function moulded(muscles: Muscle[], from: THREE.Vector3, soft: number, detail: number): THREE.BufferGeometry {
+  const g = smoothSphere(detail);
   const pos = g.getAttribute('position');
-  const bulge = (z: number, at: number, wide: number): number => Math.exp(-(((z - at) / wide) ** 2));
+  const d = new THREE.Vector3();
+  const inside = (r: number): boolean => {
+    let sum = 0;
+    for (const [x, y, z, rx, ry, rz] of muscles) {
+      const k = Math.hypot((from.x + d.x * r - x) / rx, (from.y + d.y * r - y) / ry, (from.z + d.z * r - z) / rz);
+      sum += Math.exp(((1 - k) * Math.min(rx, ry, rz)) / soft);
+    }
+    return sum > 1;
+  };
   for (let i = 0; i < pos.count; i++) {
-    const [x, y, z] = [pos.getX(i), pos.getY(i), pos.getZ(i)];
-    const wide = 0.35 + 0.075 * bulge(z, -0.55, 0.4) + 0.045 * bulge(z, 0.55, 0.35);
-    const tall = y < 0 ? 0.37 + 0.05 * bulge(z, -0.1, 0.5) : 0.35 + 0.03 * bulge(z, -0.6, 0.35);
-    pos.setXYZ(i, x * wide, 0.84 + y * tall, -0.05 + z * 0.65);
+    d.fromBufferAttribute(pos, i);
+    let [near, far] = [0, 1.4];
+    for (let n = 0; n < 18; n++) {
+      const mid = (near + far) / 2;
+      if (inside(mid)) near = mid;
+      else far = mid;
+    }
+    pos.setXYZ(i, from.x + d.x * near, from.y + d.y * near, from.z + d.z * near);
   }
   g.computeVertexNormals();
-  const tail = move(scatter(0.15, 0.15, 0.14, 10, 0.8, 2), 0, 1.0, -0.76);
-  return share(merge([pink(g.toNonIndexed()), puffs(tail, 1)]));
+  return g;
 }
 
-/** Collo senza lana, lungo 1 su Z come quello di lana. */
+/** Corpo senza lana: petto, spalle e cosce scendono ad abbracciare le zampe. La coda resta un batuffolo. */
+export function bareBodyGeometry(): THREE.BufferGeometry {
+  const skin = moulded([
+    [0, 0.83, -0.03, 0.31, 0.33, 0.5], [0, 0.9, -0.38, 0.25, 0.25, 0.24], [0, 0.88, 0.36, 0.2, 0.26, 0.25], [0, 0.96, 0.47, 0.16, 0.17, 0.19],
+    ...pair([0.175, 0.69, 0.32, 0.135, 0.3, 0.165]), ...pair([0.175, 0.7, -0.355, 0.15, 0.31, 0.2]),
+  ], new THREE.Vector3(0, 0.82, -0.03), 0.035, 17);
+  const tail = move(scatter(0.13, 0.13, 0.13, 10, 0.8, 2), 0, 0.98, -0.66);
+  return share(merge([
+    tone(skin.toNonIndexed(), (p, c) => c.copy(BARE_DEEP).lerp(BARE, 0.72 + 0.28 * smoothstep(p.y, 0.45, 0.85))),
+    puffs(tail, 1),
+  ]));
+}
+
+/** Zampa di chi è nuda, con la coscia: gira tutta insieme attorno al perno, così non si stacca mai dal corpo. */
+export function bareLegGeometry(): THREE.BufferGeometry {
+  const c = new THREE.Color();
+  const leg = loft([
+    [-0.15, 0, 0.02, 0.02], [-0.135, 0, 0.07, 0.08], [-0.09, 0, 0.1, 0.113], [-0.02, 0, 0.116, 0.132], [0.06, 0, 0.115, 0.128], [0.14, 0, 0.104, 0.112], [0.22, 0, 0.093, 0.098], [0.3, 0, 0.086, 0.09],
+    [0.36, 0, 0.085, 0.089], [0.405, 0, 0.088, 0.092], [0.415, 0, 0.08, 0.084],
+  ], 22, (_x, _y, z) => c.copy(BARE_DEEP).lerp(BARE, 0.75).lerp(SKIN, smoothstep(z, 0.08, 0.34))).rotateX(Math.PI / 2);
+  return share(merge([leg, ...hooves(10)]));
+}
+
+/** Collo senza lana, lungo 1 su Z come quello di lana: largo sul petto, e sfuma nel grigio della testa. */
 export function bareNeckGeometry(): THREE.BufferGeometry {
-  const g = smoothSphere(3);
-  g.scale(0.17, 0.19, 0.72).translate(0, 0, 0.42);
-  return share(tone(g.toNonIndexed(), (p, c) => c.copy(BARE_DEEP).lerp(BARE, 0.7 + p.y)));
+  const c = new THREE.Color();
+  return share(loft([
+    [-0.55, -0.02, 0.05, 0.06], [-0.45, -0.02, 0.15, 0.18], [-0.2, -0.01, 0.195, 0.23], [0.15, 0, 0.19, 0.215], [0.5, 0, 0.178, 0.19], [0.85, 0, 0.172, 0.175], [1.1, 0, 0.15, 0.15], [1.2, 0, 0.05, 0.05],
+  ], 18, (_x, y, z) => c.copy(BARE_DEEP).lerp(BARE, clamp(0.75 + y, 0, 1)).lerp(SKIN, smoothstep(z, 0.35, 0.95))));
 }
 
-/** Testa senza cuffia: la zucca rosa e, in cima, un ciuffetto dimenticato. */
+/**
+ * Testa senza cuffia: la nuca continua il muso, con la stessa pelle grigia, e tra le orecchie resta un ciuffo basso.
+ * Umberto, quando era una zucca rosa con un ricciolo in punta: «Che schifo ha sulla testa la pecora tosata?».
+ */
 export function bareCapGeometry(): THREE.BufferGeometry {
-  const skull = smoothSphere(4);
-  skull.scale(0.172, 0.13, 0.165).translate(0, 0.215, -0.035);
-  const tuft: Puff[] = ([[0, 0.352, 0.01, 0.05], [0.042, 0.345, -0.02, 0.036], [-0.038, 0.348, -0.012, 0.038], [0.008, 0.395, -0.002, 0.034]] as const)
-    .map(([x, y, z, r]) => ({ c: new THREE.Vector3(x, y, z), r, hub: new THREE.Vector3(0, 0.3, 0) }));
-  return share(merge([tone(skull.toNonIndexed(), (_p, c) => c.copy(BARE)), puffs(tuft, 1)]).scale(HEAD_SIZE, HEAD_SIZE, HEAD_SIZE));
+  const skull = moulded([[0, 0.02, 0.035, 0.232, 0.206, 0.19], [0, 0.15, 0.03, 0.165, 0.12, 0.15]], new THREE.Vector3(0, 0.08, 0.03), 0.03, 8);
+  const top = new THREE.Mesh(skull, new THREE.MeshBasicMaterial());
+  const ray = new THREE.Raycaster();
+  const hub = new THREE.Vector3(0, 0.1, 0.02);
+  // Batuffoli posati sulla nuca: [verso destra, verso la fronte, raggio].
+  const lock: Puff[] = ([[0, 0.05, 0.058], [0.062, 0.03, 0.05], [-0.06, 0.036, 0.052], [0.03, -0.022, 0.05], [-0.034, -0.02, 0.048], [0.034, 0.092, 0.042], [-0.03, 0.096, 0.044], [0.002, -0.066, 0.038]] as const)
+    .map(([x, z, r]) => {
+      ray.set(new THREE.Vector3(x, 1, z + 0.02), new THREE.Vector3(0, -1, 0));
+      return { c: ray.intersectObject(top)[0].point.add(new THREE.Vector3(0, r * 0.25, 0)), r, hub };
+    });
+  return share(merge([tone(skull.toNonIndexed(), (_p, c) => c.copy(SKIN)), puffs(lock, 2)]).scale(HEAD_SIZE, HEAD_SIZE, HEAD_SIZE));
 }
 
 /** Collo di lana: lungo 1 su Z, viene teso tra il petto e la testa. */
@@ -648,17 +688,18 @@ export function eyelidGeometry(): THREE.BufferGeometry {
   return share(merge([tone(g, (_p, c) => c.copy(skin(0, 0, 0))), tone(edge, (_p, c) => c.set(0x33271f))].map((x) => x.toNonIndexed())));
 }
 
+/** I due unghioni di una zampa. */
+function hooves(seg: number): THREE.BufferGeometry[] {
+  return [-1, 1].map((sx) => loft([[0.4, 0, 0.03, 0.07], [0.41, 0.002, 0.042, 0.086], [0.46, 0.012, 0.046, 0.098], [0.505, 0.02, 0.05, 0.108], [0.52, 0.02, 0.045, 0.1]], seg, solid(HOOF)).rotateX(Math.PI / 2).translate(sx * 0.047, 0, 0));
+}
+
 export function sheepLegGeometry(far = false): THREE.BufferGeometry {
   const [round, split] = far ? [7, 5] : [12, 10];
   const c = new THREE.Color();
   const leg = loft([
     [0.0, 0, 0.092, 0.096], [0.12, 0, 0.09, 0.094], [0.25, 0, 0.086, 0.09], [0.36, 0, 0.085, 0.089], [0.405, 0, 0.088, 0.092], [0.415, 0, 0.08, 0.084],
   ], round, (_x, _y, z) => c.copy(SKIN_DEEP).lerp(SKIN, 0.25 + 0.75 * smoothstep(z, 0.05, 0.3))).rotateX(Math.PI / 2);
-  const parts = [leg];
-  for (const sx of [-1, 1]) {
-    parts.push(loft([[0.4, 0, 0.03, 0.07], [0.41, 0.002, 0.042, 0.086], [0.46, 0.012, 0.046, 0.098], [0.505, 0.02, 0.05, 0.108], [0.52, 0.02, 0.045, 0.1]], split, solid(HOOF)).rotateX(Math.PI / 2).translate(sx * 0.047, 0, 0));
-  }
-  return share(merge(parts));
+  return share(merge([leg, ...hooves(split)]));
 }
 
 /** Denti di sopra e lingua, dentro la bocca spalancata. */

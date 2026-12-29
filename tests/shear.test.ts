@@ -6,6 +6,9 @@ import { decodeSnapshot, encodeSnapshot } from '../src/net/protocol';
 import { newJump } from '../src/sim/jump';
 import { ClassicMode } from '../src/sim/modes/classic';
 import { Rng } from '../src/sim/rng';
+import * as THREE from 'three';
+import { bareBodyGeometry } from '../src/render/sheepGeometry';
+import { LEGS } from '../src/render/sheepRenderer';
 import { SHORN, bareness, inSight, lerpShear } from '../src/sim/shear';
 import { Simulation, type Sheep } from '../src/sim/simulation';
 import { emptyCommand, type Command, type SimEvent } from '../src/sim/types';
@@ -283,4 +286,19 @@ it('fasi della lana: ricresce solo alla fine, e online non torna indietro', () =
   expect(lerpShear(1.98, 0, 0.5)).toBeGreaterThan(1.98);
   expect(lerpShear(1.98, 0, 1)).toBe(0);
   expect(inSight({ x: 0, z: 0, yaw: 0, headYaw: 0 }, { x: 0, z: -1 }, cfg)).toBe(false);
+});
+
+it('senza lana il corpo avvolge la cima di ogni zampa, che resta attaccata', () => {
+  const body = new THREE.Mesh(bareBodyGeometry(), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  const top = 0.52;
+  for (const [x, z] of LEGS) {
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      const from = new THREE.Vector3(x + Math.cos(a) * 0.07, top, z + Math.sin(a) * 0.07);
+      // Dentro una superficie chiusa: verso il basso la si attraversa un numero dispari di volte.
+      const hits = new THREE.Raycaster(from, new THREE.Vector3(0.001, -1, 0.002).normalize()).intersectObject(body);
+      const layers = new Set(hits.map((h) => h.distance.toFixed(4))).size;
+      expect(layers % 2, `zampa ${x} ${z}, lato ${k}`).toBe(1);
+    }
+  }
 });
