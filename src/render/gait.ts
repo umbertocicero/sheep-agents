@@ -67,3 +67,6 @@ export interface Footfall {
   /** La pecora di chi gioca su questo schermo. */
   own: boolean;
 }
+
+/** Forbici: ogni quanto si chiudono (s). Disegno e rumore vanno insieme. */
+export const SNIP = 0.3;

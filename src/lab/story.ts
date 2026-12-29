@@ -53,6 +53,9 @@ export function tellTape(tape: Tape): Story {
     else if (e.type === 'eliminated' && e.wolves) say(`i lupi prendono ${name(e.id)}, lanciata da ${name(e.by)}`);
     else if (e.type === 'eliminated' && e.by >= 0) say(`${name(e.by)} colpisce ${name(e.id)}`);
     else if (e.type === 'grab') say(`${name(e.by)} prende in braccio ${name(e.id)}`);
+    else if (e.type === 'shear') say(`${name(e.by)} comincia a tosare ${name(e.id)}`);
+    else if (e.type === 'alarm') say(`${name(e.id)} se ne accorge`);
+    else if (e.type === 'shorn') say(`${name(e.by)} ha tosato ${name(e.id)}${e.agent ? ': ha gli occhiali' : ''}`);
     else if (e.type === 'throw') say(`${name(e.by)} ${e.escaped ? 'si lascia sfuggire' : e.dropped ? 'lascia cadere' : 'lancia'} ${name(e.id)}`);
     else if (e.type === 'dogDown') say(`${name(e.by)} uccide il cane`);
     else if (e.type === 'storm') say(e.kind === 'volcano' ? 'tempo scaduto, il vulcano erutta' : 'tempo scaduto, comincia il temporale');

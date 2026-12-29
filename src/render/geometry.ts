@@ -164,6 +164,15 @@ export function gunGeometry(): THREE.BufferGeometry {
   return merge(parts);
 }
 
+/** Mezzo paio di forbici da tosatore: lama lungo +Z e manico, con il perno nell'origine. L'altra metà è la stessa, specchiata. */
+export function shearsGeometry(): THREE.BufferGeometry {
+  return merge([
+    paint(at(new THREE.ConeGeometry(0.05, 0.4, 4), 0.014, 0, 0.24, Math.PI / 2, 0, 0, 1, 1, 0.3), 0xc9d2dc, 0.02, 1),
+    paint(at(new THREE.CylinderGeometry(0.018, 0.018, 0.12, 6), -0.02, 0, -0.03, Math.PI / 2, 0.35), 0x8d97a3),
+    paint(at(new THREE.TorusGeometry(0.058, 0.019, 5, 14), -0.05, 0, -0.14, Math.PI / 2), 0xe0402f),
+  ]);
+}
+
 /** Ombra morbida: opaca al centro, sfuma verso il bordo (alfa per vertice). */
 export function shadowGeometry(): THREE.BufferGeometry {
   const g = new THREE.RingGeometry(0.001, 0.72, 26, 5);
