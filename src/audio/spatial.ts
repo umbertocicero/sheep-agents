@@ -46,6 +46,12 @@ export function placement(ear: Listener, x: number, z: number, ref: number): Pla
   return { side, front, gain: ref / Math.max(ref, d), cutoff: OPEN * air * (1 - BEHIND * Math.max(0, -front)) };
 }
 
+/** Un posto nello spazio che si sposta. `jump`: di colpo, perché ora è di un altro. */
+export interface Follower {
+  input: AudioNode;
+  move(x: number, z: number, jump: boolean): void;
+}
+
 interface Voice {
   x: number;
   z: number;
@@ -82,25 +88,43 @@ export class Spatial {
 
   /**
    * Ingresso per un suono nato in (x, z), che si spegne entro `life` secondi.
-   * `room`: quanti posti in 3D può occupare; i suoni fitti e minori ne lasciano agli altri.
    */
-  open(x: number, z: number, level: number, ref: number, life: number, room = MAX_HRTF): AudioNode {
-    const { ctx } = this;
+  open(x: number, z: number, level: number, ref: number, life: number): AudioNode {
     this.sweep();
-    const hrtf = this.voices.filter((v) => v.hrtf).length < room;
+    return this.voice(x, z, level, ref, this.ctx.currentTime + life, this.voices.filter((v) => v.hrtf).length < MAX_HRTF, this.dest).gain;
+  }
+
+  /**
+   * Un posto che resta aperto e segue chi si muove, per i suoni fitti come i passi: aprirne uno nuovo a ogni
+   * zoccolo peserebbe troppo su un telefono. Tutti i posti fissi passano da `dest`.
+   */
+  follow(ref: number, hrtf: boolean, dest: AudioNode): Follower {
+    const v = this.voice(0, 0, 1, ref, Infinity, hrtf, dest);
+    return {
+      input: v.gain,
+      move: (x, z, jump) => {
+        v.x = x;
+        v.z = z;
+        this.place(v, jump);
+      },
+    };
+  }
+
+  private voice(x: number, z: number, level: number, ref: number, until: number, hrtf: boolean, dest: AudioNode): Voice {
+    const { ctx } = this;
     const v: Voice = {
-      x, z, ref, hrtf, level: hrtf ? level * HRTF_GAIN : level, until: ctx.currentTime + life,
+      x, z, ref, hrtf, level: hrtf ? level * HRTF_GAIN : level, until,
       gain: ctx.createGain(), filter: ctx.createBiquadFilter(), panner: this.panner(hrtf),
       widen: hrtf && ctx.createStereoPanner ? ctx.createStereoPanner() : null,
     };
     v.filter.type = 'lowpass';
     v.filter.Q.value = 0;
     v.gain.connect(v.filter).connect(v.panner);
-    if (v.widen) v.panner.connect(v.widen).connect(this.dest);
-    else v.panner.connect(this.dest);
+    if (v.widen) v.panner.connect(v.widen).connect(dest);
+    else v.panner.connect(dest);
     this.place(v, true);
     this.voices.push(v);
-    return v.gain;
+    return v;
   }
 
   /** Chi ascolta si è mosso o girato: i suoni in corso restano dove sono. */
@@ -116,7 +140,11 @@ export class Spatial {
     const p = placement(this.ear, v.x, v.z, v.ref);
     const t = this.ctx.currentTime;
     const set = (param: AudioParam, value: number): void => {
-      if (now) param.value = value;
+      if (now) {
+        // Un avvicinamento ancora in corso riporterebbe il valore dov'era.
+        param.cancelScheduledValues?.(t);
+        param.value = value;
+      }
       else param.setTargetAtTime(value, t, SMOOTH);
     };
     const up = 1 - Math.hypot(p.side, p.front);

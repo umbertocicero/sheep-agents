@@ -21,6 +21,7 @@ import { SUN, SunShadows } from './sunShadow';
 import { detail } from './surface';
 import { weatherAt } from './weather';
 import { MOUTH, Volcano } from './volcano';
+import { footing } from './footing';
 import { ABOVE, SheepRenderer, type SimView } from './sheepRenderer';
 
 const WOOD: ShardStyle = { colors: [0xa8703f, 0x8b5a34, 0xe3c08d], size: [0.5, 0.06, 0.12] };
@@ -135,6 +136,7 @@ export class GameRenderer {
     canvas.addEventListener('webglcontextrestored', () => this.shadows.redraw());
     this.sheep = new SheepRenderer(sheepCount);
     this.sheep.trough = world.trough;
+    this.sheep.surface = footing(world);
     this.scene.add(this.sheep.group);
     this.scene.add(this.dog.group, this.dog.cast, this.fx.group, this.rain.group, this.volcano.group, this.boulders.group);
     this.env.breakables.onLand = (x, z, x2, z2, scale) => {
@@ -165,6 +167,7 @@ export class GameRenderer {
     this.sheep.dispose();
     this.sheep = new SheepRenderer(count);
     this.sheep.trough = world.trough;
+    this.sheep.surface = footing(world);
     this.sheep.showAgents = show;
     this.sheep.light = !this.filming;
     this.scene.add(this.sheep.group);

@@ -9,6 +9,7 @@ import { blotch, dye, ground as grounded, lump, tint, turned } from './soft';
 import { Breakables, crownBox } from './breakables';
 import { inBreeze, breezeTime } from './breeze';
 import { Flyers } from './flyers';
+import { floored, floorGeometries } from './footing';
 import { Water, troughGeometries, type Sip } from './water';
 import { SeeThrough, treeGeometries } from './props';
 import { stillShadow } from './sunShadow';
@@ -123,6 +124,9 @@ export function buildEnvironment(world: World): Environment {
   root.add(water.mesh);
   colliders.push(boxOf(tr));
 
+  // ---------------- lastre e assi a terra
+  statics.push(...floorGeometries(world, rand(88)));
+
   // ---------------- alberi fuori dal recinto
   const see = new SeeThrough();
   const trunks: THREE.BufferGeometry[] = [];
@@ -166,7 +170,8 @@ export function buildEnvironment(world: World): Environment {
 
   // ---------------- fiori, ciuffi e sassi
   const flowers = flowerbeds(world, grass, rand(5150));
-  const covered = (x: number, z: number) => world.boxes.some((b) => x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ);
+  const paved = floored(world);
+  const covered = (x: number, z: number) => paved(x, z) || world.boxes.some((b) => x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ);
   for (let i = 0; i < 10; i++) {
     const x = (R() * 2 - 1) * (W - 3);
     const z = (R() * 2 - 1) * (D - 3);
