@@ -57,7 +57,6 @@ describe('prendi e lancia', () => {
     f.step({ grab: true });
     // Un doppio tocco non la butta via.
     f.step({ grab: true });
-    f.wool.freeAfter = Infinity;
     f.run(120);
     expect(f.wool.toss).toBe(HELD);
     const x = f.me.x;
@@ -217,7 +216,6 @@ describe('prendi e lancia', () => {
     const f = field();
     f.near(f.wool);
     f.step({ grab: true });
-    f.wool.freeAfter = Infinity;
     const b: Body = { x: f.me.x, z: f.me.z, vx: f.me.vx, vz: f.me.vz, yaw: f.me.yaw, ...newJump() };
     for (let i = 0; i < 300; i++) {
       const c = { moveX: Math.sin(i / 25), moveZ: Math.cos(i / 40), run: i % 90 < 40, jump: i % 25 === 0, lookYaw: i / 50 };
@@ -285,7 +283,6 @@ describe('i lupi oltre il recinto', () => {
     f.at(f.me, x, 0);
     f.at(f[who], x + 1.2, 0);
     f.step({ grab: true });
-    f[who].freeAfter = Infinity;
     return { ...f, prey: f[who] };
   }
   const up: Partial<Command> = { lookPitch: 0 };
@@ -346,14 +343,13 @@ describe('i lupi oltre il recinto', () => {
     expect(g.me.carrying).toBe(g.bot.id);
   });
 
-  it('si liberano anche le pecore vere, dopo un tempo simile: liberarsi non dice chi è un agente', () => {
+  it('una pecora vera si tiene quanto si vuole, poi si può ancora dare ai lupi', () => {
     const f = edge('wool');
-    f.wool.freeAfter = 5;
-    f.run(4.5);
+    f.run(90, up);
     expect(f.me.carrying).toBe(f.wool.id);
-    f.run(1.5);
-    expect(f.me.carrying).toBe(-1);
-    expect(f.wool.alive).toBe(true);
+    f.step({ ...up, grab: true });
+    f.run(4);
+    expect(f.wool.alive).toBe(false);
   });
 
   it('un bot sicuro del suo sospettato lo porta dai lupi; uno poco convinto no', () => {
@@ -368,7 +364,6 @@ describe('i lupi oltre il recinto', () => {
       const memory = brain as unknown as { suspicionOf: (id: number) => number };
       memory.suspicionOf = () => doubt;
       f.step({}, { grab: true });
-      f.wool.freeAfter = Infinity;
       for (let i = 0; i < 30 * 16; i++) f.step({}, think());
       expect(!f.wool.alive, `sospetto ${doubt}`).toBe(fate);
     }

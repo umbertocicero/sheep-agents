@@ -197,10 +197,6 @@ export const CONFIG = {
     escapeDecay: 0.06,
     /** Tocchi più fitti di così non contano (s). */
     escapeTapEvery: 0.08,
-    /** Le pecore vere si divincolano spesso, in un tempo da agente: se no chi scappa si tradirebbe. */
-    sheepEscapes: 0.75,
-    sheepEscapeMin: 4,
-    sheepEscapeMax: 11,
   },
   /** Fuori dal recinto: chi ci finisce lanciato lo prendono i lupi (`src/sim/carry.ts`, `src/render/wolves.ts`). */
   wolves: {

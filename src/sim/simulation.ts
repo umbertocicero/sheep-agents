@@ -83,8 +83,6 @@ export interface Sheep extends Jumper, Dancer {
   heldFor: number;
   freed: number;
   tapAt: number;
-  /** Chi non ha nessuno che la guida si divincola da sola dopo tanto così (s), o mai. */
-  freeAfter: number;
   /** Oltre il recinto: quando i lupi la prendono, e chi ce l'ha buttata. */
   prey: { at: number; by: number } | null;
   thrownBy: number;
@@ -205,7 +203,7 @@ export class Simulation {
         headYaw: 0, headPitch: 0, targetHeadYaw: 0, targetHeadPitch: 0, dvx: 0, dvz: 0,
         accel: this.cfg.flock.accel, alive: true, deathTime: -1, killedBy: -1, scorched: false, grazing: false, bleatUntil: 0,
         ...newJump(), wantsJump: false, jump: 0, pjump: 0, danceT: -1, dance: 0, pdance: 0,
-        toss: 0, ptoss: 0, heldBy: -1, carrying: -1, flight: null, heldFor: 0, freed: 0, tapAt: -1, freeAfter: Infinity, prey: null, thrownBy: -1,
+        toss: 0, ptoss: 0, heldBy: -1, carrying: -1, flight: null, heldFor: 0, freed: 0, tapAt: -1, prey: null, thrownBy: -1,
         brain: new CalmBrain(this.rng, this.cfg), dumb: this.rng.chance(this.cfg.panic.dumbFraction),
         panicEv: null, panicFrom: 0, panicNext: null, panicIgnore: false, panicAloneAt: 0, panicNotBefore: 0, panicTail: 0, panicLook: false,
         panicMem: newPanicMemory(this.rng, this.cfg), inPanic: false, stuckT: 0, wiggleUntil: 0, wiggleSign: 1,
@@ -523,18 +521,15 @@ export class Simulation {
     s.targetHeadPitch = 0.25;
   }
 
-  /** In braccio: chi gioca si divincola a forza di tocchi, le altre da sole dopo un po'. Il tempo è simile apposta. */
+  /** In braccio: un agente si divincola a forza di tocchi; una pecora vera si dimena e basta, e si tiene quanto si vuole. */
   private wriggle(s: Sheep, tap: boolean, now: number, dt: number): void {
     const c = this.cfg.carry;
     if (s.toss < HELD) return;
     s.heldFor += dt;
-    if (s.brain) s.freed = Math.min(1, s.heldFor / s.freeAfter);
-    else {
-      s.freed = Math.max(0, s.freed - c.escapeDecay * dt);
-      if (tap && now - s.tapAt >= c.escapeTapEvery) {
-        s.tapAt = now;
-        s.freed += 1 / c.escapeTaps;
-      }
+    s.freed = Math.max(0, s.freed - c.escapeDecay * dt);
+    if (tap && now - s.tapAt >= c.escapeTapEvery) {
+      s.tapAt = now;
+      s.freed += 1 / c.escapeTaps;
     }
     if (s.freed < 1) return;
     const thief = this.sheep[s.heldBy];
@@ -610,10 +605,6 @@ export class Simulation {
     o.grazing = false;
     o.vx = o.vz = 0;
     o.heldFor = o.freed = 0;
-    // Si tira a sorte per tutte, agenti compresi: chi si scollega in braccio si comporta come una pecora vera.
-    const c = this.cfg.carry;
-    const after = this.rng.range(c.sheepEscapeMin, c.sheepEscapeMax);
-    o.freeAfter = this.rng.chance(c.sheepEscapes) ? after : Infinity;
     this.events.push({ type: 'grab', id, by: s.id, x: o.x, z: o.z });
     this.bleat(o, now);
   }
