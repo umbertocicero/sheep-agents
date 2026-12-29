@@ -22,6 +22,12 @@ export class CameraRig {
    * così la propria pecora non copre il mirino ed estraendo il punto mirato non si sposta.
    */
   overShoulder = false;
+  /** Porta in braccio una pecora: di lato e più in alto, o quella coprirebbe dove si lancia. */
+  carrying = false;
+  /** Altezza da terra di chi è in braccio a un altro o in volo (m): la telecamera sale con lui. */
+  rise = 0;
+  private raised = 0;
+  private loaded = 0;
   /** 0 alle spalle, 1 sulla spalla destra. */
   private side = 0;
   private readonly ray = new THREE.Ray();
@@ -76,13 +82,16 @@ export class CameraRig {
     this.snap = false;
     this.aimBlend = lerp(this.aimBlend, aiming ? 1 : 0, snap ? 1 : Math.min(1, dt * 10));
     // Chi guarda la partita (distanza propria) resta centrato.
-    const beside = aiming || (this.overShoulder && distance === undefined);
+    const mine = distance === undefined;
+    const beside = aiming || ((this.overShoulder || this.carrying) && mine);
+    this.raised = lerp(this.raised, mine ? this.rise : 0, snap ? 1 : Math.min(1, dt * 8));
+    this.loaded = lerp(this.loaded, mine && this.carrying ? 1 : 0, snap ? 1 : Math.min(1, dt * 6));
     this.side = lerp(this.side, beside ? 1 : 0, snap ? 1 : Math.min(1, dt * 10));
-    const dist = lerp(distance ?? this.distance, this.cfg.aimDistance, this.aimBlend);
+    const dist = lerp(distance ?? this.distance, this.cfg.aimDistance, this.aimBlend) + this.loaded * 2.2;
     const fx = Math.sin(this.yaw);
     const fz = Math.cos(this.yaw);
     this.right.set(-fz, 0, fx);
-    this.target.set(px, EYE_HEIGHT + this.side * 0.35, pz).addScaledVector(this.right, this.cfg.aimShoulder * this.side);
+    this.target.set(px, EYE_HEIGHT + this.side * 0.35 + this.raised + this.loaded, pz).addScaledVector(this.right, this.cfg.aimShoulder * this.side);
     const point = (pitch: number) => {
       const cp = Math.cos(pitch);
       this.dir.set(-fx * cp, Math.sin(pitch), -fz * cp).normalize();

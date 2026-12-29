@@ -53,6 +53,7 @@ describe('cosa rende sospetto chi gioca', () => {
       ['late', [(_, flock) => flee(flock), 5, 0]],
       ['wrongPanic', [(me, flock, t) => { flee(flock); if (t > 0.5) me.vx = -4; }, 5, 0]],
       ['dance', [(me, _, t) => { me.dance = Math.min(1, t + 0.01); }, 1]],
+      ['carry', [(me, flock) => { me.carrying = flock[0].id; }, 1]],
       ['jump', [(me, _, t) => { me.jump = Math.min(1, t + 0.01); }, 1]],
       ['stare', [(me) => Object.assign(me, { yaw: Math.atan2(-3, -3.6), x: 3, z: 3.6 }), 6]],
     ];

@@ -21,7 +21,7 @@ function store(): StatsStore {
 
 const agent = (a: Partial<AgentStats> = {}): AgentStats => ({
   kind: 'human', profile: null, won: false, start: { x: 0, z: 0 }, diedAt: null, died: null, killedBy: null, left: false, kills: 0, innocent: 0,
-  shots: 0, firstShotAt: null, draws: 0, jumps: 0, dances: 0, bleats: 0, runTime: 0, grazeTime: 0, ...a,
+  shots: 0, firstShotAt: null, draws: 0, jumps: 0, dances: 0, throws: 0, bleats: 0, runTime: 0, grazeTime: 0, ...a,
 });
 const match = (m: Partial<MatchStats> = {}): MatchStats => ({
   v: 1, source: 'solo', seed: 1, difficulty: 'medium', version: 'abc', device: 'phone', fps: 60, duration: 120, outcome: 'last-standing',

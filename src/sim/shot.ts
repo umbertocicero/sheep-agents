@@ -9,6 +9,8 @@ interface Target {
   alive: boolean;
   /** Senza, è una pecora. */
   shape?: TargetShape;
+  /** Quanto sta sopra il prato: in braccio o in volo (m). */
+  up?: number;
 }
 
 /** Un corpo per i colpi: un uovo largo `radius`, con questo centro e mezza altezza (m). */
@@ -77,7 +79,7 @@ export function traceShot(
     const k = radius / half;
     const up = slope * k;
     const a = 1 + up * up;
-    const ry = (from.y - y) * k;
+    const ry = (from.y - y - (o.up ?? 0)) * k;
     const rx = from.x - o.x;
     const rz = from.z - o.z;
     const b = rx * dx + rz * dz + ry * up;

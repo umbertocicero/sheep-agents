@@ -4,7 +4,7 @@ import { CONFIG, cloneConfig, type Config } from '../config';
 import { HeadLook } from '../game/headLook';
 import { agentDownText, innocentText } from '../game/texts';
 import { Finale } from '../game/finale';
-import { clearMessages, paintHud, playDamage, playDogDown, playDown, playLanding, playPanic, playShot, playStorm, type Hud } from '../game/hud';
+import { clearMessages, paintHud, playCarry, playDamage, playDogDown, playDown, playLanding, playPanic, playShot, playStorm, type Hud, type HudState } from '../game/hud';
 import { DirectionHints } from '../game/directionHint';
 import { FlockArrow } from '../game/flockArrow';
 import { Suspicion } from '../game/suspicion';
@@ -13,6 +13,7 @@ import { Trigger } from '../game/trigger';
 import { tr } from '../i18n';
 import type { Input } from '../input/input';
 import { NO_AIM, type AimProbe, type GameRenderer } from '../render/renderer';
+import { HELD, grabTarget, heldAt, isAloft, landingSpot, throwPitch } from '../sim/carry';
 import { dancePhase, lerpDance, stepDance } from '../sim/dance';
 import { isJumping, jumpPhase, lerpPhase, newJump } from '../sim/jump';
 import { approach, clamp, wrapAngle, yawOf } from '../sim/math';
@@ -55,6 +56,15 @@ export class OnlineMatch {
   private unconfirmed = false;
   private jump = false;
   private dance = false;
+  private grab = false;
+  /** In braccio a un altro, in volo o a terra: comanda il server, qui si guarda e basta. */
+  private caught = false;
+  /** Ultima pecora presa: lanciata, non si spara finché non si rialza. */
+  private lastHeld = -1;
+  private grabReadyAt = 0;
+  /** Quando ho chiesto l'ultima presa o l'ultimo lancio. */
+  private grabAt = -9;
+  private grabState: HudState['grab'] = null;
   private events: { time: number; e: SimEvent }[] = [];
   private toastUntil = 0;
   private aimProbe: AimProbe = NO_AIM;
@@ -125,7 +135,8 @@ export class OnlineMatch {
       this.renderer.rig.yaw = srv.yaw;
       return;
     }
-    if (s.ack < 0) return;
+    // In braccio o in volo non prevede niente: segue ciò che si vede.
+    if (s.ack < 0 || srv.toss > 0 || this.caught) return;
     // Confronta con dove pensavo di essere in quel tick.
     const past = s.ack >= this.tick ? this.me : this.hist[s.ack % HISTORY];
     if (!past || this.tick - s.ack >= HISTORY) return;
@@ -190,16 +201,33 @@ export class OnlineMatch {
     const fx = Math.sin(rig.yaw);
     const fz = Math.cos(rig.yaw);
     const edges = this.input.consumeEdges();
-    const aiming = this.input.aiming && !isJumping(this.me, this.cfg);
+    const srv = this.view.latest!.sheep;
+    const carrying = srv[id].carrying >= 0;
+    if (carrying) this.lastHeld = srv[id].carrying;
+    // Con la pecora in braccio anche SPARA la lancia; in braccio a un altro non si estrae niente.
+    // Finché il server non risponde un secondo tocco non conta: gli arriverebbe come LANCIA.
+    if ((edges.grab || (carrying && edges.fire)) && !this.caught && (carrying ? srv[this.lastHeld].toss >= HELD : this.wall - this.grabAt > 0.5)) {
+      this.grab = true;
+      this.grabAt = this.wall;
+    }
+    if (carrying || this.caught) {
+      this.input.lowerGun();
+      edges.fire = edges.jump = edges.dance = false;
+    }
+    if (carrying) this.grabReadyAt = this.view.latest!.time + this.cfg.carry.cooldown;
+    const locked = !carrying && this.lastHeld >= 0 && srv[this.lastHeld].alive && srv[this.lastHeld].toss > HELD;
+    const aiming = this.input.aiming && !locked && !isJumping(this.me, this.cfg);
     const lookAt = yawOf(this.aimProbe.x - this.me.x, this.aimProbe.z - this.me.z);
     const gaze = this.head.tick({
       bodyYaw: this.me.yaw, cameraYaw: rig.yaw, cameraPitch: rig.pitch, moving: Math.hypot(mv.x, mv.y) > 0.05, running: mv.run,
       grazing: this.input.grazeToggle,
     }, 1 / 30);
     const c: LocalInput = {
-      moveX: -fz * mv.x + fx * mv.y, moveZ: fx * mv.x + fz * mv.y, run: mv.run, jump: edges.jump, aiming, lookYaw: aiming ? lookAt : gaze.yaw,
+      moveX: -fz * mv.x + fx * mv.y, moveZ: fx * mv.x + fz * mv.y, run: mv.run, jump: edges.jump, aiming, carrying,
+      lookYaw: carrying ? rig.yaw : aiming ? lookAt : gaze.yaw,
     };
-    const lookPitch = aiming ? clamp((this.cfg.camera.pitch - rig.pitch) * 0.8, -0.5, 0.4) : gaze.pitch;
+    this.gazeYaw = c.lookYaw;
+    const lookPitch = carrying ? throwPitch(rig.pitch, this.cfg) : aiming ? clamp((this.cfg.camera.pitch - rig.pitch) * 0.8, -0.5, 0.4) : gaze.pitch;
     const ac = this.cfg.agent;
     this.aimT = aiming ? Math.min(ac.drawTime, this.aimT + 1 / 30) : Math.max(0, this.aimT - (1 / 30) * (ac.drawTime / ac.holsterTime));
     if (edges.bleat) this.bleat = true;
@@ -215,9 +243,14 @@ export class OnlineMatch {
     this.transmit(c, lookPitch);
     this.prev = { x: this.me.x, z: this.me.z, yaw: this.me.yaw, jump: jumpPhase(this.me, this.cfg), dance: dancePhase(this.dancer, this.cfg) };
     // Stesse condizioni di Simulation.updateAgent.
-    stepDance(this.dancer, edges.dance, aiming || edges.jump || mv.run || this.input.grazeToggle || isJumping(this.me, this.cfg), this.cfg, 1 / 30);
+    stepDance(this.dancer, edges.dance, carrying || this.caught || aiming || edges.jump || mv.run || this.input.grazeToggle || isJumping(this.me, this.cfg), this.cfg, 1 / 30);
+    if (this.caught) {
+      this.follow();
+      this.tick++;
+      return;
+    }
     const landing = this.me.jumpT < this.cfg.jump.airTime;
-    const others = this.view.sheep.filter((s) => s.id !== id && s.alive);
+    const others = this.view.sheep.filter((s) => s.id !== id && s.alive && !isAloft(s.toss));
     predictStep(this.me, c, others, this.world, this.cfg, 1 / 30);
     this.tick++;
     // Il proprio salto si sente subito, senza aspettare il server.
@@ -225,9 +258,42 @@ export class OnlineMatch {
     else if (landing && this.me.jumpT >= this.cfg.jump.airTime) playLanding(this.sfx, this.renderer, this.me.x, this.me.z, this.me.jumpRoll);
 
     const f = this.cfg.flock;
-    const grazing = this.input.grazeToggle && !aiming && !isJumping(this.me, this.cfg) && Math.hypot(this.me.vx, this.me.vz) < 0.4;
+    const grazing = this.input.grazeToggle && !aiming && !carrying && !isJumping(this.me, this.cfg) && Math.hypot(this.me.vx, this.me.vz) < 0.4;
     this.headYaw = approach(this.headYaw, clamp(wrapAngle(c.lookYaw - this.me.yaw), -f.headYawLimit, f.headYawLimit), f.headTurnRate / 30);
     this.headPitch = approach(this.headPitch, grazing ? -1 : lookPitch, 0.1);
+  }
+
+  /** Presa da un altro: la previsione resta agganciata a dove la mette il server. */
+  private follow(): void {
+    const s = this.view.latest!.sheep[this.sheepId!];
+    Object.assign(this.me, { x: s.x, z: s.z, yaw: s.yaw, vx: 0, vz: 0 }, newJump());
+    this.prev = { x: s.x, z: s.z, yaw: s.yaw, jump: 0, dance: 0 };
+    for (const h of this.hist) {
+      h.x = s.x;
+      h.z = s.z;
+    }
+    this.headYaw = s.headYaw;
+    this.headPitch = s.headPitch;
+  }
+
+  /** Dove guarda davvero la propria pecora: lì attorno prende le altre. */
+  private gazeYaw = 0;
+
+  /** PRENDI o LANCIA, con il cerchio sotto chi si prenderebbe o dove cadrebbe chi si porta in braccio. */
+  private carryState(alive: boolean): HudState['grab'] {
+    const { sheep, rig } = this.renderer;
+    sheep.reach = null;
+    sheep.target = null;
+    if (!alive || this.caught || this.ending) return null;
+    const mine = this.view.sheep[this.sheepId!];
+    const held = this.view.latest!.sheep[mine.id].carrying;
+    if (held >= 0) {
+      sheep.target = landingSpot(heldAt(mine, this.cfg), rig.yaw, throwPitch(rig.pitch, this.cfg), this.world, this.cfg);
+      return 'held';
+    }
+    if (this.input.aiming || this.aimT > 0 || mine.jump > 0 || this.view.latest!.time < this.grabReadyAt) return null;
+    sheep.reach = grabTarget(mine, this.gazeYaw, this.view.sheep, this.cfg);
+    return sheep.reach === null ? null : 'near';
   }
 
   /** Il proprio colpo si vede subito, dov'è il mirino: quando risponde il server si sta già guardando altrove. */
@@ -245,14 +311,14 @@ export class OnlineMatch {
     const last = this.sent;
     const age = last ? this.tick - last.s : Infinity;
     const stopped = !!last && !c.moveX && !c.moveZ && (last.x !== 0 || last.z !== 0);
-    const urgent = !last || this.bleat || this.fire || this.jump || this.dance || stopped || flags !== (last.f & 7);
+    const urgent = !last || this.bleat || this.fire || this.jump || this.dance || this.grab || stopped || flags !== (last.f & 7);
     const changed = !!last && (
       Math.hypot(c.moveX - last.x, c.moveZ - last.z) > 0.06 || Math.abs(wrapAngle(c.lookYaw - last.y)) > 0.03 || Math.abs(pitch - last.p) > 0.06);
     if (!urgent && !(changed && age >= SEND_EVERY) && age < KEEPALIVE) return;
     const r = (v: number): number => Math.round(v * 1000) / 1000;
     const { from } = this.aimProbe;
     const cmd: NetCommand = {
-      t: 'cmd', s: this.tick, x: r(c.moveX), z: r(c.moveZ), f: flags | (this.bleat ? FLAG.bleat : 0) | (this.fire ? FLAG.fire : 0) | (this.jump ? FLAG.jump : 0) | (this.dance ? FLAG.dance : 0),
+      t: 'cmd', s: this.tick, x: r(c.moveX), z: r(c.moveZ), f: flags | (this.bleat ? FLAG.bleat : 0) | (this.fire ? FLAG.fire : 0) | (this.jump ? FLAG.jump : 0) | (this.dance ? FLAG.dance : 0) | (this.grab ? FLAG.grab : 0),
       y: r(wrapAngle(c.lookYaw)), p: r(pitch), a: r(this.aimProbe.yaw), r: r(this.view.time),
       h: r(this.aimProbe.slope), o: [r(from.x), r(from.y), r(from.z)],
     };
@@ -260,6 +326,7 @@ export class OnlineMatch {
     this.fire = false;
     this.jump = false;
     this.dance = false;
+    this.grab = false;
     this.sent = cmd;
     this.send(cmd);
   }
@@ -299,6 +366,17 @@ export class OnlineMatch {
     const alive = mine !== null && latest.sheep[id!].alive && mine.alive;
     if (alive) {
       this.aimProbe = this.renderer.aimProbe(this.view, id!, this.aimT > 0);
+      // Finché non è di nuovo in piedi anche a schermo, che è in ritardo sul server.
+      const caught = latest.sheep[id!].toss > 0 || mine.toss > 0;
+      const was = this.shown ?? mine;
+      if (caught !== this.caught) {
+        this.caught = caught;
+        if (!caught) this.follow();
+        // Il passaggio tra previsione e server si riassorbe piano.
+        const to = caught ? mine : this.me;
+        this.offX = was.x - to.x;
+        this.offZ = was.z - to.z;
+      }
       this.acc += Math.min(dt, 0.25);
       while (this.acc >= 1 / 30) {
         this.acc -= 1 / 30;
@@ -308,21 +386,30 @@ export class OnlineMatch {
       this.offX *= k;
       this.offZ *= k;
       const a = this.acc * 30;
-      mine.px = mine.x = this.prev.x + (this.me.x - this.prev.x) * a + this.offX;
-      mine.pz = mine.z = this.prev.z + (this.me.z - this.prev.z) * a + this.offZ;
-      mine.pyaw = mine.yaw = this.prev.yaw + wrapAngle(this.me.yaw - this.prev.yaw) * a;
-      mine.jump = mine.pjump = lerpPhase(this.prev.jump, jumpPhase(this.me, this.cfg), a);
-      mine.dance = mine.pdance = lerpDance(this.prev.dance, dancePhase(this.dancer, this.cfg), a);
-      mine.vx = this.me.vx;
-      mine.vz = this.me.vz;
-      mine.headYaw = this.headYaw;
-      mine.headPitch = this.headPitch;
+      if (caught) {
+        mine.px = mine.x += this.offX;
+        mine.pz = mine.z += this.offZ;
+        mine.jump = mine.pjump = mine.dance = mine.pdance = 0;
+      } else {
+        mine.px = mine.x = this.prev.x + (this.me.x - this.prev.x) * a + this.offX;
+        mine.pz = mine.z = this.prev.z + (this.me.z - this.prev.z) * a + this.offZ;
+        mine.pyaw = mine.yaw = this.prev.yaw + wrapAngle(this.me.yaw - this.prev.yaw) * a;
+        mine.jump = mine.pjump = lerpPhase(this.prev.jump, jumpPhase(this.me, this.cfg), a);
+        mine.dance = mine.pdance = lerpDance(this.prev.dance, dancePhase(this.dancer, this.cfg), a);
+        mine.vx = this.me.vx;
+        mine.vz = this.me.vz;
+        mine.headYaw = this.headYaw;
+        mine.headPitch = this.headPitch;
+        this.hold(mine);
+      }
+      this.shown = { x: mine.x, z: mine.z };
       if (this.aimT > 0) {
         this.view.reveal(id!);
         mine.agent ??= { aimT: 0 };
       }
       if (mine.agent) mine.agent.aimT = this.aimT;
     }
+    this.grabState = this.carryState(alive);
     this.finale.record(this.view);
     this.playEvents();
     const storm = latest.deadline;
@@ -360,6 +447,7 @@ export class OnlineMatch {
       storm,
       aiming: alive && this.aimT > 0, ready: this.aimT >= this.cfg.agent.drawTime - 1e-6, alive, dancing: this.dancer.danceT >= 0,
       tell: alive ? this.suspicion.tick(dt, this.view.time, mine, this.view.sheep, this.aimT > 0 || showdown) : null,
+      grab: this.grabState, caught: alive && this.caught,
       onTarget: this.aimProbe.hitId !== null, queued: this.trigger.queued,
       watching: !alive, marked: this.agents !== null,
     });
@@ -368,6 +456,19 @@ export class OnlineMatch {
       this.toastUntil = 0;
     }
     this.tryFinale();
+  }
+
+  /** Dove si è vista la propria pecora nell'ultimo fotogramma. */
+  private shown: { x: number; z: number } | null = null;
+
+  /** Chi si porta in braccio sta sopra la propria pecora, che è più avanti di ciò che dice il server. */
+  private hold(mine: NetWorld['sheep'][number]): void {
+    const o = mine.carrying >= 0 ? this.view.sheep[mine.carrying] : null;
+    if (!o || o.toss <= 0 || o.toss > HELD) return;
+    const at = heldAt(mine, this.cfg);
+    o.px = o.x += (at.x - o.x) * o.toss;
+    o.pz = o.z += (at.z - o.z) * o.toss;
+    if (o.toss === HELD) o.pyaw = o.yaw = mine.yaw + Math.PI / 2;
   }
 
   private playEvents(until = this.view.time): void {
@@ -389,6 +490,13 @@ export class OnlineMatch {
         case 'land':
           if (e.id !== this.sheepId) playLanding(this.sfx, this.renderer, e.x, e.z, e.roll);
           break;
+        case 'grab':
+        case 'throw':
+        case 'thud': {
+          const msg = playCarry(this.sfx, this.renderer, e, this.sheepId);
+          if (msg) this.toast(msg, 2);
+          break;
+        }
         case 'draw': {
           const s = this.view.sheep[e.id];
           this.sfx.draw(s.x, s.z);

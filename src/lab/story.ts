@@ -51,6 +51,8 @@ export function tellTape(tape: Tape): Story {
     else if (e.type === 'draw') say(`${name(e.id)} estrae la pistola`);
     else if (e.type === 'shot') say(`${name(e.id)} spara${e.hitId === null ? ' a vuoto' : ''}`);
     else if (e.type === 'eliminated' && e.by >= 0) say(`${name(e.by)} colpisce ${name(e.id)}`);
+    else if (e.type === 'grab') say(`${name(e.by)} prende in braccio ${name(e.id)}`);
+    else if (e.type === 'throw') say(`${name(e.by)} ${e.dropped ? 'lascia cadere' : 'lancia'} ${name(e.id)}`);
     else if (e.type === 'dogDown') say(`${name(e.by)} uccide il cane`);
     else if (e.type === 'storm') say(e.kind === 'volcano' ? 'tempo scaduto, il vulcano erutta' : 'tempo scaduto, comincia il temporale');
     else if (e.type === 'final') say('restano solo agenti');

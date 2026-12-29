@@ -553,6 +553,32 @@ export class Sfx {
     if (roll) this.whoosh(x, z, 0.2, 900, 250, 0.45);
   }
 
+  /** Oplà: chi prende in braccio una pecora sbuffa per lo sforzo. */
+  heave(x: number, z: number): void {
+    this.whoosh(x, z, 0.28, 260, 700, 0.4);
+  }
+
+  /** Il lancio: un fischio che cala finché dura il volo. */
+  toss(x: number, z: number): void {
+    this.whoosh(x, z, 0.32, 500, 1900, 0.14);
+    const out = this.out(x, z, 0.22, 10);
+    if (!out) return;
+    const ctx = this.ctx!;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(700, t + 0.05);
+    o.frequency.linearRampToValueAtTime(1150, t + 0.25);
+    o.frequency.exponentialRampToValueAtTime(330, t + 0.8);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.5, t + 0.12);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.82);
+    o.connect(g).connect(out);
+    o.start(t);
+    o.stop(t + 0.85);
+  }
+
   /** Musica di chi balla: a ogni battuta nuova suona la sua, così se il balletto si interrompe tace anche lei. */
   dances(sheep: readonly { id: number; x: number; z: number; dance: number; alive: boolean }[]): void {
     for (const s of sheep) {

@@ -26,6 +26,8 @@ export interface Command {
   jump: boolean;
   /** Fronte: true solo nel tick in cui si preme. */
   dance: boolean;
+  /** Fronte: prende la pecora a un passo o, se ne porta già una, la lancia dove guarda (`lookYaw`, `lookPitch`). */
+  grab: boolean;
   aim: boolean;
   /** Fronte: true solo nel tick in cui si preme. */
   fire: boolean;
@@ -44,7 +46,7 @@ export interface Command {
 
 export function emptyCommand(id: number, lookYaw = 0): Command {
   return {
-    id, moveX: 0, moveZ: 0, run: false, graze: false, bleat: false, jump: false, dance: false,
+    id, moveX: 0, moveZ: 0, run: false, graze: false, bleat: false, jump: false, dance: false, grab: false,
     aim: false, fire: false, lookYaw, lookPitch: 0, aimYaw: lookYaw,
   };
 }
@@ -76,6 +78,10 @@ export interface PublicSheep {
   jump: number;
   /** 0 = non balla, poi fino a 1. */
   dance: number;
+  /** Presa da un'altra: 0 = no, fino a 1 = in braccio, fino a 2 = in volo, fino a 3 = rotola a terra. */
+  toss: number;
+  /** La pecora che porta in braccio, o -1. */
+  carrying: number;
 }
 
 export interface PanicEvent {
@@ -96,6 +102,12 @@ export type SimEvent =
   | { type: 'bleat'; id: number; x: number; z: number }
   | { type: 'jump'; id: number; x: number; z: number }
   | { type: 'land'; id: number; x: number; z: number; roll: boolean }
+  /** `by` prende in braccio `id`. */
+  | { type: 'grab'; id: number; by: number; x: number; z: number }
+  /** `by` lancia `id`, o la lascia cadere. */
+  | { type: 'throw'; id: number; by: number; x: number; z: number; dropped: boolean }
+  /** Chi è stata lanciata tocca terra. */
+  | { type: 'thud'; id: number; x: number; z: number }
   | { type: 'draw'; id: number }
   /** `hitId`: la pecora colpita, o `DOG_ID`. */
   | { type: 'shot'; id: number; x: number; z: number; tx: number; ty: number; tz: number; hitId: number | null }

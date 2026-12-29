@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Config } from '../config';
 import { lerp, yawOf } from '../sim/math';
+import { aloftHeight } from '../sim/carry';
 import { DOG_ID, DOG_SHAPE } from '../sim/dog';
 import { shotOrigin, traceShot, type ShotOrigin } from '../sim/shot';
 import type { Deadline, SimEvent } from '../sim/types';
@@ -243,6 +244,12 @@ export class GameRenderer {
     else if (d < this.cfg.agent.range - 3) this.fx.sparks(e.tx, e.ty, e.tz, 14, dx, dz);
   }
 
+  /** Fine del volo: polvere e un ciuffo di lana. */
+  crashLanding(x: number, z: number): void {
+    this.thud(x, z, 1.1);
+    this.fx.woolPuff(x, z, 9, 0.3, 0.7);
+  }
+
   /** Tonfo di chi atterra o cade: un cerchio di polvere. */
   thud(x: number, z: number, radius: number): void {
     groundWave(this.fx.particles, x, z, radius, DUST, 10);
@@ -389,6 +396,8 @@ export class GameRenderer {
     this.sheep.update(sim, alpha, dt, -1, this.camera, still);
     this.dog.update(sim.dog, sim.time, alpha, dt, still);
     const p = this.sheep.position(playerId);
+    this.rig.carrying = sim.sheep[playerId].carrying >= 0;
+    this.rig.rise = this.sheep.height(playerId);
     this.rig.update(p.x, p.z, aiming, this.env.cameraColliders, dt);
     // A fuoco c'è la propria pecora; mirando, ciò che sta sotto il mirino.
     this.cinema.aim(aiming && this.aimed > 0 ? this.aimed : this.distanceTo(p.x, p.z), dt);
@@ -541,7 +550,7 @@ export class GameRenderer {
     const from = shotOrigin(me, { x: o.x + dx * start, y: o.y + slope * start, z: o.z + dz * start });
     const yaw = yawOf(dx, dz);
     const seen: Parameters<typeof traceShot>[3] = [
-      ...sim.sheep.map((s) => ({ id: s.id, alive: s.alive, ...this.sheep.position(s.id) })),
+      ...sim.sheep.map((s) => ({ id: s.id, alive: s.alive, up: aloftHeight(s.toss, sim.cfg), ...this.sheep.position(s.id) })),
       ...(sim.dog ? [{ id: DOG_ID, alive: sim.dog.alive, shape: DOG_SHAPE, x: this.dog.x, z: this.dog.z }] : []),
     ];
     const { hitId, dist, y } = traceShot(selfId, from, yaw, seen, this.world, sim.cfg, slope);

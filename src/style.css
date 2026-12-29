@@ -685,7 +685,7 @@ body:not(.pc) #tell {
   right: calc(14px + var(--sr));
   bottom: calc(14px + var(--sb));
   width: 249px;
-  height: 193px;
+  height: 225px;
   pointer-events: none;
 }
 
@@ -770,10 +770,28 @@ body:not(.pc) #tell {
   box-shadow: none;
 }
 
+/* PRENDI c'è solo con una pecora a un passo. */
+#b-grab {
+  transition: opacity 0.12s, transform 0.12s;
+}
+
+body:not(.pc) #b-grab.off {
+  opacity: 0;
+  transform: scale(0.6);
+  pointer-events: none;
+}
+
+.pc #b-grab.off {
+  background: rgba(34, 29, 41, 0.42);
+  color: rgba(255, 255, 255, 0.62);
+  box-shadow: none;
+}
+
 #b-fire { right: 0; bottom: 0; }
 #b-aim { right: 13px; bottom: 111px; }
 #b-jump { right: 82px; bottom: 82px; }
 #b-run { right: 111px; bottom: 13px; }
+#b-grab { right: 79px; bottom: 163px; }
 #b-dance { right: 143px; bottom: 131px; }
 #b-bleat { right: 177px; bottom: 74px; }
 #b-graze { right: 187px; bottom: 8px; }

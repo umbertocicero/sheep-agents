@@ -8,6 +8,7 @@ import type { Input } from '../input/input';
 import { PLAYER_COLORS, PlayerStrip } from '../net/playerHeads';
 import type { Standing } from '../net/standings';
 import { NO_AIM, type AimProbe, type GameRenderer } from '../render/renderer';
+import { grabTarget, landingSpot, throwPitch } from '../sim/carry';
 import { isJumping } from '../sim/jump';
 import { MatchRecorder, type MatchStats } from '../sim/matchStats';
 import { clamp, yawOf } from '../sim/math';
@@ -23,7 +24,7 @@ import { Spectator } from './spectator';
 import { Trigger } from './trigger';
 import { agentDownText, innocentText } from './texts';
 import { Finale } from './finale';
-import { clearMessages, fmtTime, paintHud, playDamage, playDogDown, playDown, playLanding, playPanic, playShot, playStorm, type Hud } from './hud';
+import { clearMessages, fmtTime, paintHud, playCarry, playDamage, playDogDown, playDown, playLanding, playPanic, playShot, playStorm, type Hud, type HudState } from './hud';
 import { DirectionHints } from './directionHint';
 import { FlockArrow } from './flockArrow';
 import { Suspicion, type TellName } from './suspicion';
@@ -70,6 +71,7 @@ export class Match {
   private toastUntil = 0;
   private wall = 0;
   private aimProbe: AimProbe = NO_AIM;
+  private grabState: HudState['grab'] = null;
   private readonly trigger = new Trigger(CONFIG.agent.fireCooldown);
   private readonly hints: DirectionHints;
   private readonly flock: FlockArrow;
@@ -183,8 +185,17 @@ export class Match {
     const fz = Math.cos(rig.yaw);
     const rx = -fz;
     const rz = fx;
-    const edges = firstSub ? this.input.consumeEdges() : { bleat: false, fire: false, jump: false, dance: false };
-    const aiming = this.input.aiming && !isJumping(p, this.cfg);
+    const edges = firstSub ? this.input.consumeEdges() : { bleat: false, fire: false, jump: false, dance: false, grab: false };
+    const carrying = p.carrying >= 0;
+    // Con la pecora in braccio anche SPARA la lancia; in braccio a un altro non si estrae niente.
+    const grab = edges.grab || (carrying && edges.fire);
+    if (carrying || p.toss > 0) {
+      this.input.lowerGun();
+      edges.fire = false;
+    }
+    // Chi ha appena lanciato aspetta che l'altra si rialzi.
+    const locked = p.agent!.thrown >= 0;
+    const aiming = this.input.aiming && !locked && !isJumping(p, this.cfg);
     const fire = this.trigger.tick(edges.fire, this.input.aiming, aiming && p.agent!.aimT >= this.cfg.agent.drawTime - 1e-6);
     if (fire) this.input.shotFired();
     const lookAt = yawOf(this.aimProbe.x - p.x, this.aimProbe.z - p.z);
@@ -192,6 +203,7 @@ export class Match {
       bodyYaw: p.yaw, cameraYaw: rig.yaw, cameraPitch: rig.pitch, moving: Math.hypot(mv.x, mv.y) > 0.05, running: mv.run,
       grazing: this.input.grazeToggle,
     }, this.sim.dt);
+    this.gazeYaw = carrying ? rig.yaw : aiming ? lookAt : gaze.yaw;
     return {
       id: p.id,
       moveX: rx * mv.x + fx * mv.y,
@@ -201,14 +213,34 @@ export class Match {
       bleat: edges.bleat,
       jump: edges.jump,
       dance: edges.dance,
+      grab,
       aim: aiming,
       fire,
-      lookYaw: aiming ? lookAt : gaze.yaw,
-      lookPitch: aiming ? clamp((this.cfg.camera.pitch - rig.pitch) * 0.8, -0.5, 0.4) : gaze.pitch,
+      lookYaw: this.gazeYaw,
+      lookPitch: carrying ? throwPitch(rig.pitch, this.cfg) : aiming ? clamp((this.cfg.camera.pitch - rig.pitch) * 0.8, -0.5, 0.4) : gaze.pitch,
       aimYaw: this.aimProbe.yaw,
       aimSlope: this.aimProbe.slope,
       aimFrom: this.aimProbe.from,
     };
+  }
+
+  /** Dove guarda davvero la pecora di chi gioca: lì attorno prende le altre. */
+  private gazeYaw = 0;
+
+  /** PRENDI o LANCIA, con il cerchio sotto chi si prenderebbe o dove cadrebbe chi si porta in braccio. */
+  private carryState(): HudState['grab'] {
+    const { sheep, rig } = this.renderer;
+    const p = this.sim.player!;
+    sheep.reach = null;
+    sheep.target = null;
+    if (!this.playing || this.finished || p.toss > 0) return null;
+    if (p.carrying >= 0) {
+      sheep.target = landingSpot(this.sim.sheep[p.carrying], rig.yaw, throwPitch(rig.pitch, this.cfg), this.sim.world, this.cfg);
+      return 'held';
+    }
+    if (this.input.aiming || p.agent!.aimT > 0 || p.jump > 0 || this.sim.time < p.agent!.grabReadyAt) return null;
+    sheep.reach = grabTarget(p, this.gazeYaw, this.sim.sheep, this.cfg);
+    return sheep.reach === null ? null : 'near';
   }
 
   /** Si torna al menu: niente strisce del finale rimaste sullo schermo. */
@@ -290,6 +322,7 @@ export class Match {
     this.sfx.rumble(this.storming === 'volcano');
     const still = this.paused || this.finished;
     const alpha = still ? 1 : clamp(this.acc / this.sim.dt, 0, 1);
+    this.grabState = this.carryState();
     const aimingVisual = !!p.agent && p.agent.aimT > 0 && p.alive;
     if (this.spectator.active) this.renderer.renderWatch(this.sim, alpha, dt, this.wall, this.spectator, still);
     else this.renderer.render(this.sim, alpha, dt, p.id, aimingVisual, this.wall, still);
@@ -353,6 +386,13 @@ export class Match {
         case 'land':
           playLanding(this.sfx, this.renderer, e.x, e.z, e.roll);
           break;
+        case 'grab':
+        case 'throw':
+        case 'thud': {
+          const msg = playCarry(this.sfx, this.renderer, e, p.id);
+          if (msg) this.toast(msg, 2);
+          break;
+        }
         case 'draw': {
           const s = this.sim.sheep[e.id];
           this.sfx.draw(s.x, s.z);
@@ -440,7 +480,7 @@ export class Match {
       left: Math.max(0, this.mode.duration - sim.time),
       storm: this.storming,
       aiming: a.aimT > 0,
-      ready: a.aimT >= this.cfg.agent.drawTime - 1e-6, alive: this.playing, dancing: p.dance > 0, tell: this.tell,
+      ready: a.aimT >= this.cfg.agent.drawTime - 1e-6, alive: this.playing, dancing: p.dance > 0, grab: this.grabState, caught: this.playing && p.toss > 0, tell: this.tell,
       onTarget: this.aimProbe.hitId !== null, queued: this.trigger.queued,
       watching: !this.playing, marked: !this.playing,
     }, force);

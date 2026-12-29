@@ -71,6 +71,8 @@ export interface BotProfile {
   caution: number;
   /** Sospetto al secondo verso una pecora scelta a caso, senza alcun indizio. */
   paranoia: number;
+  /** Voglia di prendere in braccio un sospettato a un passo e lanciarlo lontano dal gregge (probabilità al secondo). */
+  grab: number;
 }
 
 export const CONFIG = {
@@ -155,6 +157,39 @@ export const CONFIG = {
   dance: {
     /** Durata del balletto (s): otto battute. */
     duration: 3.2,
+  },
+  /** Prendere in braccio una pecora vicina e lanciarla (`src/sim/carry.ts`). Si può tenerla quanto si vuole. */
+  carry: {
+    /** Fin dove arriva la presa, e quanto di lato rispetto a dove si guarda (m, rad). */
+    reach: 1.9,
+    facing: 1.3,
+    /** Quanto ci mette ad alzarla (s), a che altezza e quanto davanti a sé la tiene (m). */
+    liftTime: 0.35,
+    height: 1.2,
+    ahead: 0.45,
+    /** Chi porta una pecora cammina piano (rispetto al passo). */
+    walkFactor: 0.6,
+    /** Da fermo si volta verso il punto guardato oltre questo scarto (rad). */
+    turnFrom: 0.25,
+    /** Pausa dopo un lancio (s). */
+    cooldown: 2,
+    /** Quanto lontano la lancia guardando in basso e in alto (m). */
+    throwMin: 3,
+    throwMax: 11,
+    flightBase: 0.55,
+    flightPerMeter: 0.04,
+    /** Gobba del volo e altezza degli oggetti che scavalca (m). */
+    arc: 1.1,
+    clears: 1.9,
+    /** Rotola dopo l'atterraggio (s, m/s). */
+    tumbleTime: 0.6,
+    tumbleSpeed: 1.8,
+    /** Chi è in braccio bela spesso, agente o no (probabilità al secondo). */
+    bleatPerSecond: 0.45,
+    /** I bot tengono un sospettato per poco, e lo prendono solo se pesa almeno questa parte della soglia. */
+    botHoldMin: 1.2,
+    botHoldMax: 2.8,
+    botSuspect: 0.4,
   },
   behavior: {
     grazeMin: 3,
@@ -354,27 +389,27 @@ export const CONFIG = {
       /** Accumula indizi, li ricorda a lungo e spara di rado. */
       cautious: {
         boldness: 0.15, threshold: 1.5, confidence: 0.88, restless: 0.3, cooldown: 2, forget: 0.4,
-        blend: 0.3, investigate: 0, chase: -0.5, stalkFrom: 1.6, scan: 1, slips: 0.7, waitForPanic: false, hide: 6, caution: 1.1, paranoia: 0,
+        blend: 0.3, investigate: 0, chase: -0.5, stalkFrom: 1.6, scan: 1, slips: 0.7, waitForPanic: false, hide: 6, caution: 1.1, paranoia: 0, grab: 0,
       },
       /** Cerca le occasioni: segue presto i sospettati e corre verso gli spari. */
       aggressive: {
         boldness: 0.95, threshold: 0.85, confidence: 0.45, restless: 1.3, cooldown: 0.6, forget: 1,
-        blend: -0.3, investigate: -0.3, chase: 0.5, stalkFrom: 0.7, scan: 0.7, slips: 1.2, waitForPanic: false, hide: 1.5, caution: 0.3, paranoia: 0,
+        blend: -0.3, investigate: -0.3, chase: 0.5, stalkFrom: 0.7, scan: 0.7, slips: 1.2, waitForPanic: false, hide: 1.5, caution: 0.3, paranoia: 0, grab: 0.12,
       },
       /** Si fissa su pecore qualunque e finisce per colpire innocenti. */
       paranoid: {
         boldness: 0.5, threshold: 0.95, confidence: 0.3, restless: 1, cooldown: 1, forget: 0.7,
-        blend: 0.1, investigate: 0, chase: 0, stalkFrom: 1, scan: 1, slips: 1.3, waitForPanic: false, hide: 4, caution: 0.6, paranoia: 1.5,
+        blend: 0.1, investigate: 0, chase: 0, stalkFrom: 1, scan: 1, slips: 1.3, waitForPanic: false, hide: 4, caution: 0.6, paranoia: 1.5, grab: 0.08,
       },
       /** Va dove si è sparato, si ferma e osserva a lungo. */
       investigator: {
         boldness: 0.6, threshold: 1.1, confidence: 0.75, restless: 0.8, cooldown: 1.1, forget: 0.6,
-        blend: -0.4, investigate: 0.6, chase: -0.3, stalkFrom: 0.6, scan: 3, slips: 1, waitForPanic: false, hide: 3, caution: 0.8, paranoia: 0,
+        blend: -0.4, investigate: 0.6, chase: -0.3, stalkFrom: 0.6, scan: 3, slips: 1, waitForPanic: false, hide: 3, caution: 0.8, paranoia: 0, grab: 0.08,
       },
       /** Fa la pecora: pochi errori, non insegue nessuno e spara solo nella confusione. */
       mimic: {
         boldness: 0.25, threshold: 1.1, confidence: 0.6, restless: 0.5, cooldown: 1.2, forget: 1,
-        blend: 0.9, investigate: -0.3, chase: -0.6, stalkFrom: 3, scan: 1, slips: 0.15, waitForPanic: true, hide: 8, caution: 1.3, paranoia: 0,
+        blend: 0.9, investigate: -0.3, chase: -0.6, stalkFrom: 3, scan: 1, slips: 0.15, waitForPanic: true, hide: 8, caution: 1.3, paranoia: 0, grab: 0,
       },
     } as Record<ProfileName, BotProfile>,
     /** Il paranoico cambia fissazione dopo un tempo tra questi due (s). */
@@ -598,6 +633,8 @@ export const CONFIG = {
       jumping: 60,
       /** Balletto: anche questo solo degli agenti. Guardarlo tutto vale una condanna. */
       dancing: 25,
+      /** Portare in braccio una pecora: solo gli agenti. Un lancio svelto si può perdonare, tenerla a lungo no. */
+      carrying: 30,
       /** Trovarsi dove si è appena sparato: si divide tra tutte le pecore che erano lì. */
       nearShot: 45,
       isolation: 3,

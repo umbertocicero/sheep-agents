@@ -15,6 +15,8 @@ export interface LocalInput {
   run: boolean;
   jump: boolean;
   aiming: boolean;
+  /** Porta in braccio una pecora: passo lento, niente corsa né salto. */
+  carrying?: boolean;
   lookYaw: number;
 }
 
@@ -32,9 +34,9 @@ export function predictStep(b: Body, c: LocalInput, others: readonly { x: number
     mx /= m;
     mz /= m;
   }
-  const running = c.run && !c.aiming;
-  const speed = running ? f.runSpeed : f.walkSpeed * (c.aiming ? cfg.agent.aimWalkFactor : 1);
-  const push = stepJump(b, c.jump && !c.aiming, cfg, dt);
+  const running = c.run && !c.aiming && !c.carrying;
+  const speed = running ? f.runSpeed : f.walkSpeed * (c.aiming ? cfg.agent.aimWalkFactor : c.carrying ? cfg.carry.walkFactor : 1);
+  const push = stepJump(b, c.jump && !c.aiming && !c.carrying, cfg, dt);
   const dvx = push ? push.vx : mx * speed;
   const dvz = push ? push.vz : mz * speed;
   const maxDv = (running || push ? f.panicAccel : f.accel * 1.5) * dt;
@@ -71,7 +73,7 @@ export function predictStep(b: Body, c: LocalInput, others: readonly { x: number
   if (turnsWithMotion(b.vx, b.vz, dvx, dvz)) {
     b.yaw = approachAngle(b.yaw, yawOf(b.vx, b.vz), f.turnRate * dt * Math.min(1.5, 0.4 + sp / 1.5));
   }
-  if (Math.abs(wrapAngle(c.lookYaw - b.yaw)) > f.headYawLimit * 0.8 && sp < 0.25) {
+  if (Math.abs(wrapAngle(c.lookYaw - b.yaw)) > (c.carrying ? cfg.carry.turnFrom : f.headYawLimit * 0.8) && sp < 0.25) {
     b.yaw = approachAngle(b.yaw, c.lookYaw, f.standTurnRate * dt);
   }
 }
