@@ -8,6 +8,12 @@ import { SKIN, skin, surfaceMat } from './surface';
 type Parts = THREE.BufferGeometry[];
 type Rand = () => number;
 
+/** Segna un pezzo del rottame che, quando a romperlo è un colpo, vola via per conto suo (`debris.ts`). */
+const loose = (geo: THREE.BufferGeometry): THREE.BufferGeometry => {
+  geo.userData.loose = true;
+  return geo;
+};
+
 /** Livree dei trattori, nell'ordine in cui compaiono nella mappa. */
 const LIVERIES = [
   { body: 0xd9542b, rim: 0xe9c046 },
@@ -89,12 +95,12 @@ function tractorWreck({ body, rim }: { body: number; rim: number }): Parts {
   p.push(part(at(box(1.9, 0.55, 1.0), 0.95, 0.6, 0, 0.1, 0, -0.06), soot, 0.1, 51));
   p.push(part(at(box(0.7, 0.3, 0.6), 0.9, 0.86, 0), DARK, 0.08, 53));
   // cofano saltato, appoggiato di lato
-  p.push(part(at(box(1.7, 0.1, 0.8), 0.8, 0.45, 0.85, 1.0, 0.1), body, 0.08, 52));
+  p.push(loose(part(at(box(1.7, 0.1, 0.8), 0.8, 0.45, 0.85, 1.0, 0.1), body, 0.08, 52)));
   p.push(part(at(box(1.4, 0.4, 1.2), -0.95, 0.5, 0, -0.08), soot, 0.1, 60));
   p.push(part(at(box(0.5, 0.14, 0.55), -1.1, 0.77, 0), SEAT, 0, 63));
   p.push(part(at(box(0.12, 0.45, 0.55), -1.4, 0.95, 0, 0, 0, 0.35), SEAT, 0, 64));
   // tetto accartocciato e montanti spezzati
-  p.push(part(at(box(1.5, 0.1, 1.2), -1.1, 0.42, -0.85, -0.75, 0.15, 0.1), body, 0.1, 62));
+  p.push(loose(part(at(box(1.5, 0.1, 1.2), -1.1, 0.42, -0.85, -0.75, 0.15, 0.1), body, 0.1, 62)));
   for (const [x, z, a] of [[-0.3, 0.55, 0.5], [-1.6, 0.55, -0.4], [-0.35, -0.5, -0.6]]) {
     p.push(part(at(box(0.08, 0.5, 0.08), x, 0.9, z, a, 0, a), DARK, 0, 61));
   }
@@ -102,7 +108,7 @@ function tractorWreck({ body, rim }: { body: number; rim: number }): Parts {
   const flat = (x: number, y: number, z: number, r: number, w: number, tilt: number) => {
     const w0: Parts = [];
     wheel(w0, 0, 0, r, w, rim);
-    for (const g of w0) p.push(at(at(g, 0, -r, 0), x, y, z, tilt));
+    for (const g of w0) p.push(loose(at(at(g, 0, -r, 0), x, y, z, tilt)));
   };
   flat(-1.35, 0.25, 0.65, 0.8, 0.4, Math.PI / 2 - 0.1);
   flat(1.45, 0.45, -0.75, 0.5, 0.3, 0.35);
@@ -176,8 +182,8 @@ function trailer(R: Rand, stage: PropStage): Parts {
     // Pianale a terra, sponde divelte e fieno rovesciato.
     p.push(wood(at(box(4.1, 0.16, 2.0), -0.4, 0.3, 0, 0.09, 0, 0.04), 0x8b5a34, 0.08, 1));
     p.push(part(at(box(1.2, 0.12, 0.16), 2.0, 0.2, 0, 0, 0.3), DARK, 0, 2));
-    p.push(wood(at(box(3.6, 0.16, 0.07), -0.5, 0.55, -0.95, 0, 0.08, 0.1), 0xa8703f, 0.06, 3));
-    p.push(wood(at(box(2.4, 0.16, 0.07), -0.9, 0.12, 1.0, 1.4, -0.15), 0xa8703f, 0.06, 4));
+    p.push(loose(wood(at(box(3.6, 0.16, 0.07), -0.5, 0.55, -0.95, 0, 0.08, 0.1), 0xa8703f, 0.06, 3)));
+    p.push(loose(wood(at(box(2.4, 0.16, 0.07), -0.9, 0.12, 1.0, 1.4, -0.15), 0xa8703f, 0.06, 4)));
     for (const x of [-2.4, -0.4, 1.5]) p.push(wood(at(box(0.1, 0.6, 0.1), x, 0.5, -0.98, 0.2, 0, x * 0.1), 0x8b5a34, 0.05, 4));
     const hay: Parts = [];
     looseHay(hay, 1.0, 0.45, 7, R);
@@ -250,22 +256,30 @@ function bale(w: number, d: number, h: number, R: Rand, stage: PropStage): Parts
   return p;
 }
 
+/** Raggio di un tronco della catasta (m). */
+const LOG = 0.18;
+
+/** Un tronco lungo `l` con l'asse in piedi, poi messo a posto da `place`. */
+function trunkLog(r: number, l: number, seed: number, place: (g: THREE.BufferGeometry) => THREE.BufferGeometry = (g) => g): Parts {
+  const k = 1 + Math.sin(seed * 3.3) * 0.05;
+  const e = l / 2;
+  const p = [wood(place(turned([[r * 0.8 * k, -e], [r * k, -e + 0.03], [r * k, e - 0.03], [r * 0.8 * k, e]], 9)), 0x7a5232, 0.1, seed)];
+  // Il taglio: legno chiaro con un anello più scuro.
+  for (const s of [-1, 1]) {
+    const cut = turned([[r * 0.82 * k, -0.002], [r * 0.5, 0.004], [r * 0.4, 0.004], [r * 0.28, 0.004], [0.001, 0.006]], 9);
+    const face = dye(cut, (cx, _y, cz, c) => c.set(0xdcb27c).multiplyScalar((Math.hypot(cx, cz) < r * 0.45 && Math.hypot(cx, cz) > r * 0.35 ? 0.72 : 1) * (1 + Math.sin(seed * 5.1) * 0.08)));
+    if (s < 0) face.rotateX(Math.PI);
+    p.push(skin(SKIN.plain, place(face.translate(0, s * e, 0))));
+  }
+  return p;
+}
+
 /** Catasta di tronchi, lunga `len` lungo X. */
 function woodpile(len: number, d: number, h: number, R: Rand, stage: PropStage): Parts {
   const p: Parts = [];
-  const r = 0.18;
+  const r = LOG;
   const log = (x: number, y: number, z: number, l: number, yaw: number, seed: number) => {
-    const place = (g: THREE.BufferGeometry) => at(g.rotateX(Math.PI / 2), x, y, z, 0, yaw);
-    const k = 1 + Math.sin(seed * 3.3) * 0.05;
-    const e = l / 2;
-    p.push(wood(place(turned([[r * 0.8 * k, -e], [r * k, -e + 0.03], [r * k, e - 0.03], [r * 0.8 * k, e]], 9)), 0x7a5232, 0.1, seed));
-    // Il taglio: legno chiaro con un anello più scuro.
-    for (const s of [-1, 1]) {
-      const cut = turned([[r * 0.82 * k, -0.002], [r * 0.5, 0.004], [r * 0.4, 0.004], [r * 0.28, 0.004], [0.001, 0.006]], 9);
-      const face = dye(cut, (cx, _y, cz, c) => c.set(0xdcb27c).multiplyScalar((Math.hypot(cx, cz) < r * 0.45 && Math.hypot(cx, cz) > r * 0.35 ? 0.72 : 1) * (1 + Math.sin(seed * 5.1) * 0.08)));
-      if (s < 0) face.rotateX(Math.PI);
-      p.push(skin(SKIN.plain, place(face.translate(0, s * e, 0))));
-    }
+    for (const g of trunkLog(r, l, seed, (g) => at(g.rotateX(Math.PI / 2), x, y, z, 0, yaw))) p.push(stage === 2 ? loose(g) : g);
   };
   if (stage === 2) {
     // Ceppi rotolati, mezzi affondati nell'erba: ci si passa sopra.
@@ -306,6 +320,65 @@ export function coverGeometries(b: Box, n: number, stage: PropStage, R: Rand): P
   ground(parts);
   for (const g of parts) at(g, (b.minX + b.maxX) / 2, 0, (b.minZ + b.maxZ) / 2, 0, yaw);
   return parts;
+}
+
+/** Un pezzo che si stacca da un oggetto distrutto: centrato nell'origine, con il posto da cui parte. */
+export interface LoosePart {
+  geos: Parts;
+  shape: 'box' | 'drum';
+  half: [number, number, number];
+  mass: number;
+  p: THREE.Vector3;
+  q: THREE.Quaternion;
+}
+
+/** I pezzi che volano via quando l'oggetto crolla, dov'erano da intero. Vuoto se non ne ha: una balla si sfalda e basta. */
+export function looseParts(b: Box, n: number, R: Rand): LoosePart[] {
+  const w = b.maxX - b.minX;
+  const d = b.maxZ - b.minZ;
+  const out: LoosePart[] = [];
+  const upright = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0));
+  const slab = (x: number, y: number, z: number, size: [number, number, number], mass: number, geos: Parts) =>
+    out.push({ geos, shape: 'box', half: [size[0] / 2, size[1] / 2, size[2] / 2], mass, p: new THREE.Vector3(x, y, z), q: new THREE.Quaternion() });
+  // I cilindri di Jolt stanno in piedi: il modello si raddrizza, e la posa di partenza lo rimette giù.
+  const roller = (x: number, z: number, r: number, wide: number, rim: number, mass: number) => {
+    const geos: Parts = [];
+    wheel(geos, 0, 0, r, wide, rim);
+    for (const g of geos) g.translate(0, -r, 0).rotateX(-Math.PI / 2);
+    out.push({ geos, shape: 'drum', half: [r * 1.04, wide / 2, r * 1.04], mass, p: new THREE.Vector3(x, r * 1.05, z), q: upright.clone() });
+  };
+  if (b.kind === 'tractor') {
+    const { body, rim } = LIVERIES[n % LIVERIES.length];
+    for (const s of [-1, 1]) {
+      roller(-1.15, s * 0.94, 0.8, 0.4, rim, 60);
+      roller(1.35, s * 0.8, 0.5, 0.3, rim, 30);
+    }
+    slab(-0.97, 2.5, 0, [1.7, 0.1, 1.4], 25, [part(box(1.7, 0.1, 1.4), body, 0.08, 62)]);
+    slab(0.95, 1.75, 0, [1.7, 0.1, 0.8], 20, [part(box(1.7, 0.1, 0.8), body, 0.08, 52)]);
+  } else if (b.kind === 'trailer') {
+    for (const s of [-1, 1]) {
+      for (const x of [-1.4, 0.7]) roller(x, s * 0.88, 0.48, 0.28, 0xb8452f, 25);
+      slab(-0.4, 1.45, s, [3.6, 0.16, 0.07], 14, [wood(box(3.6, 0.16, 0.07), 0xa8703f, 0.06, 3 + s)]);
+    }
+    for (let i = 0; i < 6; i++) slab(-1.9 + (i % 3) * 1.3, 1.36, i < 3 ? -0.5 : 0.5, [0.96, 0.62, 0.94], 18, brick(0.96, 0.62, 0.94, 0xe2c25a, i + 7, R));
+  } else if (b.kind === 'wood') {
+    const len = Math.max(w, d);
+    const l = Math.min(w, d) - 0.1;
+    for (let i = 0; i < 14; i++) {
+      const row = Math.floor(i / 5);
+      out.push({
+        geos: trunkLog(LOG, l, i * 2 + 1), shape: 'drum', half: [LOG, l / 2, LOG], mass: 16, q: upright.clone(),
+        p: new THREE.Vector3(((i % 5) - 2) * (len / 5.4) * (row % 2 ? 0.85 : 1), LOG + row * 0.38, 0),
+      });
+    }
+  }
+  // Come `coverGeometries`: i modelli si sviluppano lungo X.
+  const yaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), d > w ? -Math.PI / 2 : 0);
+  for (const o of out) {
+    o.p.applyQuaternion(yaw).add(new THREE.Vector3((b.minX + b.maxX) / 2, 0, (b.minZ + b.maxZ) / 2));
+    o.q.premultiply(yaw);
+  }
+  return out;
 }
 
 export const liveryColor = (n: number): number => LIVERIES[n % LIVERIES.length].body;

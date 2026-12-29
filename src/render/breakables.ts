@@ -20,6 +20,8 @@ interface Slot {
   from: number;
   size: number;
   on: boolean;
+  /** Pezzi sparsi a terra: al loro posto, se la fisica è pronta, volano quelli di `debris.ts`. */
+  loose: boolean;
 }
 
 /**
@@ -32,7 +34,10 @@ class Batch {
   private full!: Uint32Array;
 
   add(prop: number, stages: readonly PropStage[], geos: THREE.BufferGeometry[]): void {
-    if (geos.length) this.slots.push({ prop, stages, geos, start: 0, count: 0, from: 0, size: 0, on: true });
+    for (const loose of [false, true]) {
+      const some = geos.filter((g) => !!g.userData.loose === loose);
+      if (some.length) this.slots.push({ prop, stages, geos: some, start: 0, count: 0, from: 0, size: 0, on: true, loose });
+    }
   }
 
   build(material: THREE.Material): THREE.Mesh {
@@ -112,6 +117,8 @@ export class Breakables {
   colliders: THREE.Box3[] = [];
   /** Un albero o una cima ha toccato terra, da (x,z) a (x2,z2). */
   onLand: ((x: number, z: number, x2: number, z2: number, scale: number) => void) | null = null;
+  /** Fa volare i pezzi di un oggetto distrutto nella direzione (dx,dz). Falso se non può: restano quelli fermi. */
+  scatter: ((p: Prop, n: number, dx: number, dz: number) => boolean) | null = null;
   private readonly solid = new Batch();
   private readonly trunks = new Batch();
   private readonly stages: PropStage[];
@@ -178,6 +185,7 @@ export class Breakables {
     const now = this.world.stage(p);
     if (now === before) return;
     this.stages[p.id] = now;
+    const flown = now === 2 && !p.tree && !!this.scatter?.(p, this.nth(p), dx, dz);
     const gone: THREE.BufferGeometry[] = [];
     for (const batch of [this.solid, this.trunks]) {
       for (const s of batch.slots) {
@@ -185,7 +193,7 @@ export class Breakables {
         const was = s.stages.includes(before);
         const is = s.stages.includes(now);
         if (was && !is && p.tree) gone.push(batch.copy(s));
-        s.on = is;
+        s.on = is && !(s.loose && flown);
       }
       batch.refresh();
     }
@@ -275,7 +283,7 @@ export function crownBox(t: { x: number; z: number; scale: number }, stage: Prop
   return new THREE.Box3(new THREE.Vector3(t.x - 1.4 * s, 2 * s, t.z - 1.4 * s), new THREE.Vector3(t.x + 1.4 * s, (stage ? 4.2 : 5.2) * s, t.z + 1.4 * s));
 }
 
-const RAIL = 0xa8703f;
+export const RAIL = 0xa8703f;
 
 /** Traversa tonda e un po' schiacciata, lungo Z: pochi triangoli, perché ce ne sono quasi duecento. */
 const plank = (len: number) => at(new THREE.CylinderGeometry(0.085, 0.085, len, 8), 0, 0, 0, Math.PI / 2, 0, 0, 0.55, 1, 1);
@@ -311,6 +319,8 @@ function brokenRails({ ax, az, bx, bz }: Panel, R: Rand): THREE.BufferGeometry[]
   stub(0.45, 0, len * 0.47, 0.22);
   stub(0.45, 1, len * 0.47, 0.18);
   // Un pezzo di traversa finito nell'erba.
-  out.push(tint(at(box(0.08, 0.1, 0.8), (ax + bx) / 2 + (R() - 0.5), 0.05, (az + bz) / 2 + (R() - 0.5), 0, R() * 3), RAIL, 0.08, 8));
+  const chip = tint(at(box(0.08, 0.1, 0.8), (ax + bx) / 2 + (R() - 0.5), 0.05, (az + bz) / 2 + (R() - 0.5), 0, R() * 3), RAIL, 0.08, 8);
+  chip.userData.loose = true;
+  out.push(chip);
   return out.map((g) => skin(SKIN.woodFlat, g));
 }

@@ -12,6 +12,7 @@ import { CameraRig } from './cameraRig';
 import { buildEnvironment, type Environment } from './environment';
 import { windForce } from './breeze';
 import { Cinema } from './cinema';
+import { Debris } from './debris';
 import { DogRenderer } from './dogRenderer';
 import { Fx, type ShardStyle } from './fx';
 import { liveryColor } from './props';
@@ -76,6 +77,8 @@ export class GameRenderer {
   sheep: SheepRenderer;
   private readonly dog = new DogRenderer();
   readonly wolves: Wolves;
+  /** Rottami con la fisica di Jolt, quando è arrivata. */
+  readonly debris = new Debris();
   private readonly rain = new Rain();
   private readonly volcano = new Volcano();
   private readonly boulders = new Boulders(this.fx.particles);
@@ -144,7 +147,10 @@ export class GameRenderer {
     this.wolves.trees = this.env.outerTrees;
     this.sheep.taken = (...a) => this.wolves.taken(...a);
     this.scene.add(this.sheep.group);
-    this.scene.add(this.wolves.group, this.dog.group, this.dog.cast, this.fx.group, this.rain.group, this.volcano.group, this.boulders.group);
+    this.scene.add(this.wolves.group, this.dog.group, this.dog.cast, this.fx.group, this.debris.group, this.rain.group, this.volcano.group, this.boulders.group);
+    this.env.breakables.scatter = (p, n, dx, dz) => this.filming && this.debris.burst(p, n, dx, dz);
+    this.debris.onThud = (x, z) => this.thud(x, z, 0.5);
+    this.debris.reset(world);
     this.env.breakables.onLand = (x, z, x2, z2, scale) => {
       const n = Math.round(Math.hypot(x2 - x, z2 - z) / 1.2) + 1;
       for (let i = 0; i <= n; i++) this.fx.burst(lerp(x, x2, i / n), 0.8, lerp(z, z2, i / n), 6, LEAVES, 1.1);
@@ -168,6 +174,7 @@ export class GameRenderer {
     this.gloom = this.ash = 0;
     this.embers = [];
     this.env.breakables.reset(world);
+    this.debris.reset(world);
     this.scene.remove(this.sheep.group);
     const show = this.sheep.showAgents;
     this.sheep.dispose();
@@ -442,6 +449,8 @@ export class GameRenderer {
     const mood = this.updateWeather(sim.time, dt);
     this.env.update(wallTime, this.camera.position, x, z, this.sheep.sips);
     this.env.breakables.update(dt);
+    if (this.filming) this.debris.warm(dt);
+    this.debris.update(dt, sim.sheep.length, (id) => this.sheep.position(id), (id) => this.sheep.height(id));
     this.smoke(dt);
     this.boulders.update(sim.time, (id) => this.sheep.position(id));
     this.fx.update(dt);
