@@ -17,7 +17,7 @@ const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=sw
 const DRAW = 1500;
 /** Le attese guardano la pagina a tempo e non a ogni disegno, o con pochi disegni se ne accorgerebbero tardi. */
 const POLL = 200;
-async function phone(name, url = base, locale = 'it-IT', full = false) {
+async function phone(name, url = base, locale = 'it-IT', { full = false, blindfold = false } = {}) {
   // Senza scheda video tre partite in 3D saturano il processore: un quarto dei pixel basta.
   const ctx = await browser.newContext({ viewport: { width: 667, height: 331 }, hasTouch: true, isMobile: true, deviceScaleFactor: 0.5, locale });
   const page = await ctx.newPage();
@@ -52,15 +52,26 @@ async function phone(name, url = base, locale = 'it-IT', full = false) {
   // e gli altri telefoni superano i tempi d'attesa anche se il gioco funziona.
   await page.addInitScript((every) => {
     const raf = window.requestAnimationFrame.bind(window);
-    window.drawEvery = every;
-    window.requestAnimationFrame = (f) => setTimeout(() => raf(f), window.drawEvery);
+    window.requestAnimationFrame = (f) => setTimeout(() => raf(f), every);
   }, DRAW);
+  // Bendato: il gioco gira per intero, ma la scena 3D non viene dipinta (vedi `blind`).
+  await page.addInitScript(() => {
+    const gl = WebGL2RenderingContext.prototype;
+    for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) {
+      const draw = gl[k];
+      gl[k] = function (...a) { if (!window.blind) draw.apply(this, a); };
+    }
+  });
+  if (blindfold) await page.addInitScript(() => { window.blind = true; });
   // Con le partite degli altri già in corso il processore è pieno anche mentre la pagina si apre.
   await page.goto(url, { timeout: 60000 });
   return { page, name, ctx, sheep, mute: (on) => (muted = on) };
 }
-/** Cambia ogni quanti millisecondi disegna un telefono. */
-const pace = (p, ms) => p.page.evaluate((x) => { window.drawEvery = x; }, ms);
+/**
+ * Smette di dipingere la scena 3D di un telefono. Su GitHub, senza scheda video, anche pochi disegni al minuto
+ * di tre partite insieme toglievano il processore a chi entra o rientra, e le attese scadevano a caso.
+ */
+const blind = (p) => p.page.evaluate(() => { window.blind = true; });
 const text = (p, id) => p.page.locator(`#${id}`).innerText();
 const visible = (p, id) => p.page.locator(`#${id}`).isVisible();
 const wait = (p, id, state = 'visible', timeout = 60000) => p.page.locator(`#${id}`).waitFor({ state, timeout });
@@ -116,9 +127,9 @@ try {
   await anna.page.screenshot({ path: `${out}/3-partita.png` });
 
   // Carla arriva tardi, con il telefono in tedesco: per lei il gioco è in inglese.
-  // Mentre entra, gli altri due disegnano di rado: su GitHub le toglievano il processore per oltre un minuto.
-  await Promise.all([pace(anna, 4000), pace(bruno, 4000)]);
-  const carla = await phone('Carla', `${base}/r/${code}`, 'de-DE');
+  // Da qui contano i collegamenti, non le immagini: nessuno dei tre dipinge più la scena.
+  await Promise.all([blind(anna), blind(bruno)]);
+  const carla = await phone('Carla', `${base}/r/${code}`, 'de-DE', { blindfold: true });
   await wait(carla, 'mp-enter');
   check((await text(carla, 'mp-enter')) === 'Join the room' && (await text(bruno, 'b-jump')).includes('SALTA'), 'ognuno vede il gioco nella sua lingua');
   await carla.page.fill('#mp-name', 'Carla');
@@ -127,8 +138,6 @@ try {
   check(!(await visible(carla, 'buttons')), 'chi arriva tardi guarda soltanto');
   await wait(carla, 'spectator');
   check(!(await visible(carla, 'spec-end')), 'online chi guarda non può chiudere la partita');
-  // Carla ora guarda e basta: disegna di rado, così Bruno rientra nei 30 s in cui il posto resta suo.
-  await Promise.all([pace(anna, DRAW), pace(bruno, DRAW), pace(carla, 4000)]);
 
   /** Aspetta che sia arrivato l'n-esimo «match». */
   const got = async (p, n) => {
@@ -141,8 +150,6 @@ try {
   check(await away(true), 'chi resta senza rete lampeggia per gli altri');
   await anna.page.screenshot({ path: `${out}/3b-scollegato.png` });
   await wait(bruno, 'link-lost');
-  // Fino al rientro dopo la ricarica anche Anna disegna di rado: su GitHub Bruno superava i 30 s e perdeva il posto.
-  await pace(anna, 4000);
   bruno.mute(false);
   check(await away(false), 'quando torna smette di lampeggiare');
   await wait(bruno, 'link-lost', 'hidden');
@@ -151,13 +158,13 @@ try {
   check(bruno.sheep.length === 2 && bruno.sheep[0] === bruno.sheep[1], 'e riprende la stessa pecora da solo');
 
   // Bruno ricarica la pagina e riprende la sua pecora. Ha 30 s.
+  await bruno.page.addInitScript(() => { window.blind = true; });
   await bruno.page.reload({ timeout: 60000 });
   await wait(bruno, 'mp-enter');
   await bruno.page.click('#mp-enter');
   await wait(bruno, 'hud');
   await got(bruno, 3);
   check(bruno.sheep.length === 3 && bruno.sheep[0] !== null && bruno.sheep[0] === bruno.sheep[2], 'dopo la ricarica si riprende la stessa pecora');
-  await Promise.all([pace(anna, DRAW), pace(carla, DRAW)]);
 
   // Anna esce: senza bot resta solo Bruno, che vince. Poi esce anche lui e Carla diventa host.
   await anna.page.keyboard.press('KeyP');
@@ -188,7 +195,7 @@ try {
 
   // Gli altri non servono più: se restano aperti disegnano in 3D e rallentano l'ultimo.
   for (const p of [anna, bruno, carla]) await p.ctx.close();
-  const ghost = await phone('Fantasma', `${base}/r/ZZZZZ`, 'it-IT', true);
+  const ghost = await phone('Fantasma', `${base}/r/ZZZZZ`, 'it-IT', { full: true });
   await wait(ghost, 'mp-enter');
   await ghost.page.fill('#mp-name', 'Fantasma');
   await ghost.page.click('#mp-enter');
