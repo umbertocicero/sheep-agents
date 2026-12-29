@@ -91,7 +91,7 @@ export class DebrisWorld {
       c.mAngularVelocity.Set(...launch.w);
       // L'erba frena: una ruota non deve attraversare tutto il pascolo.
       c.mLinearDamping = 0.25;
-      c.mAngularDamping = 0.45;
+      c.mAngularDamping = 0.6;
       c.mMaxLinearVelocity = 14;
     }
     const body = this.bodies.CreateBody(c);
@@ -120,6 +120,8 @@ export class DebrisWorld {
     for (const b of this.statics.get(prop) ?? []) this.drop(b);
     this.statics.delete(prop);
     if (left) this.statics.set(prop, [this.add(left, 0)]);
+    // Chi era appoggiato su ciò che è crollato deve cadere: da addormentato resterebbe a mezz'aria.
+    for (const b of this.pieces.values()) this.bodies.ActivateBody(b.GetID());
     for (const l of pieces) this.pieces.set(l.id, this.add(l, l.mass, this.J.EMotionType_Dynamic, l));
   }
 

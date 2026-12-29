@@ -11,13 +11,16 @@ import { surfaceMat } from '../src/render/surface';
 const cfg = cloneConfig();
 const chance = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 let J: Awaited<ReturnType<typeof initJolt>>;
+/** Uno solo, riusato a ogni partita come nel gioco: ogni mondo di Jolt tiene per sé una decina di MB. */
+let shared: DebrisWorld;
 beforeAll(async () => {
   J = await initJolt({ locateFile: () => new URL('../node_modules/jolt-physics/dist/jolt-physics.wasm.wasm', import.meta.url).pathname });
+  shared = new DebrisWorld(J);
 });
 
 /** Come `debrisWorker.ts`, ma senza worker: risponde subito. */
 function fake(): Worker {
-  const w = new DebrisWorld(J);
+  const w = shared;
   const port = {
     onmessage: null as ((e: { data: unknown }) => void) | null,
     terminate() {},
@@ -31,12 +34,12 @@ function fake(): Worker {
   return port as unknown as Worker;
 }
 
-function pasture(ready = true) {
+function pasture(ready = true, seed = 5) {
   const world = new World(cfg);
   const breakables = new Breakables(world, chance(1), chance(2));
   breakables.build(surfaceMat(), []);
   let port!: Worker;
-  const debris = new Debris(() => (port = fake()));
+  const debris = new Debris(() => (port = fake()), chance(seed));
   breakables.scatter = (p, n, dx, dz) => debris.burst(p, n, dx, dz);
   debris.reset(world);
   if (ready) {
@@ -60,8 +63,9 @@ function pasture(ready = true) {
 const first = (w: World, kind: Prop['kind']) => w.props.find((p) => p.kind === kind)!;
 
 describe('rottami', () => {
-  it.each(['tractor', 'trailer', 'wood', 'fence'] as const)('%s: i pezzi volano, cadono e si fermano a terra, vicino', (kind) => {
-    const t = pasture();
+  const cases = (['tractor', 'trailer', 'wood', 'fence'] as const).flatMap((kind) => [5, 77, 901, 4242].map((seed) => [kind, seed] as const));
+  it.each(cases)('%s, caso %i: i pezzi volano, cadono e si fermano, vicino', (kind, seed) => {
+    const t = pasture(true, seed);
     const p = first(t.world, kind);
     t.smash(p);
     const from = t.meshes().map((m) => m.position.clone());
@@ -71,8 +75,9 @@ describe('rottami', () => {
     expect(top).toBeGreaterThan(0.9);
     t.meshes().forEach((m, i) => {
       expect(m.position.y).toBeGreaterThan(0);
-      expect(m.position.y).toBeLessThan(2);
-      expect(m.position.distanceTo(from[i])).toBeLessThan(14);
+      // Il rimorchio accanto è alto 2,4 m: il tetto del trattore può finirci sopra.
+      expect(m.position.y).toBeLessThan(2.6);
+      expect(m.position.distanceTo(from[i])).toBeLessThan(16);
     });
     const before = t.meshes().map((m) => m.position.clone());
     t.run(1);
@@ -87,6 +92,19 @@ describe('rottami', () => {
     expect(t.meshes().length).toBeLessThan(MOST);
     t.debris.reset(t.world);
     expect(t.debris.group.children.length).toBe(0);
+  });
+
+  it('chi sta su un oggetto che crolla cade con lui', () => {
+    const w = shared;
+    const slab = { shape: 'box', half: [0.5, 0.05, 0.5], q: [0, 0, 0, 1] } as const;
+    w.reset([{ prop: 1, shape: 'box', half: [2, 1, 2], p: [0, 1, 0], q: [0, 0, 0, 1] }]);
+    w.burst(-9, null, [{ ...slab, id: 0, mass: 10, p: [0, 2.2, 0], v: [0, 0, 0], w: [0, 0, 0] }]);
+    const run = () => { let out = new Float32Array(); for (let i = 0; i < 180; i++) out = w.step(1 / 60, new Float32Array()) as Float32Array<ArrayBuffer>; return out; };
+    const on = run();
+    expect(on[2]).toBeGreaterThan(2);
+    expect(on[8], 'dorme').toBe(0);
+    w.burst(1, null, []);
+    expect(run()[2]).toBeLessThan(0.1);
   });
 
   it('una pecora che passa li sposta', () => {
@@ -121,16 +139,19 @@ describe('rottami', () => {
     expect(debris.burst(p, 0, 1, 0)).toBe(false);
   });
 
-  it('regge una partita intera di rotture senza numeri impossibili', () => {
-    const w = new DebrisWorld(J);
+  it('regge tante partite di fila, senza numeri impossibili e senza occupare sempre più memoria', () => {
+    const w = shared;
+    let free = 0;
     const world = new World(cfg);
-    for (let round = 0; round < 30; round++) {
+    for (let round = 0; round < 60; round++) {
       w.reset(obstacles(world));
       w.burst(-9, null, [{ id: round, shape: 'box', half: [0.4, 0.1, 0.4], mass: 10, p: [0, 1, 0], q: [0, 0, 0, 1], v: [1, 3, 0], w: [2, 1, 0] }]);
       let out = new Float32Array();
       for (let i = 0; i < 30; i++) out = w.step(1 / 60, new Float32Array(150)) as Float32Array<ArrayBuffer>;
       expect(out.length).toBe(POSE);
       expect(out.every(Number.isFinite)).toBe(true);
+      if (round === 10) free = J.JoltInterface.prototype.sGetFreeMemory();
     }
+    expect(free - J.JoltInterface.prototype.sGetFreeMemory()).toBeLessThan(200_000);
   });
 });

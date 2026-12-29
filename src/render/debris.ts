@@ -108,8 +108,11 @@ export class Debris {
   private busy = false;
   private owed = 0;
 
-  /** `create`: come nasce la fisica. Nei test se ne passa una finta. */
-  constructor(private readonly create: () => Worker = () => new Worker(new URL('./debrisWorker.ts', import.meta.url), { type: 'module' })) {}
+  /** `create`: come nasce la fisica; `chance`: il caso. Nei test se ne passano di finti. */
+  constructor(
+    private readonly create: () => Worker = () => new Worker(new URL('./debrisWorker.ts', import.meta.url), { type: 'module' }),
+    private readonly chance: () => number = Math.random,
+  ) {}
 
   /** Conta il tempo di gioco, poi scarica la fisica. */
   warm(dt: number): void {
@@ -158,7 +161,7 @@ export class Debris {
   /** `p`, il numero `n` del suo tipo, è appena crollato per un colpo nella direzione (dx,dz). Falso se i pezzi non partono. */
   burst(p: Prop, n: number, dx: number, dz: number): boolean {
     if (!this.ready) return false;
-    const R = Math.random;
+    const R = this.chance;
     const parts = p.panel ? railParts(p, R) : p.box ? looseParts(p.box, n, R) : [];
     // Anche senza pezzi l'ingombro cambia: attraverso una balla sfatta si passa.
     const left = wreckage(p);
@@ -176,6 +179,7 @@ export class Debris {
       this.show(id, o, b ?? { minX: 1, maxX: 0, minZ: 1, maxZ: 0 });
       return { id, shape: o.shape, half: o.half, mass: o.mass, p: [o.p.x, o.p.y, o.p.z], q: [o.q.x, o.q.y, o.q.z, o.q.w], v, w };
     });
+    for (const o of this.pieces.values()) o.awake = true;
     this.send({ t: 'burst', prop: p.id, left, pieces: launches });
     // I più vecchi fanno posto. La mappa è in ordine di arrivo.
     for (const old of this.pieces.values()) {
