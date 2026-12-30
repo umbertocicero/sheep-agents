@@ -835,6 +835,47 @@ body:not(.pc) #b-shear.off {
   box-shadow: none;
 }
 
+/* Con una pecora in braccio LANCIA batte e manda onde: si deve capire che ora va lanciata (richiesta di Umberto). */
+#buttons #b-grab.on {
+  animation: throw-beat 0.9s ease-in-out infinite;
+}
+
+#buttons #b-grab.on::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 0 0 4px var(--tag);
+  pointer-events: none;
+  animation: throw-wave 0.9s ease-out infinite;
+}
+
+/* Nella fila dei tasti il pulsante sta nel flusso: fa solo da riferimento all'onda. */
+.pc #buttons #b-grab.on {
+  position: relative;
+  inset: auto;
+}
+
+.pc #buttons #b-grab.on::after {
+  --wave: 1.25, 1.7;
+}
+
+@keyframes throw-beat {
+  40% {
+    transform: scale(1.14);
+  }
+}
+
+@keyframes throw-wave {
+  from {
+    opacity: 0.95;
+  }
+  to {
+    opacity: 0;
+    transform: scale(var(--wave, 1.6));
+  }
+}
+
 #b-fire { right: 0; bottom: 0; }
 #b-aim { right: 13px; bottom: 111px; }
 #b-jump { right: 82px; bottom: 82px; }
