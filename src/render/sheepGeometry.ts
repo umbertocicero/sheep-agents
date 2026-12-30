@@ -11,8 +11,11 @@ const WOOL = new THREE.Color(0xfcfdff);
 /** Fondo delle fessure tra i batuffoli: caldo, come se la luce passasse nella lana. */
 const CREASE = new THREE.Color(0xa08e88);
 /** Pelle grigia e non troppo scura: occhiali neri, occhi e bocca devono staccarsi con ogni luce, temporale compreso. */
-const SKIN = new THREE.Color(0x726c6b);
-const SKIN_DEEP = new THREE.Color(0x544e4e);
+const SKIN = new THREE.Color(0x9a9390);
+const SKIN_DEEP = new THREE.Color(0x766f6d);
+/** Le zampe restano più scure del viso (Umberto: «Sbianca un po' il viso della pecora»). */
+const LEG = new THREE.Color(0x726c6b);
+const LEG_DEEP = new THREE.Color(0x544e4e);
 const EAR_PINK = new THREE.Color(0xc98079);
 /** Pelle sotto la lana. */
 const BARE = new THREE.Color(0xf0a596);
@@ -269,7 +272,7 @@ export function bareLegGeometry(): THREE.BufferGeometry {
   const leg = loft([
     [-0.15, 0, 0.02, 0.02], [-0.135, 0, 0.07, 0.08], [-0.09, 0, 0.1, 0.113], [-0.02, 0, 0.116, 0.132], [0.06, 0, 0.115, 0.128], [0.14, 0, 0.104, 0.112], [0.22, 0, 0.093, 0.098], [0.3, 0, 0.086, 0.09],
     [0.36, 0, 0.085, 0.089], [0.405, 0, 0.088, 0.092], [0.415, 0, 0.08, 0.084],
-  ], 22, (_x, _y, z) => c.copy(BARE_DEEP).lerp(BARE, 0.75).lerp(SKIN, smoothstep(z, 0.08, 0.34))).rotateX(Math.PI / 2);
+  ], 22, (_x, _y, z) => c.copy(BARE_DEEP).lerp(BARE, 0.75).lerp(LEG, smoothstep(z, 0.08, 0.34))).rotateX(Math.PI / 2);
   return share(merge([leg, ...hooves(10)]));
 }
 
@@ -713,7 +716,7 @@ export function pupilGeometry(): THREE.BufferGeometry {
 
 export function eyelidGeometry(): THREE.BufferGeometry {
   const r = EYE.r * 1.06;
-  const skin = solid(0x625c5b);
+  const skin = solid(0x857e7b);
   const g = new THREE.SphereGeometry(r, 20, 7, 0, Math.PI * 2, 0, Math.PI / 2);
   g.deleteAttribute('uv');
   const edge = new THREE.TorusGeometry(r * 0.99, 0.0055, 4, 20).rotateX(Math.PI / 2);
@@ -731,7 +734,7 @@ export function sheepLegGeometry(far = false): THREE.BufferGeometry {
   const c = new THREE.Color();
   const leg = loft([
     [0.0, 0, 0.092, 0.096], [0.12, 0, 0.09, 0.094], [0.25, 0, 0.086, 0.09], [0.36, 0, 0.085, 0.089], [0.405, 0, 0.088, 0.092], [0.415, 0, 0.08, 0.084],
-  ], round, (_x, _y, z) => c.copy(SKIN_DEEP).lerp(SKIN, 0.25 + 0.75 * smoothstep(z, 0.05, 0.3))).rotateX(Math.PI / 2);
+  ], round, (_x, _y, z) => c.copy(LEG_DEEP).lerp(LEG, 0.25 + 0.75 * smoothstep(z, 0.05, 0.3))).rotateX(Math.PI / 2);
   return share(merge([leg, ...hooves(split)]));
 }
 
@@ -871,12 +874,12 @@ export function glassesGeometry(): THREE.BufferGeometry {
 }
 
 /** Auricolare con il filo a spirale, sull'orecchio sinistro (la pistola sta a destra). Il filo finisce nella lana del collo. */
-export function earpieceGeometry(): THREE.BufferGeometry {
+export function earpieceGeometry(side: 1 | -1 = 1): THREE.BufferGeometry {
   const BLACK = 0x141417;
-  const EAR = new THREE.Vector3(0.275, 0.05, 0.075);
+  const EAR = new THREE.Vector3(side * 0.275, 0.05, 0.075);
   // Linea centrale: scende dall'orecchio e rientra dietro la guancia.
   const line = new THREE.CatmullRomCurve3([
-    EAR.clone(), new THREE.Vector3(0.292, -0.03, 0.095), new THREE.Vector3(0.305, -0.15, 0.07), new THREE.Vector3(0.3, -0.28, 0.02), new THREE.Vector3(0.24, -0.38, -0.04),
+    EAR.clone(), new THREE.Vector3(side * 0.292, -0.03, 0.095), new THREE.Vector3(side * 0.305, -0.15, 0.07), new THREE.Vector3(side * 0.3, -0.28, 0.02), new THREE.Vector3(side * 0.24, -0.38, -0.04),
   ]);
   const TURNS = 7;
   const points: THREE.Vector3[] = [];
