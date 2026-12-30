@@ -19,6 +19,7 @@ import { liveryColor } from './props';
 import { Rain } from './rain';
 import { Headlights } from './headlights';
 import { Sky } from './sky';
+import { SkyFlash } from './skyFlash';
 import { SUN, SunShadows } from './sunShadow';
 import { detail } from './surface';
 import { weatherAt } from './weather';
@@ -377,12 +378,12 @@ export class GameRenderer {
     return weatherAt(t, this.weatherSeed).rain;
   }
 
-  /** Lampo del tuono. */
-  flash(): void {
-    this.flashT = 1;
+  /** Il cielo si accende: due volte per il tuono, una sola per il fulmine che apre un'ondata. */
+  flash(twice = true): void {
+    this.skyFlash.start(twice);
   }
 
-  private flashT = 0;
+  private readonly skyFlash = new SkyFlash();
 
   setLowQuality(low: boolean): void {
     this.pixelRatio = low ? this.cfg.render.lowPixelRatio : Math.min(window.devicePixelRatio || 1, this.cfg.render.maxPixelRatio);
@@ -455,11 +456,7 @@ export class GameRenderer {
     this.boulders.update(sim.time, (id) => this.sheep.position(id));
     this.fx.update(dt);
     const base = HEMI - this.gloom * 0.45;
-    let flash = 0;
-    if (this.flashT > 0) {
-      this.flashT = Math.max(0, this.flashT - dt * 2.5);
-      if (this.flashT > 0.6 || (this.flashT > 0.25 && this.flashT < 0.4)) flash = this.flashT;
-    }
+    const flash = this.skyFlash.update(dt);
     this.hemi.intensity = base + flash * 2.5;
     this.rain.update(dt, mood.rain, flash, this.camera, sim.sheep.map((s) => ({ ...this.sheep.position(s.id), alive: s.alive })));
     this.shoot(wallTime, dt, mood, flash);
