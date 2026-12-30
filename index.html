@@ -13,6 +13,18 @@
     <link rel="icon" href="./favicon.png" type="image/png" sizes="64x64" />
     <link rel="apple-touch-icon" href="./icon-180.png?v=2" />
     <title>Sheep Agents</title>
+    <script>
+      // Mentre esce una versione nuova un file può mancare per circa mezzo minuto. Se manca `start.ts`, o lo stile, nessun altro può riprovare.
+      (function () {
+        var due = false;
+        addEventListener('error', function (e) {
+          var t = e.target;
+          if (due || !t || !(t.tagName === 'SCRIPT' || (t.tagName === 'LINK' && t.rel === 'stylesheet'))) return;
+          due = true;
+          setTimeout(function () { location.reload(); }, 3000);
+        }, true);
+      })();
+    </script>
     <link rel="preload" as="font" type="font/woff2" crossorigin href="./src/assets/font/bagel-fat-one.woff2" />
     <link rel="preload" as="image" type="image/webp" media="(orientation: portrait) and (pointer: coarse)" href="./src/assets/tutorial/ruota.webp" />
     <link rel="stylesheet" href="./src/style.css" />
