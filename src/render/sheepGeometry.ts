@@ -217,17 +217,50 @@ function moulded(muscles: Muscle[], from: THREE.Vector3, soft: number, detail: n
   return g;
 }
 
-/** Corpo senza lana: petto, spalle e cosce scendono ad abbracciare le zampe. La coda resta un batuffolo. */
+/**
+ * Corpo senza lana: la coda resta un batuffolo. Spalle e cosce non scendono sotto la pancia: ciò che sporge fa parte
+ * della zampa, o alzandola resterebbe un rigonfiamento appeso al petto (Umberto: «Rimuovi»).
+ */
 export function bareBodyGeometry(): THREE.BufferGeometry {
   const skin = moulded([
     [0, 0.83, -0.03, 0.31, 0.33, 0.5], [0, 0.9, -0.38, 0.25, 0.25, 0.24], [0, 0.88, 0.36, 0.2, 0.26, 0.25], [0, 0.96, 0.47, 0.16, 0.17, 0.19],
-    ...pair([0.175, 0.69, 0.32, 0.135, 0.3, 0.165]), ...pair([0.175, 0.7, -0.355, 0.15, 0.31, 0.2]),
+    ...pair([0.165, 0.8, 0.31, 0.135, 0.2, 0.17]), ...pair([0.17, 0.76, -0.355, 0.15, 0.23, 0.2]),
   ], new THREE.Vector3(0, 0.82, -0.03), 0.035, 17);
   const tail = move(scatter(0.13, 0.13, 0.13, 10, 0.8, 2), 0, 0.98, -0.66);
   return share(merge([
     tone(skin.toNonIndexed(), (p, c) => c.copy(BARE_DEEP).lerp(BARE, 0.72 + 0.28 * smoothstep(p.y, 0.45, 0.85))),
     puffs(tail, 1),
   ]));
+}
+
+/** Un ciuffo dimenticato dalle forbici: batuffoli bassi, uno accanto all'altro. La pelle è nell'origine, l'alto è +Y. */
+export function scrapGeometry(): THREE.BufferGeometry {
+  const hub = new THREE.Vector3(0, -0.12, 0);
+  const curl: [number, number, number, number][] = [[0, 0.014, 0, 0.062], [0.062, 0.006, 0.02, 0.05], [-0.05, 0.01, 0.04, 0.052], [0.016, 0.004, -0.062, 0.047], [-0.058, 0.002, -0.032, 0.04], [0.02, 0.004, 0.068, 0.038]];
+  return share(puffs(curl.map(([x, y, z, r]) => ({ c: new THREE.Vector3(x, y, z), r, hub })), 1));
+}
+
+/**
+ * Dove restano i ciuffi, come in una tosatura fatta male (richiesta di Umberto): [lungo il corpo, angolo dalla schiena,
+ * grandezza, giro]. Mai sotto la pancia o sul petto, dove sembrerebbero altro.
+ */
+const SCRAPS: [z: number, around: number, size: number, turn: number][][] = [
+  [[-0.3, 0.5, 1.15, 0.4], [0.05, -1.1, 0.9, 2], [0.22, 0.25, 0.7, 1], [-0.05, 1.4, 0.75, 3], [-0.42, -0.7, 1, 5], [0.3, -0.75, 0.6, 0]],
+  [[0.12, 0.75, 1.2, 1], [-0.25, -0.35, 0.85, 2.5], [-0.4, 1.2, 0.8, 4], [0.28, -1.15, 0.9, 0.5], [-0.02, -1.4, 0.6, 3]],
+  [[-0.1, -0.6, 1.2, 2], [0.28, 0.9, 0.9, 1.2], [-0.42, 0.3, 0.75, 0], [-0.2, 1.3, 1, 4], [0.08, 0.1, 0.55, 2.2], [-0.35, -1.25, 0.8, 3.3]],
+];
+/** Gli stessi ciuffi, posati sulla pelle di `body`. */
+export function scrapsOn(body: THREE.BufferGeometry): THREE.Matrix4[][] {
+  const skin = new THREE.Mesh(body, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  const up = new THREE.Vector3(0, 1, 0);
+  return SCRAPS.map((set) => set.map(([z, around, size, turn]) => {
+    const out = new THREE.Vector3(Math.sin(around), Math.cos(around), 0);
+    const hit = new THREE.Raycaster(new THREE.Vector3(0, 0.84, z), out).intersectObject(skin)[0];
+    const n = hit.face!.normal.clone();
+    if (n.dot(out) < 0) n.negate();
+    const q = new THREE.Quaternion().setFromUnitVectors(up, n).multiply(new THREE.Quaternion().setFromAxisAngle(up, turn));
+    return new THREE.Matrix4().compose(hit.point, q, new THREE.Vector3().setScalar(size));
+  }));
 }
 
 /** Zampa di chi è nuda, con la coscia: gira tutta insieme attorno al perno, così non si stacca mai dal corpo. */
@@ -244,8 +277,8 @@ export function bareLegGeometry(): THREE.BufferGeometry {
 export function bareNeckGeometry(): THREE.BufferGeometry {
   const c = new THREE.Color();
   return share(loft([
-    [-0.55, -0.02, 0.05, 0.06], [-0.45, -0.02, 0.15, 0.18], [-0.2, -0.01, 0.195, 0.23], [0.15, 0, 0.19, 0.215], [0.5, 0, 0.178, 0.19], [0.85, 0, 0.172, 0.175], [1.1, 0, 0.15, 0.15], [1.2, 0, 0.05, 0.05],
-  ], 18, (_x, y, z) => c.copy(BARE_DEEP).lerp(BARE, clamp(0.75 + y, 0, 1)).lerp(SKIN, smoothstep(z, 0.35, 0.95))));
+    [-0.55, -0.02, 0.05, 0.06], [-0.45, -0.02, 0.11, 0.12], [-0.2, 0, 0.145, 0.16], [0.15, 0.01, 0.165, 0.178], [0.5, 0, 0.17, 0.18], [0.85, 0, 0.172, 0.175], [1.1, 0, 0.15, 0.15], [1.2, 0, 0.05, 0.05],
+  ], 18, (_x, y, z) => c.copy(BARE_DEEP).lerp(BARE, clamp(0.88 + y * 0.6, 0, 1)).lerp(SKIN, smoothstep(z, 0.55, 1))));
 }
 
 /**

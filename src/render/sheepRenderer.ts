@@ -17,7 +17,7 @@ import type { Taken } from './wolves';
 import { SUN, sunShadows } from './sunShadow';
 import { ball, crossGeometry, flatMat, softMat, gunGeometry, shadowGeometry, shearsGeometry } from './geometry';
 import {
-  EYE, LENS, earpieceGeometry, bareBodyGeometry, bareCapGeometry, bareNeckGeometry, bareLegGeometry, eyeballGeometry, eyelidGeometry, feltMat, flowerGeometry, glassesGeometry, grassGeometry, grinGeometry, mouthGeometry, pupilGeometry,
+  EYE, LENS, earpieceGeometry, bareBodyGeometry, bareCapGeometry, bareNeckGeometry, bareLegGeometry, scrapGeometry, scrapsOn, eyeballGeometry, eyelidGeometry, feltMat, flowerGeometry, glassesGeometry, grassGeometry, grinGeometry, mouthGeometry, pupilGeometry,
   sheepBodyGeometry, sheepCapGeometry, sheepHeadGeometry, sheepHeadShadowGeometry, sheepLegGeometry, sheepLegShadowGeometry, sheepNeckGeometry, smileGeometry, sootyGeometry, tongueGeometry, tuftGeometry,
 } from './sheepGeometry';
 
@@ -233,6 +233,9 @@ export class SheepRenderer {
   private readonly bareNeck: THREE.InstancedMesh;
   private readonly bareCap: THREE.InstancedMesh;
   private readonly bareLegs: THREE.InstancedMesh;
+  /** Ciuffi rimasti sulla pelle, e dove: dipende solo dal numero della pecora. */
+  private readonly scraps: THREE.InstancedMesh;
+  private readonly scrapsAt: THREE.Matrix4[][];
   private readonly legs: THREE.InstancedMesh;
   private readonly legsFar: THREE.InstancedMesh;
   private readonly glasses: THREE.InstancedMesh;
@@ -356,6 +359,8 @@ export class SheepRenderer {
     this.bareNeck = new THREE.InstancedMesh(once('bareNeck', () => bareNeckGeometry()), nude, count);
     this.bareCap = new THREE.InstancedMesh(once('bareCap', () => bareCapGeometry()), skin, count);
     this.bareLegs = new THREE.InstancedMesh(once('bareLegs', () => bareLegGeometry()), nude, count * 4);
+    this.scrapsAt = scrapsOn(this.bareBody.geometry);
+    this.scraps = new THREE.InstancedMesh(once('scraps', () => scrapGeometry()), wool, count * Math.max(...this.scrapsAt.map((s) => s.length)));
     this.legs = new THREE.InstancedMesh(once('legs', () => sheepLegGeometry()), skin, count * 4);
     this.legsFar = new THREE.InstancedMesh(once('legsFar', () => sheepLegGeometry(true)), skin, count * 4);
     const shiny = gloss(0, 0x5f8f78, 60);
@@ -420,7 +425,7 @@ export class SheepRenderer {
     this.drop.name = 'drop';
     this.drop.layers.set(ABOVE);
     this.meshes = [
-      this.body, this.bodyMid, this.bodyFar, this.bodySooty, this.capSooty, this.neck, this.neckFar, this.bareBody, this.bareNeck, this.bareCap, this.bareLegs, this.head, this.headFar, this.cap, this.capFar, this.tufts, this.flowers, this.eyes, this.pupils, this.lids, this.crosses, this.smile, this.mouth, this.grass, this.legs, this.legsFar, this.glasses, this.earpiece, this.grin, this.tongue, this.gun, this.shears,
+      this.body, this.bodyMid, this.bodyFar, this.bodySooty, this.capSooty, this.neck, this.neckFar, this.bareBody, this.bareNeck, this.bareCap, this.bareLegs, this.scraps, this.head, this.headFar, this.cap, this.capFar, this.tufts, this.flowers, this.eyes, this.pupils, this.lids, this.crosses, this.smile, this.mouth, this.grass, this.legs, this.legsFar, this.glasses, this.earpiece, this.grin, this.tongue, this.gun, this.shears,
       this.shadow, this.castBody, this.castHead, this.castNeck, this.castLegs, this.castGun, this.ring, this.crescent, this.spot, this.drop, this.markerEdges, this.markers,
     ];
     for (const m of [this.body, this.bodyMid, this.bodyFar, this.bodySooty, this.cap, this.capFar, this.capSooty]) this.enliven(m, 3);
@@ -728,8 +733,10 @@ export class SheepRenderer {
         this.mTmp.makeScale(sx, sy, sz).setPosition(0, CORE.y * (1 - sy), CORE.z * (1 - sz));
         this.mWool.multiply(this.mTmp);
       }
-      if (nude && !hidden) this.put(this.bareBody, this.mBody, sh.scorched ? SOOT : WHITE);
-      else if (!hidden) this.put(sh.scorched ? this.bodySooty : away > VERY_FAR || (this.light && away > FAR) ? this.bodyFar : far ? this.bodyMid : this.body, this.mWool, coat, this.fleece);
+      if (nude && !hidden) {
+        this.put(this.bareBody, this.mBody, sh.scorched ? SOOT : WHITE);
+        for (const at of this.scrapsAt[i % this.scrapsAt.length]) this.put(this.scraps, this.mPart.multiplyMatrices(this.mBody, at), sh.scorched ? SOOT : a.tint);
+      } else if (!hidden) this.put(sh.scorched ? this.bodySooty : away > VERY_FAR || (this.light && away > FAR) ? this.bodyFar : far ? this.bodyMid : this.body, this.mWool, coat, this.fleece);
       if (cast) this.put(this.castBody, this.mWool);
 
       // testa
