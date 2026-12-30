@@ -22,8 +22,12 @@ async function painted(): Promise<void> {
   await frame();
 }
 
-/** Il gioco non parte: la pagina si è già ricaricata da sola una volta. */
+/** Quante volte la pagina si è già ricaricata da sola perché il gioco non partiva. */
 const RETRIED = 'sheep-agents-retry';
+/** Un file che manca di solito arriva entro mezzo minuto (sta uscendo una versione nuova): si riprova più volte, a distanza di `PAUSE` ms. Un errore vero no. */
+const TRIES = 8;
+const PAUSE = 3000;
+const missing = (e: unknown): boolean => /import|module|fetch|load/i.test(String((e as Error | null)?.message)) && e instanceof TypeError;
 /** Se il primo disegno non arriva entro questo tempo (ms) lo si dice, invece di lasciare i puntini per sempre. */
 const TOO_LONG = 25_000;
 
@@ -61,9 +65,10 @@ function sayStuck(): void {
 function failed(e: unknown): void {
   note(e);
   try {
-    if (!sessionStorage.getItem(RETRIED)) {
-      sessionStorage.setItem(RETRIED, '1');
-      void reload();
+    const done = Number(sessionStorage.getItem(RETRIED)) || 0;
+    if (done < (missing(e) ? TRIES : 1)) {
+      sessionStorage.setItem(RETRIED, String(done + 1));
+      setTimeout(() => void reload(), done ? PAUSE : 0);
       return;
     }
   } catch {

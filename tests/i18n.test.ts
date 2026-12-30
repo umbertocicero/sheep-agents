@@ -19,7 +19,8 @@ describe('lingue', () => {
   });
 
   it('ogni testo di index.html ha la traduzione italiana', () => {
-    const html = page.replace(/<!--[\s\S]*?-->/g, '');
+    // Il codice degli script non si legge a schermo.
+    const html = page.replace(/<!--[\s\S]*?-->/g, '').replace(/<script>[\s\S]*?<\/script>/g, '');
     const attrs = [...html.matchAll(new RegExp(`(?:${TEXT_ATTRS.join('|')})="([^"]*)"`, 'g'))].map((m) => m[1]);
     const texts = [...html.split(/<[^>]+>/), ...attrs].map((s) => s.replaceAll('&nbsp;', ' ').trim());
     const missing = texts.filter((s) => /\p{L}{2}/u.test(s) && !(s in PAGE_IT) && !SAME.includes(s));
