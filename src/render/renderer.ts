@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { breathe } from './breathe';
+import { noiseTexture } from './noise';
 import type { Config } from '../config';
 import { lerp, yawOf } from '../sim/math';
 import { aloftHeight } from '../sim/carry';
@@ -9,7 +11,7 @@ import type { World } from '../sim/world';
 import { Boulders } from './boulders';
 import { chip, crash, embers, eruption, explosion, groundWave, splash, tufts } from './blasts';
 import { CameraRig } from './cameraRig';
-import { buildEnvironment, type Environment } from './environment';
+import { buildEnvironment, paintMeadow, type Environment } from './environment';
 import { windForce } from './breeze';
 import { Cinema } from './cinema';
 import { Debris } from './debris';
@@ -105,7 +107,45 @@ export class GameRenderer {
   private readonly newsCamera = new THREE.PerspectiveCamera(44, 1.7, 1, 600);
   private news = 0;
 
-  constructor(canvas: HTMLCanvasElement, private world: World, private readonly cfg: Config, sheepCount: number) {
+  /** Come `new`, ma a pezzi: costruire pascolo e pecore tutto insieme terrebbe ferma la pagina per secondi. */
+  static async create(canvas: HTMLCanvasElement, world: World, cfg: Config, sheepCount: number): Promise<GameRenderer> {
+    await breathe();
+    noiseTexture();
+    await breathe();
+    const meadow = paintMeadow(world);
+    await breathe();
+    const env = buildEnvironment(world, meadow);
+    await breathe();
+    const sheep = new SheepRenderer(sheepCount);
+    await breathe();
+    return new GameRenderer(canvas, world, cfg, sheepCount, { env, sheep });
+  }
+
+  /**
+   * Prepara gli shader un po' alla volta, mentre la pagina resta viva. Al primo disegno sono già pronti:
+   * prima l'attesa era tutta lì, e girando il telefono restava ferma la schermata di prima.
+   */
+  async ready(sim: SimView): Promise<void> {
+    const { renderer, scene, camera } = this;
+    // Lo shader dipende anche dai colori delle copie, che nascono al primo aggiornamento.
+    this.sheep.update(sim, 0, 0, -1, camera);
+    this.dog.update(sim.dog, sim.time, 0, 0);
+    camera.layers.set(0);
+    const sky = this.sky.compile(renderer);
+    if (this.filming) await this.cinema.compile(renderer, scene, camera);
+    else await renderer.compileAsync(scene, camera);
+    await Promise.all([sky, this.shadows.compile(renderer, scene)]);
+    // Il primo uso di uno shader aspetta che sia finito: uno alla volta, anche dove il browser non sa prepararli in disparte.
+    let since = performance.now();
+    for (const program of [...(renderer.info.programs ?? [])]) {
+      program.getUniforms();
+      if (performance.now() - since < 30) continue;
+      await breathe();
+      since = performance.now();
+    }
+  }
+
+  constructor(canvas: HTMLCanvasElement, private world: World, private readonly cfg: Config, sheepCount: number, made?: { env: Environment; sheep: SheepRenderer }) {
     this.renderer = new THREE.WebGLRenderer({ canvas, stencil: true, antialias: window.devicePixelRatio < 2, powerPreference: 'high-performance' });
     this.pixelRatio = Math.min(window.devicePixelRatio || 1, cfg.render.maxPixelRatio);
     this.renderer.setPixelRatio(this.pixelRatio);
@@ -137,11 +177,11 @@ export class GameRenderer {
     this.camera = new THREE.PerspectiveCamera(60, 1, 0.1, 600);
     this.rig = new CameraRig(this.camera, cfg.camera);
 
-    this.env = buildEnvironment(world);
+    this.env = made?.env ?? buildEnvironment(world);
     this.scene.add(this.env.root, this.shadows.base);
     this.shadows.watch(this.env.root);
     canvas.addEventListener('webglcontextrestored', () => this.shadows.redraw());
-    this.sheep = new SheepRenderer(sheepCount);
+    this.sheep = made?.sheep ?? new SheepRenderer(sheepCount);
     this.sheep.trough = world.trough;
     this.sheep.surface = footing(world);
     this.wolves = new Wolves(world);

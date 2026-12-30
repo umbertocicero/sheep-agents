@@ -160,6 +160,11 @@ export class Sky {
     this.dome.frustumCulled = false;
   }
 
+  /** Fa preparare lo shader del cielo prima del primo disegno. */
+  compile(renderer: THREE.WebGLRenderer): Promise<unknown> {
+    return this.screen.compile(renderer, [this.paint]);
+  }
+
   /** Da rifare tutto insieme al prossimo fotogramma: partita nuova. */
   restart(): void {
     this.strip = -1;

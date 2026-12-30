@@ -231,6 +231,20 @@ export class SunShadows {
     this.drawn = -1;
   }
 
+  /** Fa preparare gli shader delle sagome prima del primo disegno. */
+  compile(renderer: THREE.WebGLRenderer, scene: THREE.Scene): Promise<unknown> {
+    const waits: Promise<unknown>[] = [];
+    for (const [layer, target] of [[STILL, this.still], [SHADE, this.target]] as const) {
+      this.eye.layers.set(layer);
+      renderer.setRenderTarget(target);
+      scene.traverse((o) => {
+        if (o instanceof THREE.Mesh && o.layers.isEnabled(layer)) waits.push(renderer.compileAsync(o, this.eye, scene));
+      });
+    }
+    renderer.setRenderTarget(null);
+    return Promise.all(waits);
+  }
+
   render(renderer: THREE.WebGLRenderer, scene: THREE.Scene): void {
     const { background } = scene;
     const alpha = renderer.getClearAlpha();

@@ -2234,6 +2234,12 @@ input[type='range']::-moz-range-thumb {
   text-align: center;
 }
 
+@keyframes boot-calm {
+  to {
+    opacity: 0.3;
+  }
+}
+
 @keyframes boot {
   to {
     transform: translateY(-14px);
@@ -2410,9 +2416,13 @@ input[type='range']::-moz-range-thumb {
 
 @media (prefers-reduced-motion: reduce) {
   .rot-phone,
-  .rot-turn svg,
-  #boot i {
+  .rot-turn svg {
     animation: none;
+  }
+
+  /* Fermi sembrerebbero un gioco bloccato: invece di saltellare si accendono e si spengono piano. */
+  #boot i {
+    animation-name: boot-calm;
   }
 }
 
