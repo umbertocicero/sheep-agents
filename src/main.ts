@@ -55,7 +55,7 @@ const save = () => localStorage.setItem(KEY, JSON.stringify(settings));
 
 const canvas = $<HTMLCanvasElement>('c');
 const world = new World(cfg);
-const renderer = new GameRenderer(canvas, world, cfg, cfg.flock.total);
+const renderer = await GameRenderer.create(canvas, world, cfg, cfg.flock.total);
 if (settings.light) renderer.setLowQuality(true);
 const sfx = new Sfx();
 sfx.setVolume(settings.vol);
@@ -456,11 +456,32 @@ online.openFromLink();
 // Anche quando le barre di Safari compaiono o spariscono.
 new ResizeObserver(() => renderer.resize()).observe(canvas);
 
+/**
+ * L'iPhone può togliere la scheda grafica alla pagina, per esempio se la memoria scarseggia. Di solito la ridà da solo;
+ * se non lo fa entro questo tempo (ms) l'immagine resterebbe ferma per sempre: meglio ripartire.
+ */
+const LOST = 4000;
+let lost = 0;
+const mourn = (): void => {
+  clearTimeout(lost);
+  if (!document.hidden && renderer.renderer.getContext().isContextLost()) lost = window.setTimeout(() => location.reload(), LOST);
+};
+canvas.addEventListener('webglcontextlost', mourn);
+canvas.addEventListener('webglcontextrestored', () => clearTimeout(lost));
+// In un'altra app il conto si ferma: tornando, l'iPhone ha di nuovo tutto il tempo per ridarla.
+document.addEventListener('visibilitychange', mourn);
+
 let last = performance.now();
 let dbgNext = 0;
 /** Quanti disegni del menu servono dietro «Ruota il telefono»: i primi preparano tutto, poi il telefono riposa. */
 const WARM_UP = 3;
 let drawn = 0;
+/** Gli shader sono pronti. Se non lo dicono si parte lo stesso dopo qualche secondo: si preparano al primo disegno, come una volta. */
+let prepared = false;
+const PREPARE = 12_000;
+void Promise.race([renderer.ready(scene.sim), new Promise((done) => setTimeout(done, PREPARE))])
+  .catch((e: unknown) => console.warn(e))
+  .then(() => (prepared = true));
 /** Ultimo scorrimento di un elenco, con il dito o per inerzia. */
 let scrolledAt = -Infinity;
 document.addEventListener('scroll', () => (scrolledAt = performance.now()), { capture: true, passive: true });
@@ -474,7 +495,7 @@ function loop(t: number): void {
   if (state === 'tutorial') tutorial.update(dt);
   if (state === 'online' && online.active) online.frame(dt);
   else if (match && (state === 'playing' || state === 'paused' || state === 'end')) match.frame(dt);
-  else if (!UPRIGHT.matches || drawn < WARM_UP) {
+  else if (prepared && (!UPRIGHT.matches || drawn < WARM_UP)) {
     scene.frame(dt, wall);
     if (++drawn === 1) $('boot').classList.add('done');
   }

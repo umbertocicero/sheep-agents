@@ -36,7 +36,10 @@ function rand(seed: number): () => number {
   };
 }
 
-export function buildEnvironment(world: World): Environment {
+/** Il prato dipinto da solo costa quanto metà del pascolo: chi vuole lo prepara prima. */
+export const paintMeadow = (world: World): THREE.Material => meadowMaterial(world, rand(31));
+
+export function buildEnvironment(world: World, meadow = paintMeadow(world)): Environment {
   const root = new THREE.Group();
   const statics: THREE.BufferGeometry[] = [];
   /** Ciò che getta un'ombra lunga sul prato, oltre agli oggetti che si rompono. */
@@ -81,7 +84,7 @@ export function buildEnvironment(world: World): Environment {
     tmp.toArray(gcol, i * 3);
   }
   groundGeo.setAttribute('color', new THREE.BufferAttribute(gcol, 3));
-  const groundMesh = new THREE.Mesh(groundGeo, meadowMaterial(world, rand(31)));
+  const groundMesh = new THREE.Mesh(groundGeo, meadow);
   root.add(groundMesh);
   root.add(tallGrass(groundGeo, W, D, rand(4242)));
 

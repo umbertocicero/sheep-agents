@@ -14,6 +14,14 @@ export class Fullscreen {
     this.stage.add(this.quad);
   }
 
+  /** Fa preparare gli shader senza disegnare. */
+  compile(renderer: THREE.WebGLRenderer, materials: THREE.Material[]): Promise<unknown> {
+    return Promise.all(materials.map((m) => {
+      this.quad.material = m;
+      return renderer.compileAsync(this.stage, this.eye);
+    }));
+  }
+
   draw(renderer: THREE.WebGLRenderer, material: THREE.Material, to: THREE.WebGLRenderTarget | null): void {
     this.quad.material = material;
     renderer.setRenderTarget(to);

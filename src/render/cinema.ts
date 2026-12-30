@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { breathe } from './breathe';
 import type { Config } from '../config';
 import { BLUR_OF, HALVE, SPREAD } from './depthOfField';
 import { Fullscreen, pass } from './fullscreen';
@@ -382,6 +383,20 @@ export class Cinema {
         finish: { value: new THREE.Vector2(cinema.vignette, cinema.grain) }, time: { value: 0 },
       }),
     };
+  }
+
+  /** Prepara gli shader della ripresa e di ciò che `scene` contiene, senza fermare la pagina. */
+  async compile(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): Promise<void> {
+    const waits: Promise<unknown>[] = [];
+    // Gli shader della scena cambiano secondo dove si disegna: vanno chiesti per la memoria, non per lo schermo.
+    for (const part of [...scene.children]) {
+      renderer.setRenderTarget(this.target);
+      waits.push(renderer.compileAsync(part, camera, scene));
+      renderer.setRenderTarget(null);
+      await breathe();
+    }
+    waits.push(this.screen.compile(renderer, Object.values(this.passes)));
+    await Promise.all(waits);
   }
 
   /** Porta il fuoco a `distance` metri: con dolcezza, o subito dopo uno stacco. */
