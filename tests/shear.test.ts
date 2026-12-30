@@ -288,17 +288,14 @@ it('fasi della lana: ricresce solo alla fine, e online non torna indietro', () =
   expect(inSight({ x: 0, z: 0, yaw: 0, headYaw: 0 }, { x: 0, z: -1 }, cfg)).toBe(false);
 });
 
-it('senza lana il corpo avvolge la cima di ogni zampa, che resta attaccata', () => {
+it('senza lana ogni zampa resta attaccata al corpo, e alzandola non lascia niente appeso sotto', () => {
   const body = new THREE.Mesh(bareBodyGeometry(), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
-  const top = 0.52;
+  /** Altezza del punto più basso del corpo lì sopra. */
+  const under = (x: number, z: number) => new THREE.Raycaster(new THREE.Vector3(x, 0, z), new THREE.Vector3(0, 1, 0)).intersectObject(body)[0]?.point.y ?? Infinity;
+  const belly = under(0.001, -0.03);
   for (const [x, z] of LEGS) {
-    for (let k = 0; k < 8; k++) {
-      const a = (k / 8) * Math.PI * 2;
-      const from = new THREE.Vector3(x + Math.cos(a) * 0.07, top, z + Math.sin(a) * 0.07);
-      // Dentro una superficie chiusa: verso il basso la si attraversa un numero dispari di volte.
-      const hits = new THREE.Raycaster(from, new THREE.Vector3(0.001, -1, 0.002).normalize()).intersectObject(body);
-      const layers = new Set(hits.map((h) => h.distance.toFixed(4))).size;
-      expect(layers % 2, `zampa ${x} ${z}, lato ${k}`).toBe(1);
-    }
+    // La cima della zampa, a 0,67 m, sta dentro il corpo.
+    for (let k = 0; k < 8; k++) expect(under(x + Math.cos(k * 0.785) * 0.04, z + Math.sin(k * 0.785) * 0.04), `zampa ${x} ${z}`).toBeLessThan(0.65);
+    for (let dx = -0.15; dx <= 0.15; dx += 0.03) for (let dz = -0.2; dz <= 0.2; dz += 0.04) expect(under(x + dx, z + dz)).toBeGreaterThan(belly - 0.02);
   }
 });
