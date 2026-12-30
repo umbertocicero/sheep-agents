@@ -240,6 +240,8 @@ export class SheepRenderer {
   private readonly legsFar: THREE.InstancedMesh;
   private readonly glasses: THREE.InstancedMesh;
   private readonly earpiece: THREE.InstancedMesh;
+  /** Il secondo auricolare di chi è senza lana, sull'altro orecchio: da quella parte non si vedeva (Umberto). */
+  private readonly earpiece2: THREE.InstancedMesh;
   private readonly grin: THREE.InstancedMesh;
   private readonly tongue: THREE.InstancedMesh;
   private readonly gun: THREE.InstancedMesh;
@@ -367,6 +369,8 @@ export class SheepRenderer {
     this.glasses = new THREE.InstancedMesh(once('glasses', () => glassesGeometry()), shiny, count);
     this.earpiece = new THREE.InstancedMesh(once('earpiece', () => earpieceGeometry()), shiny, count);
     this.earpiece.name = 'earpiece';
+    this.earpiece2 = new THREE.InstancedMesh(once('earpiece2', () => earpieceGeometry(-1)), shiny, count);
+    this.earpiece2.name = 'earpiece2';
     this.grin = new THREE.InstancedMesh(once('grin', () => grinGeometry()), shiny, count);
     this.grin.name = 'grin';
     this.tongue = new THREE.InstancedMesh(once('tongue', () => tongueGeometry()), gloss(0x30282a, 0x444444, 60), count);
@@ -425,7 +429,7 @@ export class SheepRenderer {
     this.drop.name = 'drop';
     this.drop.layers.set(ABOVE);
     this.meshes = [
-      this.body, this.bodyMid, this.bodyFar, this.bodySooty, this.capSooty, this.neck, this.neckFar, this.bareBody, this.bareNeck, this.bareCap, this.bareLegs, this.scraps, this.head, this.headFar, this.cap, this.capFar, this.tufts, this.flowers, this.eyes, this.pupils, this.lids, this.crosses, this.smile, this.mouth, this.grass, this.legs, this.legsFar, this.glasses, this.earpiece, this.grin, this.tongue, this.gun, this.shears,
+      this.body, this.bodyMid, this.bodyFar, this.bodySooty, this.capSooty, this.neck, this.neckFar, this.bareBody, this.bareNeck, this.bareCap, this.bareLegs, this.scraps, this.head, this.headFar, this.cap, this.capFar, this.tufts, this.flowers, this.eyes, this.pupils, this.lids, this.crosses, this.smile, this.mouth, this.grass, this.legs, this.legsFar, this.glasses, this.earpiece, this.earpiece2, this.grin, this.tongue, this.gun, this.shears,
       this.shadow, this.castBody, this.castHead, this.castNeck, this.castLegs, this.castGun, this.ring, this.crescent, this.spot, this.drop, this.markerEdges, this.markers,
     ];
     for (const m of [this.body, this.bodyMid, this.bodyFar, this.bodySooty, this.cap, this.capFar, this.capSooty]) this.enliven(m, 3);
@@ -902,6 +906,7 @@ export class SheepRenderer {
         this.mPart.multiply(this.mTmp);
         this.put(this.glasses, this.mPart);
         this.put(this.earpiece, this.mPart);
+        if (nude) this.put(this.earpiece2, this.mPart);
         if (sh.alive) this.put(this.grin, this.mPart);
       }
       if (gunS > 0.001 && (!hidden || cast)) {
