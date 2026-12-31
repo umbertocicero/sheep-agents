@@ -35,6 +35,8 @@ export interface AgentState {
   lookPitch: number;
   /** Prima di quest'ora non può prendere un'altra pecora. */
   grabReadyAt: number;
+  /** LANCIA premuto verso i lupi prima del tempo: parte da solo appena si può. */
+  throwWaits: boolean;
   /** La pecora appena lanciata, o -1: finché non si rialza chi l'ha lanciata non spara, così ripartono alla pari. */
   thrown: number;
 }
@@ -236,7 +238,7 @@ export class Simulation {
     s.agent = {
       aimT: 0, aiming: false, revealedUntil: -1, kills: 0, victims: [], innocentHits: 0, fed: 0,
       lastFireAt: -99, shotsFired: 0, lookYaw: s.yaw, lookPitch: 0,
-      grabReadyAt: 0, thrown: -1,
+      grabReadyAt: 0, throwWaits: false, thrown: -1,
     };
     if (role === 'player') this.playerId = id;
     this.agentIds.push(id);
@@ -687,6 +689,7 @@ export class Simulation {
     if (id === null) return;
     const o = this.sheep[id];
     s.carrying = id;
+    a.throwWaits = false;
     s.danceT = -1;
     s.dance = 0;
     o.heldBy = s.id;
@@ -700,11 +703,14 @@ export class Simulation {
     this.bleat(o, now);
   }
 
-  /** Lancia chi porta in braccio verso il punto guardato. */
+  /** Lancia chi porta in braccio verso il punto guardato; oltre il recinto solo dopo avergli dato il tempo di liberarsi. */
   private throwHeld(s: Sheep, now: number): void {
     const a = s.agent!;
     const o = this.sheep[s.carrying];
-    this.launch(s, o, landingSpot(o, a.lookYaw, a.lookPitch, this.world, this.cfg, o.heldFor), 'thrown');
+    const to = landingSpot(o, a.lookYaw, a.lookPitch, this.world, this.cfg);
+    a.throwWaits = to.out && o.heldFor < this.cfg.wolves.holdMin;
+    if (a.throwWaits) return;
+    this.launch(s, o, to, 'thrown');
     a.thrown = o.id;
     a.grabReadyAt = now + this.cfg.carry.cooldown;
   }
@@ -899,7 +905,7 @@ export class Simulation {
 
     if (s.carrying >= 0) {
       // Mentre la alza un altro tocco non conta: con due tocchi di fila la butterebbe via appena presa.
-      if (cmd.grab && this.sheep[s.carrying].toss >= HELD) this.throwHeld(s, now);
+      if ((cmd.grab || s.agent!.throwWaits) && this.sheep[s.carrying].toss >= HELD) this.throwHeld(s, now);
     } else if (cmd.grab && !cmd.aim) this.grab(s, now);
     // Chi tosa sta fermo: muovendosi, saltando o estraendo la pistola smette.
     if (s.shearing >= 0) {

@@ -314,7 +314,8 @@ export class OnlineMatch {
     const mine = this.view.sheep[this.sheepId!];
     const held = this.view.latest!.sheep[mine.id].carrying;
     if (held >= 0) {
-      sheep.target = landingSpot(heldAt(mine, this.cfg), rig.yaw, throwPitch(rig.pitch, this.cfg), this.world, this.cfg, this.view.latest!.time - this.heldSince);
+      const charge = (this.view.latest!.time - this.heldSince) / this.cfg.wolves.holdMin;
+      sheep.target = { ...landingSpot(heldAt(mine, this.cfg), rig.yaw, throwPitch(rig.pitch, this.cfg), this.world, this.cfg), charge };
       return 'held';
     }
     if (this.input.aiming || this.aimT > 0 || mine.jump > 0 || this.view.latest!.time < this.grabReadyAt) return null;

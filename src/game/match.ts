@@ -253,7 +253,8 @@ export class Match {
     sheep.target = null;
     if (!this.playing || this.finished || p.toss > 0) return null;
     if (p.carrying >= 0) {
-      sheep.target = landingSpot(this.sim.sheep[p.carrying], rig.yaw, throwPitch(rig.pitch, this.cfg), this.sim.world, this.cfg, this.sim.sheep[p.carrying].heldFor);
+      const o = this.sim.sheep[p.carrying];
+      sheep.target = { ...landingSpot(o, rig.yaw, throwPitch(rig.pitch, this.cfg), this.sim.world, this.cfg), charge: o.heldFor / this.cfg.wolves.holdMin };
       return 'held';
     }
     if (this.input.aiming || p.agent!.aimT > 0 || p.jump > 0 || this.sim.time < p.agent!.grabReadyAt) return null;

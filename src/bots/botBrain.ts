@@ -468,7 +468,9 @@ export class BotBrain {
     cmd.lookYaw = yaw;
     if (now < this.throwAt) return;
     cmd.grab = true;
-    cmd.lookPitch = this.rng.range(-0.1, 0.4);
+    cmd.lookPitch = this.rng.range(-0.5, 0);
+    // Ai lupi ci manda solo i sospettati quasi certi (`toTheWolves`).
+    if (landingSpot(heldAt(self, this.cfg), yaw, cmd.lookPitch, this.world, this.cfg).out) cmd.lookYaw = yawOf(-self.x, -self.z);
     this.throwAt = 0;
     // L'hanno visto tutti: sparisce tra le altre.
     this.hideUntil = now + this.profile.hide;
@@ -478,12 +480,12 @@ export class BotBrain {
   private nearFence(self: Vec2): number | null {
     const w = this.cfg.wolves;
     let best: number | null = null;
-    let least = w.reach + w.botWalk;
+    let least = w.botReach + w.botWalk;
     for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
       const [dx, dz] = [Math.sin(yaw), Math.cos(yaw)];
       const gap = this.world.edge(self.x, self.z, dx, dz);
       const near = Math.max(0, gap - 2);
-      if (gap >= least || !landingSpot({ x: self.x + dx * near, z: self.z + dz * near }, yaw, 0, this.world, this.cfg, Infinity).out) continue;
+      if (gap >= least || !landingSpot({ x: self.x + dx * near, z: self.z + dz * near }, yaw, 0, this.world, this.cfg).out) continue;
       least = gap;
       best = yaw;
     }
@@ -504,7 +506,8 @@ export class BotBrain {
     this.applyVelocity(cmd, vx, vz);
     cmd.lookYaw = plan.yaw;
     cmd.lookPitch = 0;
-    if (!landingSpot(heldAt(self, this.cfg), plan.yaw, 0, this.world, this.cfg, held).out) return true;
+    const near = held >= this.cfg.wolves.holdMin && gap <= this.cfg.wolves.botReach;
+    if (!near || !landingSpot(heldAt(self, this.cfg), plan.yaw, 0, this.world, this.cfg).out) return true;
     cmd.grab = true;
     this.throwAt = 0;
     this.feast = null;

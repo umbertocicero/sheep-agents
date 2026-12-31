@@ -178,12 +178,12 @@ export const CONFIG = {
     /** Pausa dopo un lancio (s). */
     cooldown: 2,
     /** Quanto lontano la lancia guardando in basso e in alto (m). */
-    throwMin: 3,
-    throwMax: 11,
+    throwMin: 4,
+    throwMax: 20,
     flightBase: 0.55,
     flightPerMeter: 0.04,
     /** Gobba del volo e altezza degli oggetti che scavalca (m). */
-    arc: 1.1,
+    arc: 1.9,
     clears: 1.9,
     /** Rotola dopo l'atterraggio (s, m/s). */
     tumbleTime: 0.6,
@@ -236,17 +236,18 @@ export const CONFIG = {
   },
   /** Fuori dal recinto: chi ci finisce lanciato lo prendono i lupi (`src/sim/carry.ts`, `src/render/wolves.ts`). */
   wolves: {
-    /** Quanto si deve essere vicini al recinto per scavalcarlo con un lancio (m). */
-    reach: 4.5,
-    /** Prima bisogna averla tenuta tanto così: chi è preso accanto al recinto ha il tempo di divincolarsi (s). */
+    /** Quanto si deve essere vicini al recinto per scavalcarlo con un lancio (m). Umberto: «non riesco a lanciarle fuori». */
+    reach: 12,
+    /** Prima bisogna averla tenuta tanto così, o chi è preso non può divincolarsi (s). LANCIA premuto prima aspetta. */
     holdMin: 2,
     /** Quanto oltre il recinto atterra (m): prima degli alberi e delle colline. */
     outMin: 1.8,
     outMax: 4,
     /** Dall'atterraggio al morso (s). */
     bite: 1.8,
-    /** I bot buttano ai lupi solo chi pesa almeno questa parte della soglia, e ce lo portano se il recinto è vicino (m, s). */
+    /** I bot buttano ai lupi solo chi pesa almeno questa parte della soglia, e ce lo portano se il recinto è vicino (m, s). Lanciano da `botReach`, più vicino di chi gioca. */
     botSuspect: 0.6,
+    botReach: 4.5,
     botWalk: 7,
     /** Quanto più volentieri un bot prende in braccio un sospettato quando il recinto è vicino. */
     botEager: 12,

@@ -75,17 +75,17 @@ export interface Landing extends Vec2 {
 }
 
 /**
- * Dove cadrà chi viene lanciato: più si guarda in alto, più lontano. Mai dentro un oggetto, e fuori dal recinto
- * solo se è vicino e la pecora è in braccio da abbastanza (`held`, in secondi).
+ * Dove cadrà chi viene lanciato: più si guarda in alto, più lontano. Mai dentro un oggetto. Fuori dal recinto se è
+ * abbastanza vicino: allora il lancio parte solo dopo `CONFIG.wolves.holdMin` secondi in braccio.
  */
-export function landingSpot(from: Vec2, yaw: number, pitch: number, world: World, cfg: Config, held = 0): Landing {
+export function landingSpot(from: Vec2, yaw: number, pitch: number, world: World, cfg: Config): Landing {
   const c = cfg.carry;
   const w = cfg.wolves;
   const dx = Math.sin(yaw);
   const dz = Math.cos(yaw);
   const want = lerp(c.throwMin, c.throwMax, clamp((pitch - LOOK_LOW) / (LOOK_HIGH - LOOK_LOW), 0, 1));
   const edge = Math.max(0, world.edge(from.x, from.z, dx, dz));
-  if (held >= w.holdMin && edge <= w.reach && want > edge) {
+  if (edge <= w.reach && want > edge) {
     const far = clamp(want, edge + w.outMin, edge + w.outMax);
     const to = { x: from.x + dx * far, z: from.z + dz * far };
     // Rasente al recinto non lo si scavalca davvero, e il fienile fa da muro.

@@ -189,13 +189,18 @@ describe('prendi e lancia', () => {
     a.forEach((row, i) => row.forEach((v, k) => expect(v).toBeCloseTo(b[i][k], 5)));
   });
 
-  it('nessun lancio finisce fuori dal recinto o dentro un oggetto', () => {
+  it('ogni lancio cade in un posto libero, dentro il recinto o ben oltre', () => {
     const { sim, cfg } = field();
     const rng = new Rng(9);
     for (let i = 0; i < 4000; i++) {
       const from = sim.world.clampInside(rng.range(-60, 60), rng.range(-60, 60), 0.6);
       for (let k = 0; k < 6 && sim.world.resolveCircle(from, cfg.flock.radius); k++);
       const to = landingSpot(from, rng.range(-3.14, 3.14), rng.range(-0.5, 0.4), sim.world, cfg);
+      if (to.out) {
+        expect(sim.world.beyond(to.x, to.z)).toBeGreaterThanOrEqual(1);
+        expect(sim.world.beyond(to.x, to.z)).toBeLessThanOrEqual(cfg.wolves.outMax);
+        continue;
+      }
       expect(Math.abs(to.x)).toBeLessThanOrEqual(sim.world.halfW);
       expect(Math.abs(to.z)).toBeLessThanOrEqual(sim.world.halfD);
       const p = { ...to };
@@ -313,15 +318,27 @@ describe('i lupi oltre il recinto', () => {
     expect(f.me.agent!.revealedUntil).toBeLessThan(f.sim.time);
   });
 
-  it('appena presa, o lontano dal recinto, il lancio resta dentro', () => {
-    for (const [gap, wait] of [[2, 1], [9, 4]]) {
+  it('di là si arriva da lontano e di sbieco, non dal centro del pascolo', () => {
+    for (const [gap, turn, out] of [[4, 0.7, true], [9, 0, true], [9, -0.5, true], [16, 0, false]] as const) {
       const f = edge('wool', gap);
-      f.run(wait, up);
-      f.step({ ...up, grab: true });
-      f.run(4);
-      expect(f.wool.alive).toBe(true);
-      expect(f.sim.world.beyond(f.wool.x, f.wool.z)).toBeLessThanOrEqual(0);
+      const look = { ...up, lookYaw: Math.PI / 2 + turn };
+      f.run(3, look);
+      f.step({ ...look, grab: true });
+      f.run(5);
+      expect(f.wool.alive, `${gap} m, ${turn}`).toBe(!out);
     }
+  });
+
+  it('premuto troppo presto LANCIA aspetta, così chi è preso può divincolarsi, poi parte da solo', () => {
+    const f = edge('wool');
+    f.run(0.6, up);
+    f.step({ ...up, grab: true });
+    f.run(1, up);
+    expect(f.me.carrying).toBe(f.wool.id);
+    f.run(1, up);
+    expect(f.me.carrying).toBe(-1);
+    f.run(4);
+    expect(f.wool.alive).toBe(false);
   });
 
   it('chi è in braccio si libera a forza di tocchi, non tenendo premuto', () => {
