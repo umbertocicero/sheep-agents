@@ -75,7 +75,7 @@ Saltare, ballare, prendere in braccio e tosare le altre pecore lo sanno fare sol
 
 ### Chi vince
 
-Vince l'ultimo agente vivo. Allo scadere dei 4 minuti, da soli e online, tocca a caso ai fulmini ⚡ o al vulcano 🌋, che fino a quel momento sembra una montagna come le altre: ogni 8 secondi un'ondata di fulmini, o di massi, cade in mezzo al gregge e abbatte 5 pecore vere, mai gli agenti, che restano sempre più scoperti. Le altre scappano a cerchio dal punto colpito. Finite le pecore vere non c'è più limite di tempo: gli agenti si danno la caccia, bot compresi, finché ne resta uno solo.
+Vince l'ultimo agente vivo. Allo scadere dei 4 minuti, da soli e online, tocca a caso ai fulmini ⚡ o al vulcano 🌋, che fino a quel momento sembra una collina come le altre: ogni 8 secondi un'ondata di fulmini, o di massi, cade in mezzo al gregge e abbatte 5 pecore vere, mai gli agenti, che restano sempre più scoperti. Le altre scappano a cerchio dal punto colpito. Finite le pecore vere non c'è più limite di tempo: gli agenti si danno la caccia, bot compresi, finché ne resta uno solo.
 
 Non ci sono punti. Chi elimina un agente gli prende gli occhiali da sole 🕶️, del suo colore, e li porta accanto al nome fino alla classifica finale: così si vede chi ha eliminato chi.
 
@@ -190,7 +190,7 @@ tests/                  ← Vitest: regole, calca al fienile, stanze e rete
 | Elemento | Origine | Licenza |
 |---|---|---|
 | Codice del gioco | questo repository | MIT |
-| Modelli 3D (pecore, cane, fienile, trattore, alberi, montagne…) | generati via codice (procedurali) | MIT (originali) |
+| Modelli 3D (pecore, cane, fienile, trattore, alberi, colline…) | generati via codice (procedurali) | MIT (originali) |
 | Belati (`src/assets/belati/`) | registrazioni di pecore vere: [Sheyvan](https://freesound.org/people/Sheyvan/sounds/471162/) (1), [Garuda1982](https://freesound.org/people/Garuda1982/sounds/428103/) (2 e 5), [Yuval](https://freesound.org/people/Yuval/sounds/210511/) (3 e 4), ritagliate e convertite | CC0 |
 | Abbaio (`src/assets/abbaio/`) | registrazione di un cane vero di [livvy0221](https://freesound.org/people/livvy0221/sounds/467258/), quattro «bau» ritagliati e convertiti | CC0 |
 | Colonna sonora (`src/assets/musica/`) | composta e suonata via codice, `node scripts/musica/crea.mjs` | MIT (originale) |

@@ -16,9 +16,9 @@ const loose = (geo: THREE.BufferGeometry): THREE.BufferGeometry => {
 
 /** Livree dei trattori, nell'ordine in cui compaiono nella mappa. */
 const LIVERIES = [
-  { body: 0xd9542b, rim: 0xe9c046 },
-  { body: 0x3f7fb0, rim: 0xf3ecd8 },
-  { body: 0xe3a92f, rim: 0xb8452f },
+  { body: 0xe2572a, rim: 0xe9c046 },
+  { body: 0x2f86cf, rim: 0xf3ecd8 },
+  { body: 0xf2a92a, rim: 0xb8452f },
 ];
 const DARK = 0x33312f;
 const RUBBER = 0x2a2a2a;
@@ -233,7 +233,7 @@ function bale(w: number, d: number, h: number, R: Rand, stage: PropStage): Parts
   const half = [...ends, ...side];
   const flip = half.slice(0, -1).map(([x, y]) => [x, -y] as const);
   const body = turned([...flip, ...half.slice().reverse()], 24);
-  const straw = new THREE.Color(0xdcb94f);
+  const straw = new THREE.Color(0xf0c445);
   p.push(roll(skin(SKIN.straw, dye(body, (x, y, z, c) => {
     const k = Math.hypot(x, z) / r;
     const a = Math.atan2(x, z);
@@ -385,7 +385,7 @@ export const liveryColor = (n: number): number => LIVERIES[n % LIVERIES.length].
 
 /** Ciò che si aggiunge a un albero rotto: la punta scheggiata senza cima e il ceppo quando è caduto. */
 export function brokenTreeGeometries({ x, z, r, kind, scale: s }: Tree, R: Rand): { jag: Parts; stump: Parts } {
-  const bark = kind === 'pine' ? 0x5f3d26 : 0x74502f;
+  const bark = kind === 'pine' ? 0x7c472b : 0x865231;
   const inside = 0xdcb27c;
   const splinters = (p: Parts, y: number, rad: number, h: number) => {
     for (let i = 0; i < 5; i++) {
@@ -409,7 +409,7 @@ export function treeGeometries(t: Pick<Tree, 'x' | 'z' | 'r' | 'kind' | 'scale'>
   const { x, z, r, kind, scale: s } = t;
   const trunk: Parts = [];
   const crown: Parts = [];
-  const bark = new THREE.Color(kind === 'pine' ? 0x6b452b : 0x7d5735);
+  const bark = new THREE.Color(kind === 'pine' ? 0x8a4f30 : 0x925a36);
   const H = 2.6 * s;
   const phase = R() * 6;
   // Fusto svasato alla base, con le venature della corteccia.
@@ -421,7 +421,7 @@ export function treeGeometries(t: Pick<Tree, 'x' | 'z' | 'r' | 'kind' | 'scale'>
     const vein = Math.sin(a * 10 + Math.sin(y * 1.7 + phase) * 0.9);
     // Scuro a terra e sotto la chioma.
     const k = THREE.MathUtils.smoothstep(y, -0.2, 0.9) * (1 - 0.45 * THREE.MathUtils.smoothstep(y, H * 0.6, H));
-    c.copy(bark).multiplyScalar((0.94 + vein * 0.13) * (0.5 + k * 0.55));
+    c.copy(bark).multiplyScalar((0.96 + vein * 0.08) * (0.5 + k * 0.55));
   }), x, 0, z));
   skin(SKIN.woodUp, trunk[0]);
   if (detail === 2) {
@@ -434,13 +434,13 @@ export function treeGeometries(t: Pick<Tree, 'x' | 'z' | 'r' | 'kind' | 'scale'>
   if (kind === 'pine') {
     const h = CROWNS.coneHeight;
     CROWNS.pine.forEach(([base, rad], i) => {
-      crown.push(at(bough(rad * s, h * s, i % 2 ? 0x5a9c4c : 0x4d9047, i % 2 ? 0x1f4f35 : 0x1b4731, [11, 21, 28][detail], R() * 3), x, base * s, z, 0, R() * 3));
+      crown.push(at(bough(rad * s, h * s, i % 2 ? 0x66b350 : 0x59a84a, i % 2 ? 0x2c7040 : 0x27683c, [11, 21, 28][detail], R() * 3), x, base * s, z, 0, R() * 3));
     });
   } else {
     CROWNS.round.forEach(([dx, y, dz, pr], i) => {
       // Le palle basse stanno all'ombra di quelle sopra.
       const high = i === 4 || i === 0;
-      crown.push(at(foliage(pr * s, i, [1, 3, 5][detail], high ? 0xa2d45c : 0x8bc24e, 0x2b6330, R() * 6), x + dx * s, y * s, z + dz * s));
+      crown.push(at(foliage(pr * s, i, [1, 3, 5][detail], high ? 0xa9d943 : 0x93cb3b, 0x3f8a2b, R() * 6), x + dx * s, y * s, z + dz * s));
     });
   }
   for (const g of crown) skin(SKIN.leaf, g);

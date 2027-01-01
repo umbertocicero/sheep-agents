@@ -63,7 +63,7 @@ export class Headlights {
 
   /** Rovinato resta acceso un fanale solo, distrutto nessuno. `dusk`: più è buio, più i fasci si vedono. */
   update(world: World, dusk: number): void {
-    this.strength.value = 0.55 + dusk * 0.9;
+    this.strength.value = 0.1 + dusk * 1.3;
     for (const b of this.beams) {
       const stage = world.stage(world.props[b.prop]);
       const on = stage === 0 || (stage === 1 && !b.left);

@@ -12,9 +12,9 @@ const RISE = 1.9;
 export const BARN_EAVES = 0.5;
 export const BARN_RIDGE = BARN_WALL + RISE;
 
-const RED = 0xb8452f;
+const RED = 0xc93a2c;
 const CREAM = 0xf3ecd8;
-const SHINGLE = 0x7a4c39;
+const SHINGLE = 0x94473b;
 
 /**
  * Fienile di assi rosse con profili panna, zoccolo di pietra e tetto di scandole.
@@ -106,7 +106,7 @@ export function barnGeometries(b: Box, R: () => number): { parts: Parts; casters
   const leaf = 7;
   for (let i = 0; i < leaf; i++) {
     const wide = door.w / leaf;
-    p.push(tint(at(box(0.09, door.h, wide - 0.02, 0.03), x + 0.02, door.h / 2, cz - door.w / 2 + (i + 0.5) * wide), 0x8a3224, 0.09, i + 40));
+    p.push(tint(at(box(0.09, door.h, wide - 0.02, 0.03), x + 0.02, door.h / 2, cz - door.w / 2 + (i + 0.5) * wide), 0xa82d22, 0.09, i + 40));
     skin(SKIN.woodUp, p[p.length - 1]);
   }
   const bar = (h: number, len: number, y: number, z: number, turn = 0, out = 0) => trim(at(box(0.1, h, len, 0.035), x - 0.05 - out, y, z, turn), y * 7 + z);

@@ -1,15 +1,15 @@
 import * as THREE from 'three';
 import { Fullscreen, pass } from './fullscreen';
 import { noiseTexture } from './noise';
-import { SUNSET } from './sunShadow';
+import { SUN } from './sunShadow';
 
 /** Il cielo si calcola in una striscia: larga quanto l'orizzonte, alta dall'orizzonte allo zenit. */
-const WIDE = 1024;
+const WIDE = 2048;
 const HIGH = 320;
 /** In quanti fotogrammi si rinnova tutta: le nuvole vanno piano, e un pezzetto alla volta non pesa. */
-const STRIPS = 32;
+const STRIPS = 64;
 /** Strisce per fotogramma mentre il cielo si fa buio: a una alla volta si vedrebbe la giunta. */
-const HURRY = 4;
+const HURRY = 8;
 /** Luce più forte che la striscia sa ricordare. */
 const BRIGHT = 4;
 
@@ -28,12 +28,12 @@ vec4 skyRaw(vec3 ray, float lod) {
 }
 vec3 skyAt(vec3 ray, float lod) { return skyRaw(ray, lod).rgb + vec3(0.45, 0.5, 0.62) * uSkyFlash; }`;
 
-const SUN_DIR = `vec3(${SUNSET.toArray().map((n) => n.toFixed(5)).join(', ')})`;
+const SUN_DIR = `vec3(${SUN.toArray().map((n) => n.toFixed(5)).join(', ')})`;
 
 /**
- * Diffusione atmosferica: l'aria spezza la luce del sole, l'azzurro si perde per strada e all'orizzonte resta
- * l'arancio. Sopra passano le nuvole, attraversate a piccoli passi: ognuna si fa ombra da sola e ha l'orlo acceso
- * dalla parte del sole.
+ * Cielo di giorno da cartone animato: azzurro pieno in alto, chiaro all'orizzonte, e cumuli bianchi e paffuti, fatti di
+ * palle come la lana. Quando si annuvola arriva una coltre vera, attraversata a piccoli passi, che si fa ombra da sola:
+ * è la stessa del temporale e della cenere.
  */
 const PAINT = /* glsl */ `
 precision highp float;
@@ -45,33 +45,61 @@ uniform float uCover;
 uniform float uStorm;
 uniform float uAsh;
 const vec3 SUN = ${SUN_DIR};
-const vec3 RAYLEIGH = vec3(0.046, 0.108, 0.25);
-const vec3 MIE = vec3(0.085, 0.078, 0.07);
-/** Quanta aria c'è lungo uno sguardo alto \`y\`. */
-float air(float y) { return 1.0 / (y + 0.13 * pow(y + 0.06, 0.35) + 0.035); }
 
 vec3 atmosphere(vec3 ray, float mu) {
-  vec3 sunset = exp(-(RAYLEIGH * 1.35 + MIE * 0.55) * air(0.12));
-  float rayleigh = 0.75 * (1.0 + mu * mu);
-  float g = 0.76;
-  float mie = 0.42 * (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * mu, 1.5);
-  vec3 all = RAYLEIGH + MIE;
-  vec3 gone = 1.0 - exp(-all * air(ray.y) * 0.75);
-  vec3 c = (RAYLEIGH * rayleigh * mix(sunset, vec3(0.72, 0.68, 0.98), smoothstep(0.02, 0.75, ray.y)) + MIE * mie * sunset * vec3(1.05, 0.8, 0.5)) / all * gone * 1.75;
-  // Luce rimbalzata più volte nell'aria: il rosa dalla parte opposta al sole.
-  c += vec3(0.62, 0.235, 0.12) * exp(-ray.y * 4.0) * (0.75 + 0.1 * mu);
-  // Verso il sole l'orizzonte si incendia.
-  c += vec3(0.85, 0.27, 0.035) * pow(max(mu, 0.0), 4.0) * exp(-ray.y * 4.5);
-  c += vec3(0.05, 0.055, 0.11);
-  return c;
+  vec3 c = mix(vec3(0.42, 0.9, 1.5), vec3(0.06, 0.34, 1.2), pow(smoothstep(0.0, 0.62, ray.y), 0.62));
+  // Appena sopra le colline l'aria è quasi bianca, e attorno al sole si scalda.
+  c += vec3(0.38, 0.3, 0.14) * exp(-ray.y * 11.0);
+  return c + vec3(0.5, 0.42, 0.25) * pow(max(mu, 0.0), 18.0);
 }
+
+float dice(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+
+/**
+ * Cumuli: ogni casella d'orizzonte può averne uno, una manciata di palle su una base piatta. Di ogni punto si tiene la
+ * palla più vicina a chi guarda, che gli dà la luce. rgb: colore, a: quanto copre.
+ */
+vec4 cumulus(float around, float up, float row) {
+  float cells = 7.0 + row * 4.0;
+  float u = around * cells + row * 0.37 + uTime * (0.0016 + row * 0.0006);
+  float here = floor(u);
+  float scale = 6.2831853 / cells;
+  // Il contorno non è mai un cerchio perfetto.
+  float rough = texture(uNoise, vec2(around * 9.0, up * 1.9)).a - 0.5;
+  vec4 best = vec4(0.0, 0.0, 0.0, -1.0);
+  float cover = 0.0;
+  for (int c = -1; c <= 1; c++) {
+    float id = mod(here + float(c), cells) + row * 31.0;
+    if (dice(vec2(id, 1.0)) > mix(0.62, 1.0, uCover)) continue;
+    float size = (0.075 + 0.075 * dice(vec2(id, 2.0))) * (1.0 - row * 0.42);
+    vec2 base = vec2((here + float(c) + 0.3 + 0.4 * dice(vec2(id, 3.0)) - u) * scale, mix(0.16 + 0.2 * dice(vec2(id, 4.0)), 0.05 + 0.05 * dice(vec2(id, 4.0)), row));
+    for (int i = 0; i < 9; i++) {
+      float k = float(i) / 8.0 * 2.0 - 1.0;
+      float r = size * (0.34 + 0.5 * (1.0 - k * k)) * (0.78 + 0.44 * dice(vec2(id, 10.0 + float(i))));
+      vec2 at = base + vec2(k * size * 2.1, r * 0.55 + size * 0.5 * (1.0 - abs(k)) * dice(vec2(id, 20.0 + float(i))));
+      vec2 d = vec2(0.0, up) - at;
+      float far = length(d) * (1.0 + rough * 0.28);
+      float a = smoothstep(r, r * 0.86, far);
+      if (a <= 0.0) continue;
+      a *= smoothstep(-0.008, 0.02, up - base.y + rough * 0.02);
+      cover = max(cover, a);
+      float z = sqrt(max(0.0, r * r - far * far));
+      if (z > best.w) best = vec4(d / r, (up - base.y) / (size * 1.5), z);
+    }
+  }
+  float light = clamp(0.42 + best.y * 0.36 - best.x * 0.12 + best.z * 0.42, 0.0, 1.0);
+  return vec4(mix(vec3(0.62, 0.86, 1.2), vec3(2.6, 2.5, 2.35), smoothstep(0.1, 0.85, light)), cover);
+}
+
+/** Da quando i cumuli diventano una coltre sola, da 0 a 1. */
+float overcast() { return max(smoothstep(0.42, 0.9, uCover), uStorm); }
 
 float lump(vec2 p, float h) {
   float wide = texture(uNoise, p * 0.021 + uTime * vec2(0.00042, 0.00013)).r;
   float fine = texture(uNoise, p * 0.093 + h * 0.09 + uTime * vec2(0.0011, 0.0004)).r;
   // Piatte sotto, a cupola sopra.
   float dome = smoothstep(0.0, 0.16, h) * (1.0 - h * h);
-  float need = mix(0.74, 0.2, uCover);
+  float need = mix(0.8, 0.2, overcast());
   return clamp((wide * 0.76 + fine * 0.24 + (dome - 1.0) * 0.26 - need) * 5.0, 0.0, 1.0);
 }
 
@@ -85,6 +113,12 @@ void main() {
   vec3 dull = mix(vec3(0.21, 0.24, 0.28), vec3(0.06, 0.085, 0.13), smoothstep(0.0, 0.7, y));
   // Con il vulcano è cenere: bruna, e accesa di rosso all'orizzonte.
   dull = mix(dull, mix(vec3(0.42, 0.15, 0.07), vec3(0.1, 0.06, 0.06), smoothstep(0.0, 0.4, y)), uAsh);
+  float thick = overcast();
+  c = mix(c, vec3(0.62, 0.78, 0.98), thick * 0.55);
+  for (int row = 1; row >= 0; row--) {
+    vec4 puff = cumulus(vUv.x, asin(y), float(row));
+    c = mix(c, puff.rgb, puff.a * (1.0 - thick * 0.6) * (row == 1 ? 0.85 : 1.0));
+  }
   c = mix(c, dull, uStorm * 0.92);
 
   // Nuvole tra due quote: si entra dal basso e si sale.
@@ -93,10 +127,10 @@ void main() {
   float through = 1.0;
   vec3 glow = vec3(0.0);
   float edge = 0.6 + 0.6 * pow(max(mu, 0.0), 6.0) + 1.6 * pow(max(mu, 0.0), 60.0);
-  vec3 lit = mix(vec3(1.5, 0.66, 0.34), mix(vec3(0.4, 0.43, 0.48), vec3(0.5, 0.2, 0.11), uAsh), uStorm) * edge;
-  vec3 dim = mix(vec3(0.42, 0.25, 0.32), mix(vec3(0.1, 0.12, 0.155), vec3(0.11, 0.07, 0.07), uAsh), uStorm);
+  vec3 lit = mix(vec3(1.5, 1.48, 1.42), mix(vec3(0.4, 0.43, 0.48), vec3(0.5, 0.2, 0.11), uAsh), uStorm) * edge;
+  vec3 dim = mix(vec3(0.5, 0.6, 0.78), mix(vec3(0.1, 0.12, 0.155), vec3(0.11, 0.07, 0.07), uAsh), uStorm);
   float start = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
-  for (int i = 0; i < STEPS; i++) {
+  for (int i = 0; i < STEPS && thick > 0.0; i++) {
     float h = (float(i) + start) / float(STEPS);
     vec2 p = ray.xz * curve * (5.0 + h * 1.5);
     float d = lump(p, h);
@@ -115,7 +149,7 @@ void main() {
   color = vec4(c + (start - 0.5) / 255.0, through);
 }`;
 
-/** Cielo del tramonto: colora la cupola, si specchia nelle pozze e dà il colore alla foschia lontana. */
+/** Il cielo: colora la cupola, si specchia nelle pozze e dà il colore alla foschia lontana. */
 export class Sky {
   readonly dome: THREE.Mesh;
   private readonly disc = { value: 1 };
@@ -149,7 +183,7 @@ export class Sky {
           // Il disco si disegna qui, nitido; le nuvole gli passano davanti.
           float off = acos(clamp(dot(ray, ${SUN_DIR}), -1.0, 1.0));
           float disc = smoothstep(0.047, 0.042, off) * 5.0 + exp(-off * 14.0) * 0.6;
-          vec3 c = s.rgb + vec3(1.0, 0.62, 0.28) * disc * s.a * s.a * step(0.0, ray.y) * uDisc + vec3(0.45, 0.5, 0.62) * uSkyFlash;
+          vec3 c = s.rgb + vec3(1.0, 0.93, 0.72) * disc * s.a * s.a * step(0.0, ray.y) * uDisc + vec3(0.45, 0.5, 0.62) * uSkyFlash;
           gl_FragColor = vec4(c, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>

@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import type { World } from '../sim/world';
 import { BARN_EAVES, BARN_RIDGE, barnGeometries } from './barn';
 import { at, merge } from './geometry';
-import { hillHeight, mountains } from './terrain';
+import { siloGeometries } from './silo';
+import { farHills, hillHeight } from './terrain';
 import { SKIN, skin, surfaceMat } from './surface';
 import { bladeMaterial, flowerbeds, meadowMaterial } from './meadow';
 import { blotch, dye, ground as grounded, lump, tint, turned } from './soft';
@@ -71,16 +72,13 @@ export function buildEnvironment(world: World, meadow = paintMeadow(world)): Env
   const gpos = groundGeo.getAttribute('position') as THREE.BufferAttribute;
   const gcol = new Float32Array(gpos.count * 3);
   // Stesso verde dentro e fuori dal recinto: fuori cambia solo l'erba, più alta.
-  const grass = new THREE.Color(0x9cc455);
-  const grassDark = new THREE.Color(0x7aa549);
-  const rock = new THREE.Color(0x9a8f7f);
+  const grass = new THREE.Color(0x89b83a);
+  const grassDark = new THREE.Color(0x659a30);
   const tmp = new THREE.Color();
   for (let i = 0; i < gpos.count; i++) {
-    const [x, y, z] = [gpos.getX(i), gpos.getY(i), gpos.getZ(i)];
+    const [x, z] = [gpos.getX(i), gpos.getZ(i)];
     // Il colore dipende solo dal punto, così sfuma da un triangolo all'altro.
     tmp.copy(grass).lerp(grassDark, 0.2 + blotch(x * 0.11, 0, z * 0.11) * 0.2);
-    // Solo le colline lontane sfumano verso la roccia.
-    tmp.lerp(rock, Math.min(1, Math.max(0, y - 5) / 20) * 0.8);
     tmp.toArray(gcol, i * 3);
   }
   groundGeo.setAttribute('color', new THREE.BufferAttribute(gcol, 3));
@@ -169,11 +167,15 @@ export function buildEnvironment(world: World, meadow = paintMeadow(world)): Env
     addTree(x, z, R() < 0.6 ? 'pine' : 'round', 1.4 + R() * 0.7, true);
   }
 
+  // ---------------- silo sulla collina dietro il fienile: un punto di riferimento, fuori dal gioco
+  const silo = { x: Math.sign(barn.minX + barn.maxX) * (W + 16), z: Math.sign(barn.minZ + barn.maxZ) * (D + 34) };
+  for (const g of siloGeometries()) statics.push(g.translate(silo.x, hillHeight(silo.x, silo.z, W, D) - 0.3, silo.z));
+
   breakables.build(see.material, trunks);
   root.add(breakables.root);
 
-  // ---------------- montagne
-  statics.push(mountains());
+  // ---------------- colline lontane
+  statics.push(farHills());
 
   // ---------------- fiori, ciuffi e sassi
   const flowers = flowerbeds(world, grass, rand(5150));
