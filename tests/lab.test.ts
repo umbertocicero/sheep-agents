@@ -13,7 +13,8 @@ describe('partite simulate', () => {
     const setup = { seed: 1000, difficulty: 'hard', player: 'bot' } as const;
     const a = runMatch(setup);
     expect(runMatch(setup)).toEqual(a);
-    const { botSeed, ...common } = a;
+    const { botSeed, identity, ...common } = a;
+    expect(identity).toHaveLength(6);
     expect(botSeed).toBe(1000);
     expect(parseMatchStats(JSON.parse(JSON.stringify(a)))).toEqual(common);
     expect(a.agents).toHaveLength(6);

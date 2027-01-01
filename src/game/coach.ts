@@ -197,7 +197,7 @@ export class Coach {
     let watchers = 0;
     const totals: Partial<Record<CueName, number>> = {};
     for (const b of bots) {
-      const r = b.sus.get(id);
+      const r = b.opinionOf(id);
       if (!r) continue;
       max = Math.max(max, r.value);
       if (r.value > 25) watchers++;

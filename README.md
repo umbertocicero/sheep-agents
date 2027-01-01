@@ -140,7 +140,7 @@ Serve Node.js 20 o successivo. Come provare, regolare e pubblicare il gioco: **[
 - **TypeScript + Three.js + Vite**. Da solo è un sito statico; le stanze online girano su Cloudflare (Workers + Durable Objects).
 - **Simulazione separata dal rendering**, a passo fisso 30 Hz, con **seed riproducibile** (impostabile dal pannello debug, `?debug`).
 - **Giocatore e bot inviano gli stessi `Command`** alla simulazione: la stessa simulazione gira sul telefono (da soli) e sul server (online).
-- **Bot senza informazioni privilegiate**: ricevono solo ciò che vedono (campo visivo, ostacoli) e sentono; accumulano sospetto da indizi osservabili (reazioni tardive, corse a gregge calmo, sguardo fisso, isolamento, camminate innaturali) e commettono errori umani. Notano una pistola solo se è davanti a loro, a testa alta e senza pecore in mezzo. Quando sentono uno sparo ognuno decide da sé: scappare col gregge, tornare a indagare o rincorrere chi ha sparato. Tre difficoltà.
+- **Bot senza informazioni privilegiate**: ricevono solo ciò che vedono (campo visivo, ostacoli) e sentono; accumulano sospetto da indizi osservabili (reazioni tardive, corse a gregge calmo, sguardo fisso, isolamento, camminate innaturali) e commettono errori umani. Notano una pistola solo se è davanti a loro, a testa alta e senza pecore in mezzo. Quando sentono uno sparo ognuno decide da sé: scappare col gregge, tornare a indagare o rincorrere chi ha sparato. Un sospettato perso nel gregge se lo ricordano, ma non sanno più quale pecora sia finché non si tradisce di nuovo. Tre difficoltà.
 - **Gregge fisico**: coesione/allineamento/separazione + vincoli di posizione; le pecore si spingono, si accalcano davanti al fienile e trascinano chi è in mezzo, con un meccanismo anti-blocco.
 - **Prestazioni**: 50 pecore in 7 `InstancedMesh` (≈7 draw call), scenario statico fuso in un'unica mesh, qualità adattiva automatica se gli fps calano.
 - **Modalità di gioco dietro un'interfaccia** (`GameMode`), tutti i **parametri di bilanciamento in un solo file** (`src/config.ts`).
@@ -155,6 +155,7 @@ src/
 │  ├─ modes/            ← interfaccia GameMode + modalità "Ultimo agente"
 │  └─ types.ts, rng.ts, math.ts
 ├─ bots/botBrain.ts     ← percezione, sospetto, errori umani, decisione di sparo
+├─ bots/sheepIdentityMemory.ts ← ricordo dei sospettati persi di vista
 ├─ game/                ← partita (loop, eventi, HUD) e coach degli errori
 ├─ render/              ← Three.js: ambiente, pecore istanziate, effetti, telecamera
 ├─ net/                 ← online: protocollo, stanza, interpolazione, previsione, QR

@@ -77,6 +77,14 @@ export interface BotProfile {
   grab: number;
   /** Voglia di tosare un sospettato a un passo per vedere se sotto ha gli occhiali (probabilità al secondo). */
   shear: number;
+  /** Quanto dev'essere probabile, da 0 a 1, che una pecora sia quella persa di vista per trattarla come tale. */
+  recognize: number;
+  /**
+   * Cosa fa quando perde di vista un sospettato. `wait`: aspetta che si tradisca di nuovo. `rush`: corre subito dov'era.
+   * `guess`: dopo un po' si convince che sia una delle possibili. `verify`: va a controllarle una per una.
+   * `vanish`: non lo cerca, e se si sente osservato approfitta del gregge per sparire anche lui.
+   */
+  onLost: 'wait' | 'rush' | 'guess' | 'verify' | 'vanish';
 }
 
 export const CONFIG = {
@@ -452,26 +460,31 @@ export const CONFIG = {
       cautious: {
         boldness: 0.15, threshold: 1.5, confidence: 0.88, restless: 0.3, cooldown: 2, forget: 0.4,
         blend: 0.3, investigate: 0, chase: -0.5, stalkFrom: 1.6, scan: 1, slips: 0.7, waitForPanic: false, hide: 6, caution: 1.1, paranoia: 0, grab: 0, shear: 0.4,
+        recognize: 0.7, onLost: 'wait',
       },
       /** Cerca le occasioni: segue presto i sospettati e corre verso gli spari. */
       aggressive: {
         boldness: 0.95, threshold: 0.85, confidence: 0.45, restless: 1.3, cooldown: 0.6, forget: 1,
         blend: -0.3, investigate: -0.3, chase: 0.5, stalkFrom: 0.7, scan: 0.7, slips: 1.2, waitForPanic: false, hide: 1.5, caution: 0.3, paranoia: 0, grab: 0.12, shear: 0.5,
+        recognize: 0.45, onLost: 'rush',
       },
       /** Si fissa su pecore qualunque e finisce per colpire innocenti. */
       paranoid: {
         boldness: 0.5, threshold: 0.95, confidence: 0.3, restless: 1, cooldown: 1, forget: 0.7,
         blend: 0.1, investigate: 0, chase: 0, stalkFrom: 1, scan: 1, slips: 1.3, waitForPanic: false, hide: 4, caution: 0.6, paranoia: 1.5, grab: 0.08, shear: 1.2,
+        recognize: 0.5, onLost: 'guess',
       },
       /** Va dove si è sparato, si ferma e osserva a lungo. */
       investigator: {
         boldness: 0.6, threshold: 1.1, confidence: 0.75, restless: 0.8, cooldown: 1.1, forget: 0.6,
         blend: -0.4, investigate: 0.6, chase: -0.3, stalkFrom: 0.6, scan: 3, slips: 1, waitForPanic: false, hide: 3, caution: 0.8, paranoia: 0, grab: 0.08, shear: 1.6,
+        recognize: 0.6, onLost: 'verify',
       },
       /** Fa la pecora: pochi errori, non insegue nessuno e spara solo nella confusione. */
       mimic: {
         boldness: 0.25, threshold: 1.1, confidence: 0.6, restless: 0.5, cooldown: 1.2, forget: 1,
         blend: 0.9, investigate: -0.3, chase: -0.6, stalkFrom: 3, scan: 1, slips: 0.15, waitForPanic: true, hide: 8, caution: 1.3, paranoia: 0, grab: 0, shear: 0.6,
+        recognize: 0.55, onLost: 'vanish',
       },
     } as Record<ProfileName, BotProfile>,
     /** Il paranoico cambia fissazione dopo un tempo tra questi due (s). */
@@ -515,18 +528,62 @@ export const CONFIG = {
       repeatMax: 3,
       saturate: 45,
     },
-    /** Una pecora confusa nel gregge non si riconosce più: sono tutte uguali. Vale per tutte, agenti o no. */
+    /** Seguire con gli occhi una pecora in mezzo ad altre uguali: ogni tanto se ne perde il conto. */
     tracking: {
       /** È in mezzo alle altre se ne ha almeno tante entro questa distanza (m). */
       crowd: 2,
       mingle: 3,
-      /** Persa di vista così per questo tempo, può essere dimenticata del tutto (s, probabilità). */
-      lostAfter: 2.5,
-      forgetChance: 0.4,
-      /** Mentre la guarda in mezzo alle altre può scambiarla con la vicina: probabilità al secondo se la vede malissimo. */
+      /** Probabilità al secondo di non sapere più quale sia, se la vede malissimo. */
       mixPerSecond: 0.05,
       /** Se la sta seguendo apposta sbaglia di meno. */
       watched: 0.3,
+    },
+    /** Ricordo dei sospettati persi di vista (`src/bots/sheepIdentityMemory.ts`). */
+    identity: {
+      /** Un'occhiata altrove più corta di così non fa perdere il filo (s). */
+      blink: 1,
+      /** Sotto questo sospetto non vale la pena ricordarsene, e quanti se ne ricordano al massimo. */
+      worth: 5,
+      most: 8,
+      /** La cerca un po' più avanti, nella direzione in cui andava (s di cammino). */
+      lead: 1.5,
+      /** Quanto può essersi spostata: appena persa, se l'ha coperta qualcosa, e per ogni secondo, a gregge calmo o in fuga (m², misurati in partita). */
+      spread: 0.3,
+      hidden: 1,
+      drift: 0.55,
+      driftFright: 8,
+      /** Le altre viste da poco entro questa distanza possono essere scambiate per lei (s, m). */
+      rivalMemory: 6,
+      reach: 20,
+      /** Dopo tanto il ricordo di com'era vale la metà; dopo `giveUp` non ci pensa più (s). */
+      fade: 45,
+      giveUp: 90,
+      /** Una ricomparsa troppo lontana per essere lei. */
+      fitMin: 0.02,
+      /** Dove dovrebbe essere non c'è: è più probabile che sia una di quelle già ricomparse. */
+      emptyPlace: 0.25,
+      /** Può sempre essere una che non aveva notato: la sicurezza non è mai piena. */
+      stranger: 0.08,
+      /** Un candidato che dà questo sospetto raddoppia le probabilità; di più se è lo stesso vizio di prima. */
+      evidence: 12,
+      sameHabit: 2,
+      evidenceMax: 30,
+      /** Un candidato che scappa come si deve. */
+      trust: 0.7,
+      /** Nuovi indizi per tanto sospetto tolgono il dubbio su chi sia. */
+      proof: 25,
+      /** Chi tira a indovinare lo fa dopo questo tempo, tra chi ha almeno questa parte delle probabilità della migliore (s). */
+      guessAfter: 6,
+      guessMin: 0.4,
+      /** Fino a quando va a cercare un sospettato perso: di più chi verifica (s). */
+      search: 20,
+      verify: 45,
+      /** Chi non ama muoversi ci va solo se pensa di riconoscerlo. */
+      sureEnough: 0.5,
+      /** Guardato da qualcuno per tanto, chi sa sparire si infila nel gregge per un po', non di continuo (s). */
+      stared: 1.5,
+      vanish: 5,
+      vanishEvery: 15,
     },
     /** Correggersi: chi si comporta bene in uno spavento, o visto da vicino, torna meno sospetto. */
     amends: { panic: 0.88, closeLook: 0.75 },

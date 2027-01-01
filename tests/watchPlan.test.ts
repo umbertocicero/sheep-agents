@@ -68,11 +68,12 @@ function watch(choice: WatchChoice, seed: number, start = { x: -2, z: 0 }): { aw
   for (let i = 0; i < 30 * 50; i++) {
     others.forEach((s, k) => Object.assign(s, flockAt[k]));
     Object.assign(alone, { x: 21, z: 0 });
-    const rec = bot.sus.get(alone.id);
+    const rec = bot.opinionOf(alone.id);
     if (rec) rec.value = i < 30 * 25 ? 150 : 0;
     sim.step([bot.think(sim.botView(w.id), sim.dt)]);
     end = Math.min(...flockAt.map((p) => Math.hypot(p.x - w.x, p.z - w.z)));
-    away = Math.max(away, end);
+    // Uscendo conta solo finché lo sta guardando: dopo può vagare come le altre.
+    if (choice !== 'open' || bot.shotChoice === 'stalk') away = Math.max(away, end);
     closest = Math.min(closest, Math.hypot(w.x - 21, w.z));
   }
   return { away, end, closest };
