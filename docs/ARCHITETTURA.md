@@ -206,7 +206,7 @@ Il telefono manda `ping` ogni 2 secondi e riapre il collegamento se non riceve r
 - Velocità, pause tra i colpi e distanze le decide la simulazione. `server/aim.ts` controlla da dove e verso dove parte un colpo: non da oltre un ostacolo, né alle spalle guardando avanti. Un colpo onesto resta identico.
 - I nomi vengono ripuliti, i doppioni prendono un numero («Anna 2») e a partita in corso non cambiano. I colori li assegna il server.
 - Il WebSocket si apre, e una stanza si crea, solo dalle pagine dello stesso sito.
-- `server/guard.ts` limita ogni indirizzo di rete: 30 codici sbagliati e 20 stanze create ogni 10 minuti, 60 ricerche di partite pubbliche ogni 10 minuti, 240 ingressi al minuto. I conti stanno solo in memoria: nessun IP viene conservato.
+- `server/guard.ts` limita ogni indirizzo di rete: 30 codici sbagliati e 20 stanze create ogni 10 minuti, 60 ricerche di partite pubbliche ogni 10 minuti, 240 ingressi al minuto. Si conservano solo gli istanti dei tentativi, e per poco: nessun IP.
 
 ## Server e pubblicazione
 

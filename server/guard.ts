@@ -11,16 +11,32 @@ export const LIMITS = {
   find: { max: 60, every: 600_000 },
 } as const;
 type Kind = keyof typeof LIMITS;
+/** Gli istanti (ms) di ciò che conta ancora. */
+export type GuardLog = Record<Kind, number[]>;
 
 /** I conti di un solo indirizzo. */
 export class Guard {
-  private readonly log: Record<Kind, number[]> = { miss: [], join: [], create: [], find: [] };
+  private readonly log: GuardLog;
+
+  constructor(saved?: GuardLog) {
+    this.log = { miss: [], join: [], create: [], find: [], ...saved };
+  }
+
+  save(): GuardLog {
+    return this.log;
+  }
+
+  /** Non c'è più niente da ricordare. */
+  empty(now: number): boolean {
+    return (Object.keys(LIMITS) as Kind[]).every((k) => this.recent(k, now).length === 0);
+  }
+
+  private recent(kind: Kind, now: number): number[] {
+    return (this.log[kind] = this.log[kind].filter((t) => now - t < LIMITS[kind].every));
+  }
 
   private room(kind: Kind, now: number): boolean {
-    const { max, every } = LIMITS[kind];
-    const list = this.log[kind].filter((t) => now - t < every);
-    this.log[kind] = list;
-    return list.length < max;
+    return this.recent(kind, now).length < LIMITS[kind].max;
   }
 
   create(now: number): boolean {
