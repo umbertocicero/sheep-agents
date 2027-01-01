@@ -104,20 +104,20 @@ Si entra con un QR, un link o un codice di 5 caratteri. All'inizio gli agenti so
 
 | Azione | Touch (iPhone) | Tastiera e mouse |
 |---|---|---|
-| Muoversi | joystick a sinistra, appare dove appoggi il pollice | WASD / frecce |
-| Guardare e puntare | trascina a destra | mouse |
+| Muoversi | joystick a sinistra, si sposta dove appoggi il pollice | WASD / frecce |
+| Guardare e puntare | trascina a destra, anche tenendo premuto un pulsante | mouse |
 | Zoom | pizzica | rotella |
-| Correre | **CORRI** | Shift |
-| Saltare | **SALTA** | Spazio |
-| Brucare | **BRUCA** | Q |
-| Belare | **BELA** | E |
-| Ballare | **BALLA** | B |
+| Correre | spingi il joystick oltre il suo cerchio, oppure **CORRI** | Shift |
+| Saltare | **SALTA**, compare mentre corri; da fermo è in **•••** | Spazio |
+| Brucare | **BRUCA**: se stai camminando ti ferma | Q |
+| Belare | **•••**, poi **BELA** | E |
+| Ballare | **•••**, poi **BALLA** | B |
 | Prendere una pecora vicina | **PRENDI**, compare quando ne hai una a un passo | V |
-| Liberarsi quando si è in braccio | tocca lo schermo tante volte | clic o tasti, tante volte |
-| Lanciarla | **LANCIA**: gira la visuale per scegliere dove, il cerchio giallo mostra il punto. Se è rosso cade oltre il recinto, dai lupi | V o clic |
+| Liberarsi quando si è in braccio | **LIBERATI**: tocca tante volte, lì o dove vuoi | clic o tasti, tante volte |
+| Lanciarla | **LANCIA**: tienilo premuto, trascina per scegliere dove e lascia; il cerchio giallo mostra il punto. Se è rosso cade oltre il recinto, dai lupi | V o clic |
 | Tosare una pecora vicina, per vedere se sotto ha gli occhiali | **TOSA**, compare insieme a PRENDI; poi stai fermo 3 secondi | T |
-| Mirare | **MIRA** | tieni premuto il tasto destro, oppure R |
-| Sparare | **SPARA** | click sinistro o F: estrae la pistola, spara e la rimette via |
+| Mirare | **MIRA**, il pulsante grande; **RIPONI** mette via la pistola | tieni premuto il tasto destro, oppure R |
+| Sparare | **SPARA**, al posto di MIRA con la pistola in pugno: trascina per correggere, parte quando lasci | click sinistro o F: estrae la pistola, spara e la rimette via |
 | Pausa | ❚❚ | Esc / P |
 
 Pannello debug, solo da soli: **tocca 3 volte il timer**, premi `` ` `` o F2, oppure aggiungi `?debug` all'indirizzo. Permette di forzare gli eventi, mostrare gli agenti e gli fps.
