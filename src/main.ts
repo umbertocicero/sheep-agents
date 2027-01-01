@@ -7,12 +7,13 @@ import { Tutorial } from './game/tutorial';
 import { Match, type MatchSummary } from './game/match';
 import { MenuScene } from './game/menuScene';
 import { paintStandings } from './net/standings';
-import { CUE_LABEL } from './game/coach';
+import { paintReview, revealOnOpen } from './game/reviewView';
 import { tr } from './i18n';
 import { UPRIGHT, watchDevice } from './input/device';
 import { Input, type ButtonAction } from './input/input';
 import { forgiveTaps } from './input/tap';
 import { OnlineUi } from './net/onlineUi';
+import { RankScreen } from './net/rankings';
 import { Telemetry, randomId } from './net/telemetry';
 import { GameRenderer } from './render/renderer';
 import { randomSeed } from './sim/rng';
@@ -123,7 +124,7 @@ function goMenu(): void {
   input.reset();
   input.releasePointerLock();
   sfx.stopAmbient();
-  for (const id of ['hud', 'tutorial', 'pausemenu', 'end', 'settings', 'credits', 'multi', 'lobby', 'results', 'online-menu', 'link-lost']) show(id, false);
+  for (const id of ['hud', 'tutorial', 'pausemenu', 'end', 'settings', 'credits', 'multi', 'lobby', 'results', 'ranks', 'online-menu', 'link-lost']) show(id, false);
   show('menu', true);
   openDebug(false);
   scene.reset();
@@ -132,11 +133,14 @@ function goMenu(): void {
 
 /** Solo il menu, senza finestre aperte: si può ricaricare senza interrompere nessuno. */
 const freshness = new Freshness(() => state === 'menu' && !$('menu').classList.contains('hidden')
-  && ['multi', 'settings', 'credits', 'fs-help'].every((id) => $(id).classList.contains('hidden')));
+  && ['multi', 'ranks', 'settings', 'credits', 'fs-help'].every((id) => $(id).classList.contains('hidden')));
 if (freshness.version) $('version').textContent = `${tr('version', 'versione')} ${freshness.version.slice(0, 5)}`;
 
+const ranks = new RankScreen(show, () => sfx.ui());
+$('open-ranks').addEventListener('click', () => void ranks.open());
+
 const online = new OnlineUi({
-  renderer, input, sfx, hud, show,
+  renderer, input, sfx, hud, show, ranks,
   joined: () => telemetry.moved(null),
   enter: () => {
     state = 'online';
@@ -319,34 +323,11 @@ function showEnd(s: MatchSummary): void {
   title.textContent = s.playerWon ? tr('You won!', 'Hai vinto!') : s.draw ? tr('Draw', 'Pareggio') : tr('Defeat', 'Sconfitta');
   tape = s.tape;
   paintStandings($('end-agents'), s.standings);
-  const items: string[] = [];
-  if (s.died && s.opinion.topCue) {
-    items.push(`<li><b>${tr('Main clue for the bots:', 'Indizio principale per i bot:')} ${CUE_LABEL[s.opinion.topCue]}</b></li>`);
-  } else if (s.opinion.topCue && s.opinion.max > 20) {
-    items.push(`<li><b>${tr('The bots kept an eye on you mostly because', "I bot ti tenevano d'occhio soprattutto perché")} ${CUE_LABEL[s.opinion.topCue]}</b></li>`);
-  }
-  if (s.opinion.watchers > 0) {
-    const n = s.opinion.watchers;
-    items.push(`<li>${tr(
-      `${n} ${n === 1 ? 'bot' : 'bots'} suspected you ${s.died ? 'when you fell' : 'at the end'}`,
-      `${n} bot ${n === 1 ? 'sospettava' : 'sospettavano'} di te ${s.died ? 'quando sei caduto' : 'a fine partita'}`,
-    )}</li>`);
-  }
-  for (const m of s.mistakes.slice(0, 12)) items.push(`<li>${m}</li>`);
-  if (s.mistakes.length > 12) items.push(`<li>${tr(`…and ${s.mistakes.length - 12} more`, `…e altri ${s.mistakes.length - 12}`)}</li>`);
-  if (items.length === 0) items.push('<li class="good">' + tr('Perfect disguise: no obvious mistakes!', 'Mimetizzazione perfetta: nessun errore evidente!') + '</li>');
-  $('end-mistakes').innerHTML = items.join('');
-  $<HTMLDetailsElement>('end-why').open = false;
+  paintReview($<HTMLDetailsElement>('end-review'), s.review);
   show('end', true);
   $('end').querySelector('.scroll')!.scrollTop = 0;
 }
-// Aperto, il dettaglio va portato in vista: su un telefono sta sotto il bordo. Si sposta solo l'elenco: `scrollIntoView` muoverebbe anche la pagina.
-$('end-why').addEventListener('toggle', (e) => {
-  const box = e.currentTarget as HTMLDetailsElement;
-  if (!box.open) return;
-  const list = box.closest('.scroll')!;
-  list.scrollTo({ top: list.scrollTop + box.getBoundingClientRect().top - list.getBoundingClientRect().top, behavior: 'smooth' });
-});
+revealOnOpen($<HTMLDetailsElement>('end-review'));
 $('again').addEventListener('click', () => {
   sfx.ui();
   startMatch();

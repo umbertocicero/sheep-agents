@@ -1,6 +1,7 @@
 import type { Sfx } from '../audio/sfx';
 import type { Hud } from '../game/hud';
 import { BOT_NAMES } from '../game/botNames';
+import { paintReview, revealOnOpen } from '../game/reviewView';
 import { tr } from '../i18n';
 import type { Input } from '../input/input';
 import type { GameRenderer } from '../render/renderer';
@@ -10,6 +11,7 @@ import { OnlineMatch } from './onlineMatch';
 import { PLAYER_COLORS, PlayerStrip, sheepHead } from './playerHeads';
 import { CODE_RE, NET, botSeats, canStart, cleanName, type EndAgent, type ErrorCode, type RoomInfo, type ServerMessage } from './protocol';
 import { drawQr } from './qr';
+import { joinRanks, rankKey, type RankScreen } from './rankings';
 import { paintStandings } from './standings';
 
 export interface OnlineDeps {
@@ -17,6 +19,7 @@ export interface OnlineDeps {
   input: Input;
   sfx: Sfx;
   hud: Hud;
+  ranks: RankScreen;
   show(id: string, on: boolean): void;
   /** È entrato in una stanza. */
   joined(): void;
@@ -35,6 +38,7 @@ const ERRORS: Record<ErrorCode, string> = {
   missing: tr('This room no longer exists. Ask for a new link or create one.', 'Questa stanza non esiste più. Chiedi un nuovo link o creane una.'),
   replaced: tr('You opened the room in another tab.', 'Hai aperto la stanza in un’altra scheda.'),
   name: tr('Enter your name to join.', 'Scrivi il tuo nome per entrare.'),
+  slow: tr('Too many attempts. Wait a few minutes and try again.', 'Troppi tentativi. Aspetta qualche minuto e riprova.'),
   bad: tr('Connection refused.', 'Collegamento rifiutato.'),
 };
 
@@ -91,6 +95,9 @@ export class OnlineUi {
       this.client?.send({ t: 'fill', on: (e.target as HTMLInputElement).checked });
     });
     this.click('results-again', () => this.client?.send({ t: 'start' }));
+    d.ranks.onChange = (rank) => this.client?.send({ t: 'rank', rank });
+    this.click('results-ranks', () => void d.ranks.open());
+    revealOnOpen($<HTMLDetailsElement>('results-review'));
     this.click('results-room', () => {
       d.show('results', false);
       this.paintRoom();
@@ -122,6 +129,9 @@ export class OnlineUi {
     $('multi-title').textContent = code ? `${tr('Room', 'Stanza')} ${code}` : tr('Multiplayer', 'Multigiocatore');
     this.d.show('mp-choose', !code);
     this.d.show('mp-enter', !!code);
+    // Chi c'è già ne esce dalla schermata delle classifiche, dove si vede che cosa perde.
+    $<HTMLInputElement>('mp-rank').checked = false;
+    this.d.show('mp-rank-row', !rankKey());
     this.error('');
     this.d.show('multi', true);
     const ok = await roomsAvailable();
@@ -163,8 +173,8 @@ export class OnlineUi {
     this.error('');
     try {
       this.connect(await createRoom());
-    } catch {
-      this.error(tr("Can't create the room. Try again shortly.", 'Non riesco a creare la stanza. Riprova tra poco.'));
+    } catch (e) {
+      this.error((e as Error).message === 'slow' ? ERRORS.slow : tr("Can't create the room. Try again shortly.", 'Non riesco a creare la stanza. Riprova tra poco.'));
     } finally {
       this.busy = false;
     }
@@ -179,6 +189,7 @@ export class OnlineUi {
   private connect(code: string): void {
     const name = this.name();
     if (!name) return;
+    if ($<HTMLInputElement>('mp-rank').checked) joinRanks();
     (document.activeElement as HTMLElement | null)?.blur();
     this.client?.leave();
     this.client = new RoomClient(code, name, {
@@ -253,6 +264,7 @@ export class OnlineUi {
     if (r.phase === 'countdown') {
       this.stopMatch();
       this.d.show('results', false);
+      this.d.ranks.close();
       this.countdown.show(r.countdown, this.isHost);
     } else if (r.phase === 'lobby') this.countdown.hide();
     // Con «playing» resta visibile fino al messaggio «match»: niente lampo della stanza.
@@ -413,7 +425,7 @@ export class OnlineUi {
     this.strip.clear();
     if (this.room) this.syncStrip(this.room);
     this.match.showFps = this.d.showFps();
-    for (const id of ['menu', 'multi', 'lobby', 'results', 'online-menu']) show(id, false);
+    for (const id of ['menu', 'multi', 'lobby', 'results', 'ranks', 'online-menu']) show(id, false);
     show('hud', true);
     show('buttons', sheep !== null);
     show('spectator', sheep === null);
@@ -476,8 +488,11 @@ export class OnlineUi {
     const results = (): void => {
       // Nel frattempo può essere cominciata un'altra partita, o si è usciti.
       if (this.match !== match || !this.ending) return;
+      const names = new Map(agents.map((a) => [a.sheep, a.name]));
+      paintReview($<HTMLDetailsElement>('results-review'), match?.review?.finish({ won: !!me?.winner, names }) ?? null);
       this.stopMatch();
       this.d.show('results', true);
+      $('results').querySelector('.scroll')!.scrollTop = 0;
       this.paintRoom();
     };
     if (match && !rushed) match.end(winner ? { id: winner.sheep, name: winner.name, you: winner.you } : null, results);

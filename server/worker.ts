@@ -1,6 +1,8 @@
-import { CODE_ALPHABET, CODE_LENGTH, CODE_RE, NET } from '../src/net/protocol';
+import { CODE_ALPHABET, CODE_LENGTH, CODE_RE, NET, RANK_KEY_RE, type ErrorCode } from '../src/net/protocol';
 import type { MatchStats } from '../src/sim/matchStats';
 import { versionIn } from '../src/game/version';
+import { Guard, LIMITS, guardKey, sameSite, type GuardLog } from './guard';
+import { RankStore, type RankResult } from './ranks';
 import { Room, type Conn, type SavedRoom } from './room';
 import { LIVE, StatsStore, allowed, type LivePlace, type Sql } from './stats';
 
@@ -15,6 +17,7 @@ interface Objects {
 interface Env {
   ROOMS: Objects;
   STATS: Objects;
+  GUARDS: Objects;
   /** Chiave del pannello di controllo: un segreto di Cloudflare. Senza, il pannello resta chiuso. */
   PANEL_KEY?: string;
   ASSETS: { fetch(req: Request): Promise<Response> };
@@ -51,6 +54,11 @@ async function statsApi(req: Request, url: URL, env: Env, what: string | undefin
     const days = Math.min(365, Math.max(1, Number(url.searchParams.get('days')) || 7));
     return stats(env).fetch(`https://stats/panel?since=${Date.now() - days * DAY}`);
   }
+  if (what === 'hide') {
+    if (req.method !== 'POST') return json({ error: 'method' }, 405);
+    if (!(await allowed(req.headers.get('authorization'), env.PANEL_KEY))) return json({ error: 'key' }, 401);
+    return stats(env).fetch('https://stats/hide', { method: 'POST', body: (await req.text()).slice(0, 200) });
+  }
   if ((what !== 'live' && what !== 'match') || req.method !== 'POST') return json({ error: 'not-found' }, 404);
   const origin = req.headers.get('origin');
   const host = origin && URL.canParse(origin) ? new URL(origin).host : '';
@@ -61,6 +69,15 @@ async function statsApi(req: Request, url: URL, env: Env, what: string | undefin
   return stats(env).fetch(`https://stats/${what}`, { method: 'POST', body });
 }
 
+/** Classifiche: si leggono, o se ne esce. I risultati li mandano solo le stanze. */
+async function ranksApi(req: Request, env: Env, what: string | undefined): Promise<Response> {
+  if (req.method !== 'POST' || (what !== undefined && what !== 'leave')) return json({ error: 'not-found' }, 404);
+  const body = await req.text();
+  const key = RANK_KEY_RE.test(body) ? body : null;
+  if (what === 'leave' && !key) return json({ error: 'bad' }, 400);
+  return stats(env).fetch(`https://stats/${what ? 'rank-leave' : 'ranks'}`, { method: 'POST', body: JSON.stringify({ key }) });
+}
+
 const random32 = (): number => crypto.getRandomValues(new Uint32Array(1))[0];
 
 function newCode(): string {
@@ -69,8 +86,28 @@ function newCode(): string {
   return s;
 }
 
+/** Chiede ai conti di chi si collega se può. Se non rispondono si gioca lo stesso. */
+async function ask(req: Request, env: Env, what: 'create' | 'join' | 'found'): Promise<boolean> {
+  try {
+    const id = env.GUARDS.idFromName(guardKey(req.headers.get('cf-connecting-ip')));
+    return (await env.GUARDS.get(id).fetch(`https://guard/${what}`)).ok;
+  } catch (e) {
+    console.error('limiti', e);
+    return true;
+  }
+}
+
+/** Il browser non dice al gioco perché un collegamento non si apre: lo si apre e si spiega lì. */
+function refuseSocket(code: ErrorCode): Response {
+  const pair = new WebSocketPair();
+  pair[1].accept();
+  pair[1].send(JSON.stringify({ t: 'error', code }));
+  pair[1].close(4004, code);
+  return new Response(null, { status: 101, webSocket: pair[0] } as ResponseInit);
+}
+
 export default {
-  async fetch(req: Request, env: Env): Promise<Response> {
+  async fetch(req: Request, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }): Promise<Response> {
     const url = new URL(req.url);
     const parts = url.pathname.split('/').filter(Boolean);
     if (parts[0] === 'r') {
@@ -80,10 +117,13 @@ export default {
     if (parts[0] !== 'api') return env.ASSETS.fetch(req);
     if (parts[1] === 'health') return json({ ok: true, rooms: true });
     if (parts[1] === 'stats') return statsApi(req, url, env, parts[2]);
+    if (parts[1] === 'ranks') return ranksApi(req, env, parts[2]);
     if (parts[1] !== 'rooms') return json({ error: 'not-found' }, 404);
 
     if (parts.length === 2) {
       if (req.method !== 'POST') return json({ error: 'method' }, 405);
+      if (!sameSite(req.headers.get('origin'), url.host)) return json({ error: 'origin' }, 403);
+      if (!(await ask(req, env, 'create'))) return json({ error: 'slow' }, 429);
       for (let i = 0; i < 5; i++) {
         const code = newCode();
         const r = await env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(`https://room/create/${code}`);
@@ -95,9 +135,12 @@ export default {
     if (!CODE_RE.test(code)) return json({ error: 'missing' }, 404);
     if (parts[3] !== 'ws' || req.headers.get('upgrade')?.toLowerCase() !== 'websocket') return json({ error: 'not-found' }, 404);
     // Solo dal proprio sito.
-    const origin = req.headers.get('origin');
-    if (origin && new URL(origin).host !== url.host) return json({ error: 'origin' }, 403);
-    return env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(req);
+    if (!sameSite(req.headers.get('origin'), url.host)) return json({ error: 'origin' }, 403);
+    if (!(await ask(req, env, 'join'))) return refuseSocket('slow');
+    const r = await env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(req);
+    if (r.status === 404) return refuseSocket('missing');
+    ctx.waitUntil(ask(req, env, 'found'));
+    return r;
   },
 };
 
@@ -123,7 +166,10 @@ export class RoomObject {
       random32,
       token: () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join(''),
       changed: () => this.persist(),
-      ended: (s) => void this.tellMatch(s),
+      ended: (s, ranks) => {
+        if (ranks.length) this.tell('ranked', JSON.stringify(ranks));
+        void this.tellMatch(s);
+      },
     }, Date.now(), saved);
   }
 
@@ -168,15 +214,11 @@ export class RoomObject {
       return json({ ok: true });
     }
 
+    if (!this.room) return json({ error: 'missing' }, 404);
     const pair = new WebSocketPair();
     const ws = pair[1];
     ws.accept();
     const reply = new Response(null, { status: 101, webSocket: pair[0] } as ResponseInit);
-    if (!this.room) {
-      ws.send(JSON.stringify({ t: 'error', code: 'missing' }));
-      ws.close(4004, 'missing');
-      return reply;
-    }
     const conn: Conn = {
       send: (d) => ws.send(d),
       close: (c, r) => {
@@ -185,6 +227,8 @@ export class RoomObject {
         } catch {
           /* già chiuso */
         }
+        // Un telefono sparito può non confermare mai la chiusura, e la stanza resterebbe aperta per sempre.
+        gone();
       },
     };
     this.sockets.add(conn);
@@ -193,6 +237,7 @@ export class RoomObject {
       this.room?.detach(conn, Date.now());
       this.schedule();
     };
+    this.room.attach(conn, Date.now());
     ws.addEventListener('message', (e) => {
       this.room?.receive(conn, e.data, Date.now());
       this.schedule();
@@ -232,18 +277,62 @@ export class RoomObject {
   }
 }
 
+/**
+ * I tentativi di un indirizzo di rete. Si conservano, perché dopo 10 secondi senza richieste Cloudflare svuota la memoria
+ * e basterebbe una pausa per ricominciare. Solo gli istanti, mai l'indirizzo, e si cancellano quando non contano più.
+ */
+export class GuardObject {
+  private guard = new Guard();
+  /** C'è già un controllo in programma per cancellare tutto. */
+  private waking = false;
+
+  constructor(private readonly state: State) {
+    void state.blockConcurrencyWhile(async () => {
+      const saved = await state.storage.get<GuardLog>('log');
+      this.guard = new Guard(saved);
+      this.waking = !!saved;
+    });
+  }
+
+  async fetch(req: Request): Promise<Response> {
+    const res = this.answer(new URL(req.url).pathname);
+    if (!res.ok) return res;
+    await this.state.storage.put('log', this.guard.save());
+    if (!this.waking) {
+      this.waking = true;
+      await this.state.storage.setAlarm(Date.now() + LIMITS.miss.every);
+    }
+    return res;
+  }
+
+  async alarm(): Promise<void> {
+    if (this.guard.empty(Date.now())) {
+      this.waking = false;
+      await this.state.storage.deleteAll();
+    } else await this.state.storage.setAlarm(Date.now() + LIMITS.miss.every);
+  }
+
+  private answer(what: string): Response {
+    if (what === '/found') this.guard.found();
+    else if (!(what === '/create' ? this.guard.create(Date.now()) : this.guard.join(Date.now()))) return json({ error: 'slow' }, 429);
+    return json({ ok: true });
+  }
+}
+
 /** Statistiche di tutto il gioco: un solo oggetto, raggiungibile solo da questo server. */
 export class StatsObject {
   private readonly store: StatsStore;
+  private readonly ranks: RankStore;
 
   constructor(state: State) {
     this.store = new StatsStore(state.storage.sql);
+    this.ranks = new RankStore(state.storage.sql, Date.now());
   }
 
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
     const now = Date.now();
-    if (url.pathname === '/panel') return json(this.store.panel(Number(url.searchParams.get('since')), now));
+    if (url.pathname === '/panel') return json({ ...this.store.panel(Number(url.searchParams.get('since')), now), ranked: this.ranks.players() });
     if (url.pathname === '/now') return json(this.store.live(now));
     let m: unknown;
     try {
@@ -256,6 +345,20 @@ export class StatsObject {
         return this.store.ping(m, now) ? json({ ok: true }) : json({ error: 'bad' }, 400);
       case '/match':
         return this.store.solo(m, now) ? json({ ok: true }) : json({ error: 'bad' }, 400);
+      case '/ranks':
+        return json(await this.ranks.read((m as { key: string | null }).key, now));
+      case '/rank-leave':
+        await this.ranks.leave((m as { key: string }).key, now);
+        return json({ ok: true });
+      case '/ranked':
+        await this.ranks.add(m as RankResult[], now);
+        return json({ ok: true });
+      case '/hide': {
+        const h = m as { n?: unknown; hidden?: unknown } | null;
+        if (!Number.isSafeInteger(h?.n) || typeof h?.hidden !== 'boolean') return json({ error: 'bad' }, 400);
+        this.ranks.hide(h.n as number, h.hidden);
+        return json({ ok: true });
+      }
       case '/room': {
         const r = m as { id: string; place: LivePlace; people: number };
         this.store.seen(`r-${r.id}`, r.place, r.people, now);

@@ -40,7 +40,8 @@ for (const [height, sb] of [[280, 21], [390, 21]]) {
       document.getElementById(`${id}-title`).textContent = 'Sconfitta';
       const row = '<li><span class="who"><span class="name">Agente di prova</span></span></li>';
       document.getElementById(`${id}-agents`).innerHTML = row.repeat(8);
-      document.getElementById('end-mistakes').innerHTML = '<li>3:35 — Hai reagito tardi allo sparo (4.8 s)</li>'.repeat(13);
+      const lines = '<h3>Titolo</h3><ul>' + '<li><i>3:35</i><div><em>Subito prima di essere eliminato</em><b>Hai corso a gregge calmo (5 s)</b><span>Corri solo quando corre il gregge.</span></div></li>'.repeat(3) + '</ul>';
+      document.querySelector(`#${id}-review .review`).innerHTML = `<section class="best">${lines}</section><section class="bad">${lines}</section>`;
     }, id);
     await page.waitForTimeout(600);
     const list = page.locator(`#${id} .scroll`);
@@ -54,14 +55,15 @@ for (const [height, sb] of [[280, 21], [390, 21]]) {
     });
     check(await buttons(), `${size}: pulsanti interi all'apertura`);
     await page.screenshot({ path: `prova/scorrimento-${id}-${height}.png` });
-    if (id === 'results') continue;
 
-    await page.locator('#end-why summary').evaluate((e) => e.click());
+    await page.locator(`#${id}-review summary`).evaluate((e) => e.click());
     await page.waitForTimeout(1200);
-    const gap = await page.evaluate(() => document.querySelector('#end-why').getBoundingClientRect().top - document.querySelector('#end .scroll').getBoundingClientRect().top);
-    check(Math.abs(gap) < 3, `${size}: «Cosa ti ha tradito» si apre in cima all'elenco`);
+    const gap = await page.evaluate((id) => document.querySelector(`#${id}-review`).getBoundingClientRect().top - document.querySelector(`#${id} .scroll`).getBoundingClientRect().top, id);
+    // Se è più corto dell'elenco sta tutto in vista, in fondo.
+    const { top, end } = await at();
+    check(Math.abs(gap) < 3 || (gap > 0 && end - top < 2), `${size}: «Azioni migliori ed errori» si apre tutto in vista`);
     check(await buttons(), `${size}: pulsanti interi con il dettaglio aperto`);
-    await page.screenshot({ path: `prova/scorrimento-aperto-${height}.png` });
+    await page.screenshot({ path: `prova/scorrimento-aperto-${id}-${height}.png` });
 
     const box = await list.boundingBox();
     const [x, low, high] = [box.x + box.width / 2, box.y + box.height - 12, box.y + 12];

@@ -96,6 +96,7 @@ try {
   const bruno = await phone('Bruno', `${base}/r/${code}`);
   await wait(bruno, 'mp-enter');
   await bruno.page.fill('#mp-name', '<b>Bruno</b>');
+  await bruno.page.click('#mp-rank');
   await bruno.page.click('#mp-enter');
   await lobbyHas(anna, '<b>Bruno</b>');
   check(!(await visible(bruno, 'lobby-start')), 'chi non è host non vede Start');
@@ -173,10 +174,19 @@ try {
   await wait(anna, 'menu');
   await wait(bruno, 'results');
   check((await text(bruno, 'results-title')) === 'Hai vinto!', 'chi resta da solo vince');
+  check(await visible(bruno, 'results-review'), 'chi ha giocato trova azioni migliori ed errori');
+  await bruno.page.click('#results-review summary');
+  await bruno.page.screenshot({ path: `${out}/4-riepilogo.png` });
   await wait(carla, 'results');
+  check(!(await visible(carla, 'results-review')), 'chi ha solo guardato no');
   await carla.page.screenshot({ path: `${out}/4-risultati.png` });
   check((await carla.page.locator('#results-agents li').count()) === 2, 'risultati con le sole 2 persone, niente bot');
   check((await text(carla, 'results-agents')).includes('left'), 'chi ha abbandonato risulta uscito');
+  await bruno.page.click('#results-ranks');
+  await bruno.page.locator('#ranks-list li.me').waitFor();
+  check((await bruno.page.locator('#ranks-list li.me').innerText()).includes('<b>Bruno</b> (tu)'), 'chi ha scelto di esserci si trova in classifica');
+  await bruno.page.screenshot({ path: `${out}/4b-classifiche.png` });
+  await bruno.page.click('#ranks-close');
   await bruno.page.click('#results-room');
   await wait(bruno, 'lobby');
   await bruno.page.click('#lobby-leave');

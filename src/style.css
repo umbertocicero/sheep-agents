@@ -2078,7 +2078,7 @@ input[type='range']::-moz-range-thumb {
   color: var(--red);
 }
 
-#end-why summary {
+.review-box summary {
   display: inline-flex;
   align-items: center;
   gap: 9px;
@@ -2089,11 +2089,11 @@ input[type='range']::-moz-range-thumb {
   list-style: none;
 }
 
-#end-why summary::-webkit-details-marker {
+.review-box summary::-webkit-details-marker {
   display: none;
 }
 
-#end-why summary::after {
+.review-box summary::after {
   content: '';
   width: 7px;
   height: 7px;
@@ -2103,26 +2103,86 @@ input[type='range']::-moz-range-thumb {
   transform: rotate(45deg);
 }
 
-#end-why[open] summary::after {
+.review-box[open] summary::after {
   margin-top: 4px;
   transform: rotate(225deg);
 }
 
-#end-why[open] summary {
+.review-box[open] summary {
   margin-bottom: 8px;
 }
 
-#end-mistakes {
+/* Azioni a sinistra ed errori a destra: su un telefono in orizzontale si leggono insieme. */
+.review {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 20px;
   text-align: left;
-  margin: 0;
-  padding-left: 18px;
-  line-height: 1.35;
-  font-weight: 600;
 }
 
-#end-mistakes li.good {
-  list-style: '✓ ';
+.review h3 {
+  margin: 0 0 6px;
+  font: 400 18px / 1.1 var(--display);
+}
+
+.review .best h3 {
   color: var(--green);
+}
+
+.review .bad h3 {
+  color: var(--red);
+}
+
+.review ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 9px;
+}
+
+.review li {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
+  gap: 8px;
+  line-height: 1.25;
+  font-size: 14px;
+}
+
+.review i {
+  font-style: normal;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.65;
+}
+
+.review em,
+.review b,
+.review span {
+  display: block;
+}
+
+.review em {
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--red);
+}
+
+.review span {
+  margin-top: 2px;
+  font-weight: 500;
+}
+
+.review .none {
+  margin: 0;
+  font-size: 14px;
+}
+
+@media (max-width: 560px) {
+  .review {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* ---------------- debug */
@@ -2615,7 +2675,7 @@ input[type='range']::-moz-range-thumb {
     padding: 2px 16px 10px;
   }
 
-  #end-why summary {
+  .review-box summary {
     min-height: 26px;
   }
 
@@ -2668,4 +2728,157 @@ input[type='range']::-moz-range-thumb {
   .settings-card input[type='range'] {
     margin: -6px 0;
   }
+}
+
+/* ---------------- classifiche dei giocatori online */
+body:has(#ranks:not(.hidden)) #results {
+  visibility: hidden;
+}
+
+.title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.title-row button {
+  flex: none;
+}
+
+#mp-rank-row small {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  opacity: 0.75;
+}
+
+#ranks .card {
+  max-width: 720px;
+}
+
+/* Titolo e scelte su una riga: con le barre di Safari lo spazio serve all'elenco. */
+.ranks-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 14px 20px 8px;
+}
+
+#ranks .seg {
+  background: var(--paper);
+}
+
+#ranks .seg button {
+  min-height: 36px;
+  padding: 0 11px;
+  background: none;
+  border-radius: 999px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+#ranks .seg button.sel {
+  background: var(--ink);
+  color: #fff;
+}
+
+#ranks .scroll {
+  flex: 1 1 auto;
+  gap: 8px;
+  padding: 4px 20px 10px;
+}
+
+#ranks .actions {
+  padding: 6px 20px 14px;
+}
+
+#ranks-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#ranks-list li {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 76px 52px 62px 46px;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 2px 14px 2px 6px;
+  border-radius: 999px;
+  background: var(--paper);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+#ranks-list li.first {
+  background: var(--tag);
+}
+
+#ranks-list li.me {
+  position: sticky;
+  top: 0;
+  bottom: 6px;
+  z-index: 1;
+  background: var(--ink);
+  color: #fff;
+}
+
+#ranks-list .place {
+  font: 400 19px / 1 var(--display);
+  text-align: center;
+}
+
+#ranks-list .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 800;
+}
+
+#ranks-list .played {
+  font-size: 13px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+#ranks-list span:has(> svg) {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+#ranks-list .rate {
+  text-align: right;
+}
+
+#ranks-list .on {
+  font-size: 18px;
+  font-weight: 800;
+}
+
+#ranks-list .cup {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+/* Sulla riga scura il contorno della coppa sparirebbe. */
+#ranks-list .me .cup g {
+  stroke: var(--wool);
+}
+
+#ranks-list .shades-won {
+  height: 15px;
+}
+
+#ranks-note {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
 }

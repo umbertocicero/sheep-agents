@@ -1,3 +1,4 @@
+import { rankKey } from './rankings';
 import { NET, decodeSnapshot, type ClientMessage, type ServerMessage, type Snapshot } from './protocol';
 
 export interface RoomHandlers {
@@ -43,6 +44,7 @@ export async function roomsAvailable(): Promise<boolean> {
 
 export async function createRoom(): Promise<string> {
   const r = await fetch('/api/rooms', { method: 'POST' });
+  if (r.status === 429) throw new Error('slow');
   if (!r.ok) throw new Error('Il server non ha creato la stanza');
   return ((await r.json()) as { code: string }).code;
 }
@@ -68,7 +70,7 @@ export class RoomClient {
     this.ws = ws;
     this.expect(ws, OPEN_WAIT);
     ws.onopen = () => {
-      ws.send(JSON.stringify({ t: 'hello', name: this.name, token: readToken(this.code) } satisfies ClientMessage));
+      ws.send(JSON.stringify({ t: 'hello', name: this.name, token: readToken(this.code), rank: rankKey() ?? undefined } satisfies ClientMessage));
     };
     ws.onmessage = (e: MessageEvent<string | ArrayBuffer>) => {
       if (this.ws !== ws) return;
