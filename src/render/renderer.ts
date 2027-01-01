@@ -25,6 +25,7 @@ import { SkyFlash } from './skyFlash';
 import { SUN, SunShadows } from './sunShadow';
 import { detail } from './surface';
 import { weatherAt } from './weather';
+import { wolfGeometry } from './wolfGeometry';
 import { Wolves } from './wolves';
 import { MOUTH, Volcano } from './volcano';
 import { footing } from './footing';
@@ -117,6 +118,10 @@ export class GameRenderer {
     const env = buildEnvironment(world, meadow);
     await breathe();
     const sheep = new SheepRenderer(sheepCount);
+    await breathe();
+    wolfGeometry();
+    await breathe();
+    wolfGeometry(true);
     await breathe();
     return new GameRenderer(canvas, world, cfg, sheepCount, { env, sheep });
   }
@@ -434,7 +439,7 @@ export class GameRenderer {
     this.shadows.light(low);
     detail.uDetail.value = low ? 0 : 1;
     this.haze();
-    this.sheep.light = low;
+    this.sheep.light = this.wolves.light = low;
     this.resize();
   }
 
@@ -457,7 +462,7 @@ export class GameRenderer {
     // A fuoco c'è la propria pecora; mirando, ciò che sta sotto il mirino.
     this.cinema.aim(aiming && this.aimed > 0 ? this.aimed : this.distanceTo(p.x, p.z), dt);
     this.aiming = aiming;
-    this.draw(sim, dt, wallTime, p.x, p.z);
+    this.draw(sim, dt, wallTime, p.x, p.z, still);
   }
 
   /** Ridisegna `sim` lasciando la telecamera dov'è. */
@@ -480,13 +485,13 @@ export class GameRenderer {
     this.rig.update(at.x, at.z, false, colliders, dt, at.distance);
     this.cinema.aim(this.distanceTo(at.x, at.z), dt, cut);
     this.aiming = false;
-    this.draw(sim, dt, wallTime, at.x, at.z);
+    this.draw(sim, dt, wallTime, at.x, at.z, still);
   }
 
-  private draw(sim: SimView, dt: number, wallTime: number, x: number, z: number): void {
+  private draw(sim: SimView, dt: number, wallTime: number, x: number, z: number, still = false): void {
     this.watched.x = x;
     this.watched.z = z;
-    this.wolves.update(sim, dt, (id) => this.sheep.position(id));
+    this.wolves.update(sim, dt, (id) => this.sheep.position(id), this.camera, still);
     const mood = this.updateWeather(sim.time, dt);
     this.env.update(wallTime, this.camera.position, x, z, this.sheep.sips);
     this.env.breakables.update(dt);
