@@ -107,6 +107,9 @@ export interface SavedRoom {
   players: { id: number; token: string; name: string; color?: number }[];
   /** I posti liberi vanno ai bot. Manca nelle stanze salvate prima che esistesse. */
   fill?: boolean;
+  /** Stanza pubblica, e se la sua partita è già cominciata. Mancano nelle stanze con il codice. */
+  open?: boolean;
+  used?: boolean;
   /** Ultima attività (ms). */
   activeAt: number;
 }
@@ -147,6 +150,9 @@ export class Room {
   private readonly gates = new Map<Conn, Gate>();
   /** Collegamenti chiusi: ciò che era ancora in viaggio non conta. */
   private readonly gone = new WeakSet<Conn>();
+  /** Pubblica: nessuno comanda, parte da sola e dura una sola partita. */
+  readonly open: boolean;
+  private used = false;
   private hostId = -1;
   private nextId = 1;
   private startAt = 0;
@@ -159,13 +165,16 @@ export class Room {
   private entrants: Entrant[] = [];
   private voices = 0;
 
-  constructor(readonly code: string, private readonly deps: RoomDeps, now: number, saved?: SavedRoom) {
+  constructor(readonly code: string, private readonly deps: RoomDeps, now: number, saved?: SavedRoom, open = false) {
     this.lastActivity = now;
+    this.open = saved?.open ?? open;
+    this.fill = this.open;
     if (saved) {
       this.lastActivity = saved.activeAt;
       this.hostId = saved.hostId;
       this.nextId = saved.nextId;
       this.fill = saved.fill ?? false;
+      this.used = saved.used ?? false;
       for (const p of saved.players) this.players.push(this.newPlayer(p.id, p.token, p.name, now, p.color));
     }
   }
@@ -186,6 +195,7 @@ export class Room {
   save(): SavedRoom {
     return {
       code: this.code, hostId: this.hostId, nextId: this.nextId, fill: this.fill, activeAt: this.lastActivity,
+      ...(this.open && { open: true, used: this.used }),
       players: this.players.map(({ id, token, name, color }) => ({ id, token, name, color })),
     };
   }
@@ -198,6 +208,12 @@ export class Room {
   /** Persone collegate adesso. */
   get people(): number {
     return this.online().length;
+  }
+
+  /** Se è pubblica e aspetta altri: quanti sono, quanti posti restano e fino a quando (ms). */
+  get waitingFor(): { people: number; free: number; until: number } | null {
+    if (!this.open || this.used || this.phase !== 'lobby' || !this.startAt) return null;
+    return { people: this.people, free: NET.maxPlayers - this.players.length, until: this.startAt - NET.countdown * 1000 };
   }
 
   expired(now: number): boolean {
@@ -269,7 +285,7 @@ export class Room {
     }
     p.heardAt = now;
     this.lastActivity = now;
-    const isHost = p.id === this.hostId;
+    const isHost = this.isHost(p);
     switch (m.t) {
       case 'cmd':
         this.command(p, m);
@@ -299,7 +315,7 @@ export class Room {
         }
         break;
       case 'skip':
-        if (isHost && this.phase === 'playing' && !this.players.some((x) => x.sheep !== null && !x.out)) this.startRush();
+        if ((isHost || this.open) && this.phase === 'playing' && !this.players.some((x) => x.sheep !== null && !x.out)) this.startRush();
         break;
       case 'leave':
         this.detach(conn, now);
@@ -317,6 +333,11 @@ export class Room {
     }
     const token = typeof m.token === 'string' ? m.token : '';
     let p = token ? this.players.find((x) => x.token === token) : undefined;
+    // Una stanza pubblica dura una partita: poi se ne cerca un'altra. Chi la sta giocando può tornare.
+    if (this.open && this.used && (!p || this.phase !== 'playing')) {
+      this.refuse(conn, 'over');
+      return;
+    }
     if (p) {
       const old = p.conn;
       if (old) {
@@ -351,6 +372,7 @@ export class Room {
     this.lastActivity = now;
     this.byConn.set(conn, p);
     this.send(p, { t: 'joined', token: p.token });
+    this.waitForOthers(now);
     this.broadcastRoom();
     if (this.sim) {
       this.sendMatch(p);
@@ -409,6 +431,8 @@ export class Room {
     p.conn = null;
     p.offlineSince = now;
     if (this.phase === 'countdown' && !this.ready) this.phase = 'lobby';
+    // Chi arriverà dopo deve avere tutta l'attesa.
+    if (this.open && !this.people && this.phase === 'lobby') this.startAt = 0;
     this.broadcastRoom();
   }
 
@@ -493,6 +517,7 @@ export class Room {
         this.quitMatch(p);
       }
     }
+    if (this.waitForOthers(now)) this.broadcastRoom();
     if (this.phase === 'countdown') {
       const left = Math.ceil((this.startAt - now) / 1000);
       if (left <= 0) this.begin(now);
@@ -503,12 +528,30 @@ export class Room {
     } else if (this.phase === 'playing') this.advance(now);
   }
 
+  /** Stanza pubblica: si aspetta un po' che arrivi qualcuno, poi si parte comunque. Vero se c'è qualcosa da dire alla stanza. */
+  private waitForOthers(now: number): boolean {
+    if (!this.open || this.used || this.phase !== 'lobby' || !this.people) return false;
+    if (!this.startAt) this.startAt = now + NET.publicWait * 1000;
+    // Tutti i posti presi: non c'è più nessuno da aspettare.
+    if (this.people >= NET.maxPlayers) this.startAt = Math.min(this.startAt, now + NET.countdown * 1000);
+    const left = Math.max(1, Math.ceil((this.startAt - now) / 1000));
+    if (left <= NET.countdown) this.phase = 'countdown';
+    else if (left === this.lastCountdown) return false;
+    this.lastCountdown = left;
+    return true;
+  }
+
   private begin(now: number): void {
     const humans = this.online();
     if (!this.ready) {
       this.phase = 'lobby';
       this.broadcastRoom();
       return;
+    }
+    if (this.open) {
+      // Il posto di chi se n'è andato aspettando va a un bot.
+      this.players = humans;
+      this.used = true;
     }
     const cfg = cloneConfig();
     const mode = new OnlineMode(cfg.sim.matchDuration, humans.length, botSeats(this.players.length, this.fill));
@@ -548,6 +591,7 @@ export class Room {
     this.acc = 0;
     this.broadcastRoom();
     for (const p of humans) this.sendMatch(p);
+    if (this.open) this.deps.changed?.();
   }
 
   /** Un bot per pecora assegnata, con il numero negativo per non confondersi con le persone. */
@@ -710,21 +754,26 @@ export class Room {
 
   // ------------------------------------------------------------ invio
 
+  /** In una stanza pubblica nessuno comanda sugli altri. */
+  private isHost(p: Player): boolean {
+    return !this.open && p.id === this.hostId;
+  }
+
   private present(p: Player): boolean {
     return this.phase === 'playing' && p.sheep !== null && !p.out ? !p.away : !!p.conn;
   }
 
   private broadcastRoom(): void {
     const players: RoomPlayer[] = this.players.map((p) => ({
-      id: p.id, name: p.name, color: p.color, online: this.present(p), host: p.id === this.hostId, waiting: p.waiting, out: p.out, loot: p.loot,
+      id: p.id, name: p.name, color: p.color, online: this.present(p), host: this.isHost(p), waiting: p.waiting, out: p.out, loot: p.loot,
     }));
     for (const { id, name, color, out, loot, bot } of this.bots) {
       players.push({ id, name, color, online: true, host: false, waiting: false, out, loot, bot });
     }
     for (const p of this.online()) {
       this.send(p, {
-        t: 'room', code: this.code, phase: this.phase, you: p.id, players,
-        countdown: this.phase === 'countdown' ? this.lastCountdown : 0, fill: this.fill, rush: this.rush,
+        t: 'room', code: this.code, phase: this.phase, you: p.id, players, open: this.open,
+        countdown: this.phase === 'countdown' || this.waitingFor ? this.lastCountdown : 0, fill: this.fill, rush: this.rush,
       });
     }
   }

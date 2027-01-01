@@ -7,12 +7,14 @@ export const LIMITS = {
   /** Ingressi e rientri in tutto: chi ha poca rete ne fa una quindicina al minuto. */
   join: { max: 240, every: 60_000 },
   create: { max: 20, every: 600_000 },
+  /** Ricerche di una partita pubblica: una a partita, ma da una scuola possono arrivarne molte insieme. */
+  find: { max: 60, every: 600_000 },
 } as const;
 type Kind = keyof typeof LIMITS;
 
 /** I conti di un solo indirizzo. */
 export class Guard {
-  private readonly log: Record<Kind, number[]> = { miss: [], join: [], create: [] };
+  private readonly log: Record<Kind, number[]> = { miss: [], join: [], create: [], find: [] };
 
   private room(kind: Kind, now: number): boolean {
     const { max, every } = LIMITS[kind];
@@ -24,6 +26,12 @@ export class Guard {
   create(now: number): boolean {
     if (!this.room('create', now)) return false;
     this.log.create.push(now);
+    return true;
+  }
+
+  find(now: number): boolean {
+    if (!this.room('find', now)) return false;
+    this.log.find.push(now);
     return true;
   }
 

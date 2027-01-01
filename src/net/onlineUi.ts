@@ -5,7 +5,7 @@ import { paintReview, revealOnOpen } from '../game/reviewView';
 import { tr } from '../i18n';
 import type { Input } from '../input/input';
 import type { GameRenderer } from '../render/renderer';
-import { RoomClient, createRoom, roomsAvailable } from './client';
+import { RoomClient, createRoom, findPublic, roomsAvailable } from './client';
 import { Countdown } from './countdown';
 import { OnlineMatch } from './onlineMatch';
 import { PLAYER_COLORS, PlayerStrip, sheepHead } from './playerHeads';
@@ -37,6 +37,7 @@ const ERRORS: Record<ErrorCode, string> = {
   replaced: tr('You opened the room in another tab.', 'Hai aperto la stanza in un’altra scheda.'),
   name: tr('Enter your name to join.', 'Scrivi il tuo nome per entrare.'),
   slow: tr('Too many attempts. Wait a few minutes and try again.', 'Troppi tentativi. Aspetta qualche minuto e riprova.'),
+  over: tr('This public match is over. Look for another one.', 'Questa partita pubblica è finita. Cercane un’altra.'),
   bad: tr('Connection refused.', 'Collegamento rifiutato.'),
 };
 
@@ -62,6 +63,8 @@ export class OnlineUi {
   private readonly strip = new PlayerStrip($('players'));
   private readonly countdown: Countdown;
   private busy = false;
+  /** Quante volte si può ancora cercare: la partita pubblica trovata può riempirsi o partire mentre si entra. */
+  private searches = 0;
   private menuOpen = false;
   private qrFor = '';
   /** Partita finita: prima dei risultati c'è il finale. */
@@ -77,6 +80,7 @@ export class OnlineUi {
       this.clearLink();
       d.show('multi', false);
     });
+    this.click('mp-public', () => void this.search());
     this.click('mp-create', () => void this.create());
     this.click('mp-join', () => this.join($<HTMLInputElement>('mp-code').value));
     this.click('mp-enter', () => this.join(this.invited ?? ''));
@@ -92,9 +96,16 @@ export class OnlineUi {
       d.sfx.ui();
       this.client?.send({ t: 'fill', on: (e.target as HTMLInputElement).checked });
     });
-    this.click('results-again', () => this.client?.send({ t: 'start' }));
+    this.click('results-again', () => {
+      if (this.room?.open) this.searchAgain();
+      else this.client?.send({ t: 'start' });
+    });
     revealOnOpen($<HTMLDetailsElement>('results-review'));
     this.click('results-room', () => {
+      if (this.room?.open) {
+        this.leave();
+        return;
+      }
       d.show('results', false);
       this.paintRoom();
     });
@@ -173,6 +184,34 @@ export class OnlineUi {
     }
   }
 
+  /** Una partita con chi c'è: non serve un codice. */
+  private async search(tries = 3): Promise<void> {
+    if (this.busy || !this.name()) return;
+    this.busy = true;
+    this.error('');
+    const button = $<HTMLButtonElement>('mp-public');
+    button.classList.add('searching');
+    try {
+      const code = await findPublic();
+      // Nel frattempo si può essere tornati indietro.
+      if ($('multi').classList.contains('hidden')) return;
+      this.connect(code);
+      this.searches = tries - 1;
+    } catch (e) {
+      this.error((e as Error).message === 'slow' ? ERRORS.slow : tr("Can't find a match. Try again shortly.", 'Non riesco a trovare una partita. Riprova tra poco.'));
+    } finally {
+      this.busy = false;
+      button.classList.remove('searching');
+    }
+  }
+
+  /** Dai risultati: chi cerca insieme si ritrova spesso nella stessa partita. */
+  private searchAgain(): void {
+    this.leave();
+    void this.open(null);
+    void this.search();
+  }
+
   private join(raw: string): void {
     const code = raw.trim().toUpperCase();
     if (!CODE_RE.test(code)) this.error(tr('The code has 5 characters, without O, 0, I, 1 or L.', 'Il codice ha 5 caratteri, senza O, 0, I, 1 e L.'));
@@ -183,6 +222,7 @@ export class OnlineUi {
     const name = this.name();
     if (!name) return;
     (document.activeElement as HTMLElement | null)?.blur();
+    this.searches = 0;
     this.client?.leave();
     this.client = new RoomClient(code, name, {
       message: (m) => this.message(m),
@@ -211,7 +251,11 @@ export class OnlineUi {
         } else {
           const lostSheep = m.sheep === null && !!this.match?.playing;
           this.begin(m.sheep, m.count, m.duration, m.voices ?? 0, m.damage ?? []);
-          if (lostSheep) this.match!.toast(tr("You were away too long: you're in the next match", 'Sei stato via troppo: giochi la prossima'), 4);
+          if (lostSheep) {
+            this.match!.toast(this.room?.open
+              ? tr('You were away too long: now you can only watch', 'Sei stato via troppo: ora puoi solo guardare')
+              : tr("You were away too long: you're in the next match", 'Sei stato via troppo: giochi la prossima'), 4);
+          }
         }
         break;
       case 'ev':
@@ -222,9 +266,18 @@ export class OnlineUi {
         break;
       case 'end':
         this.ended(nameBots(m.agents), !!m.rushed);
+        if (this.room?.open) {
+          // La stanza pubblica finisce qui: i risultati restano anche se il collegamento cade.
+          this.client?.leave();
+          this.client = null;
+        }
         break;
       case 'error': {
         this.client = null;
+        if (this.searches > 0 && !this.room && (m.code === 'full' || m.code === 'over' || m.code === 'missing')) {
+          void this.search(this.searches);
+          break;
+        }
         this.room = null;
         this.countdown.hide();
         this.stopMatch();
@@ -245,6 +298,7 @@ export class OnlineUi {
   private roomChanged(r: RoomInfo): void {
     const before = this.room;
     this.room = r;
+    this.searches = 0;
     if (!before || before.code !== r.code) {
       this.d.joined();
       history.replaceState(null, '', `${location.pathname}?r=${r.code}`);
@@ -271,7 +325,7 @@ export class OnlineUi {
   /** Restano solo i bot e chi è host può saltare ai risultati per tutti. */
   private get canSkip(): boolean {
     const r = this.room;
-    if (!r || r.phase !== 'playing' || r.rush || !this.isHost) return false;
+    if (!r || r.phase !== 'playing' || r.rush || !(this.isHost || r.open)) return false;
     return r.players.some((p) => p.bot !== undefined) && r.players.every((p) => p.bot !== undefined || p.waiting || p.out);
   }
 
@@ -311,6 +365,8 @@ export class OnlineUi {
     if (!r) return;
     const resultsOpen = !$('results').classList.contains('hidden');
     this.d.show('lobby', !this.match && !resultsOpen);
+    $('lobby').querySelector('.card')!.classList.toggle('open', r.open);
+    this.d.show('lobby-open', r.open);
     if (this.qrFor !== r.code) {
       this.qrFor = r.code;
       drawQr($<HTMLCanvasElement>('lobby-qr'), this.link);
@@ -348,6 +404,10 @@ export class OnlineUi {
     const counting = r.phase === 'countdown';
     $('lobby-status').textContent = counting
       ? tr(`Starting in ${r.countdown}…`, `Si parte tra ${r.countdown}…`)
+      : r.open
+        ? online > 1
+          ? tr(`${online} players. Starting in ${r.countdown}…`, `${online} giocatori. Si parte tra ${r.countdown}…`)
+          : tr(`Looking for other players… Starting in ${r.countdown}.`, `Cerco altri giocatori… Si parte tra ${r.countdown}.`)
       : !enough
         ? this.isHost
           ? tr('Invite a friend, or fill with bots.', 'Invita un amico, o riempi con i bot.')
@@ -367,8 +427,10 @@ export class OnlineUi {
     this.d.show('lobby-bots', this.isHost);
     $('lobby-leave').parentElement!.classList.toggle('guest', !this.isHost);
     const again = $<HTMLButtonElement>('results-again');
-    again.disabled = !enough;
-    this.d.show('results-again', this.isHost);
+    again.disabled = !enough && !r.open;
+    again.textContent = r.open ? tr('Another match', 'Un’altra partita') : tr('Play again', 'Rigioca');
+    $('results-room').textContent = r.open ? 'Menu' : tr('Back to the room', 'Torna alla stanza');
+    this.d.show('results-again', this.isHost || r.open);
   }
 
   private async share(): Promise<void> {

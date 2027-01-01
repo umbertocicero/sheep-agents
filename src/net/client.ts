@@ -41,10 +41,15 @@ export async function roomsAvailable(): Promise<boolean> {
   }
 }
 
-export async function createRoom(): Promise<string> {
-  const r = await fetch('/api/rooms', { method: 'POST' });
+export const createRoom = (): Promise<string> => askCode('/api/rooms');
+
+/** Una partita pubblica con un posto libero, o una nuova. */
+export const findPublic = (): Promise<string> => askCode('/api/public');
+
+async function askCode(url: string): Promise<string> {
+  const r = await fetch(url, { method: 'POST' });
   if (r.status === 429) throw new Error('slow');
-  if (!r.ok) throw new Error('Il server non ha creato la stanza');
+  if (!r.ok) throw new Error('Il server non ha dato una stanza');
   return ((await r.json()) as { code: string }).code;
 }
 

@@ -1,0 +1,79 @@
+// Due sconosciuti cercano una partita pubblica e si trovano, senza codici.
+// Uso: node scripts/prova-pubblica.mjs [http://localhost:8787] (richiede playwright)
+import { mkdirSync } from 'node:fs';
+import { chromium } from 'playwright';
+
+const base = process.argv[2] ?? 'http://localhost:8787';
+const out = 'prova';
+mkdirSync(out, { recursive: true });
+const errors = [];
+const check = (ok, what) => {
+  console.log(`${ok ? 'ok ' : 'NO '} ${what}`);
+  if (!ok) errors.push(what);
+};
+const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+async function phone(name, locale, height) {
+  const ctx = await browser.newContext({ viewport: { width: 844, height }, hasTouch: true, isMobile: true, deviceScaleFactor: 1, locale });
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(60000);
+  // La fine della partita si finge: giocarla davvero richiederebbe minuti.
+  await page.routeWebSocket(/\/ws$/, (ws) => {
+    const server = ws.connectToServer();
+    ws.onMessage((d) => server.send(d));
+    server.onMessage((d) => ws.send(d));
+    page.finish = (m) => ws.send(JSON.stringify(m));
+  });
+  page.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
+  await page.addInitScript(() => {
+    localStorage.setItem('sheep-agents-settings-v1', JSON.stringify({ light: true }));
+    // Senza scheda video: pochi disegni, o il processore non basta per due partite.
+    const raf = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (f) => setTimeout(() => raf(f), 1000);
+  });
+  await page.goto(base);
+  await page.click('#open-multi');
+  await page.locator('#mp-public').waitFor();
+  await page.fill('#mp-name', name);
+  return page;
+}
+const has = (p, id, t) => p.waitForFunction(([i, x]) => document.getElementById(i).innerText.includes(x), [id, t], { polling: 200 }).then(() => true, () => false);
+
+try {
+  const [anna, bob] = await Promise.all([phone('Anna', 'it-IT', 390), phone('Bob', 'en-US', 280)]);
+  await anna.screenshot({ path: `${out}/pubblica-1-ingresso.png` });
+  await bob.screenshot({ path: `${out}/pubblica-1-ingresso-basso.png` });
+  await Promise.all([anna.click('#mp-public'), bob.click('#mp-public')]);
+  check(await has(anna, 'lobby-players', 'Bob') && await has(bob, 'lobby-players', 'Anna'), 'cercando insieme ci si trova');
+  check(await has(anna, 'lobby-status', 'Si parte tra'), 'si vede quanto manca');
+  check(!(await anna.locator('#lobby-start').isVisible()) && !(await anna.locator('#lobby-qr').isVisible()), 'niente host né codice');
+  await anna.screenshot({ path: `${out}/pubblica-2-attesa.png` });
+  await bob.screenshot({ path: `${out}/pubblica-2-attesa-basso.png` });
+  await Promise.all([anna.locator('#hud').waitFor(), bob.locator('#hud').waitFor()]);
+  check((await anna.locator('#players li').count()) === 8, 'parte da sola, con i bot nei posti liberi');
+
+  // Chi cerca ora non finisce a guardare una partita cominciata.
+  await anna.keyboard.press('KeyP');
+  await anna.click('#online-leave');
+  await anna.click('#open-multi');
+  await anna.click('#mp-public');
+  check(await has(anna, 'lobby-status', 'Cerco altri giocatori'), 'uscendo si può cercare subito un’altra partita');
+  check(!(await anna.locator('#lobby-players').innerText()).includes('Bob'), 'ed è un’altra');
+
+  const agent = (name, you) => ({ sheep: you ? 1 : 2, name, color: you ? 0 : 1, left: false, you, alive: you, loot: [], winner: you });
+  bob.finish({ t: 'end', reason: 'last-standing', draw: false, agents: [agent('Bob', true), agent('Anna', false)], rushed: true });
+  await bob.locator('#results').waitFor();
+  check((await bob.locator('#results-again').innerText()) === 'Another match' && (await bob.locator('#results-room').innerText()) === 'Menu', 'dai risultati si cerca un’altra partita');
+  await bob.screenshot({ path: `${out}/pubblica-3-risultati-basso.png` });
+  await bob.click('#results-again');
+  check(await has(bob, 'lobby-players', 'Anna'), 'e si ritrova chi sta cercando');
+  await bob.click('#lobby-leave');
+  check(await bob.locator('#menu').isVisible() && !(await bob.locator('#lobby').isVisible()), 'e si può uscire');
+} catch (e) {
+  errors.push(String(e));
+}
+await browser.close();
+if (errors.length) {
+  console.error('\nProblemi:\n' + errors.join('\n'));
+  process.exit(1);
+}
+console.log('\nTutto a posto.');
