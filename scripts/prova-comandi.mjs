@@ -12,6 +12,10 @@ const check = (ok, what) => {
 };
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 
+/** Le immagini una alla volta: senza scheda video cinque partite che disegnano insieme bloccano tutto oltre i 30 s. */
+let busy = Promise.resolve();
+const oneAtATime = (job) => (busy = busy.then(job));
+
 /** `bar`: spazio preso dall'indicatore Home, `side`: isola e bordi arrotondati. */
 async function open({ width, height, bar = 0, side = 0 }, scale = 1) {
   const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, deviceScaleFactor: scale, locale: 'it-IT' });
@@ -72,7 +76,7 @@ async function open({ width, height, bar = 0, side = 0 }, scale = 1) {
     },
     until: (f, arg) => page.waitForFunction(f, arg, { timeout: 15000 }).then(() => true, () => false),
     me: () => page.evaluate(() => { const { match: m, renderer } = window.__game; const p = m.sim.player; return { x: p.x, z: p.z, v: Math.hypot(p.vx, p.vz), yaw: renderer.rig.yaw, shots: p.agent.shotsFired, carrying: p.carrying }; }),
-    shot: async (n) => {
+    shot: (n) => oneAtATime(async () => {
       await page.evaluate(() => new Promise((done) => {
         window.__draw = true;
         let k = 4;
@@ -81,7 +85,7 @@ async function open({ width, height, bar = 0, side = 0 }, scale = 1) {
       }));
       await page.screenshot({ path: `prova/comandi-${n}.png` });
       await page.evaluate(() => { window.__draw = false; });
-    },
+    }),
     /** Una pecora vera a un passo, davanti al muso, che non si muove. */
     bring: () => page.evaluate(() => {
       const { match: m, renderer } = window.__game;
