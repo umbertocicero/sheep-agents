@@ -1,0 +1,51 @@
+name: Segnala un difetto
+description: Qualcosa nel gioco non funziona come dovrebbe (Bug report)
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Grazie! Puoi scrivere in italiano o in inglese. La issue è pubblica, quindi non inserire dati personali.
+  - type: textarea
+    id: cosa
+    attributes:
+      label: Che cosa succede
+      description: E che cosa ti aspettavi invece. Un'immagine o un video aiutano molto.
+    validations:
+      required: true
+  - type: textarea
+    id: passi
+    attributes:
+      label: Come farlo succedere di nuovo
+      placeholder: |
+        1. Apro il gioco e tocco…
+        2. …
+    validations:
+      required: true
+  - type: dropdown
+    id: modo
+    attributes:
+      label: Dove succede
+      options:
+        - Da solo contro i bot
+        - Online in una stanza
+        - Menu, tutorial o avvio
+        - Sviluppo (build, test, script)
+    validations:
+      required: true
+  - type: input
+    id: dispositivo
+    attributes:
+      label: Dispositivo e browser
+      placeholder: iPhone 15, iOS 26, Safari
+    validations:
+      required: true
+  - type: input
+    id: versione
+    attributes:
+      label: Versione del gioco
+      description: È scritta nel menu.
+  - type: textarea
+    id: partita
+    attributes:
+      label: Partita registrata
+      description: Giocando da soli puoi salvare la partita dai risultati. Comprimi il file in .zip e trascinalo qui.
