@@ -214,7 +214,7 @@ Un WebSocket per persona. I messaggi sono JSON con il tipo in `t`, tranne le ist
 
 | `t` | Campi | Chi e quando |
 |---|---|---|
-| `hello` | `name`, `token?`, `rank?` | Sempre per primo, entro 10 secondi. Con il `token` si riprende il proprio posto. Il nome può tornare con un numero, se è già preso; a partita in corso resta quello di prima. `rank` è il segreto di chi partecipa alle classifiche: resta sul server. |
+| `hello` | `name`, `token?`, `stats?`, `rank?` | Sempre per primo, entro 10 secondi. Con il `token` si riprende il proprio posto. Il nome può tornare con un numero, se è già preso; a partita in corso resta quello di prima. `stats: true` acconsente alle statistiche anonime: partono solo se tutte le persone della partita lo hanno detto. `rank` è il segreto di chi partecipa alle classifiche: resta sul server. |
 | `rank` | `rank` (o `null`) | Entra nelle classifiche, o ne esce, mentre è nella stanza. |
 | `start` | | L'host, in lobby. |
 | `cancel` | | L'host, durante il conto alla rovescia. |
@@ -321,7 +321,7 @@ Se cambi il formato alza `VERSION`: un client vecchio rifiuta le istantanee che 
 | `POST /api/rooms` | `{ "code": "ABCDE" }`. 403 da un altro sito, 429 per troppe stanze create |
 | `GET /api/rooms/<codice>/ws` | Apre il WebSocket; 403 da un altro sito |
 | `GET /r/<codice>` | Porta a `/?r=<codice>`, il link dell'invito |
-| `POST /api/stats/live`, `POST /api/stats/match` | Presenze e partite da soli, in forma anonima |
+| `POST /api/stats/live`, `POST /api/stats/match` | Presenze e partite da soli, in forma anonima e solo con il consenso di chi gioca |
 | `GET /api/stats/panel`, `GET /api/stats/now` | Dati del pannello, con la chiave |
 | `POST /api/stats/hide` | Nasconde o rimette un nome in classifica, con la chiave del pannello: `{ "n": 1, "hidden": true }` |
 | `POST /api/ranks` | Classifiche (`Rankings`). Nel corpo, se c'è, il segreto di chi guarda: serve a trovare la sua riga |

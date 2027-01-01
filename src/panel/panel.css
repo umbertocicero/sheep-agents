@@ -97,6 +97,10 @@ button.main { background: var(--ink); color: var(--page); }
 .col > span { position: absolute; top: calc(100% + 5px); font-size: 12px; color: var(--soft); white-space: nowrap; }
 .col:hover > i, .col:focus-visible > i { filter: brightness(1.15); }
 
+.field { display: grid; gap: 2px; margin-top: 14px; border: 2px solid var(--line); border-radius: 10px; padding: 2px; }
+.field i { aspect-ratio: 1; display: grid; place-items: center; border-radius: 4px; background: color-mix(in srgb, var(--solo) var(--part), transparent); font-style: normal; font-size: 12px; font-variant-numeric: tabular-nums; }
+.field i.full { color: #fff; }
+
 .bars { display: grid; gap: 8px; margin-top: 14px; }
 .bar { display: grid; grid-template-columns: minmax(90px, 38%) 1fr 48px; align-items: center; gap: 10px; }
 .bar > div { background: var(--track); height: 14px; border-radius: 0 4px 4px 0; }

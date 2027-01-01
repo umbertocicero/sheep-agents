@@ -49,6 +49,8 @@ interface Bot extends Listed {
 
 interface Player extends Listed {
   token: string;
+  /** Ha detto sì alle statistiche anonime. */
+  stats?: boolean;
   /** Segreto per le classifiche, se ha scelto di esserci. Resta sul server. */
   rank: string | null;
   conn: Conn | null;
@@ -98,7 +100,8 @@ export interface RoomDeps {
   /** Chiamata quando cambia qualcosa da conservare. */
   changed?(): void;
   /** Statistiche di una partita finita, e risultati di chi è nelle classifiche: restano sul server. */
-  ended?(stats: MatchStats, ranks: RankResult[]): void;
+  /** `stats` è null se qualcuno non ha acconsentito alle statistiche. */
+  ended?(stats: MatchStats | null, ranks: RankResult[]): void;
 }
 
 /** Stato minimo da conservare se il server viene spento tra una partita e l'altra. */
@@ -191,7 +194,7 @@ export class Room {
   save(): SavedRoom {
     return {
       code: this.code, hostId: this.hostId, nextId: this.nextId, fill: this.fill, activeAt: this.lastActivity,
-      players: this.players.map(({ id, token, name, color }) => ({ id, token, name, color })),
+      players: this.players.map(({ id, token, name, color, stats }) => ({ id, token, name, color, stats })),
     };
   }
 
@@ -345,6 +348,7 @@ export class Room {
       this.players.push(p);
       if (this.hostId < 0) this.hostId = p.id;
     }
+    p.stats = m.stats === true;
     const gate = this.gates.get(conn)!;
     if (p.gate) {
       this.refill(p.gate, now);
@@ -698,7 +702,9 @@ export class Room {
     for (const p of this.online()) {
       this.send(p, { t: 'end', reason: r.reason, draw: r.draw, agents: rows.map((x) => ({ ...x.row, you: x.owner === p })), rushed: this.rush });
     }
-    this.deps.ended?.(this.recorder!.finish({ source: 'online', difficulty: this.bots.length ? BOT_LEVEL : null }), this.ranked(rows.map((x) => x.row)));
+    // Le statistiche riguardano tutti: partono solo se ogni persona della partita ha detto sì. Le classifiche hanno la loro scelta.
+    const agreed = this.entrants.every(({ player }) => 'bot' in player || player.stats);
+    this.deps.ended?.(agreed ? this.recorder!.finish({ source: 'online', difficulty: this.bots.length ? BOT_LEVEL : null }) : null, this.ranked(rows.map((x) => x.row)));
     this.recorder = null;
     this.sim = null;
     this.entrants = [];
