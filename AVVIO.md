@@ -34,6 +34,8 @@ npm run dev          # server di sviluppo con hot reload → http://localhost:51
 |---|---|
 | `npm run dev` | server di sviluppo |
 | `npm test` | test automatici (Vitest): ritardi di reazione, colpi, penalità, condizioni di vittoria, determinismo, calca al fienile |
+| `npm run test:copertura` | gli stessi test, e quanto codice provano (in `coverage/`) |
+| `npm run lint` | errori comuni e regole del progetto (`.oxlintrc.json`) |
 | `npm run typecheck` | controllo dei tipi TypeScript |
 | `npm run build` | typecheck + build di produzione in `dist/` |
 | `npm run preview` | serve la build di `dist/` → http://localhost:4173 |
@@ -52,6 +54,16 @@ Il workflow [`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml) a o
 **Configurazione una tantum** (se il sito non risponde dopo il primo push): su GitHub apri il repository → *Settings* → *Pages* → *Build and deployment* → *Source*: **GitHub Actions**. Poi rilancia il workflow da *Actions → Deploy su GitHub Pages → Run workflow*. Con un account gratuito il repository deve essere pubblico.
 
 Lo stato dei deploy è visibile nella scheda *Actions* del repository.
+
+**Gli altri automatismi** (cartella `.github/`)
+
+| File | Quando | Cosa fa |
+|---|---|---|
+| `workflows/verifica.yml` | a ogni pull request | lint, tipi, test con copertura, build, pacchetto Cloudflare, prove nel browser. Senza il suo `verifica` verde non si unisce a `main` |
+| `workflows/rete.yml` | il lunedì notte | 200 partite online simulate con reti cattive e partenze sempre nuove |
+| `dependabot.yml` | il lunedì mattina | apre le pull request per aggiornare Three.js, Jolt, Vite, TypeScript, gli altri strumenti e le azioni di GitHub |
+
+Cloudflare pubblica da sé `main` a ogni unione (§6), senza passare da GitHub Actions.
 
 ## 5. Bilanciamento e debug
 
@@ -88,4 +100,4 @@ Il resto della configurazione è in `wrangler.jsonc`. In locale: `npm run online
 
 Su `https://sheep-agents.<nome>.workers.dev/panel` si vede chi è collegato, com'è andata ogni partita e quali mosse si usano. È chiuso finché non si imposta la chiave: Cloudflare → `sheep-agents` → *Settings → Variables and Secrets* → segreto `PANEL_KEY`, una frase lunga a caso. Le anteprime delle PR non hanno la chiave, quindi lì resta chiuso. Con «Apri simulazioni…» gli stessi grafici mostrano un file di partite simulate.
 
-**Prova automatica:** `npm run online` in un terminale, poi `npm i --no-save playwright && npx playwright install chromium && node scripts/prova-online.mjs`. Su GitHub la esegue il workflow *Verifica*.
+**Prove automatiche:** `npm i --no-save playwright && npx playwright install chromium`, poi `npm run build && npm run prove -- online rete`. Su GitHub le esegue il workflow *Verifica*.
