@@ -182,6 +182,7 @@ Il telefono manda `ping` ogni 2 secondi e riapre il collegamento se non riceve r
 |---|---|
 | 3 s, in partita | il nome lampeggia nell'elenco e la pecora si muove da sola come una vera |
 | 30 s, in partita | si esce dalla partita e la pecora torna una pecora vera |
+| 2 minuti in tutto, sommando ogni assenza di una partita | come sopra: andare e venire apposta sarebbe un travestimento perfetto |
 | 45 s, fuori partita | si risulta scollegati |
 | 2 minuti scollegato, per l'host | il ruolo passa a un'altra persona |
 | 5 minuti scollegato | si perde il posto nella stanza |
@@ -189,10 +190,14 @@ Il telefono manda `ping` ogni 2 secondi e riapre il collegamento se non riceve r
 
 ### Difese del server
 
-- Messaggi oltre 512 caratteri o non validi: ignorati.
-- Oltre 45 messaggi al secondo si ignorano quelli in più; oltre 250 si chiude il collegamento.
+- Ogni collegamento ha una scorta di 90 messaggi, che si ricarica di 45 al secondo: dopo un vuoto di rete gli arretrati valgono tutti. A scorta finita i messaggi si ignorano; oltre 150 in eccesso il collegamento si chiude, e ricollegandosi la scorta non riparte da capo.
+- Messaggi oltre 512 caratteri o non validi: ignorati, e ciascuno costa come 10.
+- Chi si collega senza mandare `hello` viene chiuso dopo 10 secondi, e al massimo 16 alla volta possono farsi attendere.
 - Ogni numero di un comando viene controllato e limitato. `start`, `cancel`, `fill` e `skip` valgono solo dall'host.
-- Il WebSocket si apre solo dalle pagine dello stesso sito.
+- Velocità, pause tra i colpi e distanze le decide la simulazione. `server/aim.ts` controlla da dove e verso dove parte un colpo: non da oltre un ostacolo, né alle spalle guardando avanti. Un colpo onesto resta identico.
+- I nomi vengono ripuliti, i doppioni prendono un numero («Anna 2») e a partita in corso non cambiano. I colori li assegna il server.
+- Il WebSocket si apre, e una stanza si crea, solo dalle pagine dello stesso sito.
+- `server/guard.ts` limita ogni indirizzo di rete: 30 codici sbagliati e 20 stanze create ogni 10 minuti, 240 ingressi al minuto. I conti stanno solo in memoria: nessun IP viene conservato.
 
 ## Server e pubblicazione
 
@@ -203,6 +208,7 @@ flowchart LR
   browser["Browser"] -->|"pagine"| assets["File statici (dist)"]
   browser -->|"/api/rooms e WebSocket"| worker["Worker"]
   browser -->|"/api/stats"| worker
+  worker --> guard["GuardObject<br/>uno per indirizzo di rete"]
   worker --> r1["RoomObject ABCDE"]
   worker --> r2["RoomObject FGHJK"]
   worker --> stats["StatsObject<br/>statistiche di tutto il gioco"]

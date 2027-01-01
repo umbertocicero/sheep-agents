@@ -133,7 +133,7 @@ export const PAGE_IT: Readonly<Record<string, string>> = {
   'Next': 'Avanti',
   'Skip': 'Salta',
   'Quit to menu': 'Esci al menu',
-  'What gave you away': 'Cosa ti ha tradito',
+  'Best moves and mistakes': 'Azioni migliori ed errori',
   'Show agents': 'Mostra agenti',
   'Show FPS': 'Mostra FPS',
   'Bark': 'Abbaio',
