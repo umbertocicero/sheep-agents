@@ -135,6 +135,21 @@ npm test
 
 Serve Node.js 20 o successivo. Come provare, regolare e pubblicare il gioco: **[AVVIO.md](./AVVIO.md)**.
 
+Vuoi dare una mano? Parti da **[CONTRIBUTING.md](./CONTRIBUTING.md)**: stile, test e pull request.
+
+### Architettura
+
+```mermaid
+flowchart LR
+  who["Persone e bot"] -->|"Command"| sim["Simulazione<br/>src/sim, 30 tick al secondo"]
+  sim -->|"SimView, SimEvent"| render["Grafica e audio<br/>src/render, src/audio"]
+  sim <-->|"online: comandi e istantanee"| net["Rete<br/>src/net, server"]
+  net --> render
+```
+
+- **[Architettura](./docs/ARCHITETTURA.md)**: come si parlano simulazione, grafica e rete, e il protocollo online, con i diagrammi.
+- **[API interne](./docs/API.md)**: `GameMode`, `Command`, eventi, messaggi della stanza e formato delle istantanee.
+
 ### Com'è fatto
 
 - **TypeScript + Three.js + Vite**. Da solo è un sito statico; le stanze online girano su Cloudflare (Workers + Durable Objects).

@@ -92,6 +92,8 @@ Prima di un commit: `npm test && npm run build`.
 - `src/game/menuScene.ts`: sfondo del menu, un agente fermo in primo piano davanti al gregge al pascolo.
 - `src/config.ts`: tutti i parametri di bilanciamento.
 
+- Documenti per chi contribuisce: `CONTRIBUTING.md`, `docs/ARCHITETTURA.md` (flussi e protocollo), `docs/API.md` (`GameMode`, `Command`, messaggi, byte delle istantanee). Se cambi uno di questi contratti, aggiorna anche lì.
+
 ## Regole da non rompere
 
 - Il client non deve mai ricevere ruoli, seed o l'abbinamento nome-pecora prima della fine della partita. C'è un test. Due eccezioni: quando una persona viene eliminata, l'elenco dei giocatori la sbarra subito (`out`), senza dire quale pecora fosse; e chi è stato eliminato riceve il messaggio `agents` con le pecore degli agenti rimasti e il colore del giocatore. Mai a chi gioca ancora o a chi è arrivato tardi.
