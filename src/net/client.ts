@@ -1,4 +1,5 @@
 import { rankKey } from './rankings';
+import { consent } from './telemetry';
 import { NET, decodeSnapshot, type ClientMessage, type ServerMessage, type Snapshot } from './protocol';
 
 export interface RoomHandlers {
@@ -75,7 +76,7 @@ export class RoomClient {
     this.ws = ws;
     this.expect(ws, OPEN_WAIT);
     ws.onopen = () => {
-      ws.send(JSON.stringify({ t: 'hello', name: this.name, token: readToken(this.code), rank: rankKey() ?? undefined } satisfies ClientMessage));
+      ws.send(JSON.stringify({ t: 'hello', name: this.name, token: readToken(this.code), stats: consent() === true, rank: rankKey() ?? undefined } satisfies ClientMessage));
     };
     ws.onmessage = (e: MessageEvent<string | ArrayBuffer>) => {
       if (this.ws !== ws) return;
