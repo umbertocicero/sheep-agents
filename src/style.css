@@ -676,7 +676,13 @@ body:not(.pc) #tell {
 
 /* Il pulsante da premere adesso. Il bordo è un'ombra: non sposta né copre il disegno. */
 #buttons .act.teach {
-  animation: teach 0.9s ease-in-out infinite;
+  /* Vince sulle animazioni con cui PRENDI, TOSA e LANCIA compaiono sul telefono. */
+  animation: teach 0.9s ease-in-out infinite !important;
+}
+
+/* Dove correre non serve ancora, il joystick non lo propone. */
+.practice:has(#b-run.locked) #joy i {
+  display: none;
 }
 
 @keyframes teach {

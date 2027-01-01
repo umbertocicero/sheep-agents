@@ -245,7 +245,7 @@ export class Lesson {
         if (this.me.carrying >= 0) return tr('Look over the fence: red circle, THROW!', 'Guarda oltre il recinto: cerchio rosso, LANCIA!');
         return tr('GRAB it: wolves wait outside the fence', 'PRENDILA: fuori dal recinto ci sono i lupi');
       case 'struggle':
-        if (this.me.heldBy >= 0) return tr('It got you! Break free', 'Ti ha preso! Divincolati');
+        if (this.me.heldBy >= 0) return pc ? tr('It got you! Break free', 'Ti ha preso! Divincolati') : tr('It got you! Tap FREE, fast', 'Ti ha preso! Tocca LIBERATI, veloce');
         return tr('Look out: another spy is after you', "Attento: un'altra spia ti ha puntato");
       case 'shoot':
         if (pc) return tr('Wait for its head to go down, then aim and click', 'Aspetta che abbassi la testa, poi mira e clicca');
