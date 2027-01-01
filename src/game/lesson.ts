@@ -235,7 +235,7 @@ export class Lesson {
         return pc ? tr('WASD: walk into the circle', 'WASD: cammina fino al cerchio') : tr('Drag on the left: walk into the circle', 'Trascina a sinistra: vai nel cerchio');
       case 'panic':
         if (this.part === 0) return tr('Stay with the flock…', 'Resta con il gregge…');
-        return pc ? tr('A gunshot! Run with the flock: hold Shift', 'Uno sparo! Scappa con il gregge: tieni Shift') : tr('A gunshot! Walk, tap RUN and flee with them', 'Uno sparo! Cammina, tocca CORRI e scappa con loro');
+        return pc ? tr('A gunshot! Run with the flock: hold Shift', 'Uno sparo! Scappa con il gregge: tieni Shift') : tr('A gunshot! Tap RUN and flee with them', 'Uno sparo! Tocca CORRI e scappa con loro');
       case 'spot':
         return tr('One sheep runs and jumps for no reason: get close', 'Una pecora corre e salta senza motivo: avvicinati');
       case 'shear':

@@ -607,6 +607,7 @@ body:not(.pc) #tell {
   font-size: 17px;
   line-height: 1.2;
   text-align: center;
+  text-wrap: balance;
 }
 
 .practice #lesson.ok {
