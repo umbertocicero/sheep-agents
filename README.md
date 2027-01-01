@@ -110,10 +110,10 @@ Tra amici si entra con un QR, un link o un codice di 5 caratteri. All'inizio gli
 | Guardare e puntare | trascina a destra, anche tenendo premuto un pulsante | mouse |
 | Zoom | pizzica | rotella |
 | Correre | spingi il joystick oltre il suo cerchio, oppure **CORRI** | Shift |
-| Saltare | **SALTA**, compare mentre corri; da fermo è in **•••** | Spazio |
+| Saltare | **SALTA**, compare mentre corri; da fermo è dietro il **muso di pecora** | Spazio |
 | Brucare | **BRUCA**: se stai camminando ti ferma | Q |
-| Belare | **•••**, poi **BELA** | E |
-| Ballare | **•••**, poi **BALLA** | B |
+| Belare | **muso di pecora**, poi **BELA** | E |
+| Ballare | **muso di pecora**, poi **BALLA** | B |
 | Prendere una pecora vicina | **PRENDI**, compare quando ne hai una a un passo | V |
 | Liberarsi quando si è in braccio | **LIBERATI**: tocca tante volte, lì o dove vuoi | clic o tasti, tante volte |
 | Lanciarla | **LANCIA**: tienilo premuto, trascina per scegliere dove e lascia; il cerchio giallo mostra il punto. Se è rosso cade oltre il recinto, dai lupi | V o clic |

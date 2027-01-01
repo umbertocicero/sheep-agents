@@ -23,7 +23,8 @@ await page.addInitScript(() => {
 /** Preme «Vai ai risultati» e annota ciò che cambia a schermo fino ai risultati. */
 const skip = () => page.evaluate(() => new Promise((done) => {
   const seen = new Set();
-  const look = () => `${document.getElementById('timer').textContent}|${document.getElementById('players').innerHTML}`;
+  // `show` è solo il nome che rientra da sé sul telefono: mentre si guarda sono già tutti fuori.
+  const look = () => `${document.getElementById('timer').textContent}|${document.getElementById('players').innerHTML.replace(/ ?\bshow\b/g, '').replaceAll(' class=""', '')}`;
   const start = performance.now();
   document.getElementById('spec-end').click();
   const first = look();
