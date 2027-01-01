@@ -14,7 +14,7 @@ Issue collegata: <!-- per esempio: Closes #123. Se non c'è, cancella la riga. -
 
 ## Controlli
 
-- [ ] `npm test && npm run build` passano
+- [ ] `npm run lint && npm test && npm run build` passano
 - [ ] Ho aggiunto o aggiornato i test, se cambiano regole o si corregge un difetto
 - [ ] I testi nuovi sono in inglese e in italiano
 - [ ] Niente di ciò che si vede, si sente o arriva al client rivela chi è un agente

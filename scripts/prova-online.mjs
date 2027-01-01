@@ -132,7 +132,7 @@ try {
   await anna.page.click('#lobby-start');
   await Promise.all([wait(anna, 'hud'), wait(bruno, 'hud')]);
   // Il primo disegno della partita su GitHub può tardare oltre 15 s; «3:» resta sul timer per un minuto.
-  await anna.page.waitForFunction(() => /^3:/.test(document.getElementById('timer').innerText), null, { timeout: 45000, polling: POLL });
+  await anna.page.waitForFunction(() => document.getElementById('timer').innerText.startsWith('3:'), null, { timeout: 45000, polling: POLL });
   await wait(bruno, 'countdown', 'hidden');
   check(true, 'partita iniziata');
   const strip = await anna.page.locator('#players li').evaluateAll((l) => l.map((x) => [x.innerText, getComputedStyle(x).backgroundColor]));

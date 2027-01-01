@@ -7,3 +7,5 @@ prova
 simulazioni*.json
 .dev.vars
 partita-*.json
+coverage
+.vitest

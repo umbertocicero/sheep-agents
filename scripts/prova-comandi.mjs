@@ -12,6 +12,10 @@ const check = (ok, what) => {
 };
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 
+/** Le immagini una alla volta: senza scheda video cinque partite che disegnano insieme bloccano tutto oltre i 30 s. */
+let busy = Promise.resolve();
+const oneAtATime = (job) => (busy = busy.then(job));
+
 /** `bar`: spazio preso dall'indicatore Home, `side`: isola e bordi arrotondati. */
 async function open({ width, height, bar = 0, side = 0 }, scale = 1) {
   const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, deviceScaleFactor: scale, locale: 'it-IT' });
@@ -35,6 +39,13 @@ async function open({ width, height, bar = 0, side = 0 }, scale = 1) {
     const draw = gl.render.bind(gl);
     window.__draw = false;
     gl.render = (...a) => window.__draw && draw(...a);
+    // Né spaventi a caso: il gregge in fuga porterebbe via la pecora da prendere.
+    match.sim.scheduledEvents = false;
+    // Da ferma la propria pecora ogni tanto si volta a guardare altrove, a caso: PRENDI e TOSA sparirebbero sotto il dito.
+    match.head.random = () => 0.5;
+    // Mentre aspetta il suo turno per l'immagine la partita sta ferma: la lana ricrescerebbe, e l'immagine sarebbe di un altro momento.
+    const step = match.sim.step.bind(match.sim);
+    match.sim.step = (c) => (window.__hold ? [] : step(c));
     for (const b of match.bots) b.think = () => ({ id: b.id, moveX: 0, moveZ: 0, run: false, graze: true, bleat: false, jump: false, dance: false, grab: false, shear: false, struggle: false, aim: false, fire: false, lookYaw: 0, lookPitch: 0, aimYaw: 0, aimSlope: 0, aimFrom: null });
   });
   await page.waitForTimeout(600);
@@ -57,17 +68,35 @@ async function open({ width, height, bar = 0, side = 0 }, scale = 1) {
     at: async (id) => { const b = await page.locator(`#b-${id}`).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; },
     tap: async (id, finger = 9) => { await t.down(finger, ...(await t.at(id))); await page.waitForTimeout(60); await t.up(finger); },
     pads: () => page.evaluate(() => [...document.querySelectorAll('#buttons .act:not(.away)')].filter((e) => getComputedStyle(e).display !== 'none').map((e) => e.id.slice(2)).sort().join(' ')),
-    until: (f, arg) => page.waitForFunction(f, arg, { timeout: 15000 }).then(() => true, () => false),
+    /** Aspetta che i pulsanti siano questi: su un processore lento si aggiornano tardi. `loose`: PRENDI e TOSA non contano, una pecora può passare di lì. */
+    shows: async (pads, loose = false) => {
+      let now = '';
+      for (const end = Date.now() + 60000; Date.now() < end; await page.waitForTimeout(100)) {
+        now = await t.pads();
+        if (loose) now = now.replace(/grab |shear ?/g, '').trim();
+        if (now === pads) return true;
+      }
+      console.log(`    si vedono invece: ${now}`);
+      return false;
+    },
+    until: (f, arg) => page.waitForFunction(f, arg, { timeout: 60000 }).then(() => true, () => false),
     me: () => page.evaluate(() => { const { match: m, renderer } = window.__game; const p = m.sim.player; return { x: p.x, z: p.z, v: Math.hypot(p.vx, p.vz), yaw: renderer.rig.yaw, shots: p.agent.shotsFired, carrying: p.carrying }; }),
     shot: async (n) => {
-      await page.evaluate(() => new Promise((done) => {
-        window.__draw = true;
-        let k = 4;
-        const next = () => (k-- ? requestAnimationFrame(next) : done());
-        next();
-      }));
-      await page.screenshot({ path: `prova/comandi-${n}.png` });
-      await page.evaluate(() => { window.__draw = false; });
+      await page.evaluate(() => { window.__hold = true; });
+      await oneAtATime(async () => {
+        await page.evaluate(() => new Promise((done) => {
+          window.__draw = true;
+          // Un fotogramma basta, e poi non si disegna più: su GitHub ognuno costa anche 7 secondi.
+          let k = 1;
+          const next = () => {
+            if (k--) requestAnimationFrame(next);
+            else { window.__draw = false; done(); }
+          };
+          next();
+        }));
+        await page.screenshot({ path: `prova/comandi-${n}.png` });
+      });
+      await page.evaluate(() => { window.__hold = false; });
     },
     /** Una pecora vera a un passo, davanti al muso, che non si muove. */
     bring: () => page.evaluate(() => {
@@ -82,8 +111,17 @@ async function open({ width, height, bar = 0, side = 0 }, scale = 1) {
         o.vx = o.vz = 0;
         // Di spalle: se vedesse le forbici potrebbe scappare.
         o.yaw = o.pyaw = o.headYaw = renderer.rig.yaw;
-        requestAnimationFrame(pin);
+        // Le altre stanno alla larga: una di passaggio, più vicina, prenderebbe il suo posto nei pulsanti.
+        for (const s of m.sim.sheep) {
+          const d = Math.hypot(s.x - p.x, s.z - p.z) || 1;
+          if (s === o || s === p || d > 4) continue;
+          s.x = s.px = p.x + ((s.x - p.x) / d) * 4;
+          s.z = s.pz = p.z + ((s.z - p.z) / d) * 4;
+        }
       };
+      // A ogni passo della simulazione e non a ogni disegno: su un processore lento tra un disegno e l'altro ne passano molti, e si allontanerebbe.
+      const step = m.sim.step.bind(m.sim);
+      m.sim.step = (c) => { pin(); const e = step(c); pin(); return e; };
       pin();
       return o.id;
     }),
@@ -151,7 +189,7 @@ const scale = Number(process.argv[4] ?? 0.5);
 async function walkAndShoot() {
   const t = await open({ width: 844, height: 390 }, scale);
   const { shot } = t;
-  check((await t.pads()) === 'aim graze more run', 'da fermi: MIRA, CORRI, BRUCA e «Altro»');
+  check(await t.shows('aim graze more run', true), 'da fermi: MIRA, CORRI, BRUCA e «Altro»');
 
   await t.down(1, 200, 300);
   await t.move(1, 200, 245);
@@ -169,7 +207,7 @@ async function walkAndShoot() {
   await t.wait(0.7);
   const c = await t.me();
   check(c.v > b.v * 1.5, `spingendo il joystick si corre (${b.v.toFixed(1)} → ${c.v.toFixed(1)} m/s)`);
-  check((await t.pads()).replace(/grab |shear/g, '').trim() === 'aim graze jump more run', 'correndo compare SALTA');
+  check(await t.shows('aim graze jump more run', true), 'correndo compare SALTA');
   await shot('corsa');
   await t.tap('graze');
   await t.wait(0.9);
@@ -220,7 +258,7 @@ async function grabAndShear() {
   check(await t.until(() => document.getElementById('b-grab').classList.contains('main')), 'e diventa LANCIA, nel posto principale');
   await t.wait(2.3);
   await shot('lancia');
-  check((await t.pads()) === 'grab more', 'con una pecora in braccio restano LANCIA e «Altro»');
+  check(await t.shows('grab more'), 'con una pecora in braccio restano LANCIA e «Altro»');
   await t.down(1, 200, 300);
   await t.move(1, 200, 250);
   const [gx, gy] = await t.at('grab');
@@ -242,7 +280,7 @@ async function menuAndBreakFree() {
   const { shot } = t;
   await t.tap('more');
   await t.wait(0.4);
-  check((await t.pads()) === 'aim bleat dance jump more run', '«Altro» apre BELA, BALLA e SALTA');
+  check(await t.shows('aim bleat dance jump more run'), '«Altro» apre BELA, BALLA e SALTA');
   await shot('altro');
   await t.tap('dance');
   check(await t.until(() => window.__game.match.sim.player.dance > 0), 'BALLA balla');
@@ -270,7 +308,7 @@ async function menuAndBreakFree() {
   const [fx, fy] = await t.at('free');
   for (let i = 0; i < 6; i++) await t.tap('free');
   await shot('liberati');
-  check((await t.pads()) === 'free', 'e nient’altro');
+  check(await t.shows('free'), 'e nient’altro');
   for (let i = 0; i < 90 && (await t.page.evaluate(() => window.__game.match.sim.player.heldBy >= 0)); i++) {
     await t.down(9, fx, fy);
     await t.up(9);

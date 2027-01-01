@@ -791,7 +791,10 @@ export class Room {
     });
     this.film = this.filming!.finish({
       source: 'online', voices: this.voices, weather: this.voices,
-      agents: rows.map(({ row: { you: _, ...a } }) => a),
+      agents: rows.map(({ row }) => {
+        const { you: _you, ...agent } = row;
+        return agent;
+      }),
     });
     this.filming = null;
     for (const p of this.online()) {

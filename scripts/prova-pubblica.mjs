@@ -70,7 +70,11 @@ try {
   check((await anna.locator('#players li').count()) === 8, 'parte da sola, con i bot nei posti liberi');
 
   // Chi cerca ora non finisce a guardare una partita cominciata.
-  await anna.keyboard.press('KeyP');
+  // Durante il conto alla rovescia il tasto non fa niente: si riprova finché il menu non si apre.
+  for (let i = 0; i < 60 && !(await anna.locator('#online-leave').isVisible()); i++) {
+    await anna.keyboard.press('KeyP');
+    await anna.waitForTimeout(1000);
+  }
   await anna.click('#online-leave');
   await anna.click('#open-multi');
   await anna.click('#mp-public');

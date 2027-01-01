@@ -14,7 +14,10 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host",
     "test": "vitest run",
+    "test:copertura": "vitest run --coverage",
     "typecheck": "tsc --noEmit",
+    "lint": "oxlint",
+    "prove": "node scripts/prove.mjs",
     "online": "npm run build && npx wrangler@4 dev",
     "simula": "npx tsx@4 scripts/simula.ts",
     "bilancia": "npm run simula --"
@@ -25,6 +28,8 @@
   },
   "devDependencies": {
     "@types/three": "^0.188.0",
+    "@vitest/coverage-v8": "^5.1.2",
+    "oxlint": "^1.100.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.5",
     "vitest": "^5.1.2"
