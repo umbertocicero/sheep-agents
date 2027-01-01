@@ -1,4 +1,5 @@
 import { device } from './device';
+import { buzz } from './haptics';
 
 export type ButtonAction = 'run' | 'graze' | 'bleat' | 'aim' | 'fire' | 'jump' | 'dance' | 'grab' | 'shear';
 
@@ -14,8 +15,14 @@ const EDGE_SPEED = 900;
 const LOCK_MIN = 700;
 /** Dopo il colpo sparato col clic la mira resta su ancora un attimo (ms). */
 const CLICK_LINGER = 500;
-/** Sotto questo spostamento il tocco su SPARA resta un tocco (px). */
-const FIRE_SLOP = 6;
+/** Sotto questo spostamento il tocco su un pulsante resta un tocco e non gira la visuale (px). */
+const SLOP = 6;
+/** Spingendo il joystick fin qui, in raggi, si corre: abbastanza fuori da non farlo per sbaglio, perché chi corre si nota. */
+const RUN_AT = 1.5;
+/** E tornando qui si cammina di nuovo. */
+const RUN_OFF = 1.1;
+/** Da qui si vede l'anello della corsa. */
+const RUN_HINT = 0.85;
 
 /**
  * Raccoglie l'input touch, tastiera e mouse in uno stato unico che il gioco
@@ -62,11 +69,18 @@ export class Input {
   private joyOY = 0;
   private looks = new Map<number, { x: number; y: number }>();
   private pinchDist = 0;
-  /** Dito che tiene premuto SPARA: trascinandolo si corregge la mira. */
-  private fireId: number | null = null;
-  private fireX = 0;
-  private fireY = 0;
-  private fireDrag = false;
+  /** Si corre perché il joystick è spinto oltre il bordo. */
+  private sprint = false;
+  /** Fermata la corsa in altro modo, riparte solo dopo che il dito è tornato dentro. */
+  private sprintArmed = true;
+  /** BRUCA premuto camminando: il joystick non conta finché non torna al centro. */
+  private parked = false;
+  /** Dita che tengono premuto un pulsante. `release`: l'azione da fare quando si staccano. */
+  private holds = new Map<number, { el: HTMLElement; x: number; y: number; drag: boolean; release: ButtonAction | null }>();
+  /** Tocchi cominciati finora. */
+  private touches = 0;
+  /** Ha una pecora in braccio: PRENDI è diventato LANCIA. */
+  carrying = false;
   enabled = false;
   sensitivity = 1;
   onPause: (() => void) | null = null;
@@ -98,7 +112,26 @@ export class Input {
       this.keys.clear();
       this.mouseAim = false;
       this.quickHeld = false;
+      this.dropTouches();
     });
+    // Un'altra app, una notifica aperta, il telefono girato: il dito che manca non avvisa più.
+    document.addEventListener('visibilitychange', () => this.dropTouches());
+    window.addEventListener('orientationchange', () => this.dropTouches());
+    window.addEventListener('pointerdown', () => this.touches++, true);
+    // Nessun dito sullo schermo: se un tocco risulta ancora attivo, il browser si è perso il suo rilascio.
+    const lifted = (e: TouchEvent): void => {
+      if (e.touches.length > 0) return;
+      const n = this.touches;
+      setTimeout(() => {
+        if (n === this.touches) this.dropTouches();
+      }, 50);
+    };
+    window.addEventListener('touchend', lifted);
+    window.addEventListener('touchcancel', lifted);
+    // Ferma i gesti del browser, come tornare indietro trascinando dal bordo.
+    layer.addEventListener('touchstart', (e) => {
+      if (this.enabled && e.cancelable) e.preventDefault();
+    }, { passive: false });
     window.addEventListener('mousemove', (e) => {
       if (!this.enabled || !device.pc) return;
       if (this.watching) {
@@ -143,49 +176,55 @@ export class Input {
     }, { passive: false });
   }
 
+  /**
+   * Un pulsante agisce appena lo si tocca e, tenendolo premuto, trascinando si gira la visuale: il pollice destro non
+   * deve mai staccarsi per guardare. SPARA e LANCIA partono invece al rilascio, così trascinando si prende la mira;
+   * se il sistema interrompe il tocco non succede niente.
+   */
   bindButton(el: HTMLElement, action: ButtonAction): void {
     el.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       e.stopPropagation();
       if (!this.enabled) return;
-      this.press(action);
-      el.classList.add('pressed');
-    });
-    const release = () => el.classList.remove('pressed');
-    el.addEventListener('pointerup', release);
-    el.addEventListener('pointerleave', release);
-    el.addEventListener('pointercancel', release);
-  }
-
-  /**
-   * SPARA: si tiene premuto, si trascina per correggere la mira e il colpo parte
-   * al rilascio. Se il sistema interrompe il tocco non si spara.
-   */
-  bindFire(el: HTMLElement): void {
-    el.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (!this.enabled || this.fireId !== null) return;
-      el.classList.add('pressed');
       if (e.pointerType === 'mouse') {
-        this.quickFire();
+        el.classList.add('pressed');
+        if (action === 'fire') this.quickFire();
+        else this.press(action);
         return;
       }
-      el.setPointerCapture(e.pointerId);
-      this.fireId = e.pointerId;
-      this.fireX = e.clientX;
-      this.fireY = e.clientY;
-      this.fireDrag = false;
+      // Un secondo dito sullo stesso pulsante non conta.
+      for (const h of this.holds.values()) if (h.el === el) return;
+      el.classList.add('pressed');
+      try {
+        el.setPointerCapture(e.pointerId);
+      } catch {
+        /* il dito si è già staccato */
+      }
+      const later = action === 'fire' || (action === 'grab' && this.carrying);
+      this.holds.set(e.pointerId, { el, x: e.clientX, y: e.clientY, drag: false, release: later ? action : null });
+      if (!later) this.press(action);
+      buzz('tap');
     });
-    const end = (e: PointerEvent, fire: boolean) => {
+    const end = (e: PointerEvent, done: boolean): void => {
+      if (e.pointerType === 'mouse') {
+        el.classList.remove('pressed');
+        this.quickHeld = false;
+        return;
+      }
+      const h = this.holds.get(e.pointerId);
+      if (h?.el !== el) return;
+      this.holds.delete(e.pointerId);
       el.classList.remove('pressed');
-      this.quickHeld = false;
-      if (e.pointerId !== this.fireId) return;
-      this.fireId = null;
-      if (fire && this.enabled) this.press('fire');
+      if (!done || !this.enabled || !h.release) return;
+      // Se intanto la pecora si è liberata, LANCIA non deve prenderne un'altra.
+      if (h.release === 'grab' && !this.carrying) return;
+      this.press(h.release);
     };
     el.addEventListener('pointerup', (e) => end(e, true));
     el.addEventListener('pointercancel', (e) => end(e, false));
+    el.addEventListener('pointerleave', (e) => {
+      if (e.pointerType === 'mouse') end(e, false);
+    });
   }
 
   /** Spara dove punta il mouse, estraendo la pistola se serve. */
@@ -260,9 +299,9 @@ export class Input {
     return held;
   }
 
-  /** Si sta correndo, col pulsante o con Shift. */
+  /** Si sta correndo: col pulsante, spingendo il joystick o con Shift. */
   get running(): boolean {
-    return this.runToggle || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+    return this.runToggle || this.sprint || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
   }
 
   /** Preso in braccio: finché dura i pulsanti non fanno altro che divincolarsi. */
@@ -271,8 +310,14 @@ export class Input {
     this.wriggling = on;
     this.taps = 0;
     if (!on) return;
-    this.runToggle = false;
+    this.stopRun();
     this.grazeToggle = false;
+  }
+
+  private stopRun(): void {
+    this.runToggle = false;
+    this.sprint = false;
+    this.sprintArmed = false;
   }
 
   private wriggle(): void {
@@ -282,21 +327,28 @@ export class Input {
   press(action: ButtonAction): void {
     if (this.wriggling) return;
     switch (action) {
-      case 'run':
+      case 'run': {
         // In mira non si corre: CORRI abbassa la pistola e parte, anche se era già acceso.
-        this.runToggle = this.aimToggle || !this.runToggle;
+        const on = this.aimToggle || !(this.runToggle || this.sprint);
+        this.stopRun();
+        this.runToggle = on;
         this.aimToggle = false;
         if (this.runToggle) this.grazeToggle = false;
         break;
+      }
       case 'graze':
         this.grazeToggle = !this.grazeToggle;
-        if (this.grazeToggle) this.runToggle = false;
+        // Camminando ci si ferma a brucare, anche con il dito ancora sul joystick.
+        this.parked = this.grazeToggle && Math.hypot(this.moveX, this.moveY) > 0.2;
+        if (this.grazeToggle) this.stopRun();
         break;
       case 'bleat':
         this.bleatEdge = true;
         break;
       case 'aim':
         this.aimToggle = !this.aimToggle;
+        // Il joystick spinto in fuori non deve far ripartire la corsa appena si ripone la pistola.
+        if (this.sprint) this.stopRun();
         break;
       case 'fire':
         this.fireEdge = true;
@@ -307,18 +359,18 @@ export class Input {
       case 'dance':
         // Si balla da fermi o al passo: corsa e brucata si interrompono.
         this.danceEdge = true;
-        this.runToggle = false;
+        this.stopRun();
         this.grazeToggle = false;
         break;
       case 'shear':
         // Si tosa da fermi e senza pistola in mano.
         this.shearEdge = true;
-        this.runToggle = false;
+        this.stopRun();
         this.grazeToggle = false;
         break;
       case 'grab':
         this.grabEdge = true;
-        this.runToggle = false;
+        this.stopRun();
         this.grazeToggle = false;
         break;
     }
@@ -337,7 +389,7 @@ export class Input {
       this.joyId = e.pointerId;
       this.joyOX = e.clientX;
       this.joyOY = e.clientY;
-      this.joyBase.style.display = 'block';
+      this.joyBase.classList.add('live');
       this.joyBase.style.left = `${e.clientX}px`;
       this.joyBase.style.top = `${e.clientY}px`;
       this.setKnob(0, 0);
@@ -358,10 +410,12 @@ export class Input {
       let dx = e.clientX - this.joyOX;
       let dy = e.clientY - this.joyOY;
       const d = Math.hypot(dx, dy);
-      if (d > this.joyRadius) {
-        // Il joystick "segue" il dito oltre il bordo.
-        this.joyOX += (dx / d) * (d - this.joyRadius);
-        this.joyOY += (dy / d) * (d - this.joyRadius);
+      this.stretch(d / this.joyRadius);
+      // Oltre l'anello della corsa il joystick "segue" il dito. In mira non si corre, e segue prima.
+      const reach = this.joyRadius * (this.aiming ? 1 : RUN_AT);
+      if (d > reach) {
+        this.joyOX += (dx / d) * (d - reach);
+        this.joyOY += (dy / d) * (d - reach);
         this.joyBase.style.left = `${this.joyOX}px`;
         this.joyBase.style.top = `${this.joyOY}px`;
         dx = e.clientX - this.joyOX;
@@ -373,21 +427,23 @@ export class Input {
       if (m < 0.12) {
         this.moveX = 0;
         this.moveY = 0;
+        this.parked = false;
       }
       this.setKnob(dx, dy);
       return;
     }
-    if (e.pointerId === this.fireId) {
+    const h = this.holds.get(e.pointerId);
+    if (h) {
       e.preventDefault();
       // Un tocco secco non deve spostare la mira.
-      if (!this.fireDrag && Math.hypot(e.clientX - this.fireX, e.clientY - this.fireY) < FIRE_SLOP) return;
-      if (this.fireDrag) {
-        this.lookDX += (e.clientX - this.fireX) * TOUCH_LOOK;
-        this.lookDY += (e.clientY - this.fireY) * TOUCH_LOOK;
+      if (!h.drag && Math.hypot(e.clientX - h.x, e.clientY - h.y) < SLOP) return;
+      if (h.drag) {
+        this.lookDX += (e.clientX - h.x) * TOUCH_LOOK;
+        this.lookDY += (e.clientY - h.y) * TOUCH_LOOK;
       }
-      this.fireDrag = true;
-      this.fireX = e.clientX;
-      this.fireY = e.clientY;
+      h.drag = true;
+      h.x = e.clientX;
+      h.y = e.clientY;
       return;
     }
     const l = this.looks.get(e.pointerId);
@@ -408,14 +464,45 @@ export class Input {
   }
 
   private up(e: PointerEvent): void {
-    if (e.pointerId === this.joyId) {
-      this.joyId = null;
-      this.moveX = 0;
-      this.moveY = 0;
-      this.joyBase.style.display = 'none';
-      this.runToggle = false;
-    }
+    if (e.pointerId === this.joyId) this.dropStick();
     this.looks.delete(e.pointerId);
+  }
+
+  /** `push`: quanto è lontano il dito dal centro, in raggi. */
+  private stretch(push: number): void {
+    if (push < RUN_OFF) {
+      this.sprint = false;
+      this.sprintArmed = true;
+    } else if (push >= RUN_AT && this.sprintArmed && !this.sprint && !this.aiming && !this.wriggling && !this.carrying && !this.watching) {
+      this.sprint = true;
+      this.grazeToggle = false;
+      buzz('run');
+    }
+    this.joyBase.classList.toggle('far', push > RUN_HINT && !this.aiming && !this.carrying && !this.watching);
+    this.joyBase.classList.toggle('sprint', this.sprint);
+  }
+
+  private dropStick(): void {
+    this.joyId = null;
+    this.moveX = 0;
+    this.moveY = 0;
+    this.runToggle = false;
+    this.sprint = false;
+    this.sprintArmed = true;
+    this.parked = false;
+    // Torna al suo posto, dove si vede che c'è.
+    this.joyBase.classList.remove('live', 'far', 'sprint');
+    this.joyBase.style.left = '';
+    this.joyBase.style.top = '';
+    this.setKnob(0, 0);
+  }
+
+  /** Dimentica le dita che risultano sullo schermo, senza far partire le azioni che aspettavano il rilascio. */
+  private dropTouches(): void {
+    if (this.joyId !== null) this.dropStick();
+    this.looks.clear();
+    for (const h of this.holds.values()) h.el.classList.remove('pressed');
+    this.holds.clear();
   }
 
   private setKnob(dx: number, dy: number): void {
@@ -456,8 +543,9 @@ export class Input {
 
   /** Movimento combinato (x destra, y avanti), modulo 0..1. */
   getMove(): { x: number; y: number; run: boolean } {
-    let x = this.moveX;
-    let y = this.moveY;
+    const parked = this.parked && this.grazeToggle;
+    let x = parked ? 0 : this.moveX;
+    let y = parked ? 0 : this.moveY;
     const kx = (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0) - (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0);
     const ky = (this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0) - (this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0);
     if (kx || ky) {
@@ -526,11 +614,9 @@ export class Input {
     this.lookDX = 0;
     this.lookDY = 0;
     this.zoomD = 0;
-    this.joyId = null;
-    this.fireId = null;
-    this.looks.clear();
+    this.dropStick();
+    this.dropTouches();
     this.mouse = null;
-    this.joyBase.style.display = 'none';
   }
 
   /** Vero da quando si guarda soltanto (eliminati, finale), falso quando si torna a giocare. */
