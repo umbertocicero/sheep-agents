@@ -74,9 +74,14 @@ export class NetWorld implements SimView {
     const a = this.buffer[0];
     const b = this.buffer[1] ?? a;
     const span = b.time - a.time;
-    const k = span > 0 ? clamp((this.time - a.time) / span, 0, 1) : 1;
     // Se la rete tace si resta fermi sull'ultima istantanea: senza velocità, o le zampe camminerebbero sul posto.
-    const moving = span > 0 && this.time < b.time + 0.1;
+    this.show(a, b, span > 0 && this.time < b.time + 0.1);
+  }
+
+  /** Mostra il gregge com'è a `time`, tra due istantanee. */
+  protected show(a: Snapshot, b: Snapshot, moving: boolean): void {
+    const span = b.time - a.time;
+    const k = span > 0 ? clamp((this.time - a.time) / span, 0, 1) : 1;
     this.updateDog(a.dog, b.dog, k, moving ? span : 0);
     for (const s of this.sheep) {
       const p = a.sheep[s.id];

@@ -224,6 +224,8 @@ Un WebSocket per persona. I messaggi sono JSON con il tipo in `t`, tranne le ist
 | `ping` | | Ogni 2 secondi. |
 | `leave` | | Uscire e liberare il posto. |
 
+In una stanza pubblica (`open`) nessuno è host: `start`, `cancel` e `fill` non fanno nulla, e `skip` vale da chiunque.
+
 Un messaggio fuori posto viene ignorato, senza risposta.
 
 #### `cmd`
@@ -253,11 +255,11 @@ Un messaggio fuori posto viene ignorato, senza risposta.
 | `t` | Campi | Quando |
 |---|---|---|
 | `joined` | `token` | Dopo `hello`. Il token è segreto e vale per quella stanza. |
-| `room` | `code`, `phase`, `you`, `players`, `countdown`, `fill`, `rush` | A ogni cambiamento della stanza, per intero. |
+| `room` | `code`, `phase`, `you`, `players`, `open`, `countdown`, `fill`, `rush` | A ogni cambiamento della stanza, per intero. |
 | `match` | `sheep`, `count`, `duration`, `voices?`, `damage?` | All'inizio, e a chi entra o torna a partita in corso. `sheep` è `null` per chi guarda. |
 | `ev` | `time`, `e` | Eventi di un tick (`SimEvent[]`). |
 | `agents` | `agents` (`sheep`, `color`) | Solo a chi è stato eliminato. |
-| `end` | `reason`, `draw`, `agents`, `rushed?` | Fine: qui si scopre chi era chi (`EndAgent[]`). |
+| `end` | `reason`, `draw`, `agents`, `rushed?`, `film?` | Fine: qui si scopre chi era chi (`EndAgent[]`). Con `film` la partita si può rivedere e condividere. |
 | `error` | `code` | Vedi sotto. Poi il collegamento si chiude. |
 | `pong` | | Risposta a `ping`. |
 
@@ -272,6 +274,7 @@ Ogni giocatore in `players` (`RoomPlayer`) ha `id`, `name`, `color` (0..7), `onl
 | `replaced` | Stesso posto aperto altrove | 4001 |
 | `missing` | La stanza non esiste | 4004 |
 | `slow` | Troppi tentativi dallo stesso indirizzo di rete | 4004 |
+| `over` | Stanza pubblica con la partita già cominciata o finita | 4000 |
 | `bad` | Previsto dal tipo, oggi il server non lo manda | |
 
 Senza un messaggio di errore: 1000 dopo `leave`, 4002 per troppi messaggi o troppi collegamenti in attesa, 4003 per silenzio, per mancato `hello` o per essere stati via troppo in una partita.
@@ -318,8 +321,13 @@ Se cambi il formato alza `VERSION`: un client vecchio rifiuta le istantanee che 
 | Richiesta | Risposta |
 |---|---|
 | `GET /api/health` | `{ "ok": true, "rooms": true }` |
+| `POST /api/public` | `{ "code": "ABCDE" }`: una stanza pubblica con un posto, o una nuova. 403 da un altro sito, 429 per troppe ricerche |
 | `POST /api/rooms` | `{ "code": "ABCDE" }`. 403 da un altro sito, 429 per troppe stanze create |
 | `GET /api/rooms/<codice>/ws` | Apre il WebSocket; 403 da un altro sito |
+| `POST /api/rooms/<codice>/film` | Conserva l'ultima partita della stanza e risponde `{ "id": "…" }`; 404 se non ce n'è |
+| `POST /api/films` | Conserva una partita da soli (film compresso, al massimo 3 MB) e risponde `{ "id": "…" }`. 400 se non si legge, 429 se sono troppe |
+| `GET /api/films/<id>` | Il film compresso con gzip (formato in `src/film/film.ts`); 404 se non c'è più |
+| `GET /v/<id>` | Il link da condividere: porta a `/?v=<id>` |
 | `GET /r/<codice>` | Porta a `/?r=<codice>`, il link dell'invito |
 | `POST /api/stats/live`, `POST /api/stats/match` | Presenze e partite da soli, in forma anonima e solo con il consenso di chi gioca |
 | `GET /api/stats/panel`, `GET /api/stats/now` | Dati del pannello, con la chiave |

@@ -3,7 +3,7 @@ import { parseMatchStats, type MatchStats } from '../src/sim/matchStats';
 
 /** Il database di un Durable Object, o uno finto nei test. */
 export interface Sql {
-  exec(query: string, ...args: (string | number | null)[]): { toArray(): Record<string, unknown>[] };
+  exec(query: string, ...args: (string | number | null | Uint8Array)[]): { toArray(): Record<string, unknown>[] };
 }
 
 export const LIVE = {

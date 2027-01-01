@@ -7,6 +7,8 @@ export const NET = {
   maxPlayers: 8,
   minPlayers: 2,
   countdown: 5,
+  /** Una partita pubblica parte da sola dopo questo tempo dal primo arrivo, conto alla rovescia compreso (s). */
+  publicWait: 25,
   snapshotEvery: 2,
   nameMax: 16,
   /** Ogni quanto il telefono si fa sentire e controlla che il server risponda (s). */
@@ -155,7 +157,9 @@ export interface RoomInfo {
   phase: RoomPhase;
   you: number;
   players: RoomPlayer[];
-  /** Secondi mancanti alla partenza. */
+  /** Stanza pubblica: parte da sola, senza host, e dura una sola partita. */
+  open: boolean;
+  /** Secondi mancanti alla partenza. In una stanza pubblica anche mentre si aspettano altri. */
   countdown: number;
   /** I posti liberi vanno ai bot: lo sceglie l'host, all'inizio no. */
   fill: boolean;
@@ -178,7 +182,7 @@ export interface EndAgent {
   bot?: number;
 }
 
-export type ErrorCode = 'full' | 'missing' | 'replaced' | 'name' | 'bad' | 'slow';
+export type ErrorCode = 'full' | 'missing' | 'replaced' | 'name' | 'bad' | 'slow' | 'over';
 
 export type ServerMessage =
   | { t: 'joined'; token: string }
@@ -191,8 +195,8 @@ export type ServerMessage =
   | { t: 'ev'; time: number; e: SimEvent[] }
   /** Solo a chi è stato eliminato: gli agenti ancora in gioco e il colore del giocatore. */
   | { t: 'agents'; agents: { sheep: number; color: number }[] }
-  /** `rushed`: la fine è stata giocata in fretta, senza mostrarla. */
-  | { t: 'end'; reason: EndReason; draw: boolean; agents: EndAgent[]; rushed?: boolean }
+  /** `rushed`: la fine è stata giocata in fretta, senza mostrarla. `film`: la partita si può rivedere e condividere. */
+  | { t: 'end'; reason: EndReason; draw: boolean; agents: EndAgent[]; rushed?: boolean; film?: boolean }
   | { t: 'error'; code: ErrorCode }
   | { t: 'pong' };
 

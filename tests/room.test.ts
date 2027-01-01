@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Room, type Conn } from '../server/room';
 import { FLAG, NET, cleanName, decodeSnapshot, type RoomInfo, type ServerMessage, type Snapshot } from '../src/net/protocol';
+import { decodeFilm, encodeFilm } from '../src/film/film';
 import { NetWorld } from '../src/net/netWorld';
 import { newJump } from '../src/sim/jump';
 import { predictStep, type Body } from '../src/net/predict';
@@ -706,6 +707,23 @@ describe('stanza riempita con i bot', () => {
     expect(a.last('end')!.rushed).toBe(true);
     expect(a.last('end')!.agents.find((x) => x.winner)?.bot).toBeTypeOf('number');
     expect(a.room).toMatchObject({ phase: 'lobby', rush: false });
+  });
+
+  it('a partita finita la stanza ha il film, mai prima', () => {
+    const { bed, phones: [a] } = filled(['Anna', 'Bruno']);
+    bed.run(3);
+    expect(bed.room.film).toBeNull();
+    const sim = simOf(bed);
+    const mine = a.last('match')!.sheep!;
+    for (const s of sim.sheep) if (s.agent && s.id !== mine) s.alive = false;
+    bed.run(0.2);
+    expect(a.last('end')!.film).toBe(true);
+    const film = decodeFilm(encodeFilm(bed.room.film!))!;
+    expect(film.source).toBe('online');
+    expect(film.agents.find((x) => x.winner)).toMatchObject({ name: 'Anna', sheep: mine, alive: true });
+    expect(film.agents.map((x) => x.name).sort().slice(-2)).toEqual(['Anna', 'Bruno']);
+    expect(film.agents.filter((x) => x.bot !== undefined)).toHaveLength(NET.maxPlayers - 2);
+    expect(film.times[film.times.length - 1]).toBeGreaterThan(3);
   });
 
   it('se tutte le persone se ne vanno i bot non tengono occupato il server', () => {

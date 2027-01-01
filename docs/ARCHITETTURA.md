@@ -174,6 +174,15 @@ stateDiagram-v2
 
 Si parte con almeno 2 agenti e almeno una persona collegata. Gli agenti sono le persone; se l'host accende «Riempi con bot» (`fill`) i posti liberi, fino a 8, vanno ai bot per quella partita.
 
+### Partite pubbliche
+
+`POST /api/public` risponde con il codice di una stanza pubblica; da lì il telefono entra come in ogni altra.
+
+- L'elenco è uno solo per tutto il gioco (`server/matchmaker.ts`) e sta in un `GuardObject` riservato, perché Cloudflare limita il numero di classi: sceglie la stanza più piena con un posto, e promette quel posto per 8 secondi a chi sta arrivando. Se non ce n'è nessuna ne crea una. Cerca per una persona alla volta, così due che cercano insieme si trovano.
+- L'elenco sta solo in memoria: le stanze che aspettano si ripresentano ogni pochi secondi. Quelle con il codice non lo fanno mai.
+- Una stanza pubblica (`open`) non ha host. Parte da sola 25 secondi dopo il primo arrivo (`NET.publicWait`), o appena è piena, con i bot nei posti liberi.
+- Dura una sola partita: da quando comincia non si entra più (`over`), ma chi la gioca può tornare. Dai risultati si cerca un'altra partita, e chi cerca insieme si ritrova.
+
 ### Cadute e ritorni
 
 Il telefono manda `ping` ogni 2 secondi e riapre il collegamento se non riceve risposta. Il server conta da quando un telefono tace:
@@ -193,11 +202,11 @@ Il telefono manda `ping` ogni 2 secondi e riapre il collegamento se non riceve r
 - Ogni collegamento ha una scorta di 90 messaggi, che si ricarica di 45 al secondo: dopo un vuoto di rete gli arretrati valgono tutti. A scorta finita i messaggi si ignorano; oltre 150 in eccesso il collegamento si chiude, e ricollegandosi la scorta non riparte da capo.
 - Messaggi oltre 512 caratteri o non validi: ignorati, e ciascuno costa come 10.
 - Chi si collega senza mandare `hello` viene chiuso dopo 10 secondi, e al massimo 16 alla volta possono farsi attendere.
-- Ogni numero di un comando viene controllato e limitato. `start`, `cancel`, `fill` e `skip` valgono solo dall'host.
+- Ogni numero di un comando viene controllato e limitato. `start`, `cancel`, `fill` e `skip` valgono solo dall'host; in una stanza pubblica solo `skip`, da chiunque, quando non gioca più nessuna persona.
 - Velocità, pause tra i colpi e distanze le decide la simulazione. `server/aim.ts` controlla da dove e verso dove parte un colpo: non da oltre un ostacolo, né alle spalle guardando avanti. Un colpo onesto resta identico.
 - I nomi vengono ripuliti, i doppioni prendono un numero («Anna 2») e a partita in corso non cambiano. I colori li assegna il server.
 - Il WebSocket si apre, e una stanza si crea, solo dalle pagine dello stesso sito.
-- `server/guard.ts` limita ogni indirizzo di rete: 30 codici sbagliati e 20 stanze create ogni 10 minuti, 240 ingressi al minuto. Si conservano solo gli istanti dei tentativi, e per poco: nessun IP.
+- `server/guard.ts` limita ogni indirizzo di rete: 30 codici sbagliati e 20 stanze create ogni 10 minuti, 60 ricerche di partite pubbliche ogni 10 minuti, 240 ingressi al minuto. Si conservano solo gli istanti dei tentativi, e per poco: nessun IP.
 
 ## Server e pubblicazione
 
@@ -211,11 +220,15 @@ flowchart LR
   worker --> guard["GuardObject<br/>uno per indirizzo di rete"]
   worker --> r1["RoomObject ABCDE"]
   worker --> r2["RoomObject FGHJK"]
+  worker --> matches["GuardObject riservato<br/>partite pubbliche aperte"]
+  r1 -->|"posti liberi"| matches
   worker --> stats["StatsObject<br/>statistiche e classifiche di tutto il gioco"]
   r1 -->|"partite finite e presenze"| stats
   r2 --> stats
 ```
 
 Una stanza è un Durable Object. Tra una partita e l'altra conserva solo il minimo (`SavedRoom`: codice, host, giocatori), quindi se il server si riavvia durante una partita la stanza resta, ma quella partita si perde.
+
+I film condivisi (`src/film/film.ts`, `server/films.ts`) stanno tutti in un Durable Object a parte, della classe `StatsObject` ma con il nome `films`: le classi disponibili nell'account sono finite. Un film contiene ciò che si è visto, 10 fotogrammi al secondo più gli eventi, non i comandi: così un link si apre anche con una versione nuova del gioco. Una partita di 4 minuti pesa circa 150 KB. In una stanza pubblica alla fine escono tutti e la memoria si svuota: lì il film resta nella stanza finché non viene cancellata.
 
 Su GitHub Pages c'è solo il sito statico: `/api/health` non risponde e il gioco propone soltanto la partita da soli. Come si pubblica: [AVVIO.md](../AVVIO.md).

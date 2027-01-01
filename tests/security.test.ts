@@ -240,6 +240,14 @@ describe('limiti per indirizzo', () => {
     expect(Array.from({ length: 50 }, () => g.create(0)).filter(Boolean).length).toBe(LIMITS.create.max);
   });
 
+  it('i film da condividere hanno un conto loro', () => {
+    const g = new Guard();
+    for (let i = 0; i < LIMITS.film.max; i++) expect(g.film(i)).toBe(true);
+    expect(g.film(1000)).toBe(false);
+    expect(g.create(1000)).toBe(true);
+    expect(g.film(LIMITS.film.every + 2000)).toBe(true);
+  });
+
   it('con IPv6 conta la rete di casa', () => {
     expect(guardKey('203.0.113.7')).toBe('203.0.113.7');
     expect(guardKey('2001:db8:0:12::1')).toBe(guardKey('2001:0DB8:0000:0012:aaaa:bbbb:cccc:dddd'));

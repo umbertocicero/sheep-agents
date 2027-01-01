@@ -13,6 +13,14 @@
     <link rel="icon" href="./favicon.png" type="image/png" sizes="64x64" />
     <link rel="apple-touch-icon" href="./icon-180.png?v=2" />
     <title>Sheep Agents</title>
+    <!-- Come appare un link mandato in chat. Gli indirizzi devono essere interi. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Sheep Agents" />
+    <meta property="og:description" content="Spies in sheep's clothing. Find the other agents hidden in the flock: free, in your browser." />
+    <meta property="og:image" content="https://sheep-agents.ucicero.workers.dev/share.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
     <script>
       // Mentre esce una versione nuova un file può mancare per circa mezzo minuto. Se manca `start.ts`, o lo stile, nessun altro può riprovare.
       (function () {
@@ -66,6 +74,9 @@
         <button class="act touch-only" id="b-free"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21V9M7 13.500l5-5 5 5M4 9 2.500 7.500M20 9l1.500-1.500M8 4.500 7 2.500M16 4.500l1-2"/></svg>FREE</button>
       </div>
       <div id="spectator" class="hidden">
+        <button id="film-speed" class="film-only" aria-label="Replay speed">1×</button>
+        <span id="film-time" class="film-only">0:00</span>
+        <div class="scroll film-only"><input type="range" id="film-seek" min="0" max="1" step="0.1" value="0" aria-label="Moment of the match" /></div>
         <span><b>You are watching</b><i>Move and look wherever you like</i><i>Arrows point to the agents</i></span>
         <button id="replay-speed" class="hidden" aria-label="Replay speed">1×</button>
         <button id="spec-end">Go to results</button>
@@ -91,7 +102,7 @@
         <p class="sub">Spies in sheep's clothing</p>
         <div class="modes">
           <button class="primary" id="play">Single player<small>You against the bots</small></button>
-          <button class="primary alt" id="open-multi">Multiplayer<small>With friends, via QR or link</small></button>
+          <button class="primary alt" id="open-multi">Multiplayer<small>With friends or whoever is online</small></button>
         </div>
         <div class="bots">
           <span class="label">Bots</span>
@@ -121,8 +132,10 @@
           <label class="name">Your name <input type="text" id="mp-name" maxlength="16" placeholder="What's your name?" required autocomplete="off" autocapitalize="words" enterkeyhint="done" /></label>
           <label class="check" id="mp-rank-row"><input type="checkbox" id="mp-rank" /><span>Show me in the rankings<small>Anyone can see your name and results</small></span></label>
           <div id="mp-choose">
-            <button class="primary" id="mp-create">Create a room</button>
+            <button class="primary" id="mp-public">Public match<small>With whoever is online, starts by itself</small></button>
+            <p class="or">With friends</p>
             <div class="join">
+              <button id="mp-create">Create a room</button>
               <input type="text" id="mp-code" maxlength="5" placeholder="Code" aria-label="Room code" autocomplete="off" autocapitalize="characters" spellcheck="false" />
               <button id="mp-join">Join</button>
             </div>
@@ -138,6 +151,7 @@
       <div class="card lobby">
         <canvas id="lobby-qr" role="img" aria-label="QR code to join the room"></canvas>
         <div class="people">
+          <h2 id="lobby-open" class="hidden">Public match</h2>
           <div class="invite">
             <span>Scan the QR or use the code<b id="lobby-code"></b></span>
             <button id="lobby-share">Send the link</button>
@@ -175,9 +189,36 @@
             <div class="review"></div>
           </details>
         </div>
-        <div class="actions">
+        <div class="actions end-actions">
           <button id="results-room">Back to the room</button>
+          <button id="results-watch">Watch it again</button>
+          <button id="results-share">Share</button>
           <button class="primary" id="results-again">Play again</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Una partita aperta da un link. -->
+    <div id="film-intro" class="screen hidden">
+      <div class="card small-card">
+        <h2>A match to watch</h2>
+        <p id="film-text" role="status"></p>
+        <button class="primary" id="film-start" disabled>Watch the match</button>
+        <button id="film-leave">Menu</button>
+      </div>
+    </div>
+
+    <div id="film-end" class="screen hidden">
+      <div class="card end-card">
+        <div class="scroll">
+          <h2 id="film-title"></h2>
+          <ul id="film-agents" class="standings"></ul>
+        </div>
+        <div class="actions end-actions">
+          <button id="film-back">Menu</button>
+          <button id="film-again">Watch it again</button>
+          <button id="film-share">Share</button>
+          <button class="primary" id="film-play">Play too</button>
         </div>
       </div>
     </div>
@@ -249,6 +290,7 @@
           <li><b>Tutorial pictures</b>: the first two made with AI (GPT Image via ElevenLabs), the others with the game's own sheep.</li>
           <li><b>Fonts</b>: Bagel Fat One by JAMO TYPEFACE and Figtree by Erik Kennedy — SIL Open Font License 1.1.</li>
           <li><b>Statistics</b>: only if you say yes, we count matches and how they went to improve the game, with no names, cookies or personal data. You can change your mind in Settings.</li>
+          <li><b>Shared matches</b>: whoever has the link can watch them, with the names used in the room. They are deleted after 90 days without views.</li>
           <li><b>Rankings</b>: only if you choose to join, your name and online results are public. Leaving the rankings deletes them.</li>
           <li>No other third-party assets.</li>
         </ul>
@@ -313,7 +355,7 @@
         <div class="actions end-actions">
           <button id="to-menu">Menu</button>
           <button id="watch-again">Watch it again</button>
-          <button id="save-tape">Save match</button>
+          <button id="end-share">Share</button>
           <button class="primary" id="again">Play again</button>
         </div>
       </div>
@@ -336,6 +378,7 @@
       <label><input type="checkbox" id="dbg-agents" /> Show agents</label>
       <label><input type="checkbox" id="dbg-fps" /> Show FPS</label>
       <label>Match seed (empty = random) <input type="text" id="set-seed" inputmode="numeric" placeholder="random" /></label>
+      <button id="save-tape">Save match</button>
       <label>Watch a saved match <input type="file" id="open-tape" accept=".json,application/json" /></label>
       <p class="hint" id="open-tape-error" role="status"></p>
       <pre id="dbg-info"></pre>

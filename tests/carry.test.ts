@@ -378,7 +378,7 @@ describe('i lupi oltre il recinto', () => {
       const brain = new BotBrain(f.bot.id, f.cfg.bots.difficulty.medium, new Rng(3), f.cfg, f.sim.world);
       const think = (): Command => brain.think(f.sim.botView(f.bot.id), f.sim.dt);
       think();
-      const memory = brain as unknown as { suspicionOf: (id: number) => number };
+      const memory = brain.mind;
       memory.suspicionOf = () => doubt;
       f.step({}, { grab: true });
       for (let i = 0; i < 30 * 16; i++) f.step({}, think());
