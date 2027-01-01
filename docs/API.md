@@ -214,7 +214,7 @@ Un WebSocket per persona. I messaggi sono JSON con il tipo in `t`, tranne le ist
 
 | `t` | Campi | Chi e quando |
 |---|---|---|
-| `hello` | `name`, `token?`, `rank?` | Sempre per primo. Con il `token` si riprende il proprio posto. `rank` è il segreto di chi partecipa alle classifiche: resta sul server. |
+| `hello` | `name`, `token?`, `rank?` | Sempre per primo, entro 10 secondi. Con il `token` si riprende il proprio posto. Il nome può tornare con un numero, se è già preso; a partita in corso resta quello di prima. `rank` è il segreto di chi partecipa alle classifiche: resta sul server. |
 | `rank` | `rank` (o `null`) | Entra nelle classifiche, o ne esce, mentre è nella stanza. |
 | `start` | | L'host, in lobby. |
 | `cancel` | | L'host, durante il conto alla rovescia. |
@@ -271,9 +271,10 @@ Ogni giocatore in `players` (`RoomPlayer`) ha `id`, `name`, `color` (0..7), `onl
 | `full` | Stanza piena | 4000 |
 | `replaced` | Stesso posto aperto altrove | 4001 |
 | `missing` | La stanza non esiste | 4004 |
+| `slow` | Troppi tentativi dallo stesso indirizzo di rete | 4004 |
 | `bad` | Previsto dal tipo, oggi il server non lo manda | |
 
-Senza un messaggio di errore: 1000 dopo `leave`, 4002 per troppi messaggi, 4003 per silenzio.
+Senza un messaggio di errore: 1000 dopo `leave`, 4002 per troppi messaggi o troppi collegamenti in attesa, 4003 per silenzio, per mancato `hello` o per essere stati via troppo in una partita.
 
 ### Istantanea binaria
 
@@ -317,8 +318,8 @@ Se cambi il formato alza `VERSION`: un client vecchio rifiuta le istantanee che 
 | Richiesta | Risposta |
 |---|---|
 | `GET /api/health` | `{ "ok": true, "rooms": true }` |
-| `POST /api/rooms` | `{ "code": "ABCDE" }` |
-| `GET /api/rooms/<codice>/ws` | Apre il WebSocket |
+| `POST /api/rooms` | `{ "code": "ABCDE" }`. 403 da un altro sito, 429 per troppe stanze create |
+| `GET /api/rooms/<codice>/ws` | Apre il WebSocket; 403 da un altro sito |
 | `GET /r/<codice>` | Porta a `/?r=<codice>`, il link dell'invito |
 | `POST /api/stats/live`, `POST /api/stats/match` | Presenze e partite da soli, in forma anonima |
 | `GET /api/stats/panel`, `GET /api/stats/now` | Dati del pannello, con la chiave |
@@ -339,12 +340,14 @@ interface Conn {
 }
 
 const room = new Room('ABCDE', { random32, token }, Date.now());
+room.attach(conn, Date.now());
 room.receive(conn, '{"t":"hello","name":"Anna"}', Date.now());
 room.update(Date.now());
 ```
 
 | Membro | A cosa serve |
 |---|---|
+| `attach(conn, now)` | Un collegamento appena aperto, che deve ancora presentarsi. |
 | `receive(conn, raw, now)` | Un messaggio arrivato, ancora da controllare. |
 | `detach(conn, now)` | Il collegamento si è chiuso. Il posto resta. |
 | `update(now)` | Fa scorrere tempo, scadenze e partita. Il Worker la chiama ogni 33 ms in partita e ogni secondo in lobby. |
