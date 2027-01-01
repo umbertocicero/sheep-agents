@@ -29,6 +29,12 @@ async function phone(name, locale, height) {
     // Senza scheda video: pochi disegni, o il processore non basta per due partite.
     const raf = window.requestAnimationFrame.bind(window);
     window.requestAnimationFrame = (f) => setTimeout(() => raf(f), 1000);
+    // Bendato: il gioco gira, ma la scena 3D non viene dipinta (come in prova-online.mjs).
+    const gl = WebGL2RenderingContext.prototype;
+    for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) {
+      const draw = gl[k];
+      gl[k] = function (...a) { if (!window.blind) draw.apply(this, a); };
+    }
   });
   await page.goto(base);
   await page.click('#open-multi');
@@ -53,6 +59,8 @@ try {
   check(!(await anna.locator('#lobby-start').isVisible()) && !(await anna.locator('#lobby-qr').isVisible()), 'niente host né codice');
   await anna.screenshot({ path: `${out}/pubblica-2-attesa.png` });
   await bob.screenshot({ path: `${out}/pubblica-2-attesa-basso.png` });
+  // Da qui contano i collegamenti, non le immagini.
+  await Promise.all([anna, bob].map((p) => p.evaluate(() => { window.blind = true; })));
   await Promise.all([anna.locator('#hud').waitFor(), bob.locator('#hud').waitFor()]);
   check((await anna.locator('#players li').count()) === 8, 'parte da sola, con i bot nei posti liberi');
 
@@ -69,7 +77,11 @@ try {
   await bob.locator('#results').waitFor();
   check((await bob.locator('#results-again').innerText()) === 'Another match' && (await bob.locator('#results-room').innerText()) === 'Menu', 'dai risultati si cerca un’altra partita');
   await bob.screenshot({ path: `${out}/pubblica-3-risultati-basso.png` });
-  await bob.click('#results-again');
+  // Insieme: su un computer lento la stanza di prima può essere già partita.
+  await anna.evaluate(() => document.getElementById('lobby-leave').click());
+  await anna.locator('#menu').waitFor();
+  await anna.click('#open-multi');
+  await Promise.all([anna.click('#mp-public'), bob.click('#results-again')]);
   check(await has(bob, 'lobby-players', 'Anna'), 'e si ritrova chi sta cercando');
   await bob.click('#lobby-leave');
   check(await bob.locator('#menu').isVisible() && !(await bob.locator('#lobby').isVisible()), 'e si può uscire');
