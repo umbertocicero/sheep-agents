@@ -103,12 +103,12 @@ async function gone() {
 
 /** Bruno esce subito: Anna vince e la stanza ha una partita da rivedere. */
 async function fromRoom() {
-  const { code } = await (await fetch(`${base}/api/rooms`, { method: 'POST' })).json();
+  const { code } = await (await fetch(`${base}/api/rooms`, { method: 'POST', headers: { origin: base } })).json();
   const page = await phone(390);
   await page.goto(`${base}/?r=${code}`);
   await page.tap('#mp-enter');
   await page.locator('#lobby').waitFor();
-  const ws = new WebSocket(`${base.replace('http', 'ws')}/api/rooms/${code}/ws`);
+  const ws = new WebSocket(`${base.replace('http', 'ws')}/api/rooms/${code}/ws`, { headers: { origin: base } });
   await new Promise((done) => (ws.onopen = done));
   ws.send(JSON.stringify({ t: 'hello', name: 'Bruno' }));
   const alive = setInterval(() => ws.send(JSON.stringify({ t: 'ping' })), 2000);
