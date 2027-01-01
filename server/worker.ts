@@ -1,7 +1,7 @@
 import { CODE_ALPHABET, CODE_LENGTH, CODE_RE, NET, type ErrorCode } from '../src/net/protocol';
 import type { MatchStats } from '../src/sim/matchStats';
 import { versionIn } from '../src/game/version';
-import { Guard, guardKey, sameSite } from './guard';
+import { Guard, LIMITS, guardKey, sameSite, type GuardLog } from './guard';
 import { Room, type Conn, type SavedRoom } from './room';
 import { LIVE, StatsStore, allowed, type LivePlace, type Sql } from './stats';
 
@@ -258,12 +258,42 @@ export class RoomObject {
   }
 }
 
-/** I tentativi di un indirizzo di rete, solo in memoria: quando smette di provare si dimentica tutto. */
+/**
+ * I tentativi di un indirizzo di rete. Si conservano, perché dopo 10 secondi senza richieste Cloudflare svuota la memoria
+ * e basterebbe una pausa per ricominciare. Solo gli istanti, mai l'indirizzo, e si cancellano quando non contano più.
+ */
 export class GuardObject {
-  private readonly guard = new Guard();
+  private guard = new Guard();
+  /** C'è già un controllo in programma per cancellare tutto. */
+  private waking = false;
+
+  constructor(private readonly state: State) {
+    void state.blockConcurrencyWhile(async () => {
+      const saved = await state.storage.get<GuardLog>('log');
+      this.guard = new Guard(saved);
+      this.waking = !!saved;
+    });
+  }
 
   async fetch(req: Request): Promise<Response> {
-    const what = new URL(req.url).pathname;
+    const res = this.answer(new URL(req.url).pathname);
+    if (!res.ok) return res;
+    await this.state.storage.put('log', this.guard.save());
+    if (!this.waking) {
+      this.waking = true;
+      await this.state.storage.setAlarm(Date.now() + LIMITS.miss.every);
+    }
+    return res;
+  }
+
+  async alarm(): Promise<void> {
+    if (this.guard.empty(Date.now())) {
+      this.waking = false;
+      await this.state.storage.deleteAll();
+    } else await this.state.storage.setAlarm(Date.now() + LIMITS.miss.every);
+  }
+
+  private answer(what: string): Response {
     if (what === '/found') this.guard.found();
     else if (!(what === '/create' ? this.guard.create(Date.now()) : this.guard.join(Date.now()))) return json({ error: 'slow' }, 429);
     return json({ ok: true });
