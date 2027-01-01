@@ -1237,7 +1237,7 @@ export class BotBrain {
       const best = this.memory.best(t, now);
       if (!best) continue;
       if (best.chance >= this.profile.recognize) this.identify(t, best.id, best.chance);
-      else if (this.profile.onLost === 'guess' && now - t.lostAt > c.guessAfter) {
+      else if (this.profile.onLost === 'guess' && now - t.lostAt > c.guessAfter && t.rec.identity > c.guessAgain) {
         const ids = [...t.hypotheses.keys()].filter((id) => this.memory.chance(t, id, now) >= c.guessMin * best.chance);
         // Dev'essere per forza una di queste: si convince di una, non sempre della più probabile.
         const id = this.rng.pick(ids);

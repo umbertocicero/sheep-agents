@@ -574,7 +574,9 @@ export const CONFIG = {
       proof: 25,
       /** Chi tira a indovinare lo fa dopo questo tempo, tra chi ha almeno questa parte delle probabilità della migliore (s). */
       guessAfter: 6,
-      guessMin: 0.4,
+      guessMin: 0.6,
+      /** Persa anche quella, non ci riprova se era già poco sicuro. */
+      guessAgain: 0.5,
       /** Fino a quando va a cercare un sospettato perso: di più chi verifica (s). */
       search: 20,
       verify: 45,
