@@ -140,7 +140,7 @@ function goMenu(): void {
   input.reset();
   input.releasePointerLock();
   sfx.stopAmbient();
-  for (const id of ['hud', 'tutorial', 'pausemenu', 'taught', 'end', 'settings', 'credits', 'multi', 'lobby', 'results', 'ranks', 'online-menu', 'link-lost', 'film-intro', 'film-end']) show(id, false);
+  for (const id of ['hud', 'tutorial', 'pausemenu', 'taught', 'end', 'settings', 'credits', 'multi', 'lobby', 'results', 'ranks', 'online-menu', 'link-lost', 'film-intro', 'film-end', 'figures', 'practice-skip']) show(id, false);
   show('menu', true);
   openDebug(false);
   scene.reset();
