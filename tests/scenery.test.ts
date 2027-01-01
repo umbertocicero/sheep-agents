@@ -6,7 +6,7 @@ import { tint } from '../src/render/soft';
 import { SHADE, STILL, inSun, stillShadow, sunShadow } from '../src/render/sunShadow';
 import { patch } from '../src/render/patch';
 import { SKIN, skin } from '../src/render/surface';
-import { hillHeight, mountains } from '../src/render/terrain';
+import { hillHeight, farHills } from '../src/render/terrain';
 
 const chance = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
@@ -15,7 +15,7 @@ describe('terreno procedurale', () => {
     for (let x = -33; x <= 33; x += 1.5) for (let z = -25; z <= 25; z += 1.5) expect(hillHeight(x, z, 28, 20)).toBe(0);
   });
 
-  it('attorno sale senza gradini, e le montagne chiudono la valle', () => {
+  it('attorno sale senza gradini, e le colline lontane chiudono la valle', () => {
     for (let a = 0; a < 6.28; a += 0.2) {
       let last = 0;
       for (let r = 20; r < 200; r += 0.5) {
@@ -24,9 +24,9 @@ describe('terreno procedurale', () => {
         last = h;
       }
     }
-    const g = mountains();
+    const g = farHills();
     g.computeBoundingBox();
-    expect(g.boundingBox!.max.y).toBeGreaterThan(50);
+    expect(g.boundingBox!.max.y).toBeGreaterThan(25);
   });
 });
 

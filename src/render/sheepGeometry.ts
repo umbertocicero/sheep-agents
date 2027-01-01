@@ -7,21 +7,21 @@ import { at, ball, loft, merge, paint, shade, share, smoothSphere, solid, type S
 import { patch } from './patch';
 import { inSun } from './sunShadow';
 
-const WOOL = new THREE.Color(0xfcfdff);
+const WOOL = new THREE.Color(0xfff6e6);
 /** Fondo delle fessure tra i batuffoli: caldo, come se la luce passasse nella lana. */
-const CREASE = new THREE.Color(0xa08e88);
-/** Pelle grigia e non troppo scura: occhiali neri, occhi e bocca devono staccarsi con ogni luce, temporale compreso. */
-const SKIN = new THREE.Color(0x9a9390);
-const SKIN_DEEP = new THREE.Color(0x766f6d);
+const CREASE = new THREE.Color(0xc2a48c);
+/** Pelle color pesca, chiara: occhiali neri, occhi e bocca devono staccarsi con ogni luce, temporale compreso. */
+const SKIN = new THREE.Color(0xd9a083);
+const SKIN_DEEP = new THREE.Color(0xb0745b);
 /** Le zampe restano più scure del viso (Umberto: «Sbianca un po' il viso della pecora»). */
-const LEG = new THREE.Color(0x726c6b);
-const LEG_DEEP = new THREE.Color(0x544e4e);
-const EAR_PINK = new THREE.Color(0xc98079);
+const LEG = new THREE.Color(0xa06f5a);
+const LEG_DEEP = new THREE.Color(0x77493a);
+const EAR_PINK = new THREE.Color(0xe98f85);
 /** Pelle sotto la lana. */
-const BARE = new THREE.Color(0xf0a596);
+const BARE = new THREE.Color(0xf6aca0);
 const BARE_DEEP = new THREE.Color(0xb86f66);
 const DARK = 0x1a1413;
-const HOOF = 0x352e2d;
+const HOOF = 0x3d2622;
 
 const { smoothstep, clamp } = THREE.MathUtils;
 
@@ -276,7 +276,7 @@ export function bareLegGeometry(): THREE.BufferGeometry {
   return share(merge([leg, ...hooves(10)]));
 }
 
-/** Collo senza lana, lungo 1 su Z come quello di lana: largo sul petto, e sfuma nel grigio della testa. */
+/** Collo senza lana, lungo 1 su Z come quello di lana: largo sul petto, e sfuma nel colore della testa. */
 export function bareNeckGeometry(): THREE.BufferGeometry {
   const c = new THREE.Color();
   return share(loft([
@@ -285,7 +285,7 @@ export function bareNeckGeometry(): THREE.BufferGeometry {
 }
 
 /**
- * Testa senza cuffia: la nuca continua il muso, con la stessa pelle grigia, e tra le orecchie resta un ciuffo basso.
+ * Testa senza cuffia: la nuca continua il muso, con la stessa pelle, e tra le orecchie resta un ciuffo basso.
  * Umberto, quando era una zucca rosa con un ricciolo in punta: «Che schifo ha sulla testa la pecora tosata?».
  */
 export function bareCapGeometry(): THREE.BufferGeometry {
@@ -708,7 +708,9 @@ export function eyeballGeometry(): THREE.BufferGeometry {
 export function pupilGeometry(): THREE.BufferGeometry {
   const r = EYE.r;
   return share(merge([
-    ball(0x0b0909, 0, 0, r * 0.905, 0.042, 0.049, 0.02, 2),
+    // L'iride castana, appena più larga della pupilla.
+    ball(0x6b3a1e, 0, 0, r * 0.9, 0.05, 0.057, 0.0185, 2),
+    ball(0x0b0909, 0, 0, r * 0.915, 0.037, 0.043, 0.02, 2),
     ball(0xffffff, 0.017, 0.021, r * 1.065, 0.0135, 0.0145, 0.005, 1),
     ball(0xb9b4c4, -0.015, -0.02, r * 1.06, 0.006, 0.0065, 0.004, 0),
   ]));
@@ -716,7 +718,7 @@ export function pupilGeometry(): THREE.BufferGeometry {
 
 export function eyelidGeometry(): THREE.BufferGeometry {
   const r = EYE.r * 1.06;
-  const skin = solid(0x857e7b);
+  const skin = solid(0xc08a6e);
   const g = new THREE.SphereGeometry(r, 20, 7, 0, Math.PI * 2, 0, Math.PI / 2);
   g.deleteAttribute('uv');
   const edge = new THREE.TorusGeometry(r * 0.99, 0.0055, 4, 20).rotateX(Math.PI / 2);

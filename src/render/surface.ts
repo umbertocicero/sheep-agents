@@ -8,7 +8,7 @@ import { wetGround } from './rain';
 /** Di che cosa è fatto un pezzo dello scenario. Il numero viaggia nei vertici (`skin`), così resta tutto in un disegno solo. */
 export const SKIN = {
   plain: 0,
-  /** Vernice dei trattori: opaca, ammaccata, con la ruggine che affiora. */
+  /** Vernice dei trattori: lucida, da giocattolo, con poca ruggine in basso. */
   paint: 1,
   /** Ferro scuro di telai e marmitte. */
   iron: 2,
@@ -46,13 +46,13 @@ export const detail = {
 /** Triangoli per materiale: allungamento della trama, forza del rilievo, ruvidezza, metallo e trasparenza alla luce. */
 const TABLE: Record<Skin, { stretch: [number, number, number]; bump: number; rough: number; metal: number; through: number }> = {
   0: { stretch: [0.5, 0.5, 0.5], bump: 0.12, rough: 0.95, metal: 0, through: 0 },
-  1: { stretch: [0.3, 0.3, 0.3], bump: 0.16, rough: 0.42, metal: 0.15, through: 0 },
-  2: { stretch: [0.7, 0.7, 0.7], bump: 0.25, rough: 0.5, metal: 0.7, through: 0 },
-  3: { stretch: [1.1, 1.1, 1.1], bump: 0.2, rough: 0.72, metal: 0, through: 0 },
-  4: { stretch: [1.5, 0.12, 1.5], bump: 0.5, rough: 0.82, metal: 0, through: 0 },
-  5: { stretch: [0.14, 1.5, 0.14], bump: 0.5, rough: 0.82, metal: 0, through: 0 },
-  6: { stretch: [1.4, 0.45, 1.4], bump: 0.7, rough: 0.9, metal: 0, through: 0.12 },
-  7: { stretch: [0.8, 0.8, 0.8], bump: 0.55, rough: 0.95, metal: 0, through: 0.5 },
+  1: { stretch: [0.3, 0.3, 0.3], bump: 0.05, rough: 0.38, metal: 0.05, through: 0 },
+  2: { stretch: [0.7, 0.7, 0.7], bump: 0.1, rough: 1, metal: 0, through: 0 },
+  3: { stretch: [1.1, 1.1, 1.1], bump: 0.1, rough: 1, metal: 0, through: 0 },
+  4: { stretch: [1.5, 0.12, 1.5], bump: 0.3, rough: 0.82, metal: 0, through: 0 },
+  5: { stretch: [0.14, 1.5, 0.14], bump: 0.3, rough: 0.82, metal: 0, through: 0 },
+  6: { stretch: [1.4, 0.45, 1.4], bump: 0.45, rough: 0.9, metal: 0, through: 0.12 },
+  7: { stretch: [0.8, 0.8, 0.8], bump: 0.28, rough: 0.95, metal: 0, through: 0.35 },
   8: { stretch: [0.35, 0.22, 0.35], bump: 0.35, rough: 0.88, metal: 0, through: 1.1 },
   9: { stretch: [0.5, 0.5, 0.5], bump: 0.6, rough: 0.85, metal: 0, through: 0 },
   10: { stretch: [1, 1, 1], bump: 0, rough: 0.2, metal: 0, through: 0 },
@@ -126,21 +126,21 @@ export function surfaceMat(opts: THREE.MeshLambertMaterialParameters = {}): THRE
         metal = feel.z;
         through = feel.w;
         if (kind == ${SKIN.paint}) {
-          // Ammaccature larghe e ruggine, più fitta in basso dove arriva l'acqua.
-          float low = 1.0 - smoothstep(0.3, 1.9, vSpot.y);
-          float rust = smoothstep(0.64, 0.74, stain + grain * 0.3 + low * 0.08);
+          // Vernice da giocattolo, con appena un velo di ruggine in basso.
+          float low = 1.0 - smoothstep(0.3, 1.4, vSpot.y);
+          float rust = smoothstep(0.78, 0.9, stain + grain * 0.2 + low * 0.08);
           diffuseColor.rgb = mix(diffuseColor.rgb * (0.94 + grain * 0.12), mix(vec3(0.2, 0.062, 0.022), vec3(0.42, 0.15, 0.045), saturate(grain + 0.5)), rust * 0.9);
           roughness = mix(roughness, 0.92, rust);
           metal *= 1.0 - rust;
           relief *= 1.0 + rust * 3.0;
         } else if (kind == ${SKIN.iron}) {
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.06, 0.03), smoothstep(0.5, 0.75, stain + grain * 0.2) * 0.6);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.06, 0.03), smoothstep(0.6, 0.85, stain + grain * 0.2) * 0.3);
         } else if (kind == ${SKIN.woodUp} || kind == ${SKIN.woodFlat}) {
-          diffuseColor.rgb *= 1.0 + grain * 0.55 + (stain - 0.5) * 0.3;
+          diffuseColor.rgb *= 1.0 + grain * 0.3 + (stain - 0.5) * 0.16;
         } else if (kind == ${SKIN.cloth}) {
           diffuseColor.rgb *= 1.0 + grain * 0.14 + (stain - 0.5) * 0.22;
         } else {
-          diffuseColor.rgb *= 1.0 + grain * 0.32;
+          diffuseColor.rgb *= 1.0 + grain * 0.16;
         }
         // Bagnato: più scuro e più lucido, tranne il telo e le foglie.
         diffuseColor.rgb *= 1.0 - 0.22 * uWet;

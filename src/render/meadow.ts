@@ -176,7 +176,7 @@ ${PUDDLES}`)
         vec2 slope = mix((blade.gb - 0.5) * 0.75, (clod.gb - 0.5) * 1.5, bare) * uDetail;
         vec4 patches = texture2D(uNoise, vField * 0.037);
         // Prato mai tutto uguale: chiazze più secche e più grasse.
-        diffuseColor.rgb *= mix(vec3(0.72, 0.84, 0.8), vec3(0.95, 0.93, 0.95), smoothstep(0.3, 0.7, patches.r));
+        diffuseColor.rgb *= mix(vec3(0.84, 0.92, 0.82), vec3(1.0, 0.99, 0.96), smoothstep(0.3, 0.7, patches.r));
         diffuseColor.rgb *= 1.0 + (clod.a - 0.5) * 0.75 * bare;
         // L'acqua sale dal fondo delle conche; attorno la terra è già zuppa. Anche a cielo asciutto, davanti
         // all'abbeveratoio e al fienile il fango resta bagnato.

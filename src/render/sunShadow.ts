@@ -2,11 +2,8 @@ import * as THREE from 'three';
 import { pass } from './fullscreen';
 import { after, patch } from './patch';
 
-/** Verso il sole, basso a ovest: le ombre si allungano sul prato lungo il lato maggiore. */
-export const SUN = new THREE.Vector3(-0.86, 0.37, 0.42).normalize();
-
-/** Dove si vede il sole: più basso di dove manda la luce, così entra nell'inquadratura mentre si gioca. */
-export const SUNSET = new THREE.Vector3(SUN.x, 0.17, SUN.z).normalize();
+/** Verso il sole, alto a ovest: è giorno pieno, e le ombre restano raccolte sotto chi le getta. */
+export const SUN = new THREE.Vector3(-0.56, 0.74, 0.38).normalize();
 
 /** Altezza a cui si posa un'ombra: appena sopra il prato (m). */
 const FLOOR = 0.03;

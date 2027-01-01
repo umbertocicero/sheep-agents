@@ -5,7 +5,7 @@ import { BLUR_OF, HALVE, SPREAD } from './depthOfField';
 import { Fullscreen, pass } from './fullscreen';
 import { noiseTexture } from './noise';
 import { SKY_AT, skyUniforms } from './sky';
-import { SUNLIT, SUNSET, shadeUniforms } from './sunShadow';
+import { SUN, SUNLIT, shadeUniforms } from './sunShadow';
 import { detail } from './surface';
 import { wetGround } from './rain';
 
@@ -13,7 +13,7 @@ type Look = Config['render'];
 
 /** Livelli del bagliore: ognuno metà del precedente, dal quarto di misura in giù. */
 const GLOWS = 4;
-const SUN_DIR = `vec3(${SUNSET.toArray().map((n) => n.toFixed(5)).join(', ')})`;
+const SUN_DIR = `vec3(${SUN.toArray().map((n) => n.toFixed(5)).join(', ')})`;
 
 /** Dalla profondità al punto nel mondo. */
 const PLACE = /* glsl */ `
@@ -284,14 +284,14 @@ void main() {
   }
   vec3 shade = film(skyRaw(vec3(way.x, 0.2, way.z), 6.0).rgb * 0.75);
   c = mix(c, shade, air.g);
-  vec3 beam = mix(vec3(1.0, 0.72, 0.46), mix(vec3(0.6, 0.66, 0.74), vec3(0.8, 0.4, 0.24), grade.w), grade.x) * air.b * shafts * (0.35 + 1.9 * mu * mu * mu);
+  vec3 beam = mix(vec3(1.0, 0.95, 0.8), mix(vec3(0.6, 0.66, 0.74), vec3(0.8, 0.4, 0.24), grade.w), grade.x) * air.b * shafts * (0.35 + 1.9 * mu * mu * mu);
   c = 1.0 - (1.0 - c) * (1.0 - clamp(beam, 0.0, 1.0));
   c = 1.0 - (1.0 - c) * (1.0 - clamp(texture(tGlow, vUv).rgb * bloom, 0.0, 1.0));
 
   // Colore: ombre fredde e luci calde; con le nuvole tutto si spegne un poco, nel temporale diventa livido, sotto la cenere del vulcano rossastro.
   float grey = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  vec3 cool = mix(vec3(0.93, 1.0, 1.09), mix(vec3(0.88, 0.99, 1.12), vec3(1.02, 0.98, 1.0), grade.w), grade.x);
-  vec3 warm = mix(vec3(1.045, 1.0, 0.94), mix(vec3(0.96, 1.0, 1.05), vec3(1.08, 0.98, 0.9), grade.w), grade.x);
+  vec3 cool = mix(vec3(0.97, 1.0, 1.04), mix(vec3(0.88, 0.99, 1.12), vec3(1.02, 0.98, 1.0), grade.w), grade.x);
+  vec3 warm = mix(vec3(1.02, 1.0, 0.97), mix(vec3(0.96, 1.0, 1.05), vec3(1.08, 0.98, 0.9), grade.w), grade.x);
   c *= mix(cool, warm, smoothstep(0.08, 0.72, grey));
   c = mix(vec3(grey), c, grade.y);
   c = mix(c, c * c * (3.0 - 2.0 * c), grade.z);
@@ -470,7 +470,7 @@ export class Cinema {
     compose.uniforms.aspect.value = w / h;
     compose.uniforms.haze.value.set(cinema.hazeFrom - mood.mist * 12, cinema.haze * (0.7 + mood.mist * 0.9 + mood.storm * 0.6));
     const dull = Math.max(0, mood.cover - 0.4);
-    compose.uniforms.grade.value.set(mood.storm, 1.09 - dull * 0.16 - mood.storm * 0.2, 0.16 + mood.storm * 0.12, mood.ash);
+    compose.uniforms.grade.value.set(mood.storm, 1.14 - dull * 0.16 - mood.storm * 0.25, 0.08 + mood.storm * 0.12, mood.ash);
 
     const draw = (m: THREE.Material, to: THREE.WebGLRenderTarget | null) => this.screen.draw(renderer, m, to);
     draw(air, this.air);

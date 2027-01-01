@@ -4,19 +4,21 @@ import { after, before, patch } from './patch';
 import { dye } from './soft';
 import { SKIN, skin, surfaceMat } from './surface';
 import { merge } from './geometry';
+import { hillColor } from './terrain';
 
 /** Dove sta la montagna, ben oltre il recinto: si vede anche dal menu. */
 export const VOLCANO = { x: -46, z: -200 };
-/** Raggio e altezza (m), e quanto resta in piedi quando la cima salta. */
+/** Raggio (m), altezza della collina che si vede fino all'eruzione e del cono che ne esce, e quanto ne resta attorno al cratere. */
 const FOOT = 114;
+const HILL = 40;
 const HIGH = 98;
 const RIM = 73;
 const CRATER = 15;
 /** La bocca da cui escono massi, lava e fumo. */
 export const MOUTH = new THREE.Vector3(VOLCANO.x, RIM - 6, VOLCANO.z);
 
-/** In quanto salta la cima, e in quanto la lava arriva a valle (s). */
-const BLOW = 0.35;
+/** In quanto la collina si gonfia e si apre, e in quanto la lava arriva a valle (s). */
+const BLOW = 0.7;
 const POUR = 26;
 const PUFFS = 46;
 const LAPILLI = 80;
@@ -26,7 +28,7 @@ const FLAKES = 260;
 export const clearing = (x: number, z: number): number => 1 - THREE.MathUtils.smoothstep(Math.hypot(x - VOLCANO.x, z - VOLCANO.z), FOOT * 0.55, FOOT * 1.25);
 
 const uniforms = {
-  /** 0 montagna intera, 1 cima saltata. */
+  /** 0 collina verde, 1 vulcano aperto. */
   uBlown: { value: 0 },
   /** Fin dove è arrivata la lava, da 0 a 1. */
   uFlow: { value: 0 },
@@ -37,8 +39,8 @@ const uniforms = {
 };
 
 /**
- * La montagna all'orizzonte. C'è in ogni partita, uguale per tutti; se a tempo scaduto tocca al vulcano
- * la cima salta, si apre il cratere, scende la lava e si alza la colonna di fumo. Solo grafica.
+ * Una collina verde all'orizzonte, come le altre. C'è in ogni partita, uguale per tutti; se a tempo scaduto tocca al
+ * vulcano si gonfia in un cono scuro, si apre il cratere, scende la lava e si alza la colonna di fumo. Solo grafica.
  */
 export class Volcano {
   readonly group = new THREE.Group();
@@ -65,7 +67,7 @@ export class Volcano {
     this.reset();
   }
 
-  /** Partita nuova: di nuovo una montagna. */
+  /** Partita nuova: di nuovo una collina. */
   reset(): void {
     uniforms.uBlown.value = uniforms.uFlow.value = uniforms.uAge.value = 0;
     this.fire.visible = this.ash.visible = false;
@@ -110,7 +112,9 @@ function mountainGeometry(): THREE.BufferGeometry {
       const edge = RIM + (fbm(Math.sin(a) * 2 + 5, Math.cos(a) * 2 + 5, 3, 17) - 0.5) * 12;
       const bowl = edge - 16 * (1 - Math.min(1, r / CRATER) ** 2);
       const at = row ? pos.length / 3 : 0;
-      pos.splice(at * 3, row ? 0 : 3, x, y, z);
+      // Da intera è una collina tonda.
+      const k = Math.min(1, r / FOOT);
+      pos.splice(at * 3, row ? 0 : 3, x, HILL * (1 - k * k) ** 2 * (0.9 + 0.2 * fbm(x * 0.02 + 5, z * 0.02, 2, 31)) - 5, z);
       low[at] = Math.min(y, bowl);
       if (!row) continue;
       const j = (i + 1) % AROUND;
@@ -123,15 +127,7 @@ function mountainGeometry(): THREE.BufferGeometry {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setIndex(index);
   g.computeVertexNormals();
-  const up = g.getAttribute('normal');
-  const [foot, stone, dark, snow] = [0x7f9a62, 0x9a94a4, 0x6c6880, 0xfdf8f4].map((c) => new THREE.Color(c));
-  let i = 0;
-  dye(g, (x, y, z, c) => {
-    const steep = 1 - up.getY(i++);
-    const wild = fbm(x * 0.06, z * 0.06, 3, 80);
-    c.copy(foot).lerp(stone, THREE.MathUtils.smoothstep(y + wild * 22, 16, 42)).lerp(dark, THREE.MathUtils.smoothstep(steep, 0.4, 0.75) * 0.5);
-    c.lerp(snow, THREE.MathUtils.smoothstep(y + (wild - 0.5) * 36, 50, 62));
-  });
+  dye(g, (x, y, z, c) => hillColor(x + VOLCANO.x, y, z + VOLCANO.z, c));
   g.setAttribute('aLow', new THREE.Float32BufferAttribute(low, 1));
   return merge([skin(SKIN.plain, g)]);
 }
@@ -153,8 +149,8 @@ function mountainMaterial(): THREE.Material {
       const vec2 RIVERS[${RIVERS.length}] = vec2[${RIVERS.length}](${RIVERS.map((r) => `vec2(${r.map((v) => v.toFixed(2)).join(', ')})`).join(', ')});`);
     const g = after(f, 'color_fragment', `
       float fromTop = length(vSpot.xz);
-      // La cenere copre la neve e poi i fianchi.
-      float sooty = uBlown * smoothstep(${(FOOT * 0.95).toFixed(1)}, ${(FOOT * 0.3).toFixed(1)}, fromTop) * (0.55 + 0.45 * smoothstep(0.0, 0.25, uFlow));
+      // La cenere copre l'erba, dalla cima ai fianchi.
+      float sooty = uBlown * smoothstep(${(FOOT * 0.95).toFixed(1)}, ${(FOOT * 0.3).toFixed(1)}, fromTop) * (0.8 + 0.2 * smoothstep(0.0, 0.25, uFlow));
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.075, 0.055, 0.06) * (0.6 + texture2D(uNoise, vSpot.xz * 0.03).r), sooty);`);
     // Il quarto canale dice alla ripresa che lì c'è luce: brilla, e la foschia non la spegne.
     // Con la grafica leggera la foschia sta nel materiale: la lava le si ridisegna sopra.

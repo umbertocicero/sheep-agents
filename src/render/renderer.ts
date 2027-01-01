@@ -36,9 +36,9 @@ const HAY: ShardStyle = { colors: [0xe2c25a, 0xcfa944, 0xf0da8a], size: [0.4, 0.
 const LEAVES: ShardStyle = { colors: [0x5c9a3a, 0x37783f, 0x6aa843], size: [0.26, 0.03, 0.2], gravity: 3.5 };
 const ROCK: ShardStyle = { colors: [0x3b302c, 0x57463e, 0x241c1a, 0x8a4326], size: [0.55, 0.32, 0.42], gravity: 14 };
 const SOIL: ShardStyle = { colors: [0x6b4a2c, 0x7a5a36, 0x7aa549], size: [0.13, 0.08, 0.12] };
-/** Forza del sole basso e della luce del cielo: il prato deve restare ben leggibile. */
-const SUNLIGHT = 5.2;
-const HEMI = 1.55;
+/** Forza del sole e della luce del cielo: giorno pieno, con ombre chiare e colori vivi. */
+const SUNLIGHT = 3.9;
+const HEMI = 1.9;
 /** Per quanto si vede il riquadro con l'eruzione (s). */
 const NEWS_TIME = 4.5;
 /** Quanto vola chi viene colpito (m). */
@@ -159,7 +159,7 @@ export class GameRenderer {
     this.renderer.toneMappingExposure = cfg.render.cinema.exposure;
     this.cinema = new Cinema(cfg.render, window.devicePixelRatio < 2 ? 4 : 0);
 
-    this.scene.background = new THREE.Color(0xf2a86a);
+    this.scene.background = new THREE.Color(0xa9dcf7);
     this.scene.fog = new THREE.Fog(this.fogClear.getHex(), 70, 230);
     this.scene.add(this.sky.dome);
     this.shadows = new SunShadows(world.halfW, world.halfD);
@@ -167,10 +167,10 @@ export class GameRenderer {
     this.scene.add(this.headlights.group);
     this.haze();
 
-    const hemi = new THREE.HemisphereLight(0xe9e2f2, 0x8a8a4c, HEMI);
+    const hemi = new THREE.HemisphereLight(0xe6efff, 0xc0a878, HEMI);
     this.hemi = hemi;
     this.scene.add(hemi);
-    const sun = new THREE.DirectionalLight(0xff9a4a, SUNLIGHT);
+    const sun = new THREE.DirectionalLight(0xffeccb, SUNLIGHT);
     sun.position.copy(SUN).multiplyScalar(80);
     this.sun = sun;
     this.scene.add(sun);
@@ -361,7 +361,7 @@ export class GameRenderer {
     if (Math.hypot(x - this.camera.position.x, z - this.camera.position.z) < 18) this.rig.addShake(0.08);
   }
 
-  /** La montagna salta in aria. */
+  /** La collina si gonfia e salta in aria. */
   erupt(): void {
     eruption(this.fx.particles, MOUTH);
     this.rig.addShake(0.3);
@@ -389,7 +389,7 @@ export class GameRenderer {
   private gloom = 0;
   /** Quanto il buio è cenere e lava invece che nuvole, da 0 a 1. */
   private ash = 0;
-  private readonly fogClear = new THREE.Color(0xd99a72);
+  private readonly fogClear = new THREE.Color(0xbfe3f5);
   private readonly fogStorm = new THREE.Color(0x3f4854);
   private readonly fogAsh = new THREE.Color(0x5a3a30);
   private readonly fogNow = new THREE.Color();
