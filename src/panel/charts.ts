@@ -143,3 +143,19 @@ export function bars(rows: { name: string; part: number; detail: string }[]): HT
   }
   return box;
 }
+
+/** Il pascolo visto dall'alto: più il riquadro è pieno, più casi ci sono caduti. */
+export function field(counts: number[], cols: number, label: (col: number, row: number) => string, what: string): HTMLElement {
+  const box = el('div', 'field');
+  box.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+  const top = Math.max(1, ...counts);
+  counts.forEach((n, i) => {
+    const c = el('i');
+    c.style.setProperty('--part', `${n ? 18 + (n / top) * 82 : 0}%`);
+    if (n) c.textContent = String(n);
+    if (n / top > 0.55) c.className = 'full';
+    hover(c, label(i % cols, Math.floor(i / cols)), [{ value: String(n), name: what }]);
+    box.append(c);
+  });
+  return box;
+}

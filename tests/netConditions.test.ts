@@ -11,9 +11,6 @@ const LOSS = {
 };
 const phones = (all: NetStats[]) => all.flatMap((m) => m.phones);
 
-/** Decine di partite: misurando la copertura, sui processori di GitHub, un test può superare il minuto. */
-const LONG = 180_000;
-
 describe('ritardo e pacchetti persi, ogni combinazione', () => {
   const grid = [20, 80, 160, 300].flatMap((ms) => Object.entries(LOSS).map(([loss, l]) => ({ ms, loss, link: { ...CLEAN, ...l, delay: ms / 1000 } })));
 
@@ -29,5 +26,5 @@ describe('ritardo e pacchetti persi, ogni combinazione', () => {
     const minutes = all.reduce((n, m) => n + (m.duration / 60) * m.phones.length, 0);
     expect(fixes.filter((f) => f > VISIBLE).length / minutes).toBeLessThan(12);
     expect(Math.max(0, ...fixes)).toBeLessThan(5);
-  }, LONG);
+  });
 });
