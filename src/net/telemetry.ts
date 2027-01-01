@@ -3,7 +3,7 @@ import type { MatchStats } from '../sim/matchStats';
 /** Dove si trova chi ha la pagina aperta. Chi è in una stanza lo conta il server. */
 export type Place = 'menu' | 'solo';
 
-const ONLINE_SITE = 'https://sheep-agents.ucicero.workers.dev';
+export const ONLINE_SITE = 'https://sheep-agents.ucicero.workers.dev';
 /** Ogni quanto si conferma di esserci (ms). Il server dimentica chi tace per `LIVE.silent`. */
 const EVERY = 60_000;
 /** Sotto questa durata una partita è solo un'apertura per sbaglio (s). */

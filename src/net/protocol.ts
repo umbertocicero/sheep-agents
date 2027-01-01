@@ -142,8 +142,8 @@ export type ServerMessage =
   | { t: 'ev'; time: number; e: SimEvent[] }
   /** Solo a chi è stato eliminato: gli agenti ancora in gioco e il colore del giocatore. */
   | { t: 'agents'; agents: { sheep: number; color: number }[] }
-  /** `rushed`: la fine è stata giocata in fretta, senza mostrarla. */
-  | { t: 'end'; reason: EndReason; draw: boolean; agents: EndAgent[]; rushed?: boolean }
+  /** `rushed`: la fine è stata giocata in fretta, senza mostrarla. `film`: la partita si può rivedere e condividere. */
+  | { t: 'end'; reason: EndReason; draw: boolean; agents: EndAgent[]; rushed?: boolean; film?: boolean }
   | { t: 'error'; code: ErrorCode }
   | { t: 'pong' };
 

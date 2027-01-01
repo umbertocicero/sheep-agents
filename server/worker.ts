@@ -1,6 +1,8 @@
 import { CODE_ALPHABET, CODE_LENGTH, CODE_RE, NET } from '../src/net/protocol';
 import type { MatchStats } from '../src/sim/matchStats';
 import { versionIn } from '../src/game/version';
+import { MAX_PACKED, packFilm, unpackFilm } from '../src/film/film';
+import { FILM_CODE_LENGTH, FILM_RE, FilmStore } from './films';
 import { Room, type Conn, type SavedRoom } from './room';
 import { LIVE, StatsStore, allowed, type LivePlace, type Sql } from './stats';
 
@@ -15,6 +17,7 @@ interface Objects {
 interface Env {
   ROOMS: Objects;
   STATS: Objects;
+  FILMS: Objects;
   /** Chiave del pannello di controllo: un segreto di Cloudflare. Senza, il pannello resta chiuso. */
   PANEL_KEY?: string;
   ASSETS: { fetch(req: Request): Promise<Response> };
@@ -61,11 +64,32 @@ async function statsApi(req: Request, url: URL, env: Env, what: string | undefin
   return stats(env).fetch(`https://stats/${what}`, { method: 'POST', body });
 }
 
+const films = (env: Env): Stub => env.FILMS.get(env.FILMS.idFromName('all'));
+
+/** Film condivisi: si legge con il codice, si manda da soli dal gioco. Quelli online li conserva la stanza. */
+async function filmsApi(req: Request, url: URL, env: Env, id: string | undefined): Promise<Response> {
+  if (id) {
+    const code = id.toUpperCase();
+    if (!FILM_RE.test(code)) return json({ error: 'missing' }, 404);
+    return films(env).fetch(`https://films/${code}`);
+  }
+  if (req.method !== 'POST') return json({ error: 'method' }, 405);
+  const origin = req.headers.get('origin');
+  const host = origin && URL.canParse(origin) ? new URL(origin).host : '';
+  if (host !== url.host && host !== PAGES_HOST) return json({ error: 'origin' }, 403);
+  if (Number(req.headers.get('content-length') ?? Infinity) > MAX_PACKED) return json({ error: 'size' }, 413);
+  const reply = await films(env).fetch('https://films/solo', { method: 'POST', body: await req.arrayBuffer() });
+  // La copia su GitHub Pages sta su un altro indirizzo e deve poter leggere il codice.
+  const out = new Response(reply.body, reply);
+  out.headers.set('access-control-allow-origin', origin!);
+  return out;
+}
+
 const random32 = (): number => crypto.getRandomValues(new Uint32Array(1))[0];
 
-function newCode(): string {
+function newCode(length: number = CODE_LENGTH): string {
   let s = '';
-  for (let i = 0; i < CODE_LENGTH; i++) s += CODE_ALPHABET[random32() % CODE_ALPHABET.length];
+  for (let i = 0; i < length; i++) s += CODE_ALPHABET[random32() % CODE_ALPHABET.length];
   return s;
 }
 
@@ -77,9 +101,14 @@ export default {
       const code = (parts[1] ?? '').toUpperCase();
       return Response.redirect(`${url.origin}/${CODE_RE.test(code) ? `?r=${code}` : ''}`, 302);
     }
+    if (parts[0] === 'v') {
+      const code = (parts[1] ?? '').toUpperCase();
+      return Response.redirect(`${url.origin}/${FILM_RE.test(code) ? `?v=${code}` : ''}`, 302);
+    }
     if (parts[0] !== 'api') return env.ASSETS.fetch(req);
     if (parts[1] === 'health') return json({ ok: true, rooms: true });
     if (parts[1] === 'stats') return statsApi(req, url, env, parts[2]);
+    if (parts[1] === 'films') return filmsApi(req, url, env, parts[2]);
     if (parts[1] !== 'rooms') return json({ error: 'not-found' }, 404);
 
     if (parts.length === 2) {
@@ -93,10 +122,14 @@ export default {
     }
     const code = parts[2].toUpperCase();
     if (!CODE_RE.test(code)) return json({ error: 'missing' }, 404);
+    // Solo dal proprio sito, come il collegamento qui sotto.
+    const from = req.headers.get('origin');
+    if (parts[3] === 'film' && req.method === 'POST') {
+      if (!from || new URL(from).host !== url.host) return json({ error: 'origin' }, 403);
+      return env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(`https://room/film`, { method: 'POST' });
+    }
     if (parts[3] !== 'ws' || req.headers.get('upgrade')?.toLowerCase() !== 'websocket') return json({ error: 'not-found' }, 404);
-    // Solo dal proprio sito.
-    const origin = req.headers.get('origin');
-    if (origin && new URL(origin).host !== url.host) return json({ error: 'origin' }, 403);
+    if (from && new URL(from).host !== url.host) return json({ error: 'origin' }, 403);
     return env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(req);
   },
 };
@@ -168,6 +201,8 @@ export class RoomObject {
       return json({ ok: true });
     }
 
+    if (url.hostname === 'room' && url.pathname === '/film') return this.keepFilm();
+
     const pair = new WebSocketPair();
     const ws = pair[1];
     ws.accept();
@@ -204,6 +239,30 @@ export class RoomObject {
     ws.addEventListener('error', gone);
     this.schedule();
     return reply;
+  }
+
+  /** Codice dell'ultimo film conservato: chi lo chiede dopo riceve lo stesso. */
+  private kept: { film: object; id: Promise<string | null> } | null = null;
+
+  /** Conserva l'ultima partita della stanza, perché qualcuno vuole rivederla o condividerla. */
+  private async keepFilm(): Promise<Response> {
+    const film = this.room?.film;
+    if (!film) return json({ error: 'missing' }, 404);
+    if (this.kept?.film !== film) {
+      const id = packFilm(film).then(async (packed) => {
+        if (!packed) return null;
+        const r = await films(this.env).fetch('https://films/room', { method: 'POST', body: packed as Uint8Array<ArrayBuffer> });
+        return r.ok ? ((await r.json()) as { id: string }).id : null;
+      }).catch((e) => {
+        console.error('film', e);
+        return null;
+      });
+      this.kept = { film, id };
+    }
+    const id = await this.kept.id;
+    if (id) return json({ id });
+    this.kept = null;
+    return json({ error: 'busy' }, 503);
   }
 
   /** Ciclo veloce in partita, lento in lobby, spento a stanza vuota. */
@@ -268,5 +327,30 @@ export class StatsObject {
       }
     }
     return json({ error: 'not-found' }, 404);
+  }
+}
+
+/** I film condivisi: un solo oggetto, raggiungibile solo da questo server. */
+export class FilmsObject {
+  private readonly store: FilmStore;
+
+  constructor(state: State) {
+    this.store = new FilmStore(state.storage.sql);
+  }
+
+  async fetch(req: Request): Promise<Response> {
+    const { pathname } = new URL(req.url);
+    const now = Date.now();
+    if (req.method === 'POST') {
+      const packed = new Uint8Array(await req.arrayBuffer());
+      if (packed.length > MAX_PACKED) return json({ error: 'size' }, 413);
+      // Quelli della stanza li ha scritti questo server; gli altri arrivano da fuori e vanno riletti per intero.
+      if (pathname === '/solo' && (await unpackFilm(packed))?.source !== 'solo') return json({ error: 'bad' }, 400);
+      const id = newCode(FILM_CODE_LENGTH);
+      return this.store.put(id, packed, now) ? json({ id }) : json({ error: 'busy' }, 503);
+    }
+    const data = this.store.get(pathname.slice(1), now);
+    if (!data) return json({ error: 'missing' }, 404);
+    return new Response(data as Uint8Array<ArrayBuffer>, { headers: { 'content-type': 'application/octet-stream', 'cache-control': 'public, max-age=86400' } });
   }
 }
