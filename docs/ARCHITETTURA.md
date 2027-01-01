@@ -218,6 +218,6 @@ flowchart LR
 
 Una stanza è un Durable Object. Tra una partita e l'altra conserva solo il minimo (`SavedRoom`: codice, host, giocatori), quindi se il server si riavvia durante una partita la stanza resta, ma quella partita si perde.
 
-I film condivisi (`src/film/film.ts`, `server/films.ts`) stanno tutti in un altro Durable Object, `FilmsObject`. Un film contiene ciò che si è visto, 10 fotogrammi al secondo più gli eventi, non i comandi: così un link si apre anche con una versione nuova del gioco. Una partita di 4 minuti pesa circa 150 KB.
+I film condivisi (`src/film/film.ts`, `server/films.ts`) stanno tutti in un Durable Object a parte, della classe `StatsObject` ma con il nome `films`: le classi disponibili nell'account sono finite. Un film contiene ciò che si è visto, 10 fotogrammi al secondo più gli eventi, non i comandi: così un link si apre anche con una versione nuova del gioco. Una partita di 4 minuti pesa circa 150 KB.
 
 Su GitHub Pages c'è solo il sito statico: `/api/health` non risponde e il gioco propone soltanto la partita da soli. Come si pubblica: [AVVIO.md](../AVVIO.md).
