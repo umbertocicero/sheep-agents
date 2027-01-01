@@ -1,6 +1,7 @@
 import type { Sfx } from '../audio/sfx';
 import type { Hud } from '../game/hud';
 import { BOT_NAMES } from '../game/botNames';
+import { paintReview, revealOnOpen } from '../game/reviewView';
 import { tr } from '../i18n';
 import type { Input } from '../input/input';
 import type { GameRenderer } from '../render/renderer';
@@ -95,6 +96,7 @@ export class OnlineUi {
     this.click('results-again', () => this.client?.send({ t: 'start' }));
     d.ranks.onChange = (rank) => this.client?.send({ t: 'rank', rank });
     this.click('results-ranks', () => void d.ranks.open());
+    revealOnOpen($<HTMLDetailsElement>('results-review'));
     this.click('results-room', () => {
       d.show('results', false);
       this.paintRoom();
@@ -485,8 +487,11 @@ export class OnlineUi {
     const results = (): void => {
       // Nel frattempo può essere cominciata un'altra partita, o si è usciti.
       if (this.match !== match || !this.ending) return;
+      const names = new Map(agents.map((a) => [a.sheep, a.name]));
+      paintReview($<HTMLDetailsElement>('results-review'), match?.review?.finish({ won: !!me?.winner, names }) ?? null);
       this.stopMatch();
       this.d.show('results', true);
+      $('results').querySelector('.scroll')!.scrollTop = 0;
       this.paintRoom();
     };
     if (match && !rushed) match.end(winner ? { id: winner.sheep, name: winner.name, you: winner.you } : null, results);

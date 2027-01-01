@@ -2,24 +2,24 @@
 
 ## 1. Da iPhone (nessuna installazione)
 
-1. Apri in **Safari**: **https://umbertocicero.github.io/sheep-agents/**
+1. Apri in **Safari**: **https://sheep-agents.ucicero.workers.dev** (da soli e online). Su https://umbertocicero.github.io/sheep-agents/ si gioca solo da soli.
 2. Ruota il telefono in **orizzontale**.
 3. Consigliato: *Condividi → Aggiungi alla schermata Home*. Aperto dall'icona il gioco va a tutto schermo, senza barre di Safari.
 4. Se non senti l'audio controlla l'interruttore silenzioso dell'iPhone (Web Audio lo rispetta).
 
-Ogni push sul branch `main` ripubblica automaticamente il sito (vedi §4): basta ricaricare la pagina.
+Ogni push sul branch `main` ripubblica automaticamente entrambi i siti (vedi §4 e §6): basta ricaricare la pagina.
 
 Opzioni utili nell'URL:
 
 | URL | Effetto |
 |---|---|
-| `…/sheep-agents/?debug` | mostra in alto il pulsante «Debug», che apre il pannello |
+| `…/?debug` | mostra in alto il pulsante «Debug», che apre il pannello |
 
 Il seed della partita si legge e si imposta nel pannello debug (vuoto = casuale), così una partita si può rigiocare identica.
 
 ## 2. In locale (sviluppo da PC)
 
-Requisiti: **Node.js 20+** (testato con 22) e npm.
+Requisiti: **Node.js 22.19+** e npm.
 
 ```bash
 npm install          # dipendenze
@@ -37,6 +37,8 @@ npm run dev          # server di sviluppo con hot reload → http://localhost:51
 | `npm run typecheck` | controllo dei tipi TypeScript |
 | `npm run build` | typecheck + build di produzione in `dist/` |
 | `npm run preview` | serve la build di `dist/` → http://localhost:4173 |
+| `npm run online` | build e server locale delle stanze → http://localhost:8787 |
+| `npm run simula -- 100` | partite simulate, per misurare il bilanciamento (`-- --aiuto` per le opzioni) |
 
 ## 4. Pubblicazione su GitHub Pages
 
@@ -66,6 +68,8 @@ Su GitHub Pages funziona solo il giocatore singolo: le stanze hanno bisogno di u
 3. Comando di build: `npm run build`. Comando di deploy: `npx wrangler deploy`.
 4. A fine pubblicazione apri l'indirizzo `https://sheep-agents.<nome>.workers.dev`.
 
+Da lì in poi ogni push su `main` ripubblica da solo anche Cloudflare.
+
 Ogni PR ha un'anteprima giocabile, con stanze separate da quelle vere: l'indirizzo, pubblico, è nel commento di Cloudflare sulla PR. Gli errori del server si leggono in Cloudflare: `sheep-agents` → *Observability*.
 
 Il resto della configurazione è in `wrangler.jsonc`. In locale: `npm run online` → http://localhost:8787
@@ -73,7 +77,7 @@ Il resto della configurazione è in `wrangler.jsonc`. In locale: `npm run online
 **Come funziona**
 
 - Una stanza = un Durable Object. La partita gira sul server a 30 Hz, i telefoni inviano solo comandi.
-- Gli agenti sono solo le persone collegate. Nella stanza l'host può accendere «Riempi con bot» (all'inizio è spenta): i posti liberi, fino a 8, vanno a bot di livello Normale.
+- Gli agenti sono solo le persone collegate, a meno che l'host accenda «Riempi con bot» nella stanza (all'inizio è spenta): allora i posti liberi, fino a 8, vanno a bot di livello Normale.
 - I client non ricevono mai ruoli, seed o l'abbinamento nome-pecora prima della fine.
 - L'host scollegato resta host per 2 minuti (il tempo di mandare il link), poi il ruolo passa.
 - In partita chi non dà segni di vita per 3 secondi lampeggia nell'elenco dei giocatori, e la sua pecora si muove come una vera. Ha 30 secondi per tornare e riprenderla; poi esce dalla partita e la sua pecora torna una pecora vera.

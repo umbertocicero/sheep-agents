@@ -41,7 +41,7 @@ Le pecore vere brucano, camminano, si fermano, si guardano intorno, belano e bev
 
 <img src="docs/screenshot/panico.jpg" width="100%" alt="Il gregge corre verso il fienile sollevando polvere" />
 
-Di continuo succede qualcosa, e non sai mai quando: due spaventi possono arrivare insieme, oppure è un falso allarme e chi continua a correre si tradisce. Le pecore reagiscono in meno di un secondo. Il gioco **non** ti muove da solo: devi capire al volo cosa fare.
+Di continuo succede qualcosa, e non sai mai quando: due spaventi possono arrivare insieme, oppure è un falso allarme e chi continua a correre si tradisce. Le più vicine scattano in meno di un secondo, le altre partono quando vedono correre una vicina: il panico attraversa il gregge come un'onda. Il gioco **non** ti muove da solo: devi capire al volo cosa fare.
 
 | Suono | Reazione del gregge |
 |---|---|
@@ -71,7 +71,7 @@ Balle, cataste, trattori e alberi coprono dalla vista e fermano i colpi, ma dopo
 
 <img src="docs/screenshot/balletto.jpg" width="100%" alt="Un agente balla su due zampe in mezzo al prato" />
 
-Saltare e ballare lo sanno fare solo gli agenti. È divertente, ma ti tradisce.
+Saltare, ballare, prendere in braccio e tosare le altre pecore lo sanno fare solo gli agenti. È divertente, ma ti tradisce.
 
 ### Chi vince
 
@@ -87,8 +87,8 @@ Chi viene eliminato può continuare a guardare la partita con una telecamera lib
 
 <table>
 <tr>
-<td width="50%"><img src="docs/screenshot/stanza.jpg" alt="La stanza online con codice QR ed elenco dei giocatori" /></td>
-<td width="50%"><img src="docs/screenshot/online.jpg" alt="Partita online: nomi e colori dei quattro giocatori a sinistra" /></td>
+<td width="50%"><img src="docs/screenshot/stanza.jpg" alt="La stanza online con codice QR, elenco dei giocatori e la casella «Riempi con bot» accesa" /></td>
+<td width="50%"><img src="docs/screenshot/online.jpg" alt="Partita online: a sinistra nomi e colori di quattro persone e quattro bot" /></td>
 </tr>
 <tr>
 <td align="center">Crea una stanza e fai inquadrare il QR</td>
@@ -96,7 +96,7 @@ Chi viene eliminato può continuare a guardare la partita con una telecamera lib
 </tr>
 </table>
 
-Si entra con un QR, un link o un codice di 5 caratteri. Gli agenti sono solo le persone collegate: niente bot. Ogni giocatore ha il suo colore, e l'elenco mostra chi ha eliminato chi e sbarra chi viene eliminato. Contro i bot l'elenco è lo stesso.
+Si entra con un QR, un link o un codice di 5 caratteri. All'inizio gli agenti sono solo le persone collegate. Chi ha creato la stanza può accendere **«Riempi con bot»**: i posti liberi, fino a 8 agenti in tutto, vanno a bot di livello Normale, e si può partire anche da soli. Ogni giocatore ha il suo colore, e l'elenco mostra chi ha eliminato chi e sbarra chi viene eliminato. Da soli contro i bot l'elenco è lo stesso.
 
 ---
 
@@ -133,7 +133,7 @@ npm run online    # http://localhost:8787, anche le stanze online
 npm test
 ```
 
-Serve Node.js 20 o successivo. Come provare, regolare e pubblicare il gioco: **[AVVIO.md](./AVVIO.md)**.
+Serve Node.js 22.19 o successivo. Come provare, regolare e pubblicare il gioco: **[AVVIO.md](./AVVIO.md)**.
 
 Vuoi dare una mano? Parti da **[CONTRIBUTING.md](./CONTRIBUTING.md)**: stile, test e pull request.
 
@@ -157,7 +157,7 @@ flowchart LR
 - **Giocatore e bot inviano gli stessi `Command`** alla simulazione: la stessa simulazione gira sul telefono (da soli) e sul server (online).
 - **Bot senza informazioni privilegiate**: ricevono solo ciò che vedono (campo visivo, ostacoli) e sentono; accumulano sospetto da indizi osservabili (reazioni tardive, corse a gregge calmo, sguardo fisso, isolamento, camminate innaturali) e commettono errori umani. Notano una pistola solo se è davanti a loro, a testa alta e senza pecore in mezzo. Quando sentono uno sparo ognuno decide da sé: scappare col gregge, tornare a indagare o rincorrere chi ha sparato. Tre difficoltà.
 - **Gregge fisico**: coesione/allineamento/separazione + vincoli di posizione; le pecore si spingono, si accalcano davanti al fienile e trascinano chi è in mezzo, con un meccanismo anti-blocco.
-- **Prestazioni**: 50 pecore in 7 `InstancedMesh` (≈7 draw call), scenario statico fuso in un'unica mesh, qualità adattiva automatica se gli fps calano.
+- **Prestazioni**: le pecore sono copie di pochi modelli (`InstancedMesh`), più semplici da lontano; lo scenario fermo è fuso in poche mesh. Se il telefono fatica c'è *Impostazioni → Grafica leggera*, che il gioco non accende mai da solo.
 - **Modalità di gioco dietro un'interfaccia** (`GameMode`), tutti i **parametri di bilanciamento in un solo file** (`src/config.ts`).
 
 ```
@@ -170,7 +170,7 @@ src/
 │  ├─ modes/            ← interfaccia GameMode + modalità "Ultimo agente"
 │  └─ types.ts, rng.ts, math.ts
 ├─ bots/botBrain.ts     ← percezione, sospetto, errori umani, decisione di sparo
-├─ game/                ← partita (loop, eventi, HUD) e coach degli errori
+├─ game/                ← partita (loop, eventi, HUD), azioni migliori ed errori
 ├─ render/              ← Three.js: ambiente, pecore istanziate, effetti, telecamera
 ├─ net/                 ← online: protocollo, stanza, interpolazione, previsione, QR
 ├─ input/input.ts       ← touch, tastiera, mouse
