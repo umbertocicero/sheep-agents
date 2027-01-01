@@ -16,7 +16,13 @@
   --wool: #fffdf7;
   --paper: #f1ede4;
   --ink: #221d29;
-  --glass: rgba(34, 29, 41, 0.74);
+  --glass: rgba(34, 29, 41, 0.8);
+  /* Lente degli occhiali da agente: i due riflessi di sbieco stanno su tutto ciò che sta sopra la partita. */
+  --glare: linear-gradient(125deg, transparent 17%, rgb(255 255 255 / 15%) 17.5% 26%, transparent 26.5% 30%, rgb(255 255 255 / 11%) 30.5% 33.5%, transparent 34%);
+  /* Cornice di lana del pulsante principale e batuffolo del joystick. */
+  --fleece: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Cdefs%3E%3CradialGradient id='p' cx='.42' cy='.3' r='.75'%3E%3Cstop stop-color='%23fffef9'/%3E%3Cstop offset='.55' stop-color='%23f6ecdf'/%3E%3Cstop offset='1' stop-color='%23cbb9a5'/%3E%3C/radialGradient%3E%3Cmask id='m'%3E%3Cpath fill='%23fff' d='M0 0h120v120H0z'/%3E%3Ccircle cx='60' cy='60' r='45'/%3E%3C/mask%3E%3C/defs%3E%3Cg mask='url(%23m)'%3E%3Cg fill='%23221d29'%3E%3Ccircle cx='103.91' cy='69.39' r='14.1'/%3E%3Ccircle cx='95.45' cy='86.54' r='14.72'/%3E%3Ccircle cx='80.37' cy='99' r='15'/%3E%3Ccircle cx='60.72' cy='103.22' r='15.77'/%3E%3Ccircle cx='41.01' cy='100.01' r='14.71'/%3E%3Ccircle cx='26.03' cy='86.9' r='15.67'/%3E%3Ccircle cx='13.77' cy='73' r='10.98'/%3E%3Ccircle cx='14.42' cy='56.28' r='13.27'/%3E%3Ccircle cx='22.43' cy='38.63' r='15.78'/%3E%3Ccircle cx='34.66' cy='23.1' r='14.23'/%3E%3Ccircle cx='53.35' cy='17.07' r='15.56'/%3E%3Ccircle cx='71.65' cy='13.87' r='11.42'/%3E%3Ccircle cx='86.21' cy='22.55' r='13.29'/%3E%3Ccircle cx='99.08' cy='34.11' r='12.12'/%3E%3Ccircle cx='104.38' cy='50.83' r='13.68'/%3E%3C/g%3E%3Ccircle cx='103.91' cy='69.39' r='12.6' fill='url(%23p)'/%3E%3Ccircle cx='95.45' cy='86.54' r='13.22' fill='url(%23p)'/%3E%3Ccircle cx='80.37' cy='99' r='13.5' fill='url(%23p)'/%3E%3Ccircle cx='60.72' cy='103.22' r='14.27' fill='url(%23p)'/%3E%3Ccircle cx='41.01' cy='100.01' r='13.21' fill='url(%23p)'/%3E%3Ccircle cx='26.03' cy='86.9' r='14.17' fill='url(%23p)'/%3E%3Ccircle cx='13.77' cy='73' r='9.48' fill='url(%23p)'/%3E%3Ccircle cx='14.42' cy='56.28' r='11.77' fill='url(%23p)'/%3E%3Ccircle cx='22.43' cy='38.63' r='14.28' fill='url(%23p)'/%3E%3Ccircle cx='34.66' cy='23.1' r='12.73' fill='url(%23p)'/%3E%3Ccircle cx='53.35' cy='17.07' r='14.06' fill='url(%23p)'/%3E%3Ccircle cx='71.65' cy='13.87' r='9.92' fill='url(%23p)'/%3E%3Ccircle cx='86.21' cy='22.55' r='11.79' fill='url(%23p)'/%3E%3Ccircle cx='99.08' cy='34.11' r='10.62' fill='url(%23p)'/%3E%3Ccircle cx='104.38' cy='50.83' r='12.18' fill='url(%23p)'/%3E%3Ccircle cx='60' cy='60' r='46' fill='none' stroke='%23221d29' stroke-width='2'/%3E%3C/g%3E%3C/svg%3E");
+  --tuft: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'%3E%3Cdefs%3E%3CradialGradient id='g' cx='.4' cy='.3' r='.8'%3E%3Cstop stop-color='%23fffdf7'/%3E%3Cstop offset='1' stop-color='%23e0d2c0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Cpath fill='url(%23g)' d='M54.5 30A7.73 7.73 0 0 1 50.61 43.25A7.73 7.73 0 0 1 40.18 52.29A7.73 7.73 0 0 1 26.51 54.25A7.73 7.73 0 0 1 13.96 48.52A7.73 7.73 0 0 1 6.49 36.9A7.73 7.73 0 0 1 6.49 23.1A7.73 7.73 0 0 1 13.96 11.48A7.73 7.73 0 0 1 26.51 5.75A7.73 7.73 0 0 1 40.18 7.71A7.73 7.73 0 0 1 50.61 16.75A7.73 7.73 0 0 1 54.5 30z'/%3E%3Cpath fill='none' stroke='%23cdbda9' stroke-width='2' stroke-linecap='round' d='M17 24c1-4 7-4 8 0M33 19c1-4 7-4 8 0M25 35c1-4 7-4 8 0M38 33c1-4 7-4 8 0M15 38c1-4 7-4 8 0M30 46c1-4 7-4 8 0'/%3E%3C/svg%3E");
+  --tuft-run: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'%3E%3Cdefs%3E%3CradialGradient id='g' cx='.4' cy='.3' r='.8'%3E%3Cstop stop-color='%23ffdb70'/%3E%3Cstop offset='1' stop-color='%23f2b01c'/%3E%3C/radialGradient%3E%3C/defs%3E%3Cpath fill='url(%23g)' d='M54.5 30A7.73 7.73 0 0 1 50.61 43.25A7.73 7.73 0 0 1 40.18 52.29A7.73 7.73 0 0 1 26.51 54.25A7.73 7.73 0 0 1 13.96 48.52A7.73 7.73 0 0 1 6.49 36.9A7.73 7.73 0 0 1 6.49 23.1A7.73 7.73 0 0 1 13.96 11.48A7.73 7.73 0 0 1 26.51 5.75A7.73 7.73 0 0 1 40.18 7.71A7.73 7.73 0 0 1 50.61 16.75A7.73 7.73 0 0 1 54.5 30z'/%3E%3Cpath fill='none' stroke='%23c98a08' stroke-width='2' stroke-linecap='round' d='M17 24c1-4 7-4 8 0M33 19c1-4 7-4 8 0M25 35c1-4 7-4 8 0M38 33c1-4 7-4 8 0M15 38c1-4 7-4 8 0M30 46c1-4 7-4 8 0'/%3E%3C/svg%3E");
   --tag: #ffc72e;
   --tag-deep: #e9a50c;
   --orange: #f08a2c;
@@ -116,7 +122,7 @@ button {
 }
 
 .pill {
-  background: var(--glass);
+  background: var(--glare), var(--glass);
   border-radius: 999px;
   padding: 5px 16px;
   font-weight: 800;
@@ -169,8 +175,9 @@ button {
   height: 46px;
   padding: 0;
   border-radius: 50%;
-  background: var(--glass);
-  color: #fff;
+  background: var(--glare), var(--glass);
+  box-shadow: inset 0 0 0 2px rgb(255 253 247 / 30%);
+  color: var(--wool);
   pointer-events: auto;
   z-index: 3;
 }
@@ -266,7 +273,47 @@ button {
 }
 
 #players .head {
+  flex: none;
   height: var(--h);
+}
+
+/*
+ * Sul telefono restano le testine: il nome esce a inizio partita, quando a qualcuno succede qualcosa, toccando l'elenco
+ * (`show`, `wide` in `playerHeads.ts`) e mentre si guarda, quando le frecce hanno i colori degli agenti.
+ */
+#players li > span:not(.loot) {
+  max-width: 12em;
+  overflow: hidden;
+  padding-block: 0.2em;
+  transition: max-width 0.3s, opacity 0.2s;
+}
+
+body:not(.pc, .watching) #players:not(.wide) li:not(.show, .away) {
+  gap: 0;
+  padding-right: 0;
+}
+
+body:not(.pc, .watching) #players:not(.wide) li:not(.show, .away) > span:not(.loot) {
+  max-width: 0;
+  opacity: 0;
+}
+
+body:not(.pc, .watching) #players:not(.wide) li:not(.show, .away) .loot {
+  padding: 0 calc(var(--h) * 0.3) 0 calc(var(--h) * 0.16);
+}
+
+#players li.me {
+  box-shadow: 0 0 0 2px var(--wool);
+}
+
+/* Chi è fuori gioco conta meno: la testina si fa piccola. */
+body:not(.pc, .watching) #players:not(.wide) li.out:not(.show) {
+  height: calc(var(--h) * 0.74);
+  margin-left: calc(var(--h) * 0.13);
+}
+
+body:not(.pc, .watching) #players:not(.wide) li.out:not(.show) .head {
+  height: 100%;
 }
 
 #players li.out {
@@ -852,8 +899,19 @@ body:not(.pc) #tell {
   pointer-events: none;
 }
 
+/*
+ * Tre livelli, da riconoscere con la coda dell'occhio:
+ * 1. principale (`main`): grande, con la cornice di lana. Una sola alla volta;
+ * 2. sempre utili (CORRI, BRUCA, RIPONI, PRENDI, TOSA): lente nera con l'orlo chiaro;
+ * 3. secondarie (`extra`): più piccole e senza orlo.
+ * Accesa, un'azione prende orlo, scritta e disegno gialli ma resta nera: il giallo pieno è solo della principale.
+ */
 .act {
   --d: 64;
+  --lens: rgb(34 29 41 / 84%);
+  /* Il secondo colore delle icone, e quello che ne stacca i pezzi. */
+  --hi: var(--tag);
+  --cut: #2b2533;
   position: absolute;
   right: calc((var(--x) - var(--d) / 2) * var(--u));
   bottom: calc((var(--y) - var(--d) / 2) * var(--u));
@@ -866,9 +924,9 @@ body:not(.pc) #tell {
   height: calc(var(--d) * var(--u));
   padding: 0;
   border-radius: 50%;
-  background: var(--glass);
-  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.2);
-  color: #fff;
+  background: var(--glare), var(--lens);
+  box-shadow: inset 0 0 0 2px rgb(255 253 247 / 42%), 0 2px 5px rgb(34 29 41 / 30%);
+  color: var(--wool);
   font-weight: 800;
   font-size: max(11px, 11.5 * var(--u));
   line-height: 1.1;
@@ -878,19 +936,61 @@ body:not(.pc) #tell {
 }
 
 .act svg {
-  width: calc(25 * var(--u));
-  height: calc(25 * var(--u));
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  width: calc(31 * var(--u));
+  height: calc(31 * var(--u));
+  margin-bottom: calc(-1 * var(--u));
   pointer-events: none;
 }
 
-.act .dots,
-.tut-key .dots {
-  stroke-width: 4.5;
+/* Le icone sono una famiglia: sagome piene, lana a batuffoli e un solo particolare in giallo (`hi`, `hl`). Stanno in `index.html`, su una griglia di 32. */
+.act svg,
+.tut-key svg {
+  fill: currentColor;
+  overflow: visible;
+}
+
+.ln,
+.hl,
+.leg,
+.cutln {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.leg {
+  stroke-width: 2.6;
+}
+
+.hl {
+  stroke: var(--hi);
+}
+
+.hi {
+  fill: var(--hi);
+}
+
+.cut,
+.cut2 {
+  stroke: var(--cut);
+  stroke-width: 5;
+  paint-order: stroke;
+}
+
+.cut2 {
+  stroke-width: 2;
+}
+
+.cutln {
+  stroke: var(--cut);
+}
+
+.act.on .near,
+.act:not(.on) .held,
+.tut-key .held {
+  display: none;
 }
 
 .act .slash,
@@ -907,35 +1007,62 @@ body:not(.pc) #buttons .act.main {
   --x: 54;
   --y: 52;
   --d: 96;
+  box-shadow: 0 4px 10px rgb(34 29 41 / 35%);
   font-size: calc(15 * var(--u));
 }
 
+/* La cornice di lana: dice «questo» prima di leggere che cosa c'è scritto. Non allarga l'area da toccare. */
+body:not(.pc) #buttons .act.main::before {
+  content: '';
+  position: absolute;
+  inset: -12.5%;
+  background: var(--fleece) center / 100% no-repeat;
+  pointer-events: none;
+}
+
 body:not(.pc) #buttons .act.main svg {
-  width: calc(36 * var(--u));
-  height: calc(36 * var(--u));
+  width: calc(43 * var(--u));
+  height: calc(43 * var(--u));
 }
 
 .act.pressed {
+  --lens: rgb(34 29 41 / 96%);
   transform: scale(0.93);
-  background: rgba(34, 29, 41, 0.92);
 }
 
 #buttons .act.on {
-  background: var(--tag);
-  color: var(--ink);
+  --hi: var(--wool);
+  box-shadow: inset 0 0 0 3.5px var(--tag), 0 2px 5px rgb(34 29 41 / 30%);
+  color: var(--tag);
+}
+
+/* RIPONI: la pistola in pugno si vede già, e accanto a SPARA non deve farsi notare. */
+body:not(.pc) #buttons #b-aim.on {
+  --hi: var(--tag);
+  box-shadow: inset 0 0 0 2px rgb(255 253 247 / 42%);
+  color: var(--wool);
 }
 
 .act.big.ready {
-  background: var(--red);
-  color: #fff;
+  --lens: var(--red);
+  --cut: var(--red);
 }
 
-.act.big.queued {
-  background: var(--tag);
+.act.big.queued,
+#buttons #b-grab.on,
+#buttons #b-free {
+  --lens: var(--tag);
+  --cut: var(--tag);
+  --hi: var(--wool);
   color: var(--ink);
 }
 
+body:not(.pc) .act.extra {
+  box-shadow: none;
+}
+
 .act.disabled {
+  --hi: currentColor;
   background: rgba(34, 29, 41, 0.42);
   color: rgba(255, 255, 255, 0.62);
   box-shadow: none;
@@ -943,12 +1070,14 @@ body:not(.pc) #buttons .act.main svg {
 
 /* Mentre si tosa l'orlo si riempie: finito il giro, la lana è via. */
 #buttons #b-shear.on {
-  background: radial-gradient(closest-side, var(--tag) 80%, transparent 81%), conic-gradient(#fff calc(var(--done, 0) * 1turn), rgba(34, 29, 41, 0.55) 0);
+  background: radial-gradient(closest-side, #2b2533 80%, transparent 81%), conic-gradient(var(--tag) calc(var(--done, 0) * 1turn), rgb(34 29 41 / 55%) 0);
+  box-shadow: none;
 }
 
 /* Nella fila dei tasti si riempie da sinistra. */
 .pc #buttons #b-shear.on {
   background: linear-gradient(90deg, var(--tag) calc(var(--done, 0) * 100%), #ffe9b0 0);
+  color: var(--ink);
 }
 
 /* Ciò che ora non serve sparisce. */
@@ -1000,9 +1129,41 @@ body:not(.pc) .act.lead {
   display: none;
 }
 
-#buttons.open #b-more {
+/* «Altro» è una pecora: dietro ci sono le cose che si fanno con il proprio corpo. Aperto, apre la bocca. */
+#b-more .face {
+  width: calc(56 * var(--u));
+  height: calc(56 * var(--u));
+  margin: calc(-5 * var(--u)) 0 0;
+}
+
+.face .open,
+#buttons.open #b-more .shut {
+  display: none;
+}
+
+#buttons.open #b-more .open {
+  display: inline;
+}
+
+#b-more::after {
+  content: '+';
+  position: absolute;
+  right: calc(-3 * var(--u));
+  bottom: calc(-3 * var(--u));
+  display: grid;
+  place-items: center;
+  width: calc(21 * var(--u));
+  height: calc(21 * var(--u));
+  border-radius: 50%;
   background: var(--wool);
   color: var(--ink);
+  font-size: calc(18 * var(--u));
+  line-height: 1;
+  transition: transform 0.15s;
+}
+
+#buttons.open #b-more::after {
+  transform: rotate(45deg);
 }
 
 /* L'orlo si riempie man mano che ci si libera. */
@@ -1293,18 +1454,17 @@ body:not(.pc) .pc-only {
 }
 
 #joy.sprint #knob {
-  background: var(--tag);
+  background-image: var(--tuft-run);
 }
 
 #knob {
-  box-shadow: 0 3px 10px rgba(34, 29, 41, 0.35);
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 56px;
-  height: 56px;
+  width: 62px;
+  height: 62px;
   border-radius: 50%;
-  background: rgba(255, 246, 228, 0.9);
+  background: var(--tuft) center / 100% no-repeat;
   transform: translate(-50%, -50%);
 }
 
@@ -2269,7 +2429,10 @@ input[type='range']::-moz-range-thumb {
   font-weight: 800;
 }
 
+/* Nella figura, gli stessi colori dei pulsanti. */
 .tut-key {
+  --hi: var(--tag);
+  --cut: var(--ink);
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -2287,13 +2450,8 @@ input[type='range']::-moz-range-thumb {
 }
 
 .tut-key svg {
-  width: 1.3em;
-  height: 1.3em;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2.4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  width: 1.5em;
+  height: 1.5em;
 }
 
 #tut-dots {

@@ -250,6 +250,30 @@ async function walkAndShoot() {
   await t.ctx.close();
 }
 
+/** L'elenco degli agenti: solo testine, i nomi con un tocco; il dito che ci cammina sopra non li chiama. */
+async function names() {
+  const t = await open({ width: 844, height: 390 }, scale);
+  const width = () => t.page.evaluate(() => Math.round(document.getElementById('players').getBoundingClientRect().width));
+  const narrow = () => document.getElementById('players').getBoundingClientRect().width < 50;
+  check(await width() > 80, 'a inizio partita si leggono i nomi');
+  check(await t.until(narrow), `poi restano le testine (${await width()} px)`);
+  await t.shot('testine');
+  await t.down(1, 30, 150);
+  await t.move(1, 30, 110);
+  await t.wait(0.5);
+  check((await t.me()).v > 0.1, 'il joystick parte anche da sopra l’elenco');
+  await t.up(1);
+  await t.page.waitForTimeout(400);
+  check(await t.page.evaluate(narrow), 'e camminando i nomi non escono');
+  await t.down(1, 30, 150);
+  await t.page.waitForTimeout(40);
+  await t.up(1);
+  await t.page.waitForTimeout(450);
+  check(await width() > 80, 'un tocco sull’elenco mostra i nomi');
+  check(await t.until(narrow), 'e dopo un po’ rientrano');
+  await t.ctx.close();
+}
+
 async function grabAndShear() {
   const t = await open({ width: 844, height: 390 }, scale);
   const { shot } = t;
@@ -334,7 +358,7 @@ async function menuAndBreakFree() {
   check((await t.me()).v < 0.1 && !(await t.page.locator('#joy.live').count()), 'perso il fuoco la pecora si ferma');
   await t.ctx.close();
 }
-if (!only || only === 'azioni') await Promise.all([walkAndShoot(), grabAndShear(), menuAndBreakFree()]);
+if (!only || only === 'azioni') await Promise.all([walkAndShoot(), names(), grabAndShear(), menuAndBreakFree()]);
 await browser.close();
 if (failed) process.exit(1);
 console.log('Tutto a posto.');

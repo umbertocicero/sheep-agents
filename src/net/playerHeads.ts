@@ -102,12 +102,44 @@ export interface StripRow {
   loot: readonly number[];
 }
 
+/** Per quanto i nomi restano in vista (ms): a inizio partita, quando succede qualcosa, toccando l'elenco. */
+const HELLO = 6000;
+const NEWS = 3500;
+const PEEK = 4000;
+/** Un tocco, non un pollice che cammina: breve (ms) e fermo (px). */
+const TAP_MS = 250;
+const TAP_PX = 12;
+
+/**
+ * Un tocco sull'elenco mostra tutti i nomi. Si ascolta dalla finestra: l'elenco non deve fermare il dito,
+ * perché lì sopra si può appoggiare il joystick.
+ */
+export function peekNames(list: HTMLElement): void {
+  let down: PointerEvent | null = null;
+  let timer = 0;
+  window.addEventListener('pointerdown', (e) => {
+    const r = list.getBoundingClientRect();
+    const on = e.clientX < r.right + TAP_PX && e.clientY > r.top && e.clientY < r.bottom;
+    down = on ? e : null;
+  }, true);
+  window.addEventListener('pointerup', (e) => {
+    const d = down;
+    if (!d || d.pointerId !== e.pointerId) return;
+    down = null;
+    if (e.timeStamp - d.timeStamp > TAP_MS || Math.hypot(e.clientX - d.clientX, e.clientY - d.clientY) > TAP_PX) return;
+    clearTimeout(timer);
+    list.classList.add('wide');
+    timer = window.setTimeout(() => list.classList.remove('wide'), PEEK);
+  }, true);
+}
+
 /**
  * Elenco degli agenti in partita, da soli e online, con gli occhiali presi a chi hanno eliminato: chi viene eliminato
- * o esce resta, sbarrato; chi è scollegato lampeggia.
+ * o esce resta, sbarrato; chi è scollegato lampeggia. Sul telefono restano le testine, e un nome esce quando serve (`tell`).
  */
 export class PlayerStrip {
   private readonly rows = new Map<number, HTMLElement>();
+  private readonly told = new Map<HTMLElement, number>();
 
   constructor(private readonly list: HTMLElement) {}
 
@@ -116,6 +148,7 @@ export class PlayerStrip {
       if (players.some((p) => p.id === id) || row.classList.contains('out')) continue;
       row.classList.remove('away');
       row.classList.add('out');
+      this.tell(row, NEWS);
       row.setAttribute('aria-label', `${row.querySelector('span')!.textContent}, ${tr('left', 'uscito')}`);
     }
     for (const p of players) {
@@ -130,16 +163,19 @@ export class PlayerStrip {
         row.classList.toggle('me', p.me);
         this.rows.set(p.id, row);
         this.list.append(row);
+        this.tell(row, HELLO);
       }
       const won = row.querySelector('.loot')!;
       for (const color of p.loot.slice(won.childElementCount)) {
         const el = shades(color);
         won.append(el);
+        if (known) this.tell(row, NEWS);
         // Chi entra a partita iniziata li trova già al loro posto.
         if (!known) continue;
         if (p.me) fly(el);
         else el.classList.add('new');
       }
+      if (known && p.out && !row.classList.contains('out')) this.tell(row, NEWS);
       row.classList.toggle('out', p.out);
       row.classList.toggle('away', p.away);
       const state = p.out ? `, ${tr('eliminated', 'eliminato')}` : p.away ? `, ${tr('offline', 'scollegato')}` : '';
@@ -148,8 +184,17 @@ export class PlayerStrip {
     this.list.style.setProperty('--n', String(this.rows.size));
   }
 
+  /** Fa uscire il nome accanto alla testina, per un po'. */
+  private tell(row: HTMLElement, ms: number): void {
+    clearTimeout(this.told.get(row));
+    row.classList.add('show');
+    this.told.set(row, window.setTimeout(() => row.classList.remove('show'), ms));
+  }
+
   /** Vuota l'elenco, anche dalle righe della partita precedente. */
   clear(): void {
+    for (const t of this.told.values()) clearTimeout(t);
+    this.told.clear();
     this.rows.clear();
     this.list.replaceChildren();
   }

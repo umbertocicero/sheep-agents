@@ -7,6 +7,7 @@ import { LessonCard } from './game/lessonCard';
 import { Tutorial } from './game/tutorial';
 import { Match, type MatchSummary } from './game/match';
 import { MenuScene } from './game/menuScene';
+import { peekNames } from './net/playerHeads';
 import { paintStandings } from './net/standings';
 import { paintReview, revealOnOpen } from './game/reviewView';
 import { tr } from './i18n';
@@ -253,6 +254,7 @@ $('close-settings').addEventListener('click', () => {
 });
 $('open-credits').addEventListener('click', () => show('credits', true));
 $('close-credits').addEventListener('click', () => show('credits', false));
+peekNames($('players'));
 setupFullscreen(Array.from(document.querySelectorAll<HTMLElement>('.fs-btn')), () => show('fs-help', true));
 $('close-fs-help').addEventListener('click', () => show('fs-help', false));
 
