@@ -12,7 +12,7 @@ const check = (ok, what) => {
 };
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 
-/** Le immagini una alla volta: senza scheda video cinque partite che disegnano insieme bloccano tutto oltre i 30 s. */
+/** Avvii e immagini uno alla volta: senza scheda video cinque partite che disegnano insieme bloccano tutto oltre i 30 s. */
 let busy = Promise.resolve();
 const oneAtATime = (job) => (busy = busy.then(job));
 
@@ -27,8 +27,11 @@ async function open({ width, height, bar = 0, side = 0 }, scale = 1) {
     const r = await route.fetch();
     await route.fulfill({ response: r, body: `${await r.text()}\n;window.__game = { get match() { return match; }, input, renderer };` });
   });
-  await page.goto(base);
-  await page.locator('#boot.done').waitFor({ state: 'attached' });
+  // Anche gli avvii uno alla volta: cinque insieme, su GitHub, a volte non finivano in 30 s.
+  await oneAtATime(async () => {
+    await page.goto(base, { timeout: 90000 });
+    await page.locator('#boot.done').waitFor({ state: 'attached', timeout: 90000 });
+  });
   await page.addStyleTag({ content: `:root { --sb: ${bar}px !important; --sl: ${side}px !important; --sr: ${side}px !important; }` });
   await page.evaluate(() => {
     document.getElementById('play').click();
