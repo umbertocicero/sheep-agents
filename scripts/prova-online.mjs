@@ -191,9 +191,10 @@ try {
   check(await wait(carla, 'lobby-start', 'visible', 10000).then(() => true, () => false), 'il ruolo di host è passato');
 
   // Da soli si gioca ancora.
-  await anna.page.click('#play');
+  // Con il dito: un clic farebbe passare il telefono per un PC, che aggancia il mouse.
+  await anna.page.tap('#play');
   await wait(anna, 'lesson');
-  await anna.page.click('#lesson-skip');
+  await anna.page.tap('#lesson-skip');
   await wait(anna, 'timer');
   check(await visible(anna, 'buttons'), 'giocatore singolo funziona dopo una partita online');
 
