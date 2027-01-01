@@ -170,7 +170,7 @@ src/
 │  ├─ modes/            ← interfaccia GameMode + modalità "Ultimo agente"
 │  └─ types.ts, rng.ts, math.ts
 ├─ bots/botBrain.ts     ← percezione, sospetto, errori umani, decisione di sparo
-├─ game/                ← partita (loop, eventi, HUD) e coach degli errori
+├─ game/                ← partita (loop, eventi, HUD), azioni migliori ed errori
 ├─ render/              ← Three.js: ambiente, pecore istanziate, effetti, telecamera
 ├─ net/                 ← online: protocollo, stanza, interpolazione, previsione, QR
 ├─ input/input.ts       ← touch, tastiera, mouse
