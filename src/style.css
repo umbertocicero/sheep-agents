@@ -581,6 +581,116 @@ body:not(.pc) #tell {
   }
 }
 
+/* ---------------- prova pratica: l'obiettivo prende il posto di tempo ed elenco degli agenti */
+#lesson,
+#lesson-skip {
+  display: none;
+}
+
+.practice #hud .top,
+.practice #players,
+.practice #flock,
+.practice #buttons .locked {
+  display: none;
+}
+
+.practice #lesson {
+  position: absolute;
+  top: calc(10px + var(--st));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: calc(100vw - 236px - var(--sl) - var(--sr));
+  padding: 8px 18px 9px;
+  background: var(--glass);
+  border-radius: 18px;
+  font-size: 17px;
+  line-height: 1.2;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.practice #lesson.ok {
+  background: var(--green);
+}
+
+#lesson > div {
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+}
+
+#lesson-way {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  color: var(--tag);
+}
+
+#lesson-dots {
+  display: flex;
+  gap: 5px;
+}
+
+#lesson-dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 30%);
+}
+
+#lesson-dots i.done {
+  background: #fff;
+}
+
+#lesson-dots i.on {
+  width: 20px;
+  background: var(--tag);
+}
+
+.practice #lesson-skip {
+  position: absolute;
+  top: calc(12px + var(--st));
+  right: calc(12px + var(--sr));
+  display: block;
+  min-width: 76px;
+  min-height: 42px;
+  padding: 4px 12px;
+  border-radius: 14px;
+  background: var(--glass);
+  color: #fff;
+  font-weight: 800;
+  pointer-events: auto;
+}
+
+#lesson-skip kbd {
+  margin-left: 7px;
+}
+
+/* Sotto l'obiettivo, che può prendere due righe. */
+.practice #toast {
+  top: calc(82px + var(--st));
+}
+
+/* Il pulsante da premere adesso. Il bordo è un'ombra: non sposta né copre il disegno. */
+#buttons .act.teach {
+  /* Vince sulle animazioni con cui PRENDI, TOSA e LANCIA compaiono sul telefono. */
+  animation: teach 0.9s ease-in-out infinite !important;
+}
+
+/* Dove correre non serve ancora, il joystick non lo propone. */
+.practice:has(#b-run.locked) #joy i {
+  display: none;
+}
+
+@keyframes teach {
+  50% {
+    box-shadow: 0 0 0 5px var(--tag), 0 0 22px 6px rgb(255 199 46 / 70%);
+  }
+}
+
 /* Da dove arriva uno sparo: una lunetta sottile attorno al centro, che resta libero. --a è la direzione. */
 #hints div {
   --r: 31dvh;

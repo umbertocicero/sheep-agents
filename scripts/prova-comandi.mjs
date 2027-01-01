@@ -17,7 +17,7 @@ async function open({ width, height, bar = 0, side = 0 }, scale = 1) {
   const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, deviceScaleFactor: scale, locale: 'it-IT' });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => check(false, e.message));
-  await page.addInitScript(() => localStorage.setItem('sheep-agents-settings-v1', JSON.stringify({ tutorialSeen: true, lessonSeen: true, light: true, seed: '42', difficulty: 'easy' })));
+  await page.addInitScript(() => localStorage.setItem('sheep-agents-settings-v1', JSON.stringify({ practiced: true, light: true, seed: '42', difficulty: 'easy' })));
   // Solo qui il gioco mostra la partita in corso, per controllare che cosa è successo davvero.
   await page.route(/\/src\/main\.ts/, async (route) => {
     const r = await route.fetch();
