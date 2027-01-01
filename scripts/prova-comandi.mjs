@@ -120,6 +120,17 @@ async function clear(t, name) {
       const q = box(o);
       if (j.left < q.right && j.right > q.left && j.top < q.bottom && j.bottom > q.top) out.push('joystick sull’elenco');
     }
+    // L'avviso più lungo, senza far passare un fotogramma.
+    const tell = document.getElementById('tell');
+    const [was, on] = [tell.textContent, tell.classList.contains('on')];
+    tell.textContent = 'Sei fermo mentre il gregge scappa';
+    tell.classList.add('on');
+    const q = box(tell);
+    const hits = (r) => r.left < q.right && r.right > q.left && r.top < q.bottom && r.bottom > q.top;
+    if (innerWidth > 700 && hits(j)) out.push('avviso sul joystick');
+    for (const a of acts) if (hits(box(a))) out.push(`avviso su ${a.id}`);
+    tell.textContent = was;
+    tell.classList.toggle('on', on);
     return out;
   });
   check(bad.length === 0, `${name}: niente si sovrappone${bad.length ? `: ${bad.join(', ')}` : ''}`);

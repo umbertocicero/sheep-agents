@@ -568,16 +568,31 @@ body.pc #struggle {
   font-size: 16px;
 }
 
-/* Su telefono i pulsanti e il bordo dell'isola si prendono la destra: un po' più a sinistra. */
+/* Su telefono sta tra il joystick a riposo e i pulsanti: se non ci entra va a capo. */
 body:not(.pc) #tell {
-  left: calc(50% - 40px - var(--sr) / 2);
+  left: max(calc(248px + var(--sl)), 50% - 150px);
+  transform: none;
+  max-width: calc(100vw - 248px - 256 * var(--u) - 20px - var(--sl) - var(--sr));
+  border-radius: 16px;
+  line-height: 1.15;
+  white-space: normal;
+}
+
+#tell::before {
+  flex: none;
 }
 
 @media (max-width: 700px) {
   body:not(.pc) #tell {
     right: calc(256 * var(--u) + 22px + var(--sr));
     left: auto;
-    transform: none;
+    max-width: none;
+    white-space: nowrap;
+  }
+
+  /* Qui lo spazio non basta per tutti e due. */
+  #hud:has(#tell.on) #joy:not(.live, .teach) {
+    opacity: 0;
   }
 }
 
@@ -1223,8 +1238,8 @@ body:not(.pc) .pc-only {
   position: absolute;
   width: 124px;
   height: 124px;
-  left: calc(212px + var(--sl));
-  top: calc(100% - 78px - var(--sb));
+  left: calc(190px + var(--sl));
+  top: calc(100% - 64px - var(--sb));
   margin: -62px 0 0 -62px;
   border-radius: 50%;
   background: rgba(34, 29, 41, 0.34);
@@ -1232,6 +1247,16 @@ body:not(.pc) .pc-only {
   opacity: 0.45;
   transition: opacity 0.15s;
   pointer-events: none;
+}
+
+#joy:not(.live) {
+  transform: scale(0.78);
+}
+
+/* La prova pratica insegna a camminare. */
+#joy.teach:not(.live) {
+  opacity: 0.9;
+  animation: teach 0.9s ease-in-out infinite;
 }
 
 /* A riposo è un'ombra che dice dov'è; compare per intero sotto il pollice, ovunque si appoggi. */
@@ -1243,8 +1268,9 @@ body:not(.pc) .pc-only {
   display: none;
 }
 
-/* Guardando la partita starebbe sotto la striscia in basso. */
-.watching #joy:not(.live) {
+/* Guardando la partita starebbe sotto la striscia in basso; in braccio a un altro non serve. */
+.watching #joy:not(.live),
+#hud:has(#struggle.on) #joy:not(.live) {
   opacity: 0;
 }
 
