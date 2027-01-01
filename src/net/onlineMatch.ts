@@ -7,6 +7,7 @@ import { Finale } from '../game/finale';
 import { clearMessages, paintHud, playCarry, playShear, playShears, playDamage, playDogDown, playDown, playLanding, playPanic, playShot, playStorm, type Hud, type HudState } from '../game/hud';
 import { DirectionHints } from '../game/directionHint';
 import { FlockArrow } from '../game/flockArrow';
+import { Review } from '../game/review';
 import { Suspicion } from '../game/suspicion';
 import { Spectator } from '../game/spectator';
 import { Trigger } from '../game/trigger';
@@ -83,6 +84,8 @@ export class OnlineMatch {
   private readonly hints: DirectionHints;
   private readonly flock: FlockArrow;
   private readonly suspicion: Suspicion;
+  /** Chi è arrivato tardi guarda soltanto: niente da riepilogare. */
+  readonly review: Review | null;
   private readonly spectator: Spectator;
   private readonly finale: Finale;
   /** Partita finita: chi ha vinto e cosa fare dopo il finale. */
@@ -114,6 +117,7 @@ export class OnlineMatch {
     this.flock = new FlockArrow(hud.flock, hud.players, hud.buttons);
     this.world = new World(this.cfg);
     this.suspicion = new Suspicion(this.cfg, this.world);
+    this.review = sheepId === null ? null : new Review(sheepId);
     this.voices = bleatVoices(count, voices);
     damage.forEach((hits, prop) => this.world.setHits(prop, hits));
     renderer.resetMatch(count, this.world);
@@ -503,11 +507,14 @@ export class OnlineMatch {
     if (!still) playShears(this.sfx, this.renderer, this.view.sheep, this.view.time);
     this.sfx.steps(this.renderer.sheep.footfalls, still ? 0 : dt);
 
+    const tell = alive ? this.suspicion.tick(dt, this.view.time, mine, this.view.sheep, this.aimT > 0 || showdown) : null;
+    if (alive) this.review?.tick(dt, this.view.time, tell, this.view.sheep);
+
     paintHud(this.hud, this.input, {
       left: Math.max(0, this.duration - latest.time),
       storm,
       aiming: alive && this.aimT > 0, ready: this.aimT >= this.cfg.agent.drawTime - 1e-6, alive, dancing: this.dancer.danceT >= 0,
-      tell: alive ? this.suspicion.tick(dt, this.view.time, mine, this.view.sheep, this.aimT > 0 || showdown) : null,
+      tell,
       grab: this.grabState, shear: this.shearState, caught: alive && this.caught, freed: inArms ? latest.freed : null,
       onTarget: this.aimProbe.hitId !== null, queued: this.trigger.queued,
       watching: !alive, marked: this.agents !== null,
@@ -537,6 +544,7 @@ export class OnlineMatch {
     while (this.events.length && this.events[0].time <= until) {
       const { e } = this.events.shift()!;
       this.finale.note(e, this.view.time);
+      this.review?.note(e, this.view.time);
       switch (e.type) {
         case 'panic':
           this.suspicion.onPanic(e.kind, e.x, e.z, this.view.time, e.faint);

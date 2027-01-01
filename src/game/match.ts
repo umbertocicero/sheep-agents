@@ -20,15 +20,15 @@ import { FilmRecorder, type Film } from '../film/film';
 import { TapePlayer, TapeRecorder, tidy, type Tape } from '../sim/tape';
 import type { Command, Deadline, MatchResult, PanicKind, SimEvent } from '../sim/types';
 import { BOT_NAMES } from './botNames';
-import { Coach } from './coach';
 import { HeadLook } from './headLook';
 import { Spectator } from './spectator';
 import { Trigger } from './trigger';
 import { agentDownText, innocentText } from './texts';
 import { Finale } from './finale';
-import { clearMessages, fmtTime, paintHud, playCarry, playShear, playShears, playDamage, playDogDown, playDown, playLanding, playPanic, playShot, playStorm, type Hud, type HudState } from './hud';
+import { clearMessages, paintHud, playCarry, playShear, playShears, playDamage, playDogDown, playDown, playLanding, playPanic, playShot, playStorm, type Hud, type HudState } from './hud';
 import { DirectionHints } from './directionHint';
 import { FlockArrow } from './flockArrow';
+import { Review, topClue, type ReviewSummary } from './review';
 import { Suspicion, type TellName } from './suspicion';
 
 export interface MatchSummary {
@@ -39,9 +39,7 @@ export interface MatchSummary {
   /** Eliminato prima della fine. */
   died: boolean;
   standings: Standing[];
-  mistakes: string[];
-  opinion: ReturnType<Coach['botOpinions']>;
-  killerWasAgent: boolean;
+  review: ReviewSummary;
   seed: number;
   difficulty: Difficulty;
   /** Per rivedere la partita da capo. */
@@ -58,15 +56,15 @@ export class Match {
   readonly sim: Simulation;
   private readonly mode: ClassicMode;
   readonly bots: BotBrain[];
-  readonly coach: Coach;
+  private readonly review: Review;
   private readonly suspicion: Suspicion;
   private tell: TellName | null = null;
   readonly cfg: Config;
   private readonly head: HeadLook;
   private readonly spectator: Spectator;
   private readonly finale: Finale;
-  /** Cosa pensavano i bot nel momento dell'eliminazione: poi se ne dimenticano. */
-  private lastOpinion: MatchSummary['opinion'] | null = null;
+  /** L'indizio che pesava di più per i bot nel momento dell'eliminazione: poi se ne dimenticano. */
+  private clue: ReturnType<typeof topClue> = null;
   private acc = 0;
   paused = false;
   finished = false;
@@ -132,7 +130,7 @@ export class Match {
     this.taping = new TapeRecorder(this.sim, { version, seed, botSeed, difficulty });
     this.filming = new FilmRecorder(this.sim);
     this.finale = new Finale(this.cfg, this.sim.world, renderer, sfx);
-    this.coach = new Coach(this.sim);
+    this.review = new Review(this.sim.playerId);
     this.suspicion = new Suspicion(this.cfg, this.sim.world);
     this.voices = bleatVoices(this.sim.sheep.length, deriveSeed(seed, 500));
     renderer.resetMatch(this.sim.sheep.length, this.sim.world);
@@ -325,11 +323,6 @@ export class Match {
         this.checkReplay();
         this.finale.record(this.sim);
         for (const e of events) this.finale.note(e, this.sim.time);
-        if (this.playing) {
-          for (const e of events) if (e.type === 'panic') this.suspicion.onPanic(e.kind, e.x, e.z, this.sim.time, e.faint);
-          this.tell = this.suspicion.tick(this.sim.dt, this.sim.time, this.sim.toPublic(p), this.sim.sheep,
-            p.agent!.aimT > 0 || this.sim.onlyAgents);
-        }
         this.handleEvents(events);
         if (events.some((e) => e.type === 'eliminated')) this.syncStrip();
         this.acc -= this.sim.dt;
@@ -375,8 +368,22 @@ export class Match {
     this.recorder.tick(events);
     this.taping.tick();
     this.filming.tick(events);
-    this.coach.tick();
+    this.judge(events);
     return events;
+  }
+
+  /** Etichetta del sospetto e riepilogo. Anche rivedendo una partita, così i risultati sono gli stessi. */
+  private judge(events: readonly SimEvent[]): void {
+    const { sim } = this;
+    const p = sim.player!;
+    for (const e of events) {
+      if (e.type === 'panic' && p.alive) this.suspicion.onPanic(e.kind, e.x, e.z, sim.time, e.faint);
+      this.review.note(e, sim.time);
+      if (e.type === 'eliminated' && e.id === p.id) this.clue = topClue(this.bots, p.id);
+    }
+    if (!p.alive) return;
+    this.tell = this.suspicion.tick(sim.dt, sim.time, sim.toPublic(p), sim.sheep, p.agent!.aimT > 0 || sim.onlyAgents);
+    this.review.tick(sim.dt, sim.time, this.tell, sim.sheep);
   }
 
   /** Il resto della partita senza mostrarne nulla: né pecore, né tempo, né elenco. */
@@ -402,7 +409,6 @@ export class Match {
     for (const e of events) {
       switch (e.type) {
         case 'panic':
-          this.coach.onPanic(this.sim.panic!);
           playPanic(this.sfx, this.renderer, this.hints, e);
           break;
         case 'bleat':
@@ -433,7 +439,6 @@ export class Match {
           const s = this.sim.sheep[e.id];
           this.sfx.draw(s.x, s.z);
           fx.woolPuff(s.x, s.z, 6, 1.1, 0.4);
-          if (e.id === p.id) this.coach.onDraw();
           break;
         }
         case 'shot': {
@@ -475,8 +480,6 @@ export class Match {
   /** La partita continua: da qui in poi si guarda. */
   private playerDied(wolves: boolean): void {
     const p = this.sim.player!;
-    this.coach.finish();
-    this.lastOpinion = this.coach.botOpinions(this.bots);
     this.input.reset();
     this.input.watch(true);
     this.spectator.begin(p, () => this.renderer.sheep.position(p.id));
@@ -516,7 +519,7 @@ export class Match {
       left: Math.max(0, this.mode.duration - sim.time),
       storm: this.storming,
       aiming: a.aimT > 0,
-      ready: a.aimT >= this.cfg.agent.drawTime - 1e-6, alive: this.playing, dancing: p.dance > 0, grab: this.grabState, shear: this.shearState, caught: this.playing && p.toss > 0, freed: this.playing && !this.finished && p.heldBy >= 0 ? p.freed : null, tell: this.tell,
+      ready: a.aimT >= this.cfg.agent.drawTime - 1e-6, alive: this.playing, dancing: p.dance > 0, grab: this.grabState, shear: this.shearState, caught: this.playing && p.toss > 0, freed: this.playing && !this.finished && p.heldBy >= 0 ? p.freed : null, tell: this.playing ? this.tell : null,
       onTarget: this.aimProbe.hitId !== null, queued: this.trigger.queued,
       watching: !this.playing, marked: !this.playing,
     }, force);
@@ -540,25 +543,15 @@ export class Match {
     this.finished = true;
     this.onDecided?.();
     const p = this.sim.player!;
-    if (p.alive) this.coach.finish();
-    const a = p.agent!;
     const playerWon = !result.draw && result.winnerId === p.id;
-    const mistakes = this.coach.mistakes.map((m) => `${fmtTime(m.at)} — ${m.text}`);
-    if (a.innocentHits > 0) mistakes.unshift(tr(
-      `You shot ${a.innocentHits} innocent sheep`,
-      `Hai colpito ${a.innocentHits} pecor${a.innocentHits > 1 ? 'e' : 'a'} innocent${a.innocentHits > 1 ? 'i' : 'e'}`,
-    ));
-    if (this.coach.aims > 0) mistakes.unshift(tr(
-      `You drew your gun ${this.coach.aims} time${this.coach.aims > 1 ? 's' : ''} (visible every time)`,
-      `Hai estratto la pistola ${this.coach.aims} volt${this.coach.aims > 1 ? 'e' : 'a'} (ogni volta eri visibile)`,
-    ));
-    const killer = p.alive ? null : this.sim.sheep[p.killedBy];
     const summary: MatchSummary = {
       result, playerId: p.id, playerWon, draw: result.draw && p.alive, died: !p.alive,
       standings: this.agentRows().map(({ id, name, color, me, out, loot }) => ({
         name, color, you: me, alive: !out, left: false, loot, winner: id === result.winnerId,
       })),
-      mistakes, opinion: this.lastOpinion ?? this.coach.botOpinions(this.bots), killerWasAgent: !!killer?.agent,
+      review: this.review.finish({
+        won: playerWon, names: new Map(this.agentRows().map((r) => [r.id, r.name])), clue: p.alive ? topClue(this.bots, p.id) : this.clue,
+      }),
       seed: this.seed, difficulty: this.difficulty, tape: this.taping.tape, film: this.film(result),
     };
     this.input.aimToggle = false;
@@ -589,7 +582,6 @@ export class Match {
   forcePanic(kind: PanicKind, faint = false): void {
     if (kind === 'bark' && !this.sim.dog.alive) return;
     const ev = this.sim.triggerPanic(kind, undefined, undefined, null, faint);
-    this.coach.onPanic(ev);
     this.suspicion.onPanic(kind, ev.x, ev.z, this.sim.time, faint);
     playPanic(this.sfx, this.renderer, this.hints, ev);
   }

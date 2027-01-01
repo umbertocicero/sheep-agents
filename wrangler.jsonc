@@ -14,10 +14,11 @@
     "bindings": [
       { "name": "ROOMS", "class_name": "RoomObject" },
       { "name": "STATS", "class_name": "StatsObject" },
+      { "name": "GUARDS", "class_name": "GuardObject" },
       { "name": "FILMS", "class_name": "FilmsObject" }
     ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomObject"] }, { "tag": "v2", "new_sqlite_classes": ["StatsObject"] }, { "tag": "v3", "new_sqlite_classes": ["FilmsObject"] }],
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomObject"] }, { "tag": "v2", "new_sqlite_classes": ["StatsObject"] }, { "tag": "v3", "new_sqlite_classes": ["GuardObject"] }, { "tag": "v4", "new_sqlite_classes": ["FilmsObject"] }],
   // Conserva gli errori del server, da leggere nel pannello di Cloudflare.
   "observability": { "enabled": true },
   // Anteprima di ogni ramo (`wrangler preview`): sito e stanze separati da quelli veri.
@@ -27,6 +28,7 @@
       "bindings": [
       { "name": "ROOMS", "class_name": "RoomObject" },
       { "name": "STATS", "class_name": "StatsObject" },
+      { "name": "GUARDS", "class_name": "GuardObject" },
       { "name": "FILMS", "class_name": "FilmsObject" }
     ]
     }
