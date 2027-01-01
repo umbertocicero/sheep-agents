@@ -33,7 +33,7 @@ Su iPhone apri il link in Safari e tieni il telefono in **orizzontale**. Per gio
 
 ### 1. Fai la pecora
 
-<img src="docs/screenshot/partita.jpg" width="100%" alt="Una partita sul telefono: il gregge, il tempo rimasto, gli agenti con gli occhiali presi a chi hanno eliminato e i pulsanti delle azioni" />
+<img src="docs/screenshot/partita.jpg" width="100%" alt="Una partita sul telefono: il gregge, il tempo rimasto, gli agenti in gioco e i pulsanti delle azioni" />
 
 Le pecore vere brucano, camminano, si fermano, si guardano intorno, belano e bevono. Fai lo stesso: chi corre a gregge calmo, resta isolato o fissa qualcuno si fa notare.
 
