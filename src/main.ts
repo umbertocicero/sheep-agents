@@ -9,6 +9,7 @@ import { MenuScene } from './game/menuScene';
 import { paintStandings } from './net/standings';
 import { paintReview, revealOnOpen } from './game/reviewView';
 import { tr } from './i18n';
+import { ActionMenu } from './input/actionMenu';
 import { UPRIGHT, watchDevice } from './input/device';
 import { Input, type ButtonAction } from './input/input';
 import { forgiveTaps } from './input/tap';
@@ -67,7 +68,7 @@ renderer.rig.distance = settings.dist;
 
 const hud: Hud = {
   timer: $('timer'), players: $('players'), toast: $('toast'), tell: $('tell'),
-  crosshair: $('crosshair'), hints: $('hints'), flock: $('flock'), fire: $('b-fire'), aim: $('b-aim'), run: $('b-run'), graze: $('b-graze'), jump: $('b-jump'), dance: $('b-dance'), bleat: $('b-bleat'), grab: $('b-grab'), shear: $('b-shear'), struggle: $('struggle'), buttons: $('buttons'), spectator: $('spectator'), fps: $('fps'),
+  crosshair: $('crosshair'), hints: $('hints'), flock: $('flock'), fire: $('b-fire'), aim: $('b-aim'), run: $('b-run'), graze: $('b-graze'), jump: $('b-jump'), dance: $('b-dance'), bleat: $('b-bleat'), grab: $('b-grab'), shear: $('b-shear'), more: $('b-more'), free: $('b-free'), struggle: $('struggle'), buttons: $('buttons'), spectator: $('spectator'), fps: $('fps'),
 };
 renderer.sight = hud.crosshair;
 renderer.window = $('eruption');
@@ -75,10 +76,8 @@ watchDevice((pc) => {
   document.body.classList.toggle('pc', pc);
   renderer.rig.overShoulder = pc;
 });
-for (const el of Array.from(document.querySelectorAll<HTMLElement>('#buttons .act'))) {
-  if (el === hud.fire) input.bindFire(el);
-  else input.bindButton(el, el.dataset.a as ButtonAction);
-}
+for (const el of Array.from(document.querySelectorAll<HTMLElement>('#buttons [data-a]'))) input.bindButton(el, el.dataset.a as ButtonAction);
+new ActionMenu(hud.buttons, hud.more, (el) => input.press(el.dataset.a as ButtonAction), () => input.enabled);
 input.onAction = () => sfx.unlock();
 
 let match: Match | null = null;
