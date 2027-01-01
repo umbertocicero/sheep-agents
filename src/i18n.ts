@@ -68,7 +68,6 @@ export const PAGE_IT: Readonly<Record<string, string>> = {
   'Public match': 'Partita pubblica',
   'With whoever is online, starts by itself': 'Con chi c\'è, parte da sola',
   'With friends': 'Con gli amici',
-  'Bots': 'Bot',
   'Easy': 'Facile',
   'Normal': 'Normale',
   'Hard': 'Difficile',
