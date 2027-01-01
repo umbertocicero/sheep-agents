@@ -115,6 +115,7 @@ jobs:
           - { nome: mouse e risultati, prove: mouse risultati }
           - { nome: comandi, prove: comandi }
           - { nome: menu e schermate, prove: tocchi scorrimento rotazione }
+          - { nome: partite condivise, prove: film }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

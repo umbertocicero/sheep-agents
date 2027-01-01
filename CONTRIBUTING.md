@@ -77,6 +77,7 @@ Le prove nel browser si lanciano con `npm run prove -- <nome>` dopo `npm run bui
 | comandi sul telefono | `npm run prove -- comandi` |
 | menu e tocchi | `npm run prove -- tocchi scorrimento` |
 | avvio e rotazione | `npm run prove -- rotazione` |
+| partite riviste o condivise | `npm run prove -- film` |
 
 Le prove nel browser richiedono Playwright: `npm i --no-save playwright && npx playwright install chromium`.
 

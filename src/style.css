@@ -982,7 +982,38 @@ body:not(.pc) .act.lead {
   display: none;
 }
 
+/* Rivedendo una partita al posto delle spiegazioni ci sono velocità, tempo e cursore. */
+#spectator:not(.film) .film-only,
+#spectator.film > span:not(.film-only) {
+  display: none;
+}
+
+#spectator.film {
+  padding-left: 7px;
+}
+
+#film-time {
+  min-width: 36px;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+#film-seek {
+  display: block;
+  width: min(36vw, 380px);
+  height: 44px;
+  margin: 0;
+  pointer-events: auto;
+}
+
+@media (max-height: 330px) {
+  #film-seek {
+    width: 27vw;
+  }
+}
+
 #spec-end,
+#film-speed,
 #replay-speed {
   min-height: 44px;
   padding: 0 18px;
@@ -1886,6 +1917,20 @@ input[type='text']::placeholder {
 .end-actions button:not(.primary) {
   padding-inline: 14px;
   font-size: 14px;
+}
+
+/* Nei risultati online e di un film qualche pulsante può mancare: gli altri si allargano. */
+:is(#results, #film-end, #end) .end-actions {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.end-actions button {
+  flex: 1 1 auto;
+}
+
+.end-actions .primary {
+  flex-grow: 3;
 }
 
 @media (max-width: 620px) {
