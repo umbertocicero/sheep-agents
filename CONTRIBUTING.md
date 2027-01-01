@@ -57,27 +57,29 @@ Non c'è un formattatore automatico: segui il file che stai modificando.
 Prima di aprire una pull request:
 
 ```bash
-npm test && npm run build
+npm run lint && npm test && npm run build
 ```
 
-`npm run build` controlla anche i tipi. Per un solo file di test: `npx vitest run tests/room.test.ts`.
+`npm run lint` (oxlint, `.oxlintrc.json`) trova gli errori comuni e fa rispettare alcune regole qui sopra, come la simulazione senza grafica né casualità vera. `npm run build` controlla anche i tipi. Per un solo file di test: `npx vitest run tests/room.test.ts`.
 
 - I test stanno in `tests/` e usano Vitest. Una regola nuova o un difetto corretto portano con sé un test.
 - I test della simulazione usano un seed fisso e, quando serve, `scheduledEvents: false` per togliere gli spaventi casuali.
 - Le stanze si provano senza rete, con telefoni finti: vedi `tests/room.test.ts`.
 
-Secondo ciò che hai toccato, prova anche:
+Le prove nel browser si lanciano con `npm run prove -- <nome>` dopo `npm run build`: accende da sé il server delle stanze. Senza nome le esegue tutte. Su GitHub girano tutte a ogni pull request; da te bastano quelle che riguardano ciò che hai toccato:
 
 | Hai cambiato | Prova |
 |---|---|
-| stanze o rete | `npm run online`, poi `node scripts/prova-online.mjs` in un altro terminale |
+| stanze o rete | `npm run prove -- online rete` |
 | bot o bilanciamento | `npm run simula -- 100`, prima e dopo |
 | schermate | a mano a 844×390 e 844×280, cioè un iPhone in orizzontale con e senza le barre di Safari |
-| mira e mouse | `node scripts/prova-mouse.mjs` |
-| menu e tocchi | `node scripts/prova-tocchi.mjs` e `node scripts/prova-scorrimento.mjs` |
-| avvio e rotazione | `node scripts/prova-rotazione.mjs` |
+| mira e mouse | `npm run prove -- mouse` |
+| comandi sul telefono | `npm run prove -- comandi` |
+| menu e tocchi | `npm run prove -- tocchi scorrimento` |
+| avvio e rotazione | `npm run prove -- rotazione` |
+| partite riviste o condivise | `npm run prove -- film` |
 
-Gli script `prova-*.mjs` richiedono Playwright: `npm i --no-save playwright && npx playwright install chromium`.
+Le prove nel browser richiedono Playwright: `npm i --no-save playwright && npx playwright install chromium`.
 
 ## Pull request
 
@@ -86,7 +88,7 @@ Gli script `prova-*.mjs` richiedono Playwright: `npm i --no-save playwright && n
 3. Titolo in una frase che dice cosa cambia per chi gioca o per chi sviluppa, per esempio «Lancio più lungo, e oltre il recinto da 12 metri».
 4. Compila il modello. Se cambia qualcosa a schermo, aggiungi un'immagine.
 5. Aggiorna i documenti se cambiano comandi, protocollo o regole.
-6. Il controllo *Verifica* deve passare: test, build, pacchetto Cloudflare e tre browser nella stessa stanza.
+6. Il controllo `verifica` è obbligatorio: lint, tipi, test con copertura, build, pacchetto Cloudflare e prove nel browser. La copertura per cartella è nel riepilogo dell'esecuzione, le immagini delle prove tra i suoi file. Se una soglia di copertura scende (`vite.config.ts`), manca un test.
 
 Le pull request si uniscono con *squash*. **Ogni unione a `main` pubblica subito il gioco**, quindi `main` deve sempre funzionare.
 

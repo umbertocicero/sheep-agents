@@ -21,7 +21,7 @@ describe('partite simulate', () => {
     expect(a.agents.every((x) => x.kind === 'bot' && x.profile)).toBe(true);
     // Chi colpisce un agente o una pecora vera aveva puntato qualcuno.
     for (const x of a.agents) if (x.shots) expect(x.suspectedReal! + x.suspectedAgents!).toBeGreaterThan(0);
-  }, 60_000);
+  });
 
   it('i bot sono gli stessi che si incontrano nel gioco con quel seed', () => {
     const { brains, sim } = new LabMatch({ seed: 5, difficulty: 'easy', player: 'bot' });
@@ -54,7 +54,7 @@ describe('partite simulate', () => {
       // Le altre possono spingerlo, anche di qualche metro: conta che non cammini da sé.
       if (player === 'fermo') expect(walked).toBe(0);
     }
-  }, 60_000);
+  });
 
   it('l\'intervallo di una percentuale si stringe con le prove', () => {
     const few = share(5, 10);
@@ -72,7 +72,7 @@ describe('partite simulate', () => {
     expect(s.innocent).toBe(m.agents.reduce((n, a) => n + a.innocent, 0));
     expect(s.player!.played).toBe(1);
     expect(s.bots.played).toBe(5);
-  }, 60_000);
+  });
 });
 
 describe('bilanciamento per seed', () => {

@@ -15,6 +15,11 @@ const page = await browser.newPage({ viewport: { width: 844, height: 390 }, loca
 page.on('pageerror', (e) => check(false, e.message));
 await page.addInitScript(() => localStorage.setItem('sheep-agents-settings-v1', JSON.stringify({ practiced: true, light: true, seed: '42', difficulty: 'hard' })));
 
+// La scena 3D non viene dipinta: senza scheda video ruberebbe il tempo al calcolo del resto della partita, che è ciò che si misura.
+await page.addInitScript(() => {
+  for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) WebGL2RenderingContext.prototype[k] = () => undefined;
+});
+
 /** Preme «Vai ai risultati» e annota ciò che cambia a schermo fino ai risultati. */
 const skip = () => page.evaluate(() => new Promise((done) => {
   const seen = new Set();

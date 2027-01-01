@@ -1,0 +1,25 @@
+# Ogni lunedì mattina apre le PR degli aggiornamenti. Passano dagli stessi controlli di tutte le altre.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly, day: monday, time: '07:00', timezone: Europe/Rome }
+    open-pull-requests-limit: 5
+    commit-message: { prefix: Dipendenze }
+    groups:
+      # Devono avere la stessa versione. Da guardare anche a occhio: può cambiare l'aspetto del gioco.
+      three:
+        patterns: [three, '@types/three']
+      vitest:
+        patterns: [vitest, '@vitest/*']
+      # Strumenti che non finiscono nel gioco: una PR sola, tranne le versioni principali.
+      strumenti:
+        patterns: [vite, typescript, oxlint]
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday, time: '07:00', timezone: Europe/Rome }
+    commit-message: { prefix: Dipendenze }
+    groups:
+      azioni:
+        patterns: ['*']

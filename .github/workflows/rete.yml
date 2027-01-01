@@ -1,0 +1,35 @@
+name: Prove di rete lunghe
+
+# Ogni lunedì notte 200 partite online con partenze sempre nuove e telefoni dai collegamenti diversi:
+# cerca i casi rari che le prove delle PR, sempre uguali, non possono trovare.
+on:
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+    inputs:
+      partite:
+        description: Quante partite
+        default: '200'
+
+permissions:
+  contents: read
+
+jobs:
+  rete:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PARTITE: ${{ inputs.partite || '200' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - shell: bash
+        run: |
+          { echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          npm run simula -- --online "$PARTITE" --da "$((GITHUB_RUN_NUMBER * 1000))" --processi 4 | tee -a "$GITHUB_STEP_SUMMARY" || esito=$?
+          { echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "${esito:-0}"

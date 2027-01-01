@@ -21,9 +21,11 @@ export interface Link {
   dropEvery: number;
   dropMin: number;
   dropMax: number;
+  /** Quota delle cadute (0-1) che durano così tanto da perdere la pecora. */
+  gone: number;
 }
 
-const STEADY = { stalls: 0, stallTime: 0, dropEvery: 0, dropMin: 0, dropMax: 0 };
+const STEADY = { stalls: 0, stallTime: 0, dropEvery: 0, dropMin: 0, dropMax: 0, gone: 0.1 };
 
 export const LINKS = {
   /** Wi-Fi di casa. */
@@ -33,7 +35,7 @@ export const LINKS = {
   /** Segnale debole o server lontano. */
   lento: { ...STEADY, delay: 0.12, jitter: 0.08, stalls: 0.1, stallTime: 0.4 },
   /** Cade spesso, per poco. */
-  treno: { delay: 0.07, jitter: 0.05, stalls: 0.1, stallTime: 0.4, dropEvery: 20, dropMin: 1, dropMax: 12 },
+  treno: { delay: 0.07, jitter: 0.05, stalls: 0.1, stallTime: 0.4, dropEvery: 20, dropMin: 1, dropMax: 12, gone: 0.1 },
 } satisfies Record<string, Link>;
 export type LinkName = keyof typeof LINKS;
 export const LINK_NAMES = Object.keys(LINKS) as LinkName[];
@@ -46,7 +48,8 @@ const SEND_EVERY = 3;
 
 /** Cosa è successo a un telefono in una partita. */
 export interface PhoneStats {
-  link: LinkName;
+  /** «altro» per un collegamento descritto a mano in un test. */
+  link: LinkName | 'altro';
   won: boolean;
   /** Ha perso la pecora perché è stato via troppo. */
   lost: boolean;
@@ -107,7 +110,6 @@ class LabPhone {
   private conn: Conn | null = null;
   private readonly up: Pipe<object>;
   private readonly down: Pipe<string | ArrayBuffer>;
-  private readonly link: Link;
   private view: NetWorld | null = null;
   private me: Body = { x: 0, z: 0, vx: 0, vz: 0, yaw: 0, ...newJump() };
   private placed = false;
@@ -126,12 +128,11 @@ class LabPhone {
   private lagSum = 0;
   private lagCount = 0;
 
-  constructor(private readonly bed: Bed, readonly name: LinkName, private readonly rng: Rng, private readonly cfg: Config, private readonly world: World) {
-    this.link = LINKS[name];
-    this.up = new Pipe(this.link, rng);
-    this.down = new Pipe(this.link, rng);
+  constructor(private readonly bed: Bed, readonly name: string, private readonly link: Link, private readonly rng: Rng, private readonly cfg: Config, private readonly world: World) {
+    this.up = new Pipe(link, rng);
+    this.down = new Pipe(link, rng);
     this.nextDrop = this.dropTime(0);
-    this.stats = { link: name, won: false, lost: false, drops: 0, shots: 0, onTarget: 0, tooLate: 0, fixes: [], lag: 0 };
+    this.stats = { link: name in LINKS ? name as LinkName : 'altro', won: false, lost: false, drops: 0, shots: 0, onTarget: 0, tooLate: 0, fixes: [], lag: 0 };
     this.connect();
   }
 
@@ -172,8 +173,8 @@ class LabPhone {
     if (!this.conn && now >= this.backAt) this.connect();
     if (now >= this.nextDrop && this.conn && this.sheep !== null && !this.over) {
       this.nextDrop = this.dropTime(now);
-      // Una volta su dieci sta via così a lungo da perdere la pecora.
-      const gone = this.rng.chance(0.1) ? NET.matchGrace * this.rng.range(1.1, 1.5) : this.rng.range(this.link.dropMin, this.link.dropMax);
+      // Ogni tanto sta via così a lungo da perdere la pecora.
+      const gone = this.rng.chance(this.link.gone) ? NET.matchGrace * this.rng.range(1.1, 1.5) : this.rng.range(this.link.dropMin, this.link.dropMax);
       this.stats.drops++;
       this.calmFrom = now + gone + 2;
       // Metà delle volte il collegamento si chiude, metà resta aperto e muto, come in Safari in secondo piano.
@@ -369,12 +370,12 @@ class Bed {
 }
 
 /** Una partita online intera con la stanza vera del server e telefoni finti dai collegamenti diversi. */
-export function runNetMatch(seed: number, links: readonly LinkName[]): NetStats {
+export function runNetMatch(seed: number, links: readonly (LinkName | Link)[]): NetStats {
   const rng = new Rng(deriveSeed(seed, 900));
   const cfg = cloneConfig();
   const world = new World(cfg);
   const bed = new Bed(rng);
-  for (const [i, l] of links.entries()) bed.phones.push(new LabPhone(bed, l, new Rng(deriveSeed(seed, 901 + i)), cfg, world));
+  for (const [i, l] of links.entries()) bed.phones.push(new LabPhone(bed, typeof l === 'string' ? l : 'altro', typeof l === 'string' ? LINKS[l] : l, new Rng(deriveSeed(seed, 901 + i)), cfg, world));
   const run = (seconds: number, done: () => boolean): boolean => {
     for (let t = 0; t < seconds; t += DT) {
       if (done()) return true;
