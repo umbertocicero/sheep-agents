@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { Room, type Conn } from '../server/room';
 import { HOURLY, LIVE, StatsStore, allowed, type StoredMatch } from '../server/stats';
 import { scale } from '../src/panel/charts';
-import { bots, durations, median, moves, overview, pick, seeds, timeline } from '../src/panel/summary';
+import { boredom, bots, deaths, durations, grid, happenings, levels, median, moves, overview, pick, seeds, timeline } from '../src/panel/summary';
 import { parseMatchStats, type AgentStats, type MatchStats } from '../src/sim/matchStats';
 
 const HOUR = 3_600_000;
@@ -83,7 +83,7 @@ describe('archivio delle statistiche', () => {
     const room = new Room('ABCDE', { random32: () => seed++, token: () => `t${seed++}`, ended: (s) => ended.push(s) }, now);
     const phones = ['Anna', 'Bruno'].map((name) => {
       const c: Conn = { send: (d) => typeof d === 'string' && sent.push(d), close: () => undefined };
-      room.receive(c, JSON.stringify({ t: 'hello', name }), now);
+      room.receive(c, JSON.stringify({ t: 'hello', name, stats: true }), now);
       return c;
     });
     expect(room.people).toBe(2);
@@ -97,6 +97,24 @@ describe('archivio delle statistiche', () => {
     expect(parseMatchStats(ended[0])).toEqual(ended[0]);
     expect(JSON.stringify(ended)).not.toMatch(/Anna|Bruno|ABCDE/);
     expect(sent.join()).not.toContain('"seed"');
+  });
+
+  it('una partita online non lascia statistiche se anche una sola persona non ha detto sì', () => {
+    const ended: MatchStats[] = [];
+    let now = NOW;
+    let seed = 9;
+    const room = new Room('ABCDE', { random32: () => seed++, token: () => `t${seed++}`, ended: (s) => ended.push(s) }, now);
+    const phones = [true, false].map((stats, i) => {
+      const c: Conn = { send: () => undefined, close: () => undefined };
+      room.receive(c, JSON.stringify({ t: 'hello', name: `P${i}`, stats }), now);
+      return c;
+    });
+    room.receive(phones[0], JSON.stringify({ t: 'start' }), now);
+    for (let i = 0; i < 300; i++) room.update((now += 33));
+    room.receive(phones[1], JSON.stringify({ t: 'leave' }), now);
+    room.update((now += 40));
+    expect(room.phase).not.toBe('playing');
+    expect(ended).toHaveLength(0);
   });
 });
 
@@ -149,6 +167,16 @@ describe('conti del pannello', () => {
     expect(day).toHaveLength(24);
     expect(day.reduce((n, s) => n + s.solo + s.online, 0)).toBe(2);
     expect(pick(list, { source: 'online', difficulty: 'all' })).toHaveLength(1);
+  });
+
+  it('livelli, eventi, eliminazioni e noia', () => {
+    const dead = match({ difficulty: 'easy', duration: 100, outcome: 'quit', quiet: 30, panics: { bark: 3, thunder: 0, shot: 1, bolt: 0, rock: 0 }, agents: [agent({ diedAt: 40, died: { x: 27, z: -19 }, killedBy: 1 }), agent({ kind: 'bot' })] });
+    const list = [dead, match({ difficulty: 'hard', duration: 60, outcome: 'quit' })];
+    expect(levels(list).map((r) => [r.level, r.matches])).toEqual([['easy', 1], ['hard', 1]]);
+    expect(happenings(list).find((h) => h.name === 'Abbaio del cane')).toMatchObject({ seen: { yes: 1, of: 2 }, each: 1.5 });
+    expect(deaths(list)).toEqual([{ x: 27, z: -19, at: 40, by: 'bot' }]);
+    expect(grid(deaths(list), 28, 20, 4, 2)).toEqual([0, 0, 0, 1, 0, 0, 0, 0]);
+    expect(boredom(list)).toMatchObject({ quiet: 30, alive: [60], dead: [100] });
   });
 
   it('la scala ha numeri tondi', () => {

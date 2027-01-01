@@ -1,8 +1,9 @@
 import './panel.css';
 import type { LiveNow, PanelData, StoredMatch } from '../../server/stats';
-import { parseMatchStats } from '../sim/matchStats';
-import { bars, card, columns, el, empty, table } from './charts';
-import { bots, durations, happenings, moves, overview, pick, seeds, timeline, type Filter, type Share } from './summary';
+import { parseMatchStats, type MatchStats } from '../sim/matchStats';
+import { CONFIG } from '../config';
+import { bars, card, columns, el, empty, field, table } from './charts';
+import { bins, boredom, bots, deaths, durations, grid, happenings, levels, moves, overview, pick, seeds, timeline, type Filter, type Share } from './summary';
 
 /** Pannello di controllo, solo per chi ha la chiave. È in italiano: non fa parte del gioco. */
 
@@ -76,6 +77,7 @@ function paint(): void {
   tiles.append(
     tile(o.matches.toLocaleString('it'), 'partite'),
     tile(clock(o.duration), 'durata tipica di una partita finita'),
+    tile(clock(o.average), 'durata media di una partita finita'),
     tile(pctOf(o.abandoned), 'interrotte da vivi'),
     tile(pctOf(o.wins), simulated ? 'vittorie del giocatore finto' : 'vittorie di chi gioca'),
     tile(n1(o.innocent), 'pecore vere colpite a partita'),
@@ -113,8 +115,8 @@ function paint(): void {
   const used = card('Mosse usate', `In quante partite ogni giocatore le usa almeno una volta. Giocatori contati: ${o.people.toLocaleString('it')}.`);
   used.append(bars(mv.map((m) => ({ name: m.name, part: m.used.of ? m.used.yes / m.used.of : 0, detail: `${m.used.yes} giocatori su ${m.used.of}` }))));
   const hap = happenings(list);
-  const seen = card('Cosa succede in partita', 'Quante partite arrivano a vedere ogni cosa.');
-  seen.append(bars(hap.map((h) => ({ name: h.name, part: h.seen.of ? h.seen.yes / h.seen.of : 0, detail: `${h.seen.yes} partite su ${h.seen.of}` }))));
+  const seen = card('Cosa succede in partita', 'In quante partite capita ogni cosa, e quante volte in media a partita.');
+  seen.append(table(['Evento', 'Partite', 'Volte a partita'], hap.map((h) => [h.name, pctOf(h.seen), h.each === null ? '—' : n1(h.each)])));
   out.push(used, seen);
 
   const work = card('Le mosse aiutano a vincere?', 'È un indizio, non una prova: chi resta vivo più a lungo ha anche più tempo per usarle.', true);
@@ -122,6 +124,12 @@ function paint(): void {
     m.name, m.perMinute === null ? '—' : `${n1(m.perMinute)} ${m.unit}`, pctOf(m.winsWith), pctOf(m.winsWithout),
   ])));
   out.push(work);
+
+  const lv = card('Per livello dei bot', 'Vittorie di chi gioca e durata delle partite finite.', true);
+  lv.append(table(['Bot', 'Partite', 'Vittorie', 'Durata media', 'Durata tipica'], levels(list).map((r) => [
+    r.level ? LEVELS[r.level] : 'Senza bot', String(r.matches), pctOf(r.wins), clock(r.mean), clock(r.median),
+  ])));
+  out.push(lv, ...whereAndWhen(list));
 
   const dur = durations(list);
   const len = card('Quanto durano', 'Minuti di gioco. Interrotte: chi giocava era ancora vivo.');
@@ -154,6 +162,38 @@ function paint(): void {
   ])));
   out.push(last);
   $('charts').replaceChildren(...out);
+}
+
+/** Riquadri della mappa delle eliminazioni: circa 7 m di lato. */
+const MAP = { cols: 8, rows: 6 };
+
+/** Dove e quando si viene eliminati, e dove ci si annoia. */
+function whereAndWhen(list: MatchStats[]): HTMLElement[] {
+  const dead = deaths(list);
+  const { halfWidth, halfDepth } = CONFIG.world;
+  const map = card('Dove si viene eliminati', `Il pascolo visto dall'alto, con il fienile in alto a destra. Persone eliminate: ${dead.length}.`);
+  const side = (col: number, row: number): string =>
+    `${col < MAP.cols / 2 ? 'Ovest' : 'Est'}, ${row < MAP.rows / 3 ? 'in alto' : row < (MAP.rows * 2) / 3 ? 'al centro' : 'in basso'}`;
+  map.append(dead.length ? field(grid(dead, halfWidth, halfDepth, MAP.cols, MAP.rows), MAP.cols, side, 'eliminazioni') : empty('Nessuna persona eliminata in queste partite.'));
+
+  const minutes = (values: number[]): number[] => bins(values, 30, 10);
+  const names = Array.from({ length: 10 }, (_, i) => (i === 9 ? `dopo ${clock(270)}` : `da ${clock(i * 30)} a ${clock((i + 1) * 30)}`));
+  const ticks = Array.from({ length: 10 }, (_, i) => (i % 2 ? '' : clock(i * 30)));
+
+  const when = card('Quando si viene eliminati', 'Tempo di partita al momento dell\'eliminazione, e chi è stato.');
+  when.append(...columns(names, ticks, [
+    { name: 'Da un bot', color: '--solo', values: minutes(dead.filter((d) => d.by === 'bot').map((d) => d.at)) },
+    { name: 'Da una persona', color: '--online', values: minutes(dead.filter((d) => d.by === 'human').map((d) => d.at)) },
+    { name: 'Altro', color: '--soft', values: minutes(dead.filter((d) => d.by === 'other').map((d) => d.at)) },
+  ]));
+
+  const b = boredom(list);
+  const dull = card('Dove ci si annoia', `Quando chi gioca da solo chiude la partita prima della fine. Pausa più lunga senza spari né spaventi: ${clock(b.quiet)}. Primo sparo dopo ${clock(b.firstShot)}. Valori tipici.`, true);
+  dull.append(...(b.alive.length + b.dead.length ? columns(names, ticks, [
+    { name: 'Se ne va da vivo', color: '--online', values: minutes(b.alive) },
+    { name: 'Se ne va da eliminato', color: '--solo', values: minutes(b.dead) },
+  ]) : [empty('Nessuna partita chiusa a metà.')]));
+  return [map, when, dull];
 }
 
 // ------------------------------------------------------------ dati

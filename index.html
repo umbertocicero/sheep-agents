@@ -95,6 +95,11 @@
         </div>
       </div>
       <p class="hint pc-only"><kbd>WASD</kbd> walk · <kbd>Mouse</kbd> look and aim · <kbd>Click</kbd> shoot · <kbd>Wheel</kbd> zoom</p>
+      <div id="consent" class="hidden">
+        <p>Help us balance the game? We would count your matches anonymously: no names, cookies or personal data.</p>
+        <button id="consent-no">No thanks</button>
+        <button id="consent-yes">Yes, share</button>
+      </div>
       <span id="version"></span>
     </div>
 
@@ -181,6 +186,7 @@
         <label>Master volume <input type="range" id="set-vol" min="0" max="1" step="0.05" /></label>
         <label>Music volume <input type="range" id="set-music" min="0" max="1" step="0.05" /></label>
         <label class="check"><input type="checkbox" id="set-low" /> Light graphics</label>
+        <label class="check"><input type="checkbox" id="set-stats" /> Share anonymous statistics</label>
         <div class="actions">
           <button id="open-credits">Licenses</button>
           <button class="primary" id="close-settings">Done</button>
@@ -201,7 +207,7 @@
           <li><b>Vite</b>, <b>TypeScript</b>, <b>Vitest</b> (development only) — MIT / Apache-2.0.</li>
           <li><b>Tutorial pictures</b>: the first two made with AI (GPT Image via ElevenLabs), the others with the game's own sheep.</li>
           <li><b>Fonts</b>: Bagel Fat One by JAMO TYPEFACE and Figtree by Erik Kennedy — SIL Open Font License 1.1.</li>
-          <li><b>Statistics</b>: to improve the game we count matches and how they went, with no names, cookies or personal data.</li>
+          <li><b>Statistics</b>: only if you say yes, we count matches and how they went to improve the game, with no names, cookies or personal data. You can change your mind in Settings.</li>
           <li>No other third-party assets.</li>
         </ul>
         <button class="primary" id="close-credits">Close</button>

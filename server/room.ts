@@ -40,6 +40,8 @@ interface Bot extends Listed {
 
 interface Player extends Listed {
   token: string;
+  /** Ha detto sì alle statistiche anonime. */
+  stats?: boolean;
   conn: Conn | null;
   /** Ultimo messaggio ricevuto (ms). */
   heardAt: number;
@@ -164,7 +166,7 @@ export class Room {
   save(): SavedRoom {
     return {
       code: this.code, hostId: this.hostId, nextId: this.nextId, fill: this.fill, activeAt: this.lastActivity,
-      players: this.players.map(({ id, token, name, color }) => ({ id, token, name, color })),
+      players: this.players.map(({ id, token, name, color, stats }) => ({ id, token, name, color, stats })),
     };
   }
 
@@ -291,6 +293,7 @@ export class Room {
       this.players.push(p);
       if (this.hostId < 0) this.hostId = p.id;
     }
+    p.stats = m.stats === true;
     p.conn = conn;
     p.heardAt = now;
     this.setAway(p, false);
@@ -620,7 +623,10 @@ export class Room {
     for (const p of this.online()) {
       this.send(p, { t: 'end', reason: r.reason, draw: r.draw, agents: rows.map((x) => ({ ...x.row, you: x.owner === p })), rushed: this.rush });
     }
-    this.deps.ended?.(this.recorder!.finish({ source: 'online', difficulty: this.bots.length ? BOT_LEVEL : null }));
+    // Le statistiche riguardano tutti: partono solo se ogni persona della partita ha detto sì.
+    if (this.entrants.every(({ player }) => 'bot' in player || player.stats)) {
+      this.deps.ended?.(this.recorder!.finish({ source: 'online', difficulty: this.bots.length ? BOT_LEVEL : null }));
+    }
     this.recorder = null;
     this.sim = null;
     this.entrants = [];

@@ -214,7 +214,7 @@ Un WebSocket per persona. I messaggi sono JSON con il tipo in `t`, tranne le ist
 
 | `t` | Campi | Chi e quando |
 |---|---|---|
-| `hello` | `name`, `token?` | Sempre per primo. Con il `token` si riprende il proprio posto. |
+| `hello` | `name`, `token?`, `stats?` | Sempre per primo. Con il `token` si riprende il proprio posto. `stats: true` acconsente alle statistiche anonime: partono solo se tutte le persone della partita lo hanno detto. |
 | `start` | | L'host, in lobby. |
 | `cancel` | | L'host, durante il conto alla rovescia. |
 | `fill` | `on` | L'host, in lobby: bot nei posti liberi. |
@@ -319,7 +319,7 @@ Se cambi il formato alza `VERSION`: un client vecchio rifiuta le istantanee che 
 | `POST /api/rooms` | `{ "code": "ABCDE" }` |
 | `GET /api/rooms/<codice>/ws` | Apre il WebSocket |
 | `GET /r/<codice>` | Porta a `/?r=<codice>`, il link dell'invito |
-| `POST /api/stats/live`, `POST /api/stats/match` | Presenze e partite da soli, in forma anonima |
+| `POST /api/stats/live`, `POST /api/stats/match` | Presenze e partite da soli, in forma anonima e solo con il consenso di chi gioca |
 | `GET /api/stats/panel`, `GET /api/stats/now` | Dati del pannello, con la chiave |
 
 ## Room

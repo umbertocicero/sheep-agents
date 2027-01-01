@@ -69,7 +69,7 @@ export interface NetCommand {
 }
 
 export type ClientMessage =
-  | { t: 'hello'; name: string; token?: string }
+  | { t: 'hello'; name: string; token?: string; /** Acconsente alle statistiche anonime. */ stats?: boolean }
   | { t: 'start' }
   | { t: 'cancel' }
   /** Solo l'host, prima di partire: i posti liberi vanno ai bot? */
