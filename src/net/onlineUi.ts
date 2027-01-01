@@ -36,6 +36,7 @@ const ERRORS: Record<ErrorCode, string> = {
   missing: tr('This room no longer exists. Ask for a new link or create one.', 'Questa stanza non esiste più. Chiedi un nuovo link o creane una.'),
   replaced: tr('You opened the room in another tab.', 'Hai aperto la stanza in un’altra scheda.'),
   name: tr('Enter your name to join.', 'Scrivi il tuo nome per entrare.'),
+  slow: tr('Too many attempts. Wait a few minutes and try again.', 'Troppi tentativi. Aspetta qualche minuto e riprova.'),
   bad: tr('Connection refused.', 'Collegamento rifiutato.'),
 };
 
@@ -165,8 +166,8 @@ export class OnlineUi {
     this.error('');
     try {
       this.connect(await createRoom());
-    } catch {
-      this.error(tr("Can't create the room. Try again shortly.", 'Non riesco a creare la stanza. Riprova tra poco.'));
+    } catch (e) {
+      this.error((e as Error).message === 'slow' ? ERRORS.slow : tr("Can't create the room. Try again shortly.", 'Non riesco a creare la stanza. Riprova tra poco.'));
     } finally {
       this.busy = false;
     }
