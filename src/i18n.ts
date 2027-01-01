@@ -134,7 +134,7 @@ export const PAGE_IT: Readonly<Record<string, string>> = {
   'In a real match no arrow shows you the spies, and they are after you too. Last agent standing wins.': 'In partita nessuna freccia ti indica le spie, e anche loro cercano te. Vince l\'ultimo agente vivo.',
   'Play': 'Gioca',
   'Quit to menu': 'Esci al menu',
-  'What gave you away': 'Cosa ti ha tradito',
+  'Best moves and mistakes': 'Azioni migliori ed errori',
   'Show agents': 'Mostra agenti',
   'Show FPS': 'Mostra FPS',
   'Bark': 'Abbaio',

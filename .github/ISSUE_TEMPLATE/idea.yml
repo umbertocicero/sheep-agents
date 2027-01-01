@@ -1,0 +1,32 @@
+name: Proponi un'idea
+description: Una funzione nuova o un cambio di regole (Feature request)
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Puoi scrivere in italiano o in inglese. Per ora sono fuori ambito pubblicità, pagamenti, account, chat, missioni, contadino attivo e ruba la bandiera.
+  - type: textarea
+    id: problema
+    attributes:
+      label: Che cosa manca o non convince
+      description: Racconta la situazione di gioco, prima della soluzione.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: La tua idea
+    validations:
+      required: true
+  - type: textarea
+    id: segreto
+    attributes:
+      label: Può far scoprire chi è un agente?
+      description: Il gioco si regge sul non saperlo. Se l'idea aggiunge un gesto, un suono o un segnale, chi lo può fare o vedere?
+  - type: checkboxes
+    id: aiuto
+    attributes:
+      label: Contributo
+      options:
+        - label: Mi piacerebbe realizzarla io

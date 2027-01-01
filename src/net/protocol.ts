@@ -15,6 +15,8 @@ export const NET = {
   silentNeutral: 3,
   /** In partita, dopo questo tempo scollegato si esce dal gioco e la pecora torna una pecora vera (s). */
   matchGrace: 30,
+  /** E in tutta la partita si può restare scollegati al massimo per questo tempo, sommando ogni volta (s). */
+  matchAway: 120,
   /** Fuori partita un telefono muto per questo tempo risulta scollegato (s). */
   lobbySilent: 45,
   /** L'host scollegato per questo tempo cede il ruolo (s): deve poter uscire a mandare il link. */
@@ -29,8 +31,18 @@ export const NET = {
 /** Nome da mostrare, oppure '' se non c'è niente di leggibile: senza nome non si entra. */
 export function cleanName(raw: unknown): string {
   const s = typeof raw === 'string' ? raw : '';
-  const name = [...s.normalize('NFC').replace(/[\p{C}\p{Z}\s]+/gu, ' ').trim()].slice(0, NET.nameMax).join('').trim();
+  // Via anche le lettere vuote e gli accenti impilati, che uscirebbero dalla riga coprendo lo schermo degli altri.
+  const name = [...s.normalize('NFC').replace(/[\p{C}\p{Z}\s\u115f\u1160\u3164\uffa0\u2800]+/gu, ' ').replace(/(\p{M}{2})\p{M}+/gu, '$1').trim()].slice(0, NET.nameMax).join('').trim();
   return /[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(name) ? name : '';
+}
+
+/** Due persone con lo stesso nome non si distinguerebbero: la seconda prende un numero. Maiuscole, accenti e spazi non contano. */
+export function uniqueName(name: string, taken: readonly string[]): string {
+  const key = (s: string): string => s.normalize('NFKD').replace(/[\p{M}\s]/gu, '').toLowerCase();
+  const used = new Set(taken.map(key));
+  let out = name;
+  for (let n = 2; used.has(key(out)); n++) out = `${[...name].slice(0, NET.nameMax - ` ${n}`.length).join('').trim()} ${n}`;
+  return out;
 }
 
 /** Quanti bot giocano: nessuno, oppure uno per ogni posto libero. Il posto di chi è scollegato resta suo. */
@@ -129,7 +141,7 @@ export interface EndAgent {
   bot?: number;
 }
 
-export type ErrorCode = 'full' | 'missing' | 'replaced' | 'name' | 'bad';
+export type ErrorCode = 'full' | 'missing' | 'replaced' | 'name' | 'bad' | 'slow';
 
 export type ServerMessage =
   | { t: 'joined'; token: string }

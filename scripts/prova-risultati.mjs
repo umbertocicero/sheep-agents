@@ -51,11 +51,26 @@ check(await out(), 'eliminato dai bot');
 await page.waitForTimeout(1000);
 const winner = await judge('da eliminato');
 await page.screenshot({ path: 'prova/risultati.png' });
+/** Il riepilogo, aperto come lo aprirebbe chi gioca. */
+const review = async () => {
+  await page.click('#end-review summary');
+  await page.waitForTimeout(700);
+  return (await page.locator('#end-review .review').innerText()).trim();
+};
+const told = await review();
+console.log(told);
+check(await page.locator('#end-review .bad li').count() > 0, 'chi spara di continuo trova almeno un errore nel riepilogo');
+await page.screenshot({ path: 'prova/riepilogo.png' });
+await page.setViewportSize({ width: 844, height: 280 });
+await page.waitForTimeout(400);
+await page.screenshot({ path: 'prova/riepilogo-basso.png' });
+await page.setViewportSize({ width: 844, height: 390 });
 
 // Rivedendola si può saltare subito: deve vincere lo stesso agente.
 await page.click('#watch-again');
 await page.waitForTimeout(1500);
 check(await judge('rivedendo la partita') === winner, 'rivedendo la partita vince lo stesso agente');
+check(await review() === told, 'rivedendo la partita il riepilogo è lo stesso');
 
 await browser.close();
 process.exit(failed ? 1 : 0);

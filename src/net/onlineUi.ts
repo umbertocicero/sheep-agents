@@ -1,6 +1,7 @@
 import type { Sfx } from '../audio/sfx';
 import type { Hud } from '../game/hud';
 import { BOT_NAMES } from '../game/botNames';
+import { paintReview, revealOnOpen } from '../game/reviewView';
 import { tr } from '../i18n';
 import type { Input } from '../input/input';
 import type { GameRenderer } from '../render/renderer';
@@ -35,6 +36,7 @@ const ERRORS: Record<ErrorCode, string> = {
   missing: tr('This room no longer exists. Ask for a new link or create one.', 'Questa stanza non esiste più. Chiedi un nuovo link o creane una.'),
   replaced: tr('You opened the room in another tab.', 'Hai aperto la stanza in un’altra scheda.'),
   name: tr('Enter your name to join.', 'Scrivi il tuo nome per entrare.'),
+  slow: tr('Too many attempts. Wait a few minutes and try again.', 'Troppi tentativi. Aspetta qualche minuto e riprova.'),
   bad: tr('Connection refused.', 'Collegamento rifiutato.'),
 };
 
@@ -91,6 +93,7 @@ export class OnlineUi {
       this.client?.send({ t: 'fill', on: (e.target as HTMLInputElement).checked });
     });
     this.click('results-again', () => this.client?.send({ t: 'start' }));
+    revealOnOpen($<HTMLDetailsElement>('results-review'));
     this.click('results-room', () => {
       d.show('results', false);
       this.paintRoom();
@@ -163,8 +166,8 @@ export class OnlineUi {
     this.error('');
     try {
       this.connect(await createRoom());
-    } catch {
-      this.error(tr("Can't create the room. Try again shortly.", 'Non riesco a creare la stanza. Riprova tra poco.'));
+    } catch (e) {
+      this.error((e as Error).message === 'slow' ? ERRORS.slow : tr("Can't create the room. Try again shortly.", 'Non riesco a creare la stanza. Riprova tra poco.'));
     } finally {
       this.busy = false;
     }
@@ -476,8 +479,11 @@ export class OnlineUi {
     const results = (): void => {
       // Nel frattempo può essere cominciata un'altra partita, o si è usciti.
       if (this.match !== match || !this.ending) return;
+      const names = new Map(agents.map((a) => [a.sheep, a.name]));
+      paintReview($<HTMLDetailsElement>('results-review'), match?.review?.finish({ won: !!me?.winner, names }) ?? null);
       this.stopMatch();
       this.d.show('results', true);
+      $('results').querySelector('.scroll')!.scrollTop = 0;
       this.paintRoom();
     };
     if (match && !rushed) match.end(winner ? { id: winner.sheep, name: winner.name, you: winner.you } : null, results);
