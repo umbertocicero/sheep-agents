@@ -76,8 +76,9 @@ Il resto della configurazione è in `wrangler.jsonc`. In locale: `npm run online
 - Gli agenti sono solo le persone collegate. Nella stanza l'host può accendere «Riempi con bot» (all'inizio è spenta): i posti liberi, fino a 8, vanno a bot di livello Normale.
 - I client non ricevono mai ruoli, seed o l'abbinamento nome-pecora prima della fine.
 - L'host scollegato resta host per 2 minuti (il tempo di mandare il link), poi il ruolo passa.
-- In partita chi non dà segni di vita per 3 secondi lampeggia nell'elenco dei giocatori, e la sua pecora si muove come una vera. Ha 30 secondi per tornare e riprenderla; poi esce dalla partita e la sua pecora torna una pecora vera.
+- In partita chi non dà segni di vita per 3 secondi lampeggia nell'elenco dei giocatori, e la sua pecora si muove come una vera. Ha 30 secondi per tornare e riprenderla; poi esce dalla partita e la sua pecora torna una pecora vera. In tutta la partita può restare scollegato al massimo 2 minuti in totale.
 - Una stanza inattiva si cancella dopo circa 30 minuti.
+- Dopo 30 codici sbagliati, o 20 stanze create, in 10 minuti dallo stesso indirizzo di rete bisogna aspettare. I limiti sono in `server/guard.ts`.
 
 **Pannello di controllo**
 
