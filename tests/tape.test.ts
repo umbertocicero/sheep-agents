@@ -14,13 +14,13 @@ describe('replica di una partita', () => {
     expect(finished).toBe(true);
     expect(tape.checks.length).toBeGreaterThan(5);
     expect(lines.at(-1)).toMatch(/vince|superstite/);
-  }, 60_000);
+  });
 
   it('se qualcosa cambia se ne accorge', () => {
     const tape = recordMatch({ ...setup, player: 'fermo' }, null);
     tape.checks[1] ^= 1;
     expect(tellTape(tape).divergedAt).toBeCloseTo(10);
-  }, 60_000);
+  });
 
   it('conserva ogni comando, compresi quelli brevi e la mira', () => {
     const { sim } = new LabMatch(setup);

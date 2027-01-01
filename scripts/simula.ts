@@ -192,6 +192,8 @@ function netReport(all: NetStats[]): void {
   const problems = netProblems(all);
   console.log(problems.length ? '\nATTENZIONE, cose che non devono succedere:' : '\nNessun problema: tutte le partite finiscono, con un vincitore al massimo, e chi è collegato lo viene a sapere.');
   for (const { text, seeds } of problems) console.log(`  ${text}: ${seeds.length} volte (seed ${seeds.slice(0, 5).join(', ')})`);
+  // Così anche la prova settimanale su GitHub se ne accorge.
+  if (problems.length) process.exitCode = 1;
 }
 
 async function main(): Promise<void> {

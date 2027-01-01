@@ -279,7 +279,7 @@ describe('7. ogni carattere reagisce a modo suo quando perde un sospettato', () 
 it('8. stesso seed, stessa partita, ricordi compresi', () => {
   const play = () => JSON.stringify(runMatch({ seed: 77, difficulty: 'hard', player: 'bot' }));
   expect(play()).toBe(play());
-}, 60_000);
+});
 
 it(`la memoria costa poco: ogni ${DT} s, con 50 pecore e otto sospettati persi`, () => {
   const cfg = cloneConfig();
