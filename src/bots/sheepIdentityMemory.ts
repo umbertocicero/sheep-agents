@@ -3,7 +3,7 @@ import type { Config } from '../config';
 import { REGROWN, SHORN } from '../sim/shear';
 import type { PublicSheep } from '../sim/types';
 import type { World } from '../sim/world';
-import type { CueName, SuspicionRecord } from './botBrain';
+import type { CueName, SuspicionRecord } from './mind';
 
 /** L'ultima volta che ha visto una pecora. */
 interface Sighting {
