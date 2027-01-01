@@ -53,6 +53,11 @@ try {
     check(box && box.y >= 0 && box.y + box.height <= p.viewportSize().height
       && await p.evaluate(() => { const c = document.querySelector('#multi .card'); return c.scrollHeight <= c.clientHeight + 1; }), `l'ingresso ci sta tutto a ${p.viewportSize().height} px`);
   }
+  await anna.fill('#mp-name', 'Str0nza');
+  await anna.click('#mp-public');
+  check((await anna.locator('#mp-error').innerText()).includes('parolacce') && await anna.locator('#multi').isVisible(), 'con un nome volgare non si cerca');
+  await anna.screenshot({ path: `${out}/pubblica-1-nome.png` });
+  await anna.fill('#mp-name', 'Anna');
   await Promise.all([anna.click('#mp-public'), bob.click('#mp-public')]);
   check(await has(anna, 'lobby-players', 'Bob') && await has(bob, 'lobby-players', 'Anna'), 'cercando insieme ci si trova');
   check(await has(anna, 'lobby-status', 'Si parte tra'), 'si vede quanto manca');

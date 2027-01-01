@@ -66,6 +66,17 @@ describe('stanza pubblica', () => {
     expect(b.room.players.length).toBe(NET.maxPlayers);
   });
 
+  it('un nome volgare non entra, e nessuno può togliere gli altri', () => {
+    const bed = new Bed();
+    const a = bed.join('Anna');
+    const rude = bed.join('Str0nzo');
+    expect(rude.last('error')?.code).toBe('rude');
+    expect(rude.closed).toBe(true);
+    const b = bed.join('Bruno');
+    bed.tell(a, { t: 'kick', id: b.room.you });
+    expect(a.room.players.map((p) => p.name)).toEqual(['Anna', 'Bruno']);
+  });
+
   it('piena non aspetta', () => {
     const bed = new Bed();
     for (let i = 0; i < NET.maxPlayers; i++) bed.join(`P${i}`);

@@ -1767,13 +1767,62 @@ input[type='text']::placeholder {
   height: 30px;
 }
 
+/* L'host tocca una persona per toglierla: tutta la riga è il pulsante, la croce dice che si può. */
+#lobby-players li:has(> .remove) {
+  padding: 0;
+  background: none;
+}
+
+#lobby-players .remove {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 4px 10px 4px 4px;
+  border-radius: 999px;
+  background: var(--paper);
+  cursor: pointer;
+}
+
+#lobby-players .remove > span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#lobby-players .remove::after {
+  content: '×';
+  flex: none;
+  font-size: 20px;
+  line-height: 1;
+  opacity: 0.55;
+}
+
+#lobby-players .remove.sure {
+  background: var(--red);
+  color: #fff;
+}
+
+#lobby-players .remove.sure::after {
+  opacity: 1;
+}
+
+#lobby-players .remove:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: -3px;
+}
+
 /* Con le barre di Safari c’è poco spazio: righe più basse, il resto si scorre. */
 @media (max-height: 320px) {
   #lobby-players {
     gap: 3px 5px;
   }
 
-  #lobby-players li {
+  #lobby-players li,
+  #lobby-players .remove {
     padding-block: 0;
     font-size: 14px;
   }
