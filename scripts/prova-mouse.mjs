@@ -32,10 +32,28 @@ async function tryLock(name, setup) {
   await page.addInitScript(() => {
     for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) WebGL2RenderingContext.prototype[k] = () => undefined;
   });
+  // Il mirino pronto dura mezzo secondo: lo si annota nella pagina da prima del clic. Cominciando a guardare dopo,
+  // con il processore occupato dall'altra partita che si carica, su GitHub il colpo era già partito.
+  await page.addInitScript(() => addEventListener('DOMContentLoaded', () => {
+    const sight = document.getElementById('crosshair').classList;
+    let ready = false;
+    window.__shots = 0;
+    new MutationObserver(() => {
+      if (sight.contains('ready')) ready = true;
+      else if (ready && sight.contains('idle')) {
+        ready = false;
+        window.__shots++;
+      }
+    }).observe(document.getElementById('crosshair'), { attributes: true, attributeFilter: ['class'] });
+  }));
   if (setup) await page.addInitScript(setup);
   const sight = (cls) => page.waitForFunction((c) => document.getElementById('crosshair').classList.contains(c), cls, { timeout: 10000 }).then(() => true, () => false);
   // Dopo un clic la pistola torna nascosta solo se il colpo è partito.
-  const shoots = async () => (await sight('ready')) && (await sight('idle'));
+  const shoots = async (act) => {
+    const before = await page.evaluate(() => window.__shots);
+    await act();
+    return page.waitForFunction((n) => window.__shots > n, before, { timeout: 15000 }).then(() => true, () => false);
+  };
   const start = async () => {
     await page.goto(base);
     await page.click('#play');
@@ -54,34 +72,22 @@ async function tryLock(name, setup) {
     check(ok, `aggancio ${name}: ${what}`);
   };
   await start();
-  await step('il primo clic sul pascolo spara', async () => {
-    await page.mouse.click(500, 250);
-    return shoots();
-  });
-  await step('e anche il secondo', async () => {
-    await page.mouse.click(520, 240);
-    return shoots();
-  });
-  await step('anche F spara', async () => {
-    await page.keyboard.press('KeyF');
-    return shoots();
-  });
+  await step('il primo clic sul pascolo spara', () => shoots(() => page.mouse.click(500, 250)));
+  await step('e anche il secondo', () => shoots(() => page.mouse.click(520, 240)));
+  await step('anche F spara', () => shoots(() => page.keyboard.press('KeyF')));
   await step('si spara anche di corsa e in salto', async () => {
     await page.keyboard.down('ShiftLeft');
     await page.keyboard.down('KeyW');
     await page.keyboard.press('Space');
-    await page.mouse.click(500, 250);
-    const ok = await shoots();
+    const ok = await shoots(() => page.mouse.click(500, 250));
     await page.keyboard.up('KeyW');
     await page.keyboard.up('ShiftLeft');
     return ok;
   });
   if (setup) {
-    await step('il pulsante SPARA si clicca e spara', async () => {
+    await step('il pulsante SPARA si clicca e spara', () =>
       // Senza scheda video il gioco disegna di rado, e il clic aspetta due disegni: con 3 s scadeva spesso.
-      await page.click('#b-fire', { timeout: 15000 }).catch(() => undefined);
-      return shoots();
-    });
+      shoots(() => page.click('#b-fire', { timeout: 15000 }).catch(() => undefined)));
     await step('il tasto destro mira', async () => {
       await page.mouse.move(500, 250);
       await page.mouse.down({ button: 'right' });
