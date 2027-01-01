@@ -113,6 +113,7 @@ jobs:
           - { nome: online, prove: online }
           - { nome: rete, prove: rete }
           - { nome: mouse e risultati, prove: mouse risultati }
+          - { nome: comandi, prove: comandi }
           - { nome: menu e schermate, prove: tocchi scorrimento rotazione }
     steps:
       - uses: actions/checkout@v4

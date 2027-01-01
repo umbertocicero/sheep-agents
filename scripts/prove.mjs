@@ -28,12 +28,14 @@ if (!await import('playwright').then(() => true, () => false)) {
   process.exit(2);
 }
 
-let log = '';
-let server;
+/** Prove che guardano dentro la partita: vogliono i sorgenti (`npm run dev`), non il gioco compilato. */
+const FROM_SOURCE = new Set(['comandi']);
+const logs = [];
+const servers = [];
 /** Anche `wrangler` ha i suoi processi figli: si spegne tutto il gruppo. */
 const stop = () => {
   try {
-    if (server) process.kill(-server.pid, 'SIGTERM');
+    for (const s of servers) process.kill(-s.pid, 'SIGTERM');
   } catch { /* già spento */ }
 };
 process.on('exit', stop);
@@ -46,36 +48,42 @@ const freePort = () => new Promise((done) => {
   });
 });
 
-async function start() {
+async function start(source) {
   mkdirSync('prova', { recursive: true });
   const [port, inspector] = [await freePort(), await freePort()];
-  log = `prova/server-${port}.log`;
+  const log = `prova/server-${port}.log`;
+  logs.push(log);
   const out = createWriteStream(log);
   // Dati in una cartella a parte: due prove insieme non si disturbano.
-  server = spawn('npx', ['--yes', 'wrangler@4', 'dev', '--port', port, '--inspector-port', inspector, '--persist-to', `.wrangler/prove-${port}`], { detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  const command = source ? ['vite', '--port', port, '--strictPort'] : ['--yes', 'wrangler@4', 'dev', '--port', port, '--inspector-port', inspector, '--persist-to', `.wrangler/prove-${port}`];
+  const server = spawn('npx', command, { detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  servers.push(server);
   server.stdout.pipe(out);
   server.stderr.pipe(out);
   const url = `http://localhost:${port}`;
   for (const end = Date.now() + 90_000; Date.now() < end && server.exitCode === null;) {
-    if (await fetch(`${url}/api/health`).then((r) => r.ok, () => false)) return url;
+    if (await fetch(`${url}/${source ? '' : 'api/health'}`).then((r) => r.ok, () => false)) return url;
     await new Promise((r) => setTimeout(r, 300));
   }
-  console.error(`Il server delle stanze non parte:\n${readFileSync(log, 'utf8')}`);
+  console.error(`Il server non parte:\n${readFileSync(log, 'utf8')}`);
   process.exit(1);
 }
 
-const url = given ?? await start();
+const urls = new Map();
 const failed = [];
 for (const one of wanted) {
   const [name, ...extra] = one.split('=');
   console.log(`\n── ${one}`);
+  const source = FROM_SOURCE.has(name);
+  if (!given && !urls.has(source)) urls.set(source, await start(source));
+  const url = given ?? urls.get(source);
   const from = Date.now();
   const code = await new Promise((done) => spawn(process.execPath, [`scripts/prova-${name}.mjs`, url, ...extra], { stdio: 'inherit' }).on('exit', (c) => done(c ?? 1)));
   console.log(`   ${Math.round((Date.now() - from) / 1000)} s`);
   if (code) failed.push(one);
 }
 if (failed.length) {
-  if (!given) console.error(`\nServer:\n${readFileSync(log, 'utf8').split('\n').slice(-40).join('\n')}`);
+  for (const log of logs) console.error(`\n${log}:\n${readFileSync(log, 'utf8').split('\n').slice(-40).join('\n')}`);
   console.error(`\nNon riuscite: ${failed.join(', ')}`);
 }
 process.exit(failed.length ? 1 : 0);

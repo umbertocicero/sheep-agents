@@ -1,5 +1,6 @@
 import { BotBrain, PLAIN, createBots, dealProfiles } from '../bots/botBrain';
 import { cloneConfig, type Config, type Difficulty, type ProfileName } from '../config';
+import { IdentityProbe } from './identityProbe';
 import { wrapAngle, yawOf } from '../sim/math';
 import { ClassicMode } from '../sim/modes/classic';
 import { Rng, deriveSeed } from '../sim/rng';
@@ -41,6 +42,8 @@ export class LabMatch {
   /** Carattere di ogni agente guidato da un bot. */
   readonly profiles = new Map<number, ProfileName>();
   readonly suspects = new Map<number, Suspects>();
+  /** Se ogni bot ritrova i sospettati che perde di vista. */
+  readonly probes = new Map<number, IdentityProbe>();
 
   constructor(readonly setup: LabSetup, cfg: Config = cloneConfig()) {
     const { seed, botSeed = seed, difficulty, player } = setup;
@@ -55,6 +58,7 @@ export class LabMatch {
     const deal = dealProfiles(botSeed, cfg);
     ids.forEach((id, i) => {
       this.profiles.set(id, deal[i % deal.length]);
+      this.probes.set(id, new IdentityProbe());
       this.suspects.set(id, { real: new Set(), agents: new Set() });
     });
     if (player !== 'bot') {
@@ -72,7 +76,9 @@ export class LabMatch {
   think(): Command[] {
     const { sim, setup } = this;
     return this.brains.filter((b) => sim.sheep[b.id].alive).map((b) => {
-      const c = b.think(sim.botView(b.id), sim.dt);
+      const view = sim.botView(b.id);
+      const c = b.think(view, sim.dt);
+      this.probes.get(b.id)?.watch(b.sus, view.visible, sim.sheep, sim.time);
       if (b.id !== sim.playerId) return c;
       // Arrotondato come nel gioco, così la partita si può registrare e rivedere.
       if (setup.player !== 'fermo') return tidy(c);

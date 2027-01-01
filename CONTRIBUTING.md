@@ -74,6 +74,7 @@ Le prove nel browser si lanciano con `npm run prove -- <nome>` dopo `npm run bui
 | bot o bilanciamento | `npm run simula -- 100`, prima e dopo |
 | schermate | a mano a 844×390 e 844×280, cioè un iPhone in orizzontale con e senza le barre di Safari |
 | mira e mouse | `npm run prove -- mouse` |
+| comandi sul telefono | `npm run prove -- comandi` |
 | menu e tocchi | `npm run prove -- tocchi scorrimento` |
 | avvio e rotazione | `npm run prove -- rotazione` |
 
