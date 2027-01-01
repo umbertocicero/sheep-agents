@@ -178,7 +178,7 @@ Si parte con almeno 2 agenti e almeno una persona collegata. Gli agenti sono le 
 
 `POST /api/public` risponde con il codice di una stanza pubblica; da lì il telefono entra come in ogni altra.
 
-- `MatchesObject` è uno solo per tutto il gioco e usa `server/matchmaker.ts`: sceglie la stanza più piena con un posto, e promette quel posto per 8 secondi a chi sta arrivando. Se non ce n'è nessuna ne crea una. Cerca per una persona alla volta, così due che cercano insieme si trovano.
+- L'elenco è uno solo per tutto il gioco (`server/matchmaker.ts`) e sta in un `GuardObject` riservato, perché Cloudflare limita il numero di classi: sceglie la stanza più piena con un posto, e promette quel posto per 8 secondi a chi sta arrivando. Se non ce n'è nessuna ne crea una. Cerca per una persona alla volta, così due che cercano insieme si trovano.
 - L'elenco sta solo in memoria: le stanze che aspettano si ripresentano ogni pochi secondi. Quelle con il codice non lo fanno mai.
 - Una stanza pubblica (`open`) non ha host. Parte da sola 25 secondi dopo il primo arrivo (`NET.publicWait`), o appena è piena, con i bot nei posti liberi.
 - Dura una sola partita: da quando comincia non si entra più (`over`), ma chi la gioca può tornare. Dai risultati si cerca un'altra partita, e chi cerca insieme si ritrova.
@@ -220,7 +220,7 @@ flowchart LR
   worker --> guard["GuardObject<br/>uno per indirizzo di rete"]
   worker --> r1["RoomObject ABCDE"]
   worker --> r2["RoomObject FGHJK"]
-  worker --> matches["MatchesObject<br/>partite pubbliche aperte"]
+  worker --> matches["GuardObject riservato<br/>partite pubbliche aperte"]
   r1 -->|"posti liberi"| matches
   worker --> stats["StatsObject<br/>statistiche di tutto il gioco"]
   r1 -->|"partite finite e presenze"| stats

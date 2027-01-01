@@ -18,7 +18,6 @@ interface Env {
   ROOMS: Objects;
   STATS: Objects;
   GUARDS: Objects;
-  MATCHES: Objects;
   /** Chiave del pannello di controllo: un segreto di Cloudflare. Senza, il pannello resta chiuso. */
   PANEL_KEY?: string;
   ASSETS: { fetch(req: Request): Promise<Response> };
@@ -83,8 +82,11 @@ async function newRoom(env: Env, open = false): Promise<string | null> {
   return null;
 }
 
-/** Chi tiene l'elenco delle stanze pubbliche: uno solo, o due sconosciuti non si troverebbero. */
-const matches = (env: Env): Stub => env.MATCHES.get(env.MATCHES.idFromName('all'));
+/**
+ * Chi tiene l'elenco delle stanze pubbliche: uno solo, o due sconosciuti non si troverebbero. È un GuardObject con un
+ * nome che nessun indirizzo può avere: una classe in più conterebbe in ogni anteprima, e Cloudflare ne concede 100 in tutto.
+ */
+const matches = (env: Env): Stub => env.GUARDS.get(env.GUARDS.idFromName('partite pubbliche'));
 
 /** Chiede ai conti di chi si collega se può. Se non rispondono si gioca lo stesso. */
 async function ask(req: Request, env: Env, what: 'create' | 'join' | 'found' | 'find'): Promise<boolean> {
@@ -295,22 +297,29 @@ export class RoomObject {
 /** I tentativi di un indirizzo di rete, solo in memoria: quando smette di provare si dimentica tutto. */
 export class GuardObject {
   private readonly guard = new Guard();
+  /** Serve a uno solo di questi oggetti (vedi `matches`). */
+  private readonly matches: PublicMatches;
+
+  constructor(_state: State, env: Env) {
+    this.matches = new PublicMatches(env);
+  }
 
   async fetch(req: Request): Promise<Response> {
-    const what = new URL(req.url).pathname;
+    const { hostname, pathname: what } = new URL(req.url);
+    if (hostname === 'matches') return this.matches.fetch(req);
     if (what === '/found') this.guard.found();
     else if (!this.guard[what === '/create' ? 'create' : what === '/find' ? 'find' : 'join'](Date.now())) return json({ error: 'slow' }, 429);
     return json({ ok: true });
   }
 }
 
-/** L'elenco delle stanze pubbliche: un solo oggetto, raggiungibile solo da questo server. */
-export class MatchesObject {
+/** L'elenco delle stanze pubbliche, e chi ne apre una quando serve. */
+class PublicMatches {
   private readonly list = new Matchmaker();
   /** Una ricerca alla volta: due persone insieme non devono creare due stanze. */
   private queue: Promise<unknown> = Promise.resolve();
 
-  constructor(_state: State, private readonly env: Env) {}
+  constructor(private readonly env: Env) {}
 
   private async find(): Promise<Response> {
     const found = this.list.find(Date.now());
