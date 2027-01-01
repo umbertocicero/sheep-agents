@@ -42,6 +42,11 @@ try {
   const [anna, bob] = await Promise.all([phone('Anna', 'it-IT', 390), phone('Bob', 'en-US', 280)]);
   await anna.screenshot({ path: `${out}/pubblica-1-ingresso.png` });
   await bob.screenshot({ path: `${out}/pubblica-1-ingresso-basso.png` });
+  for (const p of [anna, bob]) {
+    const box = await p.locator('#close-multi').boundingBox();
+    check(box && box.y >= 0 && box.y + box.height <= p.viewportSize().height
+      && await p.evaluate(() => { const c = document.querySelector('#multi .card'); return c.scrollHeight <= c.clientHeight + 1; }), `l'ingresso ci sta tutto a ${p.viewportSize().height} px`);
+  }
   await Promise.all([anna.click('#mp-public'), bob.click('#mp-public')]);
   check(await has(anna, 'lobby-players', 'Bob') && await has(bob, 'lobby-players', 'Anna'), 'cercando insieme ci si trova');
   check(await has(anna, 'lobby-status', 'Si parte tra'), 'si vede quanto manca');
@@ -68,6 +73,20 @@ try {
   check(await has(bob, 'lobby-players', 'Anna'), 'e si ritrova chi sta cercando');
   await bob.click('#lobby-leave');
   check(await bob.locator('#menu').isVisible() && !(await bob.locator('#lobby').isVisible()), 'e si può uscire');
+
+  // Il primo ha aperto il collegamento ma non si è ancora presentato: chi cerca in quell'istante deve trovarlo lo stesso.
+  await anna.click('#lobby-leave');
+  await anna.waitForTimeout(500);
+  check(await anna.evaluate(async () => {
+    const find = async () => (await (await fetch('/api/public', { method: 'POST' })).json()).code;
+    const first = await find();
+    const ws = new WebSocket(`${location.origin.replace('http', 'ws')}/api/rooms/${first}/ws`);
+    await new Promise((r) => { ws.onopen = r; });
+    await new Promise((r) => setTimeout(r, 300));
+    const second = await find();
+    ws.close();
+    return first === second;
+  }), 'chi cerca mentre un altro sta entrando finisce con lui');
 } catch (e) {
   errors.push(String(e));
 }

@@ -11,6 +11,7 @@ import { OnlineMatch } from './onlineMatch';
 import { PLAYER_COLORS, PlayerStrip, sheepHead } from './playerHeads';
 import { CODE_RE, NET, botSeats, canStart, cleanName, type EndAgent, type ErrorCode, type RoomInfo, type ServerMessage } from './protocol';
 import { drawQr } from './qr';
+import { joinRanks, rankKey, type RankScreen } from './rankings';
 import { paintStandings } from './standings';
 
 export interface OnlineDeps {
@@ -18,6 +19,7 @@ export interface OnlineDeps {
   input: Input;
   sfx: Sfx;
   hud: Hud;
+  ranks: RankScreen;
   show(id: string, on: boolean): void;
   /** È entrato in una stanza. */
   joined(): void;
@@ -100,6 +102,8 @@ export class OnlineUi {
       if (this.room?.open) this.searchAgain();
       else this.client?.send({ t: 'start' });
     });
+    d.ranks.onChange = (rank) => this.client?.send({ t: 'rank', rank });
+    this.click('results-ranks', () => void d.ranks.open());
     revealOnOpen($<HTMLDetailsElement>('results-review'));
     this.click('results-room', () => {
       if (this.room?.open) {
@@ -136,6 +140,9 @@ export class OnlineUi {
     $('multi-title').textContent = code ? `${tr('Room', 'Stanza')} ${code}` : tr('Multiplayer', 'Multigiocatore');
     this.d.show('mp-choose', !code);
     this.d.show('mp-enter', !!code);
+    // Chi c'è già ne esce dalla schermata delle classifiche, dove si vede che cosa perde.
+    $<HTMLInputElement>('mp-rank').checked = false;
+    this.d.show('mp-rank-row', !rankKey());
     this.error('');
     this.d.show('multi', true);
     const ok = await roomsAvailable();
@@ -221,6 +228,7 @@ export class OnlineUi {
   private connect(code: string): void {
     const name = this.name();
     if (!name) return;
+    if ($<HTMLInputElement>('mp-rank').checked) joinRanks();
     (document.activeElement as HTMLElement | null)?.blur();
     this.searches = 0;
     this.client?.leave();
@@ -310,6 +318,7 @@ export class OnlineUi {
     if (r.phase === 'countdown') {
       this.stopMatch();
       this.d.show('results', false);
+      this.d.ranks.close();
       this.countdown.show(r.countdown, this.isHost);
     } else if (r.phase === 'lobby') this.countdown.hide();
     // Con «playing» resta visibile fino al messaggio «match»: niente lampo della stanza.
@@ -478,7 +487,7 @@ export class OnlineUi {
     this.strip.clear();
     if (this.room) this.syncStrip(this.room);
     this.match.showFps = this.d.showFps();
-    for (const id of ['menu', 'multi', 'lobby', 'results', 'online-menu']) show(id, false);
+    for (const id of ['menu', 'multi', 'lobby', 'results', 'ranks', 'online-menu']) show(id, false);
     show('hud', true);
     show('buttons', sheep !== null);
     show('spectator', sheep === null);

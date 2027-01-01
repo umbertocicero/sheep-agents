@@ -216,13 +216,13 @@ Il telefono manda `ping` ogni 2 secondi e riapre il collegamento se non riceve r
 flowchart LR
   browser["Browser"] -->|"pagine"| assets["File statici (dist)"]
   browser -->|"/api/rooms e WebSocket"| worker["Worker"]
-  browser -->|"/api/stats"| worker
+  browser -->|"/api/stats, /api/ranks"| worker
   worker --> guard["GuardObject<br/>uno per indirizzo di rete"]
   worker --> r1["RoomObject ABCDE"]
   worker --> r2["RoomObject FGHJK"]
   worker --> matches["GuardObject riservato<br/>partite pubbliche aperte"]
   r1 -->|"posti liberi"| matches
-  worker --> stats["StatsObject<br/>statistiche di tutto il gioco"]
+  worker --> stats["StatsObject<br/>statistiche e classifiche di tutto il gioco"]
   r1 -->|"partite finite e presenze"| stats
   r2 --> stats
 ```

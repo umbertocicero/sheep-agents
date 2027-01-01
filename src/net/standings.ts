@@ -28,7 +28,7 @@ const CUP = `
 </g>
 <path d="M12 8v4c0 2 .600 3.500 1.500 4.500" fill="none" stroke="#fff3b8" stroke-width="2.200" stroke-linecap="round"/>`;
 
-function cup(): SVGSVGElement {
+export function cup(): SVGSVGElement {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', '0 0 32 32');
   svg.setAttribute('class', 'cup');
