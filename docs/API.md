@@ -214,7 +214,8 @@ Un WebSocket per persona. I messaggi sono JSON con il tipo in `t`, tranne le ist
 
 | `t` | Campi | Chi e quando |
 |---|---|---|
-| `hello` | `name`, `token?`, `stats?` | Sempre per primo, entro 10 secondi. Con il `token` si riprende il proprio posto. Il nome può tornare con un numero, se è già preso; a partita in corso resta quello di prima. `stats: true` acconsente alle statistiche anonime: partono solo se tutte le persone della partita lo hanno detto. |
+| `hello` | `name`, `token?`, `stats?`, `rank?` | Sempre per primo, entro 10 secondi. Con il `token` si riprende il proprio posto. Il nome può tornare con un numero, se è già preso; a partita in corso resta quello di prima. `stats: true` acconsente alle statistiche anonime: partono solo se tutte le persone della partita lo hanno detto. `rank` è il segreto di chi partecipa alle classifiche: resta sul server. |
+| `rank` | `rank` (o `null`) | Entra nelle classifiche, o ne esce, mentre è nella stanza. |
 | `start` | | L'host, in lobby. |
 | `cancel` | | L'host, durante il conto alla rovescia. |
 | `fill` | `on` | L'host, in lobby: bot nei posti liberi. |
@@ -322,6 +323,9 @@ Se cambi il formato alza `VERSION`: un client vecchio rifiuta le istantanee che 
 | `GET /r/<codice>` | Porta a `/?r=<codice>`, il link dell'invito |
 | `POST /api/stats/live`, `POST /api/stats/match` | Presenze e partite da soli, in forma anonima e solo con il consenso di chi gioca |
 | `GET /api/stats/panel`, `GET /api/stats/now` | Dati del pannello, con la chiave |
+| `POST /api/stats/hide` | Nasconde o rimette un nome in classifica, con la chiave del pannello: `{ "n": 1, "hidden": true }` |
+| `POST /api/ranks` | Classifiche (`Rankings`). Nel corpo, se c'è, il segreto di chi guarda: serve a trovare la sua riga |
+| `POST /api/ranks/leave` | Cancella dalle classifiche chi ha il segreto nel corpo |
 
 ## Room
 
@@ -350,6 +354,6 @@ room.update(Date.now());
 | `save()` | Il minimo da conservare (`SavedRoom`), da ripassare al costruttore. |
 | `busy`, `people`, `expired(now)` | Serve il ciclo veloce? Quante persone ci sono? Si può cancellare? |
 
-`RoomDeps` fornisce ciò che la stanza non deve procurarsi da sola: `random32()` e `token()`, che devono essere imprevedibili, più `changed()` (c'è qualcosa da salvare) ed `ended(stats)` (partita finita), facoltative.
+`RoomDeps` fornisce ciò che la stanza non deve procurarsi da sola: `random32()` e `token()`, che devono essere imprevedibili, più `changed()` (c'è qualcosa da salvare) ed `ended(stats, ranks)` (partita finita, con i risultati per le classifiche), facoltative.
 
 Poiché l'ora arriva da fuori, un test può far passare minuti in un istante: vedi `Phone` e `Bed` in `tests/room.test.ts`.

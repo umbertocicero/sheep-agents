@@ -96,6 +96,7 @@ try {
   const bruno = await phone('Bruno', `${base}/r/${code}`);
   await wait(bruno, 'mp-enter');
   await bruno.page.fill('#mp-name', '<b>Bruno</b>');
+  await bruno.page.click('#mp-rank');
   await bruno.page.click('#mp-enter');
   await lobbyHas(anna, '<b>Bruno</b>');
   check(!(await visible(bruno, 'lobby-start')), 'chi non è host non vede Start');
@@ -181,6 +182,11 @@ try {
   await carla.page.screenshot({ path: `${out}/4-risultati.png` });
   check((await carla.page.locator('#results-agents li').count()) === 2, 'risultati con le sole 2 persone, niente bot');
   check((await text(carla, 'results-agents')).includes('left'), 'chi ha abbandonato risulta uscito');
+  await bruno.page.click('#results-ranks');
+  await bruno.page.locator('#ranks-list li.me').waitFor();
+  check((await bruno.page.locator('#ranks-list li.me').innerText()).includes('<b>Bruno</b> (tu)'), 'chi ha scelto di esserci si trova in classifica');
+  await bruno.page.screenshot({ path: `${out}/4b-classifiche.png` });
+  await bruno.page.click('#ranks-close');
   await bruno.page.click('#results-room');
   await wait(bruno, 'lobby');
   await bruno.page.click('#lobby-leave');

@@ -1,10 +1,13 @@
 import { MatchRecorder, type MatchStats } from '../sim/matchStats';
+import type { IdentityTally } from './identityProbe';
 import { LabMatch, type LabSetup } from './labMatch';
 
 /** Il formato comune, più ciò che serve per rigiocare la partita: chi lo legge può ignorarlo. */
 export interface LabStats extends MatchStats {
   player: string;
   botSeed: number;
+  /** Per ogni bot: il carattere, e se ritrova i sospettati persi di vista. */
+  identity: { profile: string; tally: IdentityTally }[];
 }
 
 /** Gioca una partita intera e ne restituisce le statistiche. */
@@ -23,5 +26,8 @@ export function runMatch(setup: LabSetup, version: string | null = null): LabSta
     a.suspectedReal = s.real.size;
     a.suspectedAgents = s.agents.size;
   });
-  return { ...stats, player: setup.player, botSeed: setup.botSeed ?? setup.seed };
+  return {
+    ...stats, player: setup.player, botSeed: setup.botSeed ?? setup.seed,
+    identity: [...match.probes].map(([id, p]) => ({ profile: profiles.get(id)!, tally: p.tally })),
+  };
 }

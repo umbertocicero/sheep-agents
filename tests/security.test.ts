@@ -226,6 +226,15 @@ describe('limiti per indirizzo', () => {
     }
   });
 
+  it('i conti restano anche se il server si addormenta, poi si dimenticano', () => {
+    const g = new Guard();
+    for (let i = 0; i < LIMITS.miss.max; i++) g.join(i);
+    const again = new Guard(JSON.parse(JSON.stringify(g.save())));
+    expect(again.join(20_000)).toBe(false);
+    expect(again.empty(20_000)).toBe(false);
+    expect(again.empty(LIMITS.miss.every + 1000)).toBe(true);
+  });
+
   it('le stanze create hanno un limite', () => {
     const g = new Guard();
     expect(Array.from({ length: 50 }, () => g.create(0)).filter(Boolean).length).toBe(LIMITS.create.max);

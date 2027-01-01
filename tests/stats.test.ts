@@ -80,7 +80,7 @@ describe('archivio delle statistiche', () => {
     let now = NOW;
     let seed = 9;
     const sent: string[] = [];
-    const room = new Room('ABCDE', { random32: () => seed++, token: () => `t${seed++}`, ended: (s) => ended.push(s) }, now);
+    const room = new Room('ABCDE', { random32: () => seed++, token: () => `t${seed++}`, ended: (s) => s && ended.push(s) }, now);
     const phones = ['Anna', 'Bruno'].map((name) => {
       const c: Conn = { send: (d) => typeof d === 'string' && sent.push(d), close: () => undefined };
       room.receive(c, JSON.stringify({ t: 'hello', name, stats: true }), now);
@@ -103,7 +103,7 @@ describe('archivio delle statistiche', () => {
     const ended: MatchStats[] = [];
     let now = NOW;
     let seed = 9;
-    const room = new Room('ABCDE', { random32: () => seed++, token: () => `t${seed++}`, ended: (s) => ended.push(s) }, now);
+    const room = new Room('ABCDE', { random32: () => seed++, token: () => `t${seed++}`, ended: (s) => s && ended.push(s) }, now);
     const phones = [true, false].map((stats, i) => {
       const c: Conn = { send: () => undefined, close: () => undefined };
       room.receive(c, JSON.stringify({ t: 'hello', name: `P${i}`, stats }), now);

@@ -9,10 +9,12 @@ import { MenuScene } from './game/menuScene';
 import { paintStandings } from './net/standings';
 import { paintReview, revealOnOpen } from './game/reviewView';
 import { tr } from './i18n';
+import { ActionMenu } from './input/actionMenu';
 import { UPRIGHT, watchDevice } from './input/device';
 import { Input, type ButtonAction } from './input/input';
 import { forgiveTaps } from './input/tap';
 import { OnlineUi } from './net/onlineUi';
+import { RankScreen } from './net/rankings';
 import { Telemetry, consent, randomId } from './net/telemetry';
 import { GameRenderer } from './render/renderer';
 import { randomSeed } from './sim/rng';
@@ -66,7 +68,7 @@ renderer.rig.distance = settings.dist;
 
 const hud: Hud = {
   timer: $('timer'), players: $('players'), toast: $('toast'), tell: $('tell'),
-  crosshair: $('crosshair'), hints: $('hints'), flock: $('flock'), fire: $('b-fire'), aim: $('b-aim'), run: $('b-run'), graze: $('b-graze'), jump: $('b-jump'), dance: $('b-dance'), bleat: $('b-bleat'), grab: $('b-grab'), shear: $('b-shear'), struggle: $('struggle'), buttons: $('buttons'), spectator: $('spectator'), fps: $('fps'),
+  crosshair: $('crosshair'), hints: $('hints'), flock: $('flock'), fire: $('b-fire'), aim: $('b-aim'), run: $('b-run'), graze: $('b-graze'), jump: $('b-jump'), dance: $('b-dance'), bleat: $('b-bleat'), grab: $('b-grab'), shear: $('b-shear'), more: $('b-more'), free: $('b-free'), struggle: $('struggle'), buttons: $('buttons'), spectator: $('spectator'), fps: $('fps'),
 };
 renderer.sight = hud.crosshair;
 renderer.window = $('eruption');
@@ -74,10 +76,8 @@ watchDevice((pc) => {
   document.body.classList.toggle('pc', pc);
   renderer.rig.overShoulder = pc;
 });
-for (const el of Array.from(document.querySelectorAll<HTMLElement>('#buttons .act'))) {
-  if (el === hud.fire) input.bindFire(el);
-  else input.bindButton(el, el.dataset.a as ButtonAction);
-}
+for (const el of Array.from(document.querySelectorAll<HTMLElement>('#buttons [data-a]'))) input.bindButton(el, el.dataset.a as ButtonAction);
+new ActionMenu(hud.buttons, hud.more, (el) => input.press(el.dataset.a as ButtonAction), () => input.enabled);
 input.onAction = () => sfx.unlock();
 
 let match: Match | null = null;
@@ -133,7 +133,7 @@ function goMenu(): void {
   input.reset();
   input.releasePointerLock();
   sfx.stopAmbient();
-  for (const id of ['hud', 'tutorial', 'pausemenu', 'end', 'settings', 'credits', 'multi', 'lobby', 'results', 'online-menu', 'link-lost']) show(id, false);
+  for (const id of ['hud', 'tutorial', 'pausemenu', 'end', 'settings', 'credits', 'multi', 'lobby', 'results', 'ranks', 'online-menu', 'link-lost']) show(id, false);
   show('menu', true);
   openDebug(false);
   scene.reset();
@@ -142,11 +142,14 @@ function goMenu(): void {
 
 /** Solo il menu, senza finestre aperte: si può ricaricare senza interrompere nessuno. */
 const freshness = new Freshness(() => state === 'menu' && !$('menu').classList.contains('hidden')
-  && ['multi', 'settings', 'credits', 'fs-help'].every((id) => $(id).classList.contains('hidden')));
+  && ['multi', 'ranks', 'settings', 'credits', 'fs-help'].every((id) => $(id).classList.contains('hidden')));
 if (freshness.version) $('version').textContent = `${tr('version', 'versione')} ${freshness.version.slice(0, 5)}`;
 
+const ranks = new RankScreen(show, () => sfx.ui());
+$('open-ranks').addEventListener('click', () => void ranks.open());
+
 const online = new OnlineUi({
-  renderer, input, sfx, hud, show,
+  renderer, input, sfx, hud, show, ranks,
   joined: () => telemetry.moved(null),
   enter: () => {
     state = 'online';

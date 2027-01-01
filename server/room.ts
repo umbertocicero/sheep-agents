@@ -1,7 +1,8 @@
+import type { RankResult } from './ranks';
 import { createBots, dealProfiles, type BotBrain } from '../src/bots/botBrain';
 import { cloneConfig, type Difficulty } from '../src/config';
 import {
-  FLAG, NET, botSeats, canStart, cleanName, encodeSnapshot, personalize, uniqueName,
+  FLAG, NET, RANK, RANK_KEY_RE, botSeats, canStart, cleanName, encodeSnapshot, personalize, uniqueName,
   type EndAgent, type ErrorCode, type NetCommand, type RoomPhase, type RoomPlayer, type ServerMessage,
 } from '../src/net/protocol';
 import { MatchRecorder, type MatchStats } from '../src/sim/matchStats';
@@ -50,6 +51,8 @@ interface Player extends Listed {
   token: string;
   /** Ha detto sì alle statistiche anonime. */
   stats?: boolean;
+  /** Segreto per le classifiche, se ha scelto di esserci. Resta sul server. */
+  rank: string | null;
   conn: Conn | null;
   /** Ultimo messaggio ricevuto (ms). */
   heardAt: number;
@@ -96,8 +99,9 @@ export interface RoomDeps {
   token(): string;
   /** Chiamata quando cambia qualcosa da conservare. */
   changed?(): void;
-  /** Statistiche di una partita finita: restano sul server. */
-  ended?(stats: MatchStats): void;
+  /** Statistiche di una partita finita, e risultati di chi è nelle classifiche: restano sul server. */
+  /** `stats` è null se qualcuno non ha acconsentito alle statistiche. */
+  ended?(stats: MatchStats | null, ranks: RankResult[]): void;
 }
 
 /** Stato minimo da conservare se il server viene spento tra una partita e l'altra. */
@@ -135,6 +139,8 @@ const RUSH_TICKS = 240;
 /** Pendenza massima di un colpo, su o giù. */
 const MAX_SLOPE = 10;
 const num = (v: unknown, min: number, max: number): number => (typeof v === 'number' && Number.isFinite(v) ? clamp(v, min, max) : 0);
+
+const rankOf = (m: Record<string, unknown>): string | null => (typeof m.rank === 'string' && RANK_KEY_RE.test(m.rank) ? m.rank : null);
 
 /** Una stanza: lobby, partita autorevole e giocatori. Non dipende da Cloudflare. */
 export class Room {
@@ -174,7 +180,7 @@ export class Room {
 
   private newPlayer(id: number, token: string, name: string, now: number, color = this.freeColor()): Player {
     return {
-      id, token, name, color, conn: null, heardAt: now, offlineSince: now, away: false, awaySince: 0, awayFor: 0, waiting: false, sheep: null, out: false, loot: [], cmd: null, shot: null, cmdTick: 0,
+      id, token, rank: null, name, color, conn: null, heardAt: now, offlineSince: now, away: false, awaySince: 0, awayFor: 0, waiting: false, sheep: null, out: false, loot: [], cmd: null, shot: null, cmdTick: 0,
       bleat: false, jumpUntil: -1, dance: false, grabUntil: -1, grabHad: false, shearUntil: -1, taps: 0, fireUntil: -1, firedBefore: 0, gate: null,
     };
   }
@@ -279,6 +285,9 @@ export class Room {
       case 'ping':
         this.send(p, { t: 'pong' });
         break;
+      case 'rank':
+        p.rank = rankOf(m);
+        break;
       case 'start':
         if (isHost && this.phase === 'lobby' && this.ready) {
           this.phase = 'countdown';
@@ -347,6 +356,7 @@ export class Room {
     }
     p.gate = gate;
     p.conn = conn;
+    p.rank = rankOf(m);
     p.heardAt = now;
     this.setAway(p, false, now);
     // Il comando di prima dello scollegamento non vale più: il telefono ne manda subito uno nuovo.
@@ -692,10 +702,9 @@ export class Room {
     for (const p of this.online()) {
       this.send(p, { t: 'end', reason: r.reason, draw: r.draw, agents: rows.map((x) => ({ ...x.row, you: x.owner === p })), rushed: this.rush });
     }
-    // Le statistiche riguardano tutti: partono solo se ogni persona della partita ha detto sì.
-    if (this.entrants.every(({ player }) => 'bot' in player || player.stats)) {
-      this.deps.ended?.(this.recorder!.finish({ source: 'online', difficulty: this.bots.length ? BOT_LEVEL : null }));
-    }
+    // Le statistiche riguardano tutti: partono solo se ogni persona della partita ha detto sì. Le classifiche hanno la loro scelta.
+    const agreed = this.entrants.every(({ player }) => 'bot' in player || player.stats);
+    this.deps.ended?.(agreed ? this.recorder!.finish({ source: 'online', difficulty: this.bots.length ? BOT_LEVEL : null }) : null, this.ranked(rows.map((x) => x.row)));
     this.recorder = null;
     this.sim = null;
     this.entrants = [];
@@ -712,6 +721,16 @@ export class Room {
     this.phase = 'lobby';
     this.broadcastRoom();
     this.deps.changed?.();
+  }
+
+  /** Risultati per le classifiche. Chi è uscito prima della fine ha giocato e non ha vinto. */
+  private ranked(rows: readonly EndAgent[]): RankResult[] {
+    const people = this.entrants.flatMap(({ player }, i) => ('bot' in player ? [] : [{ player, row: rows[i] }]));
+    if (people.length < RANK.minPeople) return [];
+    const keys = people.map((p) => p.player.rank);
+    // Due schede dello stesso telefono non sono due persone: la partita non conta per lui.
+    return people.flatMap(({ player: { rank, name }, row }) =>
+      (rank && keys.filter((k) => k === rank).length === 1 ? [{ key: rank, name, won: row.winner, kills: row.loot.length }] : []));
   }
 
   // ------------------------------------------------------------ invio
