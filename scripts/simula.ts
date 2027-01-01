@@ -6,13 +6,14 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { CONFIG, type Difficulty } from '../src/config';
 import { seedReports, situations, spread } from '../src/lab/fairness';
+import { addTally, newTally, type LossTally } from '../src/lab/identityProbe';
 import { PLAYER_STYLES, type LabSetup, type PlayerStyle } from '../src/lab/labMatch';
 import { runMatch, type LabStats } from '../src/lab/run';
 import { LINK_NAMES, runNetMatch, type LinkName, type NetStats } from '../src/lab/netMatch';
 import { netProblems, summarizeNet } from '../src/lab/netSummary';
 import { recordMatch, tellTape } from '../src/lab/story';
 import { parseTape } from '../src/sim/tape';
-import { summarize, type AgentSummary, type BatchSummary, type Share } from '../src/lab/summary';
+import { share, summarize, type AgentSummary, type BatchSummary, type Share } from '../src/lab/summary';
 import { Rng } from '../src/sim/rng';
 import { World } from '../src/sim/world';
 
@@ -127,6 +128,24 @@ function report(title: string, s: BatchSummary): void {
   if (s.player) console.log(row('GIOCATORE', s.player));
   console.log(row('tutti i bot', s.bots));
   for (const [name, a] of Object.entries(s.profiles)) console.log(row(name, a));
+}
+
+/** Sospettati persi di vista: il bot li ritrova, li scambia per altre o non li riconosce più? */
+function identityReport(all: LabStats[]): void {
+  const bots = all.flatMap((m) => m.identity);
+  const line = (name: string, list: LabStats['identity']): string => {
+    const t = list.reduce((sum, b) => addTally(sum, b.tally), newTally());
+    const ends = (l: LossTally): string => {
+      const n = l.right + l.wrong + l.missed;
+      const p = (k: number): string => `${Math.round((100 * k) / Math.max(1, n))}%`;
+      return `${p(l.right)}/${p(l.wrong)}/${p(l.missed)} su ${n}, ${(l.time / Math.max(1, l.right)).toFixed(0)} s`.padEnd(29);
+    };
+    return `  ${name.padEnd(14)} ${pct(share(t.onRight, t.onRight + t.onWrong)).split(' ')[0].padEnd(8)} ${ends(t.alone)} ${ends(t.near)} ${ends(t.crowd)} ${ends(t.agents)}`;
+  };
+  console.log('\n  Sospettati persi di vista: ritrovati/scambiati per un\'altra/mancati, e tempo per ritrovarli');
+  console.log('                 giusti   persi isolati                 con qualcuna vicino           persi nel gregge              di questi, agenti');
+  console.log(line('tutti i bot', bots));
+  for (const name of [...new Set(bots.map((b) => b.profile))].sort()) console.log(line(name, bots.filter((b) => b.profile === name)));
 }
 
 /** I seed peggiori del primo giro si rigiocano da capo: tra tanti, qualcuno sembra sbilanciato per caso. */
@@ -245,10 +264,13 @@ async function main(): Promise<void> {
 
   for (const player of players) {
     for (const level of levels) {
-      report(`${level}, giocatore «${player}»`, summarize(all.filter((m) => m.player === player && m.difficulty === level), CONFIG.sim.matchDuration));
+      const group = all.filter((m) => m.player === player && m.difficulty === level);
+      report(`${level}, giocatore «${player}»`, summarize(group, CONFIG.sim.matchDuration));
+      identityReport(group);
     }
   }
   console.log(`\nTra parentesi: dove sta il valore vero, 95 volte su 100. Falsi positivi: quante volte un bot punta la pistola su una pecora vera.`);
+  console.log(`Giusti: quanto tempo il sospetto sta sulla pecora che l'ha destato, e non su una scambiata per lei.`);
   console.log(`Statistiche di ogni partita in ${values.file}`);
 }
 

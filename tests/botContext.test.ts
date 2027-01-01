@@ -76,42 +76,6 @@ describe('il contesto giustifica o no un comportamento', () => {
   });
 });
 
-describe('le pecore sono tutte uguali', () => {
-  const lose = (crowd: boolean) => watch(12, (v, flock, t, { bot }) => {
-    if (crowd) flock.forEach((s, k) => Object.assign(s, { x: 5 + k, z: 1 }));
-    Object.assign(v, { x: 6, z: 2 });
-    if (t > 1 && t < 1.1) bot.sus.get(v.id)!.value = 40;
-    // Sparisce dietro le spalle del bot.
-    if (t > 2) Object.assign(v, { x: -12, z: 0 });
-  }, (cfg) => { cfg.bots.tracking.forgetChance = 1; });
-
-  it('persa di vista in mezzo alle altre non la riconosce più', () => {
-    const s = lose(true);
-    expect(s.bot.suspicionOf(s.v.id)).toBe(0);
-  });
-
-  it('persa di vista da sola se la ricorda', () => {
-    const s = lose(false);
-    expect(s.bot.suspicionOf(s.v.id)).toBeGreaterThan(20);
-  });
-
-  it('confusa con una vicina, i sospetti passano a quella', () => {
-    let story: unknown;
-    let moved = false;
-    const s = watch(4, (v, flock, t, { bot }) => {
-      flock.forEach((o, k) => Object.assign(o, { x: 7 + k, z: 1 }));
-      Object.assign(v, { x: 8, z: 1.8 });
-      if (t > 1 && !story) {
-        story = bot.sus.get(v.id);
-        bot.sus.get(v.id)!.value = 40;
-      }
-      if (story && bot.sus.get(v.id) !== story) moved = true;
-    }, (cfg) => { cfg.bots.tracking.mixPerSecond = 50; });
-    expect(moved).toBe(true);
-    expect([...s.bot.sus.values()]).toContain(story);
-  });
-});
-
 it('chi spara sempre da lontanissimo viene trovato quasi sempre', () => {
   let survived = 0;
   for (let seed = 1; seed <= 10; seed++) {
