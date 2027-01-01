@@ -14,6 +14,7 @@ const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=sw
 
 /** Le immagini una alla volta: senza scheda video cinque partite che disegnano insieme bloccano tutto oltre i 30 s. */
 let busy = Promise.resolve();
+let opening = Promise.resolve();
 const oneAtATime = (job) => (busy = busy.then(job));
 
 /** `bar`: spazio preso dall'indicatore Home, `side`: isola e bordi arrotondati. */
@@ -27,8 +28,11 @@ async function open({ width, height, bar = 0, side = 0 }, scale = 1) {
     const r = await route.fetch();
     await route.fulfill({ response: r, body: `${await r.text()}\n;window.__game = { get match() { return match; }, input, renderer };` });
   });
-  await page.goto(base);
-  await page.locator('#boot.done').waitFor({ state: 'attached' });
+  // Anche le aperture una alla volta: cinque insieme si rubano il processore, e su GitHub l'ultima superava i 30 s.
+  await (opening = opening.then(async () => {
+    await page.goto(base);
+    await page.locator('#boot.done').waitFor({ state: 'attached' });
+  }));
   await page.addStyleTag({ content: `:root { --sb: ${bar}px !important; --sl: ${side}px !important; --sr: ${side}px !important; }` });
   await page.evaluate(() => {
     document.getElementById('play').click();
