@@ -28,6 +28,16 @@ describe('classifiche dei giocatori', () => {
     expect(weekOf(Date.UTC(2027, 0, 4))).toBe(Date.UTC(2027, 0, 4));
   });
 
+  it('un nome volgare non compare, nemmeno se era già in archivio', async () => {
+    const s = store();
+    await s.add([result(ANNA, 'Stronzo', true, 1), result(BRUNO, 'Bruno', true, 1)], NOW);
+    const { week } = await s.read(ANNA, NOW);
+    expect(week.wins.top.map((r) => r.name)).toEqual(['Bruno']);
+    expect(week.wins.me).toBeNull();
+    await s.add([result(ANNA, 'Anna', true, 1)], NOW);
+    expect((await s.read(ANNA, NOW)).week.wins.me).toMatchObject({ name: 'Anna', wins: 2 });
+  });
+
   it('somma le partite e ordina per vittorie ed eliminazioni, con l’ultimo nome usato', async () => {
     const s = store();
     await s.add([result(ANNA, 'Anna', true, 1), result(BRUNO, 'Bruno', false, 3)], NOW);

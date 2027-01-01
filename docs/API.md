@@ -219,12 +219,13 @@ Un WebSocket per persona. I messaggi sono JSON con il tipo in `t`, tranne le ist
 | `start` | | L'host, in lobby. |
 | `cancel` | | L'host, durante il conto alla rovescia. |
 | `fill` | `on` | L'host, in lobby: bot nei posti liberi. |
+| `kick` | `id` | L'host: toglie dalla stanza una persona che non sta giocando. Non può rientrare. |
 | `skip` | | L'host, quando nessuna persona gioca più: finire in fretta. |
 | `cmd` | vedi sotto | Chi ha una pecora in partita. |
 | `ping` | | Ogni 2 secondi. |
 | `leave` | | Uscire e liberare il posto. |
 
-In una stanza pubblica (`open`) nessuno è host: `start`, `cancel` e `fill` non fanno nulla, e `skip` vale da chiunque.
+In una stanza pubblica (`open`) nessuno è host: `start`, `cancel`, `fill` e `kick` non fanno nulla, e `skip` vale da chiunque.
 
 Un messaggio fuori posto viene ignorato, senza risposta.
 
@@ -270,6 +271,8 @@ Ogni giocatore in `players` (`RoomPlayer`) ha `id`, `name`, `color` (0..7), `onl
 | `error` | Significato | Chiusura |
 |---|---|---:|
 | `name` | Nome vuoto o illeggibile | 4000 |
+| `rude` | Nome volgare in una stanza pubblica | 4000 |
+| `kicked` | L'host ha tolto questa persona dalla stanza | 4000 |
 | `full` | Stanza piena | 4000 |
 | `replaced` | Stesso posto aperto altrove | 4001 |
 | `missing` | La stanza non esiste | 4004 |
@@ -355,7 +358,7 @@ room.update(Date.now());
 
 | Membro | A cosa serve |
 |---|---|
-| `attach(conn, now)` | Un collegamento appena aperto, che deve ancora presentarsi. |
+| `attach(conn, now, from?)` | Un collegamento appena aperto, che deve ancora presentarsi. `from` è la rete da cui arriva: serve a non far rientrare chi è stato tolto. |
 | `receive(conn, raw, now)` | Un messaggio arrivato, ancora da controllare. |
 | `detach(conn, now)` | Il collegamento si è chiuso. Il posto resta. |
 | `update(now)` | Fa scorrere tempo, scadenze e partita. Il Worker la chiama ogni 33 ms in partita e ogni secondo in lobby. |

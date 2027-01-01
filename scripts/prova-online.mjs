@@ -103,6 +103,24 @@ try {
   check((await visible(anna, 'lobby-bots')) && !(await visible(bruno, 'lobby-bots')), 'solo l’host sceglie se riempire con i bot');
   await anna.page.screenshot({ path: `${out}/2-stanza.png` });
 
+  // Un intruso: Anna lo tocca due volte e non rientra più.
+  const intruder = await phone('Intruso', `${base}/r/${code}`);
+  await intruder.page.fill('#mp-name', 'Intruso');
+  await intruder.page.click('#mp-enter');
+  await lobbyHas(anna, 'Intruso');
+  check(await bruno.page.locator('#lobby-players .remove').count() === 0, 'solo l’host può togliere qualcuno');
+  const out1 = anna.page.locator('#lobby-players .remove', { hasText: 'Intruso' });
+  await out1.click();
+  check((await out1.innerText()).includes('togliere?'), 'prima di togliere qualcuno si chiede conferma');
+  await anna.page.waitForTimeout(500);
+  await out1.click();
+  const told = () => intruder.page.waitForFunction(() => document.getElementById('mp-error').innerText.includes('ti ha tolto'), null, { timeout: 15000, polling: POLL }).then(() => true, () => false);
+  check(await told() && !(await text(anna, 'lobby-players')).includes('Intruso'), 'l’intruso è fuori e sa perché');
+  await intruder.page.goto(`${base}/r/${code}`);
+  await intruder.page.click('#mp-enter');
+  check(await told(), 'e non può rientrare');
+  await intruder.ctx.close();
+
   await anna.page.click('#lobby-start');
   await bruno.page.waitForFunction(() => document.getElementById('lobby-status').innerText.includes('Si parte'), null, { timeout: 5000, polling: POLL });
   await Promise.all([wait(anna, 'countdown'), wait(bruno, 'countdown')]);

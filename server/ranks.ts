@@ -1,4 +1,5 @@
 import { RANK, type RankBoard, type RankMeasure, type RankRow, type Rankings } from '../src/net/protocol';
+import { rudeName } from '../src/net/rudeNames';
 import type { Sql } from './stats';
 
 /** Com'è andata una partita online a chi partecipa alle classifiche. `key` è il segreto del suo telefono. */
@@ -104,7 +105,9 @@ export class RankStore {
     if (this.sorted?.week === week) return this.sorted;
     const of = (w: number): Record<RankMeasure, Entry[]> => {
       const all = this.sql.exec("SELECT r.id, p.name, r.played, r.wins, r.kills FROM ranks r JOIN ranked p ON p.id = r.id WHERE r.week = ? AND p.status = 'ok' ORDER BY p.n", w)
-        .toArray().map((r): Entry => ({ id: String(r.id), name: String(r.name), played: Number(r.played), wins: Number(r.wins), kills: Number(r.kills) }));
+        .toArray().map((r): Entry => ({ id: String(r.id), name: String(r.name), played: Number(r.played), wins: Number(r.wins), kills: Number(r.kills) }))
+        // Il gioco chiede un altro nome prima di entrare in partita: qui si ferma chi lo aggira.
+        .filter((e) => !rudeName(e.name));
       const by = (m: RankMeasure): Entry[] => all.filter(COUNTS[m]).sort(ORDER[m]);
       return { wins: by('wins'), kills: by('kills'), rate: by('rate') };
     };

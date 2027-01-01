@@ -28,7 +28,7 @@ class Client implements Conn {
 class Bed {
   now = 1_000_000;
   private n = 0;
-  readonly room = new Room('ABCDE', { random32: () => 77 + this.n++, token: () => `segreto-${this.n++}` }, this.now);
+  room = new Room('ABCDE', { random32: () => 77 + this.n++, token: () => `segreto-${this.n++}` }, this.now);
   readonly live = new Set<Client>();
 
   get sim(): Simulation {
@@ -39,9 +39,9 @@ class Bed {
     this.room.receive(c, JSON.stringify(m), this.now);
   }
 
-  join(name: string, token?: string): Client {
+  join(name: string, token?: string, from?: string): Client {
     const c = new Client();
-    this.room.attach(c, this.now);
+    this.room.attach(c, this.now, from);
     this.tell(c, { t: 'hello', name, token });
     this.live.add(c);
     return c;
@@ -258,5 +258,60 @@ describe('limiti per indirizzo', () => {
   it('accetta solo le pagine di questo sito', () => {
     expect(sameSite('https://gioco.dev', 'gioco.dev')).toBe(true);
     for (const o of [null, 'null', 'https://altro.dev', '']) expect(sameSite(o, 'gioco.dev')).toBe(false);
+  });
+});
+
+describe('un intruso nella stanza', () => {
+  const names = (c: Client): string[] => c.room.players.map((p) => p.name);
+  const kick = (bed: Bed, by: Client, who: Client): void => bed.tell(by, { t: 'kick', id: who.room.you });
+
+  it('l’host lo toglie, e non rientra né con il suo posto né da capo', () => {
+    const bed = new Bed();
+    const a = bed.join('Anna', undefined, '1.1.1.1');
+    const b = bed.join('Bruno', undefined, '2.2.2.2');
+    const x = bed.join('Xeno', undefined, '9.9.9.9');
+    const { token } = x.last('joined')!;
+    kick(bed, a, x);
+    expect(x.last('error')?.code).toBe('kicked');
+    expect(x.closed).toBe(4000);
+    expect(names(b)).toEqual(['Anna', 'Bruno']);
+    expect(bed.join('Xeno', token, '5.5.5.5').last('error')?.code).toBe('kicked');
+    expect(bed.join('Altro', undefined, '9.9.9.9').last('error')?.code).toBe('kicked');
+    expect(bed.join('Carla', undefined, '3.3.3.3').room.players).toHaveLength(3);
+    // Il posto perso resta perso anche se il server riparte; la rete non si conserva.
+    const saved = bed.room.save();
+    expect(JSON.stringify(saved)).not.toContain('9.9.9.9');
+    bed.room = new Room('ABCDE', { random32: () => 1, token: () => 'nuovo' }, bed.now, saved);
+    expect(bed.join('Xeno', token).last('error')?.code).toBe('kicked');
+  });
+
+  it('sulla stessa rete dell’host gli amici possono ancora entrare', () => {
+    const bed = new Bed();
+    const a = bed.join('Anna', undefined, '1.1.1.1');
+    const x = bed.join('Xeno', undefined, '1.1.1.1');
+    kick(bed, a, x);
+    expect(bed.join('Bruno', undefined, '1.1.1.1').room.players).toHaveLength(2);
+    expect(bed.join('Xeno', x.last('joined')!.token, '1.1.1.1').last('error')?.code).toBe('kicked');
+  });
+
+  it('solo l’host, mai sé stesso, e mai chi sta giocando', () => {
+    const bed = new Bed();
+    const [a, b] = bed.play('Anna', 'Bruno');
+    const late = bed.join('Xeno');
+    kick(bed, b, late);
+    kick(bed, a, a);
+    kick(bed, a, b);
+    bed.tell(a, { t: 'kick', id: 'x' });
+    expect(names(a)).toEqual(['Anna', 'Bruno', 'Xeno']);
+    kick(bed, a, late);
+    expect(names(a)).toEqual(['Anna', 'Bruno']);
+  });
+
+  it('togliendo l’ultimo amico il conto alla rovescia si ferma', () => {
+    const bed = new Bed();
+    const [a, b] = [bed.join('Anna'), bed.join('Bruno')];
+    bed.tell(a, { t: 'start' });
+    kick(bed, a, b);
+    expect(a.room.phase).toBe('lobby');
   });
 });

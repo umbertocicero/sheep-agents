@@ -309,7 +309,8 @@ export class RoomObject {
       this.room?.detach(conn, Date.now());
       this.schedule();
     };
-    this.room.attach(conn, Date.now());
+    const ip = req.headers.get('cf-connecting-ip');
+    this.room.attach(conn, Date.now(), ip ? guardKey(ip) : '');
     ws.addEventListener('message', (e) => {
       this.room?.receive(conn, e.data, Date.now());
       this.schedule();
