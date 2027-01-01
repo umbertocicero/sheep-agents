@@ -1,5 +1,5 @@
 // Mira e sparo da PC, comunque risponda il browser alla richiesta di agganciare il mouse.
-// Uso: node scripts/prova-mouse.mjs [http://localhost:8787] ["tolto subito"] (richiede playwright)
+// Uso: node scripts/prova-mouse.mjs [http://localhost:8787] ["rifiutato,tolto subito"] (richiede playwright)
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright';
 
@@ -26,7 +26,7 @@ const LOCKS = {
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 
 async function tryLock(name, setup) {
-  const page = await browser.newPage({ viewport: { width: 1000, height: 560 } });
+  const page = await browser.newPage({ viewport: { width: 1000, height: 560 }, deviceScaleFactor: 0.5 });
   page.on('pageerror', (e) => check(false, `${name}: ${e.message}`));
   await page.addInitScript(() => localStorage.setItem('sheep-agents-settings-v1', JSON.stringify({ tutorialSeen: true, light: true, seed: '42', difficulty: 'easy' })));
   if (setup) await page.addInitScript(setup);
@@ -75,7 +75,8 @@ async function tryLock(name, setup) {
   });
   if (setup) {
     await step('il pulsante SPARA si clicca e spara', async () => {
-      await page.click('#b-fire', { timeout: 3000 }).catch(() => undefined);
+      // Senza scheda video il gioco disegna di rado, e il clic aspetta due disegni: con 3 s scadeva spesso.
+      await page.click('#b-fire', { timeout: 15000 }).catch(() => undefined);
       return shoots();
     });
     await step('il tasto destro mira', async () => {
@@ -92,7 +93,8 @@ async function tryLock(name, setup) {
 }
 
 // Due alla volta: di più saturerebbero il processore senza scheda video.
-const cases = Object.entries(LOCKS).filter(([name]) => !process.argv[3] || name === process.argv[3]);
+const cases = Object.entries(LOCKS).filter(([name]) => !process.argv[3] || process.argv[3].split(',').includes(name));
+if (!cases.length) throw new Error(`Casi: ${Object.keys(LOCKS).join(', ')}`);
 await Promise.all([0, 1].map(async (k) => {
   for (const [name, setup] of cases.filter((_, i) => i % 2 === k)) await tryLock(name, setup);
 }));

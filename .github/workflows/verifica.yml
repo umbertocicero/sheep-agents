@@ -1,17 +1,24 @@
 name: Verifica
 
+# Su ogni PR. Il controllo obbligatorio per unire a `main` è uno solo, `verifica`, in fondo:
+# passa se sono passati tutti gli altri, così si possono aggiungere lavori senza toccare le impostazioni del repository.
 on:
-  push:
-    branches-ignore: [main, master]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+# Un push nuovo sulla stessa PR ferma la verifica di quello prima.
+concurrency:
+  group: verifica-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  verifica:
+  codice:
+    name: Lint e tipi
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -19,20 +26,122 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm test
-      - run: npm run build
-      - name: Prova del pacchetto Cloudflare
-        run: npx --yes wrangler@4 deploy --dry-run
-      - name: Tre browser nella stessa stanza
-        run: |
-          npm i --no-save playwright@1.63.0
-          npx playwright install --with-deps chromium
-          npx --yes wrangler@4 dev --port 8787 > wrangler.log 2>&1 &
-          for i in $(seq 1 60); do curl -sf http://localhost:8787/api/health && break; sleep 1; done
-          node scripts/prova-online.mjs http://localhost:8787 || { cat wrangler.log; exit 1; }
+      - run: npm run lint
+      - run: npm run typecheck
+
+  test:
+    name: Test (${{ matrix.parte }} di 3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx vitest run --coverage --reporter=default --reporter=blob --shard=${{ matrix.parte }}/3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-${{ matrix.parte }}
+          path: .vitest/blob
+          include-hidden-files: true
+          retention-days: 1
+
+  copertura:
+    name: Copertura dei test
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          path: .vitest/blob
+          pattern: test-*
+          merge-multiple: true
+      - name: Unisce le tre parti e controlla le soglie
+        run: npx vitest run --merge-reports --coverage
+      - name: Tabella nel riepilogo
+        if: always()
+        run: node scripts/copertura.mjs >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: schermate
+          name: copertura
+          path: coverage
+          if-no-files-found: ignore
+
+  build:
+    name: Build e pacchetto Cloudflare
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npx --yes wrangler@4 deploy --dry-run
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist
+          retention-days: 1
+
+  browser:
+    name: Browser (${{ matrix.nome }})
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        # Ogni prova è `scripts/prova-<nome>.mjs`: aggiungine una qui quando ne nasce una nuova.
+        include:
+          - { nome: online, prove: online }
+          - { nome: rete, prove: rete }
+          - { nome: schermate, prove: tocchi scorrimento rotazione risultati }
+          - { nome: mouse 1, prove: '"mouse=concesso,rifiutato"' }
+          - { nome: mouse 2, prove: '"mouse=senza risposta,tolto subito"' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - run: npm ci
+      - run: npm i --no-save playwright@1.63.0 && npx playwright install --with-deps --only-shell chromium
+      - run: npm run prove -- ${{ matrix.prove }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: schermate ${{ matrix.nome }}
           path: prova
           if-no-files-found: ignore
+
+  verifica:
+    if: always()
+    needs: [codice, test, copertura, build, browser]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      # Un lavoro saltato o annullato non vale come riuscito.
+      - run: |
+          echo '${{ toJSON(needs) }}' | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo '${{ toJSON(needs) }}' | jq -e 'all(.[]; .result == "success")' > /dev/null

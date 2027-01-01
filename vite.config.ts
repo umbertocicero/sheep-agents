@@ -34,5 +34,18 @@ export default defineConfig({
     include: ['tests/**/*.test.ts'],
     // Alcuni test simulano partite intere.
     testTimeout: 60000,
+    // `npm run test:copertura`. Le soglie stanno poco sotto i valori del 1/1/2027: se scendono, mancano dei test.
+    // Grafica e schermate qui contano poco: le provano i browser veri (`npm run prove`).
+    coverage: {
+      include: ['src/**/*.ts', 'server/**/*.ts'],
+      reporter: ['text-summary', 'json-summary', 'html'],
+      // Una parte sola dei test (`--shard`, in CI) non può raggiungerle: si controllano quando le parti si riuniscono.
+      thresholds: process.argv.some((a) => a.startsWith('--shard')) ? undefined : {
+        statements: 57,
+        'src/sim/**': { statements: 97, branches: 93 },
+        'src/bots/**': { statements: 95, branches: 90 },
+        'server/room.ts': { statements: 95, branches: 92 },
+      },
+    },
   },
 });

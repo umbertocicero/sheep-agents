@@ -1,0 +1,39 @@
+{
+  // Controllo del codice (`npm run lint`). Oltre agli errori comuni fa rispettare le regole di CLAUDE.md.
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "import"],
+  "categories": { "correctness": "error" },
+  "rules": {
+    "eqeqeq": ["error", "always", { "null": "ignore" }],
+    "no-var": "error",
+    "prefer-const": "error",
+    "import/no-cycle": "off",
+    // Copiare prima di scorrere è voluto: l'elenco cambia durante il giro.
+    "unicorn/no-useless-spread": "off",
+    "unicorn/no-new-array": "off",
+    "no-restricted-imports": ["error", { "patterns": [{ "group": ["**/lab/*"], "message": "Il gioco non importa mai src/lab/." }] }]
+  },
+  "overrides": [
+    {
+      "files": ["src/lab/**", "scripts/**", "tests/**"],
+      "rules": { "no-restricted-imports": "off" }
+    },
+    {
+      // La simulazione e i bot girano uguali su server, telefoni e partite registrate.
+      "files": ["src/sim/**", "src/bots/**"],
+      "rules": {
+        "no-restricted-imports": ["error", { "patterns": [{
+          "group": ["three", "three/*", "jolt-physics", "**/render/*", "**/game/*", "**/net/*", "**/audio/*", "**/input/*", "**/lab/*"],
+          "message": "src/sim/ e src/bots/ sono pura simulazione: niente grafica, DOM, rete o audio."
+        }] }],
+        "no-restricted-globals": ["error", "window", "document", "navigator", "localStorage", "performance", "Date", "setTimeout", "setInterval", "requestAnimationFrame", "fetch"],
+        "no-restricted-properties": ["error", { "object": "Math", "property": "random", "message": "Usa Rng: con lo stesso seed la partita deve venire uguale." }]
+      }
+    },
+    {
+      "files": ["scripts/tutorial/scene.ts"],
+      "rules": { "no-unused-vars": "off" }
+    }
+  ],
+  "ignorePatterns": ["dist", "prova", "coverage"]
+}
