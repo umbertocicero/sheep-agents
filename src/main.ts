@@ -3,6 +3,7 @@ import { cloneConfig, type Difficulty } from './config';
 import { Freshness } from './game/freshness';
 import { setupFullscreen } from './game/fullscreen';
 import { type Hud } from './game/hud';
+import { LessonCard } from './game/lessonCard';
 import { Tutorial } from './game/tutorial';
 import { Match, type MatchSummary } from './game/match';
 import { MenuScene } from './game/menuScene';
@@ -42,13 +43,14 @@ interface Settings {
   /** Grafica leggera: la accende solo chi gioca. Prima si chiamava `low` e si accendeva da sola: i valori salvati allora non contano. */
   light: boolean;
   seed: string;
-  tutorialSeen: boolean;
+  /** Ha già fatto, o saltato, la prova pratica. Il vecchio `tutorialSeen` diceva solo di aver visto le figure. */
+  practiced: boolean;
 }
 
 const KEY = 'sheep-agents-settings-v1';
 const cfg = cloneConfig();
 const settings: Settings = {
-  difficulty: 'medium', dist: cfg.camera.distance, sens: 1, vol: 0.8, music: 0.3, light: false, seed: '', tutorialSeen: false,
+  difficulty: 'medium', dist: cfg.camera.distance, sens: 1, vol: 0.8, music: 0.3, light: false, seed: '', practiced: false,
   ...(JSON.parse(localStorage.getItem(KEY) || '{}') as Partial<Settings>),
 };
 const save = () => localStorage.setItem(KEY, JSON.stringify(settings));
@@ -108,12 +110,14 @@ const telemetry = new Telemetry();
 let matchId = '';
 /** Racconta la partita in corso; se poi continua, il racconto successivo sostituisce questo. */
 function tellMatch(): void {
-  // Una partita rivista è già stata contata.
-  if (match && !match.replaying) telemetry.match(matchId, match.stats(freshness.version));
+  // Una partita rivista è già stata contata, e la prova pratica non è una partita.
+  if (match && !match.replaying && !match.practicing) telemetry.match(matchId, match.stats(freshness.version));
 }
 
 function goMenu(): void {
   if (match && !match.finished) tellMatch();
+  // Chi esce dalla prova pratica l'ha vista: non gliela si ripropone.
+  if (match?.practicing) practiced();
   // Dopo una partita online si resta nella stanza: lì conta il server.
   telemetry.moved(online.inRoom ? null : 'menu');
   state = 'menu';
@@ -123,7 +127,7 @@ function goMenu(): void {
   input.reset();
   input.releasePointerLock();
   sfx.stopAmbient();
-  for (const id of ['hud', 'tutorial', 'pausemenu', 'end', 'settings', 'credits', 'multi', 'lobby', 'results', 'online-menu', 'link-lost']) show(id, false);
+  for (const id of ['hud', 'tutorial', 'pausemenu', 'taught', 'end', 'settings', 'credits', 'multi', 'lobby', 'results', 'online-menu', 'link-lost']) show(id, false);
   show('menu', true);
   openDebug(false);
   scene.reset();
@@ -151,13 +155,14 @@ const online = new OnlineUi({
 function playSolo(): void {
   sfx.unlock();
   sfx.ui();
-  if (!settings.tutorialSeen) startTutorial(true);
+  if (!settings.practiced) startPractice(true);
   else startMatch();
 }
 $('play').addEventListener('click', playSolo);
 $('open-tutorial').addEventListener('click', () => {
   sfx.unlock();
-  startTutorial(false);
+  sfx.ui();
+  startPractice(false);
 });
 $('open-settings').addEventListener('click', () => {
   sfx.unlock();
@@ -200,25 +205,57 @@ setupFullscreen(Array.from(document.querySelectorAll<HTMLElement>('.fs-btn')), (
 $('close-fs-help').addEventListener('click', () => show('fs-help', false));
 
 // ------------------------------------------------------------ tutorial
-let tutThenPlay = false;
-const tutorial = new Tutorial(endTutorial, () => sfx.ui());
-
-function startTutorial(thenPlay: boolean): void {
-  state = 'tutorial';
-  tutThenPlay = thenPlay;
-  show('menu', false);
-  show('tutorial', true);
-  tutorial.start(thenPlay ? tr('Play!', 'Gioca!') : tr('Done', 'Fine'));
-}
-
-function endTutorial(exit: boolean): void {
-  settings.tutorialSeen = true;
-  save();
+/** Le figure si aprono dalla pausa della prova pratica, e lì si torna. */
+const tutorial = new Tutorial((exit) => {
   sfx.ui();
   show('tutorial', false);
-  if (tutThenPlay && !exit) startMatch();
-  else goMenu();
+  state = 'paused';
+  if (exit) show('pausemenu', true);
+  else resume();
+}, () => sfx.ui());
+$('figures').addEventListener('click', () => {
+  sfx.ui();
+  show('pausemenu', false);
+  show('tutorial', true);
+  state = 'tutorial';
+  tutorial.start(tr('Back to practice', 'Alla prova'));
+});
+
+/** La prova pratica. `thenPlay`: chi la salta voleva giocare, non tornare al menu. */
+let practiceThenPlay = false;
+const card = new LessonCard(hud);
+
+function startPractice(thenPlay: boolean): void {
+  practiceThenPlay = thenPlay;
+  begin(new Match(randomSeed(), settings.difficulty, renderer, input, sfx, hud, freshness.version, null, card));
+  match!.onTaught = () => {
+    practiced();
+    state = 'end';
+    input.enabled = false;
+    input.reset();
+    input.releasePointerLock();
+    match!.paused = true;
+    show('taught', true);
+  };
 }
+
+function practiced(): void {
+  settings.practiced = true;
+  save();
+}
+
+// Il secondo sta nella pausa: su PC il mouse agganciato non arriva al primo.
+for (const id of ['lesson-skip', 'practice-skip']) $(id).addEventListener('click', () => {
+  sfx.ui();
+  practiced();
+  if (practiceThenPlay) startMatch();
+  else goMenu();
+});
+$('taught-play').addEventListener('click', () => {
+  sfx.ui();
+  startMatch();
+});
+$('taught-menu').addEventListener('click', goMenu);
 
 // ------------------------------------------------------------ partita
 /** L'ultima partita giocata o aperta, da rivedere. */
@@ -228,22 +265,30 @@ let tape: Tape | null = null;
 function startMatch(watch: Tape | null = null): void {
   const fixed = settings.seed && /^\d+$/.test(settings.seed) ? Number(settings.seed) >>> 0 : null;
   const seed = watch?.seed ?? fixed ?? randomSeed();
-  input.reset();
-  match = new Match(seed, (watch?.difficulty as Difficulty | undefined) ?? settings.difficulty, renderer, input, sfx, hud, freshness.version, watch);
+  // Dalla prova pratica: i suoi pulsanti nascosti tornano.
+  match?.stop();
+  begin(new Match(seed, (watch?.difficulty as Difficulty | undefined) ?? settings.difficulty, renderer, input, sfx, hud, freshness.version, watch));
   setSpeed(1);
   show('replay-speed', watch !== null);
   matchId = randomId();
-  match.onDecided = tellMatch;
+  match!.onDecided = tellMatch;
   telemetry.moved('solo');
+  match!.onEnd = (s) => showEnd(s);
+}
+
+/** Mette in scena una partita, o la prova pratica. */
+function begin(next: Match): void {
+  input.reset();
+  match = next;
   match.showFps = showFps;
   renderer.sheep.showAgents = showAgents;
   renderer.rig.distance = settings.dist;
-  match.onEnd = (s) => showEnd(s);
   state = 'playing';
   input.enabled = true;
   input.watch(match.replaying);
   if (!match.replaying) input.capture();
-  for (const id of ['menu', 'tutorial', 'pausemenu', 'end', 'settings', 'credits', 'multi']) show(id, false);
+  for (const id of ['menu', 'tutorial', 'pausemenu', 'taught', 'end', 'settings', 'credits', 'multi']) show(id, false);
+  for (const id of ['figures', 'practice-skip']) show(id, match.practicing);
   show('hud', true);
   show('spec-end', true);
   sfx.unlock();

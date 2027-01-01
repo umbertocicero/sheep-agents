@@ -29,7 +29,7 @@ async function tap(id, move, ox = 0, oy = 0) {
 }
 
 const CASES = [
-  ['open-tutorial', 'tutorial', 'tut-close'],
+  ['open-tutorial', 'lesson', 'lesson-skip'],
   ['open-settings', 'settings', 'close-settings'],
   ['open-multi', 'multi', 'close-multi'],
 ];

@@ -188,9 +188,9 @@ try {
 
   // Da soli si gioca ancora.
   await anna.page.click('#play');
-  await wait(anna, 'tutorial');
-  await anna.page.click('#tut-skip');
-  await wait(anna, 'hud');
+  await wait(anna, 'lesson');
+  await anna.page.click('#lesson-skip');
+  await wait(anna, 'timer');
   check(await visible(anna, 'buttons'), 'giocatore singolo funziona dopo una partita online');
 
   // Gli altri non servono più: se restano aperti disegnano in 3D e rallentano l'ultimo.

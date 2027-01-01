@@ -12,15 +12,17 @@ import { grabTarget, landingSpot, throwPitch } from '../sim/carry';
 import { SHORN } from '../sim/shear';
 import { isJumping } from '../sim/jump';
 import { MatchRecorder, type MatchStats } from '../sim/matchStats';
-import { clamp, yawOf } from '../sim/math';
+import { clamp, wrapAngle, yawOf } from '../sim/math';
 import { ClassicMode } from '../sim/modes/classic';
 import { Rng, deriveSeed } from '../sim/rng';
 import { Simulation } from '../sim/simulation';
 import { TapePlayer, TapeRecorder, tidy, type Tape } from '../sim/tape';
-import type { Command, Deadline, MatchResult, PanicKind, SimEvent } from '../sim/types';
+import type { Command, Deadline, MatchResult, PanicEvent, PanicKind, SimEvent } from '../sim/types';
 import { BOT_NAMES } from './botNames';
 import { Coach } from './coach';
 import { HeadLook } from './headLook';
+import { Lesson, LessonMode } from './lesson';
+import type { LessonCard } from './lessonCard';
 import { Spectator } from './spectator';
 import { Trigger } from './trigger';
 import { agentDownText, innocentText } from './texts';
@@ -53,7 +55,9 @@ const RUSH_MS = 100;
 /** Una partita: collega simulazione, bot, input, rendering, audio e HUD. */
 export class Match {
   readonly sim: Simulation;
-  private readonly mode: ClassicMode;
+  private readonly mode: ClassicMode | LessonMode;
+  /** La prova pratica, se non è una partita vera: niente bot, niente risultati. */
+  private readonly lesson: Lesson | null;
   readonly bots: BotBrain[];
   readonly coach: Coach;
   private readonly suspicion: Suspicion;
@@ -95,6 +99,8 @@ export class Match {
   onEnd: ((s: MatchSummary) => void) | null = null;
   /** La partita è decisa: arriva prima del finale. */
   onDecided: (() => void) | null = null;
+  /** La prova pratica è finita. */
+  onTaught: (() => void) | null = null;
 
   constructor(
     readonly seed: number,
@@ -106,18 +112,24 @@ export class Match {
     version: string | null = null,
     /** Rivede una partita già giocata: niente comandi, si guarda soltanto. */
     tape: Tape | null = null,
+    /** Prova pratica invece di una partita. */
+    private readonly card: LessonCard | null = null,
   ) {
     this.cfg = cloneConfig();
     this.head = new HeadLook(this.cfg);
     this.hints = new DirectionHints(hud.hints);
     this.flock = new FlockArrow(hud.flock, hud.players, hud.buttons);
     this.spectator = new Spectator(this.cfg, renderer.rig);
-    this.mode = new ClassicMode(this.cfg.sim.matchDuration, this.cfg.flock.botAgents);
+    this.mode = card ? new LessonMode() : new ClassicMode(this.cfg.sim.matchDuration, this.cfg.flock.botAgents);
     this.sim = new Simulation({
       seed,
       config: this.cfg,
       mode: this.mode,
+      scheduledEvents: !card,
     });
+    this.lesson = card && new Lesson(this.sim, () => device.pc);
+    if (this.lesson) this.lesson.onPanic = (ev) => this.heardPanic(ev);
+    card?.open();
     const diff = this.cfg.bots.difficulty[difficulty];
     const botSeed = tape?.botSeed ?? seed;
     this.bots = createBots(this.sim.agentIds.filter((id) => id !== this.sim.playerId), diff, botSeed, this.cfg, this.sim.world);
@@ -146,6 +158,10 @@ export class Match {
       this.markAgents();
     }
     this.updateHud(true);
+  }
+
+  get practicing(): boolean {
+    return this.lesson !== null;
   }
 
   get replaying(): boolean {
@@ -188,6 +204,11 @@ export class Match {
     const rz = fx;
     const edges = firstSub ? this.input.consumeEdges() : { bleat: false, fire: false, jump: false, dance: false, grab: false, shear: false, struggle: false };
     const carrying = p.carrying >= 0;
+    if (this.lesson && !this.lesson.can('aim')) {
+      // Non ancora insegnata: nemmeno il clic estrae la pistola. Con una pecora in braccio però la lancia.
+      this.input.lowerGun();
+      edges.fire &&= carrying;
+    }
     if (edges.struggle) this.wiggle();
     // Con la pecora in braccio anche SPARA la lancia; in braccio a un altro non si estrae niente.
     const grab = edges.grab || (carrying && edges.fire);
@@ -206,7 +227,7 @@ export class Match {
       grazing: this.input.grazeToggle,
     }, this.sim.dt);
     this.gazeYaw = carrying ? rig.yaw : aiming ? lookAt : gaze.yaw;
-    return {
+    const cmd: Command = {
       id: p.id,
       moveX: rx * mv.x + fx * mv.y,
       moveZ: rz * mv.x + fz * mv.y,
@@ -226,6 +247,7 @@ export class Match {
       aimSlope: this.aimProbe.slope,
       aimFrom: this.aimProbe.from,
     };
+    return this.lesson?.gate(cmd) ?? cmd;
   }
 
   /** Ogni tocco per divincolarsi scuote un po' la vista: si sente che serve. */
@@ -258,6 +280,7 @@ export class Match {
       return 'held';
     }
     if (this.input.aiming || p.agent!.aimT > 0 || p.jump > 0 || this.sim.time < p.agent!.grabReadyAt) return null;
+    if (this.lesson && !this.lesson.can('grab') && !this.lesson.can('shear')) return null;
     sheep.reach = grabTarget(p, this.gazeYaw, this.sim.sheep, this.cfg);
     return sheep.reach === null ? null : 'near';
   }
@@ -266,6 +289,7 @@ export class Match {
   stop(): void {
     this.input.held = false;
     this.finale.close();
+    this.card?.close();
   }
 
   frame(dt: number): void {
@@ -326,7 +350,7 @@ export class Match {
             p.agent!.aimT > 0 || this.sim.onlyAgents);
         }
         this.handleEvents(events);
-        if (events.some((e) => e.type === 'eliminated')) this.syncStrip();
+        if (!this.lesson && events.some((e) => e.type === 'eliminated')) this.syncStrip();
         this.acc -= this.sim.dt;
         steps++;
         if (this.sim.result) {
@@ -343,6 +367,7 @@ export class Match {
     const still = this.paused || this.finished;
     const alpha = still ? 1 : clamp(this.acc / this.sim.dt, 0, 1);
     this.grabState = this.carryState();
+    this.showLesson();
     this.input.held = this.playing && !this.finished && p.heldBy >= 0;
     const aimingVisual = !!p.agent && p.agent.aimT > 0 && p.alive;
     if (this.spectator.active) this.renderer.renderWatch(this.sim, alpha, dt, this.wall, this.spectator, still);
@@ -359,6 +384,19 @@ export class Match {
     this.updateHud(false);
   }
 
+  /** Obiettivo, cerchio a terra e freccia della prova pratica. */
+  private showLesson(): void {
+    if (!this.lesson) return;
+    const v = this.lesson.view();
+    const p = this.sim.player!;
+    const { sheep, rig } = this.renderer;
+    sheep.marks = new Map(v.mark === null ? [] : [[v.mark, '#ff3b3b']]);
+    if (v.ring) sheep.target = { ...v.ring, out: false, charge: 1 };
+    const to = v.ring ?? (v.mark === null || p.carrying === v.mark || p.heldBy >= 0 ? null : this.sim.sheep[v.mark]);
+    // Girando a destra lo `yaw` cala.
+    this.card!.paint(v, to && Math.hypot(to.x - p.x, to.z - p.z) > 1.5 ? wrapAngle(rig.yaw - yawOf(to.x - p.x, to.z - p.z)) : null);
+  }
+
   /** Un passo della partita, che la si guardi o no. `mine`: il comando di chi gioca, se è vivo. */
   private step(mine: Command | null): SimEvent[] {
     if (mine) this.taping.command(mine);
@@ -366,10 +404,15 @@ export class Match {
     for (const b of this.bots) {
       if (this.sim.sheep[b.id].alive) cmds.push(b.think(this.sim.botView(b.id), this.sim.dt));
     }
+    if (this.lesson) cmds.push(...this.lesson.commands());
     const events = this.sim.step(cmds);
     this.recorder.tick(events);
     this.taping.tick();
     this.coach.tick();
+    if (this.lesson && !this.lesson.finished) {
+      this.lesson.tick(events);
+      if (this.lesson.finished) this.onTaught?.();
+    }
     return events;
   }
 
@@ -573,8 +616,13 @@ export class Match {
   forcePanic(kind: PanicKind, faint = false): void {
     if (kind === 'bark' && !this.sim.dog.alive) return;
     const ev = this.sim.triggerPanic(kind, undefined, undefined, null, faint);
+    this.heardPanic(ev);
+  }
+
+  /** Uno spavento nato fuori dal passo della simulazione: lì gli eventi non arrivano. */
+  private heardPanic(ev: PanicEvent): void {
     this.coach.onPanic(ev);
-    this.suspicion.onPanic(kind, ev.x, ev.z, this.sim.time, faint);
+    this.suspicion.onPanic(ev.kind, ev.x, ev.z, this.sim.time, ev.faint);
     playPanic(this.sfx, this.renderer, this.hints, ev);
   }
 

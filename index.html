@@ -41,6 +41,11 @@
       <button class="icon-btn fs-btn hidden"></button>
       <ul id="players" aria-label="Agents and their kills"></ul>
       <div id="toast"></div>
+      <div id="lesson" role="status">
+        <svg id="lesson-way" class="hidden" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2l8 18-8-4.500L4 20z"/></svg>
+        <div><b id="lesson-text"></b><span id="lesson-dots" aria-hidden="true"></span></div>
+      </div>
+      <button id="lesson-skip">Skip<kbd>Esc</kbd></button>
       <div id="tell" role="status"></div>
       <div id="hints" aria-hidden="true"></div>
       <div id="eruption" aria-hidden="true"></div>
@@ -237,7 +242,18 @@
       <div class="card small-card">
         <h2>Pause</h2>
         <button class="primary" id="resume">Resume</button>
+        <button id="practice-skip" class="hidden">Skip practice</button>
+        <button id="figures" class="hidden">Controls in pictures</button>
         <button id="quit">Quit to menu</button>
+      </div>
+    </div>
+
+    <div id="taught" class="screen hidden">
+      <div class="card small-card">
+        <h2>You're ready!</h2>
+        <p>In a real match no arrow shows you the spies, and they are after you too. Last agent standing wins.</p>
+        <button class="primary" id="taught-play">Play</button>
+        <button id="taught-menu">Menu</button>
       </div>
     </div>
 
