@@ -1,6 +1,7 @@
 import type { Sfx } from '../audio/sfx';
 import { tr } from '../i18n';
 import { device } from '../input/device';
+import { buzz } from '../input/haptics';
 import type { Input } from '../input/input';
 import type { GameRenderer } from '../render/renderer';
 import { MOUTH } from '../render/volcano';
@@ -8,6 +9,7 @@ import type { Deadline, PanicEvent, SimEvent } from '../sim/types';
 import type { World } from '../sim/world';
 import type { DirectionHints } from './directionHint';
 import { TELL_LABEL, type TellName } from './suspicion';
+import { paintPads } from './touchPad';
 
 /** Da dove si sente il vulcano: dalla sua parte ma più vicino, o l'aria ne toglierebbe quasi tutto. */
 const HEARD = { x: MOUTH.x * 0.3, z: MOUTH.z * 0.3 };
@@ -35,6 +37,10 @@ export interface Hud {
   grab: HTMLElement;
   /** TOSA. */
   shear: HTMLElement;
+  /** Apre le azioni secondarie, solo sul telefono. */
+  more: HTMLElement;
+  /** LIBERATI, solo sul telefono: vale come un tocco qualsiasi. */
+  free: HTMLElement;
   /** Preso in braccio: invito a toccare in fretta, con la barra che si riempie. */
   struggle: HTMLElement;
   /** I pulsanti dell'agente e, al loro posto, i comandi di chi guarda. */
@@ -102,9 +108,12 @@ export function paintHud(hud: Hud, input: Input, s: HudState, force = false): vo
   hud.fire.classList.toggle('ready', s.ready);
   hud.fire.classList.toggle('queued', s.queued);
   hud.struggle.classList.toggle('on', s.freed !== null);
-  if (s.freed !== null) hud.struggle.style.setProperty('--freed', String(s.freed));
+  if (s.freed !== null) {
+    hud.struggle.style.setProperty('--freed', String(s.freed));
+    hud.free.style.setProperty('--done', String(s.freed));
+  }
   const busy = s.caught || s.grab === 'held';
-  hud.fire.classList.toggle('disabled', busy || (!s.aiming && !device.pc));
+  hud.fire.classList.toggle('disabled', busy || (!input.aiming && !device.pc));
   hud.aim.classList.toggle('disabled', busy);
   hud.aim.classList.toggle('on', input.aiming && !busy);
   hud.bleat.classList.toggle('disabled', s.caught);
@@ -115,15 +124,26 @@ export function paintHud(hud: Hud, input: Input, s: HudState, force = false): vo
   // Sul telefono compare solo quando serve; nella fila dei tasti su PC resta al suo posto.
   hud.grab.classList.toggle('off', s.grab === null || input.aiming);
   hud.grab.classList.toggle('on', s.grab === 'held');
-  const word = s.grab === 'held' ? tr('THROW', 'LANCIA') : tr('GRAB', 'PRENDI');
-  const label = hud.grab.querySelector('span')!;
-  if (label.textContent !== word) label.textContent = word;
+  setWord(hud.grab, s.grab === 'held' ? tr('THROW', 'LANCIA') : tr('GRAB', 'PRENDI'));
+  // Sul telefono, con la pistola fuori, lo stesso pulsante la ripone.
+  setWord(hud.aim, input.aiming && !device.pc ? tr('HIDE', 'RIPONI') : tr('AIM', 'MIRA'));
   hud.shear.classList.toggle('off', s.shear === null || input.aiming);
   hud.shear.classList.toggle('on', typeof s.shear === 'number');
   if (typeof s.shear === 'number') hud.shear.style.setProperty('--done', String(s.shear));
   hud.dance.classList.toggle('on', s.dancing);
   hud.run.classList.toggle('on', input.running && !busy);
   hud.graze.classList.toggle('on', input.grazeToggle && !busy);
+  input.carrying = s.grab === 'held';
+  if (s.caught || s.watching) hud.buttons.classList.remove('open');
+  paintPads(hud, {
+    grab: s.grab, shear: s.shear, caught: s.caught, freed: s.freed, aiming: input.aiming, running: input.running,
+    open: hud.buttons.classList.contains('open'),
+  });
+}
+
+function setWord(button: HTMLElement, word: string): void {
+  const label = button.querySelector('span')!;
+  if (label.textContent !== word) label.textContent = word;
 }
 
 /** Suono ed effetto di un evento di panico, con la lunetta che dice da che parte arriva: il tuono viene da tutto il cielo. */
@@ -160,6 +180,7 @@ export function playShot(sfx: Sfx, renderer: GameRenderer, hints: DirectionHints
   renderer.shot(e, !other);
   sfx.shot(e.x, e.z);
   if (other) hints.add(e.id, e.x, e.z);
+  else buzz('shot');
 }
 
 /** Una pecora è a terra: se è stato uno sparo, vola via con un ciuffo di lana. */
@@ -232,7 +253,10 @@ export function playCarry(
     case 'grab':
       sfx.heave(e.x, e.z);
       renderer.fx.woolPuff(e.x, e.z, 5, 0.6, 0.5);
-      if (e.id === selfId) return tr("You've been grabbed!", 'Ti hanno preso!');
+      if (e.id === selfId) {
+        buzz('caught');
+        return tr("You've been grabbed!", 'Ti hanno preso!');
+      }
       return e.by === selfId ? tr('Over the fence, the wolves will take it', 'Oltre il recinto la prendono i lupi') : null;
     case 'throw':
       if (!e.dropped) sfx.toss(e.x, e.z);
@@ -269,6 +293,7 @@ export function playShear(
       if (e.id !== selfId) return null;
       sheep.unaware = false;
       renderer.rig.addShake(0.1);
+      buzz('caught');
       return tr("They're shearing you: run!", 'Ti stanno tosando: scappa!');
     case 'shorn':
       if (e.id === selfId) sheep.unaware = false;

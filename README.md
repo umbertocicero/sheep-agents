@@ -104,20 +104,20 @@ Si entra con un QR, un link o un codice di 5 caratteri. All'inizio gli agenti so
 
 | Azione | Touch (iPhone) | Tastiera e mouse |
 |---|---|---|
-| Muoversi | joystick a sinistra, appare dove appoggi il pollice | WASD / frecce |
-| Guardare e puntare | trascina a destra | mouse |
+| Muoversi | joystick a sinistra, si sposta dove appoggi il pollice | WASD / frecce |
+| Guardare e puntare | trascina a destra, anche tenendo premuto un pulsante | mouse |
 | Zoom | pizzica | rotella |
-| Correre | **CORRI** | Shift |
-| Saltare | **SALTA** | Spazio |
-| Brucare | **BRUCA** | Q |
-| Belare | **BELA** | E |
-| Ballare | **BALLA** | B |
+| Correre | spingi il joystick oltre il suo cerchio, oppure **CORRI** | Shift |
+| Saltare | **SALTA**, compare mentre corri; da fermo è in **•••** | Spazio |
+| Brucare | **BRUCA**: se stai camminando ti ferma | Q |
+| Belare | **•••**, poi **BELA** | E |
+| Ballare | **•••**, poi **BALLA** | B |
 | Prendere una pecora vicina | **PRENDI**, compare quando ne hai una a un passo | V |
-| Liberarsi quando si è in braccio | tocca lo schermo tante volte | clic o tasti, tante volte |
-| Lanciarla | **LANCIA**: gira la visuale per scegliere dove, il cerchio giallo mostra il punto. Se è rosso cade oltre il recinto, dai lupi | V o clic |
+| Liberarsi quando si è in braccio | **LIBERATI**: tocca tante volte, lì o dove vuoi | clic o tasti, tante volte |
+| Lanciarla | **LANCIA**: tienilo premuto, trascina per scegliere dove e lascia; il cerchio giallo mostra il punto. Se è rosso cade oltre il recinto, dai lupi | V o clic |
 | Tosare una pecora vicina, per vedere se sotto ha gli occhiali | **TOSA**, compare insieme a PRENDI; poi stai fermo 3 secondi | T |
-| Mirare | **MIRA** | tieni premuto il tasto destro, oppure R |
-| Sparare | **SPARA** | click sinistro o F: estrae la pistola, spara e la rimette via |
+| Mirare | **MIRA**, il pulsante grande; **RIPONI** mette via la pistola | tieni premuto il tasto destro, oppure R |
+| Sparare | **SPARA**, al posto di MIRA con la pistola in pugno: trascina per correggere, parte quando lasci | click sinistro o F: estrae la pistola, spara e la rimette via |
 | Pausa | ❚❚ | Esc / P |
 
 Pannello debug, solo da soli: **tocca 3 volte il timer**, premi `` ` `` o F2, oppure aggiungi `?debug` all'indirizzo. Permette di forzare gli eventi, mostrare gli agenti e gli fps.
@@ -155,7 +155,7 @@ flowchart LR
 - **TypeScript + Three.js + Vite**. Da solo è un sito statico; le stanze online girano su Cloudflare (Workers + Durable Objects).
 - **Simulazione separata dal rendering**, a passo fisso 30 Hz, con **seed riproducibile** (impostabile dal pannello debug, `?debug`).
 - **Giocatore e bot inviano gli stessi `Command`** alla simulazione: la stessa simulazione gira sul telefono (da soli) e sul server (online).
-- **Bot senza informazioni privilegiate**: ricevono solo ciò che vedono (campo visivo, ostacoli) e sentono; accumulano sospetto da indizi osservabili (reazioni tardive, corse a gregge calmo, sguardo fisso, isolamento, camminate innaturali) e commettono errori umani. Notano una pistola solo se è davanti a loro, a testa alta e senza pecore in mezzo. Quando sentono uno sparo ognuno decide da sé: scappare col gregge, tornare a indagare o rincorrere chi ha sparato. Tre difficoltà.
+- **Bot senza informazioni privilegiate**: ricevono solo ciò che vedono (campo visivo, ostacoli) e sentono; accumulano sospetto da indizi osservabili (reazioni tardive, corse a gregge calmo, sguardo fisso, isolamento, camminate innaturali) e commettono errori umani. Notano una pistola solo se è davanti a loro, a testa alta e senza pecore in mezzo. Quando sentono uno sparo ognuno decide da sé: scappare col gregge, tornare a indagare o rincorrere chi ha sparato. Un sospettato perso nel gregge se lo ricordano, ma non sanno più quale pecora sia finché non si tradisce di nuovo. Tre difficoltà.
 - **Gregge fisico**: coesione/allineamento/separazione + vincoli di posizione; le pecore si spingono, si accalcano davanti al fienile e trascinano chi è in mezzo, con un meccanismo anti-blocco.
 - **Prestazioni**: le pecore sono copie di pochi modelli (`InstancedMesh`), più semplici da lontano; lo scenario fermo è fuso in poche mesh. Se il telefono fatica c'è *Impostazioni → Grafica leggera*, che il gioco non accende mai da solo.
 - **Modalità di gioco dietro un'interfaccia** (`GameMode`), tutti i **parametri di bilanciamento in un solo file** (`src/config.ts`).
@@ -170,6 +170,7 @@ src/
 │  ├─ modes/            ← interfaccia GameMode + modalità "Ultimo agente"
 │  └─ types.ts, rng.ts, math.ts
 ├─ bots/botBrain.ts     ← percezione, sospetto, errori umani, decisione di sparo
+├─ bots/sheepIdentityMemory.ts ← ricordo dei sospettati persi di vista
 ├─ game/                ← partita (loop, eventi, HUD), azioni migliori ed errori
 ├─ render/              ← Three.js: ambiente, pecore istanziate, effetti, telecamera
 ├─ net/                 ← online: protocollo, stanza, interpolazione, previsione, QR

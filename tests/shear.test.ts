@@ -195,7 +195,8 @@ describe('tosatura e bot', () => {
       }
       if (facing) {
         expect(most).toBeGreaterThan(3);
-        expect(brain.suspicionOf(f.me.id)).toBeGreaterThan(100);
+        // Scappando le volta le spalle: lo ricorda, anche se non la vede più.
+        expect(brain.opinionOf(f.me.id)!.value).toBeGreaterThan(100);
         expect(f.seen('shorn').length).toBe(0);
       } else {
         expect(most).toBeLessThan(2);

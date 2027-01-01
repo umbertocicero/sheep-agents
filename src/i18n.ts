@@ -44,6 +44,8 @@ export const PAGE_IT: Readonly<Record<string, string>> = {
   'SHEAR': 'TOSA',
   'BAA': 'BELA',
   'GRAZE': 'BRUCA',
+  'More actions': 'Altre azioni',
+  'FREE': 'LIBERATI',
   'You are watching': 'Stai guardando',
   'Move and look wherever you like': 'Muoviti e guarda dove vuoi',
   'Arrows point to the agents': 'Le frecce indicano gli agenti',

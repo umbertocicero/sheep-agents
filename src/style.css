@@ -27,6 +27,8 @@
   --sr: env(safe-area-inset-right, 0px);
   --st: env(safe-area-inset-top, 0px);
   --sb: env(safe-area-inset-bottom, 0px);
+  /* Misura dei comandi sul telefono: 1px su un telefono medio, un po' meno su uno basso, di più su un tablet. */
+  --u: clamp(0.92px, min(0.27dvh, 0.15vw), 1.3px);
   font-family: 'Figtree', ui-rounded, 'SF Pro Rounded', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 
@@ -573,7 +575,7 @@ body:not(.pc) #tell {
 
 @media (max-width: 700px) {
   body:not(.pc) #tell {
-    right: calc(268px + var(--sr));
+    right: calc(256 * var(--u) + 22px + var(--sr));
     left: auto;
     transform: none;
   }
@@ -816,34 +818,38 @@ body:not(.pc) #tell {
 }
 
 /*
- * Pulsanti a ventaglio attorno al pollice destro: SPARA nell'angolo, attorno le azioni
- * da usare al volo (MIRA, SALTA, CORRI), più in fuori ciò che si fa con calma (BALLA, BELA, BRUCA).
+ * Pulsanti del telefono, attorno al pollice destro. Nell'angolo c'è sempre la cosa principale da fare adesso
+ * (MIRA, SPARA, LANCIA, LIBERATI), attorno CORRI, BRUCA e «Altro»; più in fuori ciò che compare solo quando serve.
+ * Quali si vedono lo decide `touchPad.ts`. Ogni pulsante ha un posto fisso: --x e --y sono il suo centro, --d la misura.
  */
 #buttons {
   position: absolute;
-  right: calc(14px + var(--sr));
-  bottom: calc(14px + var(--sb));
-  width: 249px;
-  height: 225px;
+  right: calc(12px + var(--sr));
+  bottom: calc(12px + var(--sb));
+  width: calc(256 * var(--u));
+  height: calc(220 * var(--u));
   pointer-events: none;
 }
 
 .act {
+  --d: 64;
   position: absolute;
+  right: calc((var(--x) - var(--d) / 2) * var(--u));
+  bottom: calc((var(--y) - var(--d) / 2) * var(--u));
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 2px;
-  width: 70px;
-  height: 70px;
+  width: calc(var(--d) * var(--u));
+  height: calc(var(--d) * var(--u));
   padding: 0;
   border-radius: 50%;
   background: var(--glass);
   box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.2);
   color: #fff;
   font-weight: 800;
-  font-size: 12px;
+  font-size: max(11px, 11.5 * var(--u));
   line-height: 1.1;
   letter-spacing: 0.2px;
   pointer-events: auto;
@@ -851,8 +857,8 @@ body:not(.pc) #tell {
 }
 
 .act svg {
-  width: 26px;
-  height: 26px;
+  width: calc(25 * var(--u));
+  height: calc(25 * var(--u));
   fill: none;
   stroke: currentColor;
   stroke-width: 2.6;
@@ -861,26 +867,29 @@ body:not(.pc) #tell {
   pointer-events: none;
 }
 
-.act.small {
-  width: 62px;
-  height: 62px;
-  font-size: 11px;
+.act .dots {
+  stroke-width: 4.5;
 }
 
-.act.small svg {
-  width: 23px;
-  height: 23px;
+.act .slash {
+  display: none;
 }
 
-.act.big {
-  width: 96px;
-  height: 96px;
-  font-size: 16px;
+body:not(.pc) #b-aim.on .slash {
+  display: inline;
 }
 
-.act.big svg {
-  width: 34px;
-  height: 34px;
+/* Il posto principale: il pulsante che ci finisce diventa grande. */
+body:not(.pc) #buttons .act.main {
+  --x: 54;
+  --y: 52;
+  --d: 96;
+  font-size: calc(15 * var(--u));
+}
+
+body:not(.pc) #buttons .act.main svg {
+  width: calc(36 * var(--u));
+  height: calc(36 * var(--u));
 }
 
 .act.pressed {
@@ -919,17 +928,71 @@ body:not(.pc) #tell {
   background: linear-gradient(90deg, var(--tag) calc(var(--done, 0) * 100%), #ffe9b0 0);
 }
 
-/* PRENDI e TOSA ci sono solo con una pecora a un passo. */
-#b-grab,
-#b-shear {
-  transition: opacity 0.12s, transform 0.12s;
+/* Ciò che ora non serve sparisce. */
+body:not(.pc) .act {
+  transition: opacity 0.12s, transform 0.12s, background 0.12s;
 }
 
-body:not(.pc) #b-grab.off,
-body:not(.pc) #b-shear.off {
+body:not(.pc) .act.away {
   opacity: 0;
   transform: scale(0.6);
   pointer-events: none;
+}
+
+/* In mezzo al gregge la pecora a portata cambia di continuo: un attimo di attesa evita che lampeggino. */
+body:not(.pc) #b-grab.away:not(.main),
+body:not(.pc) #b-shear.away {
+  transition-delay: 0.18s;
+}
+
+/* Un'azione appena diventata possibile salta fuori, con l'orlo giallo. */
+body:not(.pc) #b-grab:not(.away, .on),
+body:not(.pc) #b-shear:not(.away, .on) {
+  box-shadow: inset 0 0 0 2.5px var(--tag);
+  animation: pad-in 0.22s ease-out;
+}
+
+body:not(.pc) #b-jump:not(.away) {
+  animation: pad-in 0.18s ease-out;
+}
+
+@keyframes pad-in {
+  from {
+    transform: scale(0.6);
+  }
+  60% {
+    transform: scale(1.12);
+  }
+}
+
+/* Il tutorial insegna qualcosa che sta dietro questo pulsante. */
+body:not(.pc) .act.lead {
+  animation: throw-beat 0.9s ease-in-out infinite;
+  box-shadow: inset 0 0 0 3px var(--tag);
+}
+
+/* Niente da aprire, se il tutorial non ne ha ancora insegnato nessuno. */
+#buttons:not(:has(.extra:not(.locked))) #b-more,
+.pc .touch-only {
+  display: none;
+}
+
+#buttons.open #b-more {
+  background: var(--wool);
+  color: var(--ink);
+}
+
+/* L'orlo si riempie man mano che ci si libera. */
+#buttons #b-free {
+  background: radial-gradient(closest-side, var(--tag) 82%, transparent 83%), conic-gradient(#fff calc(var(--done, 0) * 1turn), rgba(34, 29, 41, 0.55) 0);
+  color: var(--ink);
+  font-size: calc(13 * var(--u));
+  animation: throw-beat 0.5s ease-in-out infinite;
+}
+
+#buttons #b-free:active {
+  animation: none;
+  transform: scale(0.9);
 }
 
 .pc #b-grab.off,
@@ -980,15 +1043,17 @@ body:not(.pc) #b-shear.off {
   }
 }
 
-#b-fire { right: 0; bottom: 0; }
-#b-aim { right: 13px; bottom: 111px; }
-#b-jump { right: 82px; bottom: 82px; }
-#b-run { right: 111px; bottom: 13px; }
-#b-grab { right: 79px; bottom: 163px; }
-#b-shear { right: 9px; bottom: 189px; }
-#b-dance { right: 143px; bottom: 131px; }
-#b-bleat { right: 177px; bottom: 74px; }
-#b-graze { right: 187px; bottom: 8px; }
+#b-fire { --x: 54; --y: 52; }
+#b-free { --x: 54; --y: 52; }
+#b-run { --x: 150; --y: 36; }
+#b-graze,
+#b-aim,
+#b-bleat { --x: 132; --y: 114; }
+#b-more { --x: 50; --y: 148; --d: 56; }
+#b-grab { --x: 206; --y: 106; }
+#b-shear,
+#b-dance { --x: 122; --y: 188; --d: 62; }
+#b-jump { --x: 226; --y: 32; --d: 60; }
 
 /* Chi guarda: una striscia in basso, il centro resta libero. */
 #spectator {
@@ -1119,11 +1184,51 @@ body:not(.pc) .pc-only {
   position: absolute;
   width: 124px;
   height: 124px;
+  left: calc(212px + var(--sl));
+  top: calc(100% - 78px - var(--sb));
   margin: -62px 0 0 -62px;
   border-radius: 50%;
   background: rgba(34, 29, 41, 0.34);
   box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.4);
+  opacity: 0.45;
+  transition: opacity 0.15s;
+  pointer-events: none;
+}
+
+/* A riposo è un'ombra che dice dov'è; compare per intero sotto il pollice, ovunque si appoggi. */
+#joy.live {
+  opacity: 1;
+}
+
+.pc #joy:not(.live) {
   display: none;
+}
+
+/* Guardando la partita starebbe sotto la striscia in basso. */
+.watching #joy:not(.live) {
+  opacity: 0;
+}
+
+/* L'anello della corsa: 1,5 raggi, come `RUN_AT` in `input.ts`. */
+#joy i {
+  position: absolute;
+  inset: -28px;
+  border-radius: 50%;
+  border: 3px dashed rgba(255, 255, 255, 0.55);
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+#joy.far i {
+  opacity: 1;
+}
+
+#joy.sprint i {
+  border: 4px solid var(--tag);
+}
+
+#joy.sprint #knob {
+  background: var(--tag);
 }
 
 #knob {

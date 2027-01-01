@@ -351,7 +351,7 @@ function praise(f: Feat, names: ReadonlyMap<number, string>): { weight: number; 
 export function topClue(bots: readonly BotBrain[], id: number): CueName | null {
   const totals = new Map<CueName, number>();
   for (const b of bots) {
-    for (const [k, v] of Object.entries(b.sus.get(id)?.cues ?? {}) as [CueName, number][]) totals.set(k, (totals.get(k) ?? 0) + v);
+    for (const [k, v] of Object.entries(b.opinionOf(id)?.cues ?? {}) as [CueName, number][]) totals.set(k, (totals.get(k) ?? 0) + v);
   }
   let best: CueName | null = null;
   let most = 5;
