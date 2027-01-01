@@ -18,7 +18,7 @@ interface Slide { img: string; text: string; keys?: string[]; pc?: { img?: strin
 const SLIDES: Slide[] = [
   { img: spie, text: tr("You're a spy among sheep!", 'Sei una spia tra le pecore!') },
   { img: cammina, text: tr('Drag: walk. Further: run!', 'Trascina: cammini. Di più: corri!'), pc: { img: camminaPc, text: tr('WASD keys: walk', 'Tasti WASD: cammini') } },
-  { img: mira, text: tr('Drag on the right: aim', 'Trascina a destra: miri'), pc: { img: miraPc, text: tr('Move the mouse: aim', 'Muovi il mouse: miri') } },
+  { img: mira, text: tr('Drag the screen: aim', 'Trascina lo schermo: miri'), pc: { img: miraPc, text: tr('Move the mouse: aim', 'Muovi il mouse: miri') } },
   { img: spara, text: tr('Drag, aim, let go!', 'Trascina, mira e lascia!'), keys: ['aim', 'fire'], pc: { img: sparaPc, text: tr('Aim and click!', 'Mira e clicca!'), keys: ['fire'] } },
   { img: bruca, text: tr('Act natural', 'Fai finta di niente'), keys: ['graze', 'more', 'bleat'], pc: { text: tr('Act natural', 'Fai finta di niente'), keys: ['graze', 'bleat'] } },
   { img: tr(panicoEn, panico), text: tr('They run? You run too!', 'Scappano? Scappa anche tu!'), keys: ['run'] },

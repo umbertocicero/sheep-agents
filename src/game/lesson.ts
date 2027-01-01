@@ -136,8 +136,8 @@ export interface LessonView {
   text: string;
   /** Appena riuscito: il testo è un complimento. */
   ok: boolean;
-  /** Il pulsante da premere adesso. */
-  teach: Skill | 'fire' | null;
+  /** Il pulsante da premere adesso, o `walk` per il joystick. */
+  teach: Skill | 'fire' | 'walk' | null;
   allow: readonly Skill[];
   /** Cerchio a terra da raggiungere. */
   ring: Vec2 | null;
@@ -232,7 +232,7 @@ export class Lesson {
     switch (this.step.id) {
       case 'blend':
         if (this.part === 1) return tr('Now GRAZE like the others', 'Ora BRUCA come le altre');
-        return pc ? tr('WASD: walk into the circle', 'WASD: cammina fino al cerchio') : tr('Drag on the left: walk into the circle', 'Trascina a sinistra: vai nel cerchio');
+        return pc ? tr('WASD: walk into the circle', 'WASD: cammina fino al cerchio') : tr('Use the joystick: walk into the circle', 'Muovi il joystick: entra nel cerchio');
       case 'panic':
         if (this.part === 0) return tr('Stay with the flock…', 'Resta con il gregge…');
         return pc ? tr('A gunshot! Run with the flock: hold Shift', 'Uno sparo! Scappa con il gregge: tieni Shift') : tr('A gunshot! Tap RUN and flee with them', 'Uno sparo! Tocca CORRI e scappa con loro');
@@ -259,7 +259,8 @@ export class Lesson {
     const { me } = this;
     switch (this.step.id) {
       case 'blend':
-        return this.part === 1 && !me.grazing ? 'graze' : null;
+        if (this.part === 0) return 'walk';
+        return me.grazing ? null : 'graze';
       case 'panic':
         return this.part === 1 ? 'run' : null;
       case 'shear':

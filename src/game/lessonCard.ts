@@ -21,6 +21,7 @@ export class LessonCard {
 
   close(): void {
     document.body.classList.remove('practice');
+    $('joy').classList.remove('teach');
     for (const el of Array.from(this.hud.buttons.children)) el.classList.remove('locked', 'teach');
   }
 
@@ -42,7 +43,8 @@ export class LessonCard {
     if (bearing !== null) way.style.transform = `rotate(${bearing.toFixed(2)}rad)`;
     for (const el of [this.hud.jump, this.hud.dance, this.hud.bleat]) el.classList.add('locked');
     for (const s of SKILLS) for (const el of this.buttons(s)) el.classList.toggle('locked', !v.allow.includes(s));
-    const teach = v.teach === 'fire' ? this.hud.fire : v.teach && this.hud[v.teach];
+    $('joy').classList.toggle('teach', v.teach === 'walk');
+    const teach = v.teach === 'walk' ? null : v.teach && this.hud[v.teach];
     for (const el of Array.from(this.hud.buttons.children)) el.classList.toggle('teach', el === teach);
   }
 }
