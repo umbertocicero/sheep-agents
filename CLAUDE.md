@@ -8,10 +8,10 @@ Gioco 3D nel browser (TypeScript, Three.js, Vite): agenti segreti travestiti da 
 
 - `npm ci` · `npm run dev` · `npm test` · `npm run build` (include il controllo dei tipi)
 - `npm run online`: build e server locale delle stanze su http://localhost:8787
-<<<<<<< HEAD
 - `npm run lint`: errori comuni e regole del progetto (`.oxlintrc.json`): niente grafica, orologio o `Math.random` in `src/sim/` e `src/bots/`
-- `npm run prove -- online rete`: prove nel browser sul gioco compilato, con il server acceso e spento da solo; senza nomi le esegue tutte (richiede `playwright`; se manca solo il collegamento: `ln -s "$(npm root -g)/playwright" node_modules/playwright`). Una prova nuova va aggiunta anche a `verifica.yml`. Ci sono:
+- `npm run prove -- online rete`: prove nel browser sul gioco compilato, con il server acceso e spento da solo; senza nomi le esegue tutte (richiede `playwright`; se manca solo il collegamento: `ln -s "$(npm root -g)/playwright" node_modules/playwright`). Una prova nuova va aggiunta anche a `verifica.yml` (un test lo controlla). Ci sono:
   - `online`: tre browser nella stessa stanza
+  - `pubblica`: due sconosciuti cercano una partita pubblica e si trovano
   - `rete`: due browser con ritardo, pacchetti persi e cadute. Le stesse condizioni, senza browser e in molte più combinazioni, stanno in `tests/netConditions.test.ts`, `netReconnect.test.ts` e `roomClient.test.ts`
   - `mouse`: mira e sparo da PC con l'aggancio del mouse concesso, rifiutato, senza risposta o tolto subito (`"mouse=rifiutato"` per uno solo)
   - `tocchi`: pulsanti del menu toccati con un dito che si sposta un po'
@@ -19,16 +19,6 @@ Gioco 3D nel browser (TypeScript, Three.js, Vite): agenti segreti travestiti da 
   - `scorrimento`: risultati scorsi con il dito a misura di iPhone, con i pulsanti sempre interi
   - `rotazione`: telefono girato mentre il gioco si carica, la schermata cambia subito
   - `risultati`: da eliminati e rivedendo una partita, «Vai ai risultati» arriva in un attimo senza mostrare nulla, e il riepilogo rivedendola è lo stesso
-=======
-- `node scripts/prova-online.mjs`: tre browser nella stessa stanza (richiede `playwright`)
-- `node scripts/prova-pubblica.mjs`: due sconosciuti cercano una partita pubblica e si trovano
-- `node scripts/prova-mouse.mjs`: mira e sparo da PC con l'aggancio del mouse concesso, rifiutato, senza risposta o tolto subito
-- `node scripts/prova-tocchi.mjs`: pulsanti del menu toccati con un dito che si sposta un po'
-- `node scripts/prova-comandi.mjs`: comandi del telefono in partita, con più dita insieme e su cinque schermi (vuole `npm run dev` acceso)
-- `node scripts/prova-scorrimento.mjs`: risultati scorsi con il dito a misura di iPhone, con i pulsanti sempre interi
-- `node scripts/prova-rotazione.mjs`: telefono girato mentre il gioco si carica, la schermata cambia subito
-- `node scripts/prova-risultati.mjs`: da eliminati e rivedendo una partita, «Vai ai risultati» arriva in un attimo senza mostrare nulla, e il riepilogo rivedendola è lo stesso
->>>>>>> origin/main
 - `npm run simula -- 100`: gioca 100 partite per ogni livello e tipo di giocatore, in parallelo, e misura vittorie, sopravvivenza e falsi positivi, anche per carattere dei bot (`-- --aiuto` per le opzioni; `npm run bilancia` è lo stesso comando). Le statistiche finiscono in `simulazioni.json`
 - `npm run simula -- --semi 30 --livello medium`: rigioca le stesse partenze con bot diversi e trova i seed e le situazioni che favoriscono qualcuno; i sospetti li rigioca da capo prima di chiamarli sbilanciati
 - `npm run simula -- --registra 1000`: registra una partita simulata da guardare nel gioco. `-- --rigioca file.json`: rigioca una partita registrata, anche dal gioco, e racconta chi ha sparato a chi e quando
