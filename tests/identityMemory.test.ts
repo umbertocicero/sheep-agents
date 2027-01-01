@@ -178,7 +178,7 @@ describe('memoria delle pecore', () => {
     const s = scene(calm, 6, HERE);
     s.run(1);
     s.bot.sus.get(s.v.id)!.value = 60;
-    s.bot['cfg'].bots.tracking.mixPerSecond = 1000;
+    s.bot.mind.cfg.bots.tracking.mixPerSecond = 1000;
     s.run(0.5);
     const [t] = s.bot.memory.traces;
     expect(t.hypotheses.size).toBeGreaterThan(2);
@@ -249,13 +249,13 @@ describe('7. ogni carattere reagisce a modo suo quando perde un sospettato', () 
     const goes = (profile: BotProfile): boolean => seeds.some((seed) => {
       const s = scene(profile, 10, { x: 18, z: 0 }, (c) => { c.bots.watch.noise = 0; }, seed);
       s.show(s.v, { x: 18, z: 0 });
-      s.bot['d'].threshold = 50;
-      s.bot['cooldownUntil'] = 0;
+      s.bot.mind.d.threshold = 50;
+      s.bot.mind.cooldownUntil = 0;
       lose(s, 1.5);
       // In compagnia, o penserebbe prima a tornare nel gregge.
       s.flock.slice(0, 3).forEach((o, k) => s.show(o, { x: 1 + k, z: 2 }));
       let went = false;
-      s.run(12, () => { went ||= !!s.bot['plan']?.lost; });
+      s.run(12, () => { went ||= !!s.bot.mind.plan?.lost; });
       return went;
     });
     expect(goes(P.aggressive)).toBe(true);
@@ -269,7 +269,7 @@ describe('7. ogni carattere reagisce a modo suo quando perde un sospettato', () 
       const s = scene(profile, 6, { x: 12, z: 8 });
       s.show(s.v, { x: 8, z: 0 });
       s.run(4, () => { s.v.yaw = -Math.PI / 2; });
-      return s.bot['hideUntil'] > 0;
+      return s.bot.mind.hideUntil > 0;
     };
     expect(hides(P.mimic)).toBe(true);
     expect(hides(P.cautious)).toBe(false);
@@ -286,7 +286,7 @@ it(`la memoria costa poco: ogni ${DT} s, con 50 pecore e otto sospettati persi`,
   const sim = new Simulation({ seed: 2, config: cfg, mode: new ClassicMode(240, 5) });
   const m = new SheepIdentityMemory(cfg, sim.world);
   const all = sim.sheep.map((s) => sim.toPublic(s));
-  const rec = () => ({ ...new BotBrain(0, cfg.bots.difficulty.medium, new Rng(1), cfg, sim.world)['record'](1), value: 50 });
+  const rec = () => ({ ...new BotBrain(0, cfg.bots.difficulty.medium, new Rng(1), cfg, sim.world).mind.record(1), value: 50 });
   for (const v of all) m.see(v, 0);
   for (const v of all.slice(0, 12)) m.lose(v.id, rec(), 2);
   expect(m.traces).toHaveLength(cfg.bots.identity.most);

@@ -7,6 +7,8 @@ export const LIMITS = {
   /** Ingressi e rientri in tutto: chi ha poca rete ne fa una quindicina al minuto. */
   join: { max: 240, every: 60_000 },
   create: { max: 20, every: 600_000 },
+  /** Ricerche di una partita pubblica: una a partita, ma da una scuola possono arrivarne molte insieme. */
+  find: { max: 60, every: 600_000 },
 } as const;
 type Kind = keyof typeof LIMITS;
 /** Gli istanti (ms) di ciò che conta ancora. */
@@ -17,7 +19,7 @@ export class Guard {
   private readonly log: GuardLog;
 
   constructor(saved?: GuardLog) {
-    this.log = { miss: [], join: [], create: [], ...saved };
+    this.log = { miss: [], join: [], create: [], find: [], ...saved };
   }
 
   save(): GuardLog {
@@ -40,6 +42,12 @@ export class Guard {
   create(now: number): boolean {
     if (!this.room('create', now)) return false;
     this.log.create.push(now);
+    return true;
+  }
+
+  find(now: number): boolean {
+    if (!this.room('find', now)) return false;
+    this.log.find.push(now);
     return true;
   }
 

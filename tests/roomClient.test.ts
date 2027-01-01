@@ -68,7 +68,8 @@ describe('collegamento alla stanza dal telefono', () => {
   it('si presenta, e al rientro mostra il gettone che gli ridà la sua pecora', () => {
     expect(last().url).toBe('wss://gioco.test/api/rooms/ABCDE/ws');
     join();
-    expect(last().sent[0]).toEqual({ t: 'hello', name: 'Anna' });
+    expect(last().sent[0]).toMatchObject({ t: 'hello', name: 'Anna' });
+    expect(last().sent[0].token).toBeUndefined();
     last().close();
     expect(links).toEqual([true, false]);
     vi.advanceTimersByTime(300);
