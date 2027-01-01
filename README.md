@@ -171,7 +171,7 @@ src/
 │  ├─ world.ts          ← pascolo, recinto, ostacoli
 │  ├─ modes/            ← interfaccia GameMode + modalità "Ultimo agente"
 │  └─ types.ts, rng.ts, math.ts
-├─ bots/botBrain.ts     ← percezione, sospetto, errori umani, decisione di sparo
+├─ bots/botBrain.ts     ← ordine delle decisioni; ogni parte in un file: vista, indizi, fuga, inseguimento, sparo, prese, tosatura
 ├─ bots/sheepIdentityMemory.ts ← ricordo dei sospettati persi di vista
 ├─ game/                ← partita (loop, eventi, HUD), azioni migliori ed errori
 ├─ render/              ← Three.js: ambiente, pecore istanziate, effetti, telecamera
