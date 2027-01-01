@@ -41,6 +41,9 @@ async function open({ width, height, bar = 0, side = 0 }, scale = 1) {
     gl.render = (...a) => window.__draw && draw(...a);
     // Né spaventi a caso: il gregge in fuga porterebbe via la pecora da prendere.
     match.sim.scheduledEvents = false;
+    // Mentre aspetta il suo turno per l'immagine la partita sta ferma: la lana ricrescerebbe, e l'immagine sarebbe di un altro momento.
+    const step = match.sim.step.bind(match.sim);
+    match.sim.step = (c) => (window.__hold ? [] : step(c));
     for (const b of match.bots) b.think = () => ({ id: b.id, moveX: 0, moveZ: 0, run: false, graze: true, bleat: false, jump: false, dance: false, grab: false, shear: false, struggle: false, aim: false, fire: false, lookYaw: 0, lookPitch: 0, aimYaw: 0, aimSlope: 0, aimFrom: null });
   });
   await page.waitForTimeout(600);
@@ -76,16 +79,20 @@ async function open({ width, height, bar = 0, side = 0 }, scale = 1) {
     },
     until: (f, arg) => page.waitForFunction(f, arg, { timeout: 15000 }).then(() => true, () => false),
     me: () => page.evaluate(() => { const { match: m, renderer } = window.__game; const p = m.sim.player; return { x: p.x, z: p.z, v: Math.hypot(p.vx, p.vz), yaw: renderer.rig.yaw, shots: p.agent.shotsFired, carrying: p.carrying }; }),
-    shot: (n) => oneAtATime(async () => {
-      await page.evaluate(() => new Promise((done) => {
-        window.__draw = true;
-        let k = 4;
-        const next = () => (k-- ? requestAnimationFrame(next) : done());
-        next();
-      }));
-      await page.screenshot({ path: `prova/comandi-${n}.png` });
-      await page.evaluate(() => { window.__draw = false; });
-    }),
+    shot: async (n) => {
+      await page.evaluate(() => { window.__hold = true; });
+      await oneAtATime(async () => {
+        await page.evaluate(() => new Promise((done) => {
+          window.__draw = true;
+          let k = 4;
+          const next = () => (k-- ? requestAnimationFrame(next) : done());
+          next();
+        }));
+        await page.screenshot({ path: `prova/comandi-${n}.png` });
+        await page.evaluate(() => { window.__draw = false; });
+      });
+      await page.evaluate(() => { window.__hold = false; });
+    },
     /** Una pecora vera a un passo, davanti al muso, che non si muove. */
     bring: () => page.evaluate(() => {
       const { match: m, renderer } = window.__game;
@@ -99,6 +106,13 @@ async function open({ width, height, bar = 0, side = 0 }, scale = 1) {
         o.vx = o.vz = 0;
         // Di spalle: se vedesse le forbici potrebbe scappare.
         o.yaw = o.pyaw = o.headYaw = renderer.rig.yaw;
+        // Le altre stanno alla larga: una di passaggio, più vicina, prenderebbe il suo posto nei pulsanti.
+        for (const s of m.sim.sheep) {
+          const d = Math.hypot(s.x - p.x, s.z - p.z) || 1;
+          if (s === o || s === p || d > 4) continue;
+          s.x = s.px = p.x + ((s.x - p.x) / d) * 4;
+          s.z = s.pz = p.z + ((s.z - p.z) / d) * 4;
+        }
       };
       // A ogni passo della simulazione e non a ogni disegno: su un processore lento tra un disegno e l'altro ne passano molti, e si allontanerebbe.
       const step = m.sim.step.bind(m.sim);
