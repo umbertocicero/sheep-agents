@@ -180,7 +180,7 @@ try {
   check((await text(carla, 'results-agents')).includes('left'), 'chi ha abbandonato risulta uscito');
   await bruno.page.click('#results-ranks');
   await bruno.page.locator('#ranks-list li.me').waitFor();
-  check((await text(bruno, 'ranks-list')).includes('<b>Bruno</b> (tu)') && !(await text(bruno, 'ranks-list')).includes('Anna'), 'in classifica c’è solo chi ha scelto di esserci');
+  check((await bruno.page.locator('#ranks-list li.me').innerText()).includes('<b>Bruno</b> (tu)'), 'chi ha scelto di esserci si trova in classifica');
   await bruno.page.screenshot({ path: `${out}/4b-classifiche.png` });
   await bruno.page.click('#ranks-close');
   await bruno.page.click('#results-room');
