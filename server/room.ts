@@ -5,6 +5,7 @@ import {
   FLAG, NET, RANK, RANK_KEY_RE, botSeats, canStart, cleanName, encodeSnapshot, personalize, uniqueName,
   type EndAgent, type ErrorCode, type NetCommand, type RoomPhase, type RoomPlayer, type ServerMessage,
 } from '../src/net/protocol';
+import { rudeName } from '../src/net/rudeNames';
 import { FilmRecorder, type Film } from '../src/film/film';
 import { MatchRecorder, type MatchStats } from '../src/sim/matchStats';
 import { clamp, wrapAngle } from '../src/sim/math';
@@ -25,6 +26,8 @@ interface Gate {
   since: number;
   left: number;
   at: number;
+  /** Da quale rete arriva (`guardKey`), o '' se non si sa. Resta in memoria: mai salvarlo. */
+  from: string;
 }
 
 /** Chi compare nell'elenco dei giocatori: persone e bot. */
@@ -117,6 +120,8 @@ export interface SavedRoom {
   /** Stanza pubblica, e se la sua partita è già cominciata. Mancano nelle stanze con il codice. */
   open?: boolean;
   used?: boolean;
+  /** Token di chi l'host ha tolto. */
+  kicked?: string[];
   /** Ultima attività (ms). */
   activeAt: number;
 }
@@ -133,6 +138,8 @@ const BAD_COST = 10;
 /** Chi apre un collegamento deve presentarsi entro questo tempo (ms), e pochi alla volta possono farsi attendere. */
 const HELLO_WAIT = 10_000;
 const MAX_PENDING = 16;
+/** Persone tolte che la stanza ricorda. */
+const MAX_KICKED = 50;
 /** Tocchi per divincolarsi tenuti in coda. */
 const MAX_TAPS = 4;
 /** Online il livello dei bot non si sceglie. */
@@ -162,6 +169,9 @@ export class Room {
   /** Pubblica: nessuno comanda, parte da sola e dura una sola partita. */
   readonly open: boolean;
   private used = false;
+  /** Chi l'host ha tolto non rientra: né con il suo posto né, finché la stanza è in memoria, dalla stessa rete. */
+  private kicked: string[] = [];
+  private readonly kickedFrom = new Set<string>();
   private hostId = -1;
   private nextId = 1;
   private startAt = 0;
@@ -187,6 +197,7 @@ export class Room {
       this.nextId = saved.nextId;
       this.fill = saved.fill ?? false;
       this.used = saved.used ?? false;
+      this.kicked = saved.kicked ?? [];
       for (const p of saved.players) this.players.push(this.newPlayer(p.id, p.token, p.name, now, p.color));
     }
   }
@@ -208,6 +219,7 @@ export class Room {
     return {
       code: this.code, hostId: this.hostId, nextId: this.nextId, fill: this.fill, activeAt: this.lastActivity,
       ...(this.open && { open: true, used: this.used }),
+      ...(this.kicked.length && { kicked: this.kicked }),
       players: this.players.map(({ id, token, name, color, stats }) => ({ id, token, name, color, stats })),
     };
   }
@@ -246,13 +258,13 @@ export class Room {
 
   // ------------------------------------------------------------ messaggi
 
-  /** Un collegamento appena aperto: ha poco tempo per presentarsi. */
-  attach(conn: Conn, now: number): void {
+  /** Un collegamento appena aperto: ha poco tempo per presentarsi. `from`: la rete da cui arriva. */
+  attach(conn: Conn, now: number, from = ''): void {
     if (this.gates.size - this.byConn.size >= MAX_PENDING) {
       this.drop(conn, 4002, 'troppi collegamenti');
       return;
     }
-    this.gates.set(conn, { since: now, left: BURST, at: now });
+    this.gates.set(conn, { since: now, left: BURST, at: now, from });
   }
 
   private drop(conn: Conn, code: number, reason: string): void {
@@ -332,6 +344,9 @@ export class Room {
       case 'skip':
         if ((isHost || this.open) && this.phase === 'playing' && !this.players.some((x) => x.sheep !== null && !x.out)) this.startRush();
         break;
+      case 'kick':
+        if (isHost && !this.open) this.kick(this.players.find((x) => x.id === m.id && x !== p), now);
+        break;
       case 'leave':
         this.detach(conn, now);
         this.remove(p);
@@ -346,8 +361,17 @@ export class Room {
       this.refuse(conn, 'name');
       return;
     }
+    // Tra sconosciuti il nome lo leggono anche bambini; con il codice si gioca tra amici.
+    if (this.open && rudeName(name)) {
+      this.refuse(conn, 'rude');
+      return;
+    }
     const token = typeof m.token === 'string' ? m.token : '';
     let p = token ? this.players.find((x) => x.token === token) : undefined;
+    if (!p && (this.kicked.includes(token) || this.kickedFrom.has(this.gates.get(conn)!.from))) {
+      this.refuse(conn, 'kicked');
+      return;
+    }
     // Una stanza pubblica dura una partita: poi se ne cerca un'altra. Chi la sta giocando può tornare.
     if (this.open && this.used && (!p || this.phase !== 'playing')) {
       this.refuse(conn, 'over');
@@ -471,6 +495,22 @@ export class Room {
     if (p.id === this.hostId) this.passHost();
     this.broadcastRoom();
     this.deps.changed?.();
+  }
+
+  /** Toglie un intruso. Non mentre gioca: l'host eliminerebbe così gli avversari. */
+  private kick(p: Player | undefined, now: number): void {
+    if (!p || (this.phase === 'playing' && p.sheep !== null)) return;
+    this.kicked = [...this.kicked, p.token].slice(-MAX_KICKED);
+    const from = p.gate?.from;
+    // Nella stessa casa o nella stessa classe tutti arrivano dalla stessa rete: chiuderla terrebbe fuori gli amici.
+    if (from && !this.players.some((x) => x !== p && x.gate?.from === from)) this.kickedFrom.add(from);
+    const c = p.conn;
+    if (c) {
+      this.sendTo(c, { t: 'error', code: 'kicked' });
+      this.detach(c, now);
+      this.drop(c, 4000, 'kicked');
+    }
+    this.remove(p);
   }
 
   /** L'host diventa chi è entrato per primo tra i presenti. */

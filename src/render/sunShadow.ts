@@ -116,8 +116,12 @@ export function inSun<T extends THREE.Material>(material: T, kind: keyof typeof 
 const stillMaterial = new THREE.ShaderMaterial({
   vertexShader: `
     varying float vTall;
+    #include <skinning_pars_vertex>
     void main() {
-      vec4 p = vec4(position, 1.0);
+      vec3 transformed = position;
+      #include <skinbase_vertex>
+      #include <skinning_vertex>
+      vec4 p = vec4(transformed, 1.0);
       #ifdef USE_INSTANCING
         p = instanceMatrix * p;
       #endif
@@ -158,6 +162,13 @@ export function stillShadow(geometry: THREE.BufferGeometry): THREE.Mesh {
 export function sunShadows(geometry: THREE.BufferGeometry, count: number): THREE.InstancedMesh {
   const mesh = prepare(new THREE.InstancedMesh(geometry, material, count));
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  return mesh;
+}
+
+/** Ombra di una forma che si piega con uno scheletro: lo stesso di chi la getta. */
+export function bentShadow(geometry: THREE.BufferGeometry, skeleton: THREE.Skeleton): THREE.SkinnedMesh {
+  const mesh = prepare(new THREE.SkinnedMesh(geometry, material));
+  mesh.bind(skeleton, new THREE.Matrix4());
   return mesh;
 }
 
