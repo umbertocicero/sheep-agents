@@ -1,10 +1,8 @@
 // Mira e sparo da PC, comunque risponda il browser alla richiesta di agganciare il mouse.
 // Uso: node scripts/prova-mouse.mjs [http://localhost:8787] ["rifiutato,tolto subito"] (richiede playwright)
-import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright';
 
 const base = process.argv[2] ?? 'http://localhost:8787';
-mkdirSync('prova', { recursive: true });
 let failed = false;
 const check = (ok, what) => {
   console.log(`${ok ? 'ok ' : 'NO '} ${what}`);
@@ -29,6 +27,11 @@ async function tryLock(name, setup) {
   const page = await browser.newPage({ viewport: { width: 1000, height: 560 }, deviceScaleFactor: 0.5 });
   page.on('pageerror', (e) => check(false, `${name}: ${e.message}`));
   await page.addInitScript(() => localStorage.setItem('sheep-agents-settings-v1', JSON.stringify({ tutorialSeen: true, light: true, seed: '42', difficulty: 'easy' })));
+  // Il gioco gira per intero ma la scena 3D non viene dipinta: senza scheda video farebbe pochi disegni al secondo,
+  // e tra l'uno e l'altro il mirino passerebbe da pronto a nascosto senza che la prova lo veda.
+  await page.addInitScript(() => {
+    for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) WebGL2RenderingContext.prototype[k] = () => undefined;
+  });
   if (setup) await page.addInitScript(setup);
   const sight = (cls) => page.waitForFunction((c) => document.getElementById('crosshair').classList.contains(c), cls, { timeout: 10000 }).then(() => true, () => false);
   // Dopo un clic la pistola torna nascosta solo se il colpo è partito.
@@ -88,7 +91,6 @@ async function tryLock(name, setup) {
     });
   }
   check(await page.locator('#pausemenu').isHidden(), `aggancio ${name}: la partita non va in pausa da sola`);
-  await page.screenshot({ path: `prova/mouse-${name.replace(' ', '-')}.png` });
   await page.close();
 }
 

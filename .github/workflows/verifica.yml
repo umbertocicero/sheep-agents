@@ -112,9 +112,8 @@ jobs:
         include:
           - { nome: online, prove: online }
           - { nome: rete, prove: rete }
-          - { nome: schermate, prove: tocchi scorrimento rotazione risultati }
-          - { nome: mouse 1, prove: '"mouse=concesso,rifiutato"' }
-          - { nome: mouse 2, prove: '"mouse=senza risposta,tolto subito"' }
+          - { nome: mouse e risultati, prove: mouse risultati }
+          - { nome: menu e schermate, prove: tocchi scorrimento rotazione }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

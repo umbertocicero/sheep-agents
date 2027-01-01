@@ -4,6 +4,9 @@ import { runNetMatch, type Link, type NetStats } from '../src/lab/netMatch';
 const CLEAN: Link = { delay: 0.02, jitter: 0, stalls: 0, stallTime: 0, dropEvery: 0, dropMin: 0, dropMax: 0, gone: 0 };
 const mean = (list: number[]): number => list.reduce((a, b) => a + b, 0) / list.length;
 
+/** Decine di partite: misurando la copertura, sui processori di GitHub, un test può superare il minuto. */
+const LONG = 180_000;
+
 describe('riconnessione', () => {
   /** Cade una volta sola, appena la partita comincia, per i secondi indicati; gli altri hanno una rete buona. */
   const fall = (seconds: number): NetStats[] => [1, 3, 5, 6].map((seed) =>
@@ -14,7 +17,7 @@ describe('riconnessione', () => {
     expect(all.flatMap((m) => m.problems)).toEqual([]);
     expect(all.every((m) => m.phones[1].drops >= 1)).toBe(true);
     expect(all.some((m) => m.phones[1].lost)).toBe(false);
-  }, 60_000);
+  }, LONG);
 
   it('via per più di 30 s: la pecora non è più sua, e la partita degli altri continua', () => {
     const all = fall(33);
@@ -22,7 +25,7 @@ describe('riconnessione', () => {
     const long = all.filter((m) => m.duration > 40);
     expect(long.length).toBeGreaterThan(0);
     for (const m of long) expect(m.phones[1]).toMatchObject({ lost: true, won: false });
-  }, 60_000);
+  }, LONG);
 
   it('chi cade di continuo non rovina il gioco agli altri', () => {
     const train = { ...CLEAN, delay: 0.05, jitter: 0.03, dropEvery: 10, dropMin: 0.5, dropMax: 6 };
@@ -31,5 +34,5 @@ describe('riconnessione', () => {
     const good = all.flatMap((m) => [m.phones[0], m.phones[2]]);
     expect(mean(good.map((p) => p.lag))).toBeLessThan(0.16);
     expect(good.flatMap((p) => p.fixes).filter((f) => f > 1.5)).toEqual([]);
-  }, 60_000);
+  }, LONG);
 });
