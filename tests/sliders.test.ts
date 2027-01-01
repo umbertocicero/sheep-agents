@@ -6,6 +6,7 @@ describe('Cursori delle impostazioni', () => {
     const total = page.match(/type="range"/g)?.length ?? 0;
     const card = page.match(/<div class="card scroll settings-card">[\s\S]*?<\/div>/)?.[0] ?? '';
     expect(total).toBeGreaterThan(0);
-    expect(card.match(/type="range"/g)?.length).toBe(total);
+    const film = page.match(/<div class="scroll film-only">.*<\/div>/)?.[0] ?? '';
+    expect(`${card}${film}`.match(/type="range"/g)?.length).toBe(total);
   });
 });

@@ -66,11 +66,28 @@ await page.waitForTimeout(400);
 await page.screenshot({ path: 'prova/riepilogo-basso.png' });
 await page.setViewportSize({ width: 844, height: 390 });
 
+// Il link si apre più sotto, a partita chiusa: senza scheda video due scene 3D insieme non ce la fanno.
+await page.evaluate(() => { navigator.share = async (d) => { window.shared = d.url; }; });
+await page.click('#end-share');
+await page.waitForFunction(() => window.shared);
+const link = await page.evaluate(() => window.shared);
+
 // Rivedendola si può saltare subito: deve vincere lo stesso agente.
 await page.click('#watch-again');
 await page.waitForTimeout(1500);
 check(await judge('rivedendo la partita') === winner, 'rivedendo la partita vince lo stesso agente');
 check(await review() === told, 'rivedendo la partita il riepilogo è lo stesso');
+
+// Il link condiviso deve aprirsi, e raccontare la stessa partita.
+await page.close();
+const guest = await browser.newPage({ viewport: { width: 844, height: 390 }, locale: 'it-IT' });
+guest.on('pageerror', (e) => check(false, e.message));
+await guest.addInitScript(() => localStorage.setItem('sheep-agents-settings-v1', JSON.stringify({ light: true })));
+await guest.goto(link);
+await guest.locator('#film-start:enabled').click();
+await guest.locator('#spec-end').click();
+const heard = (await guest.locator('#film-agents .winner').innerText()).trim();
+check(heard === winner || winner.startsWith('Tu'), `chi apre il link vede vincere ${heard}`);
 
 await browser.close();
 process.exit(failed ? 1 : 0);

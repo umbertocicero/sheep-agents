@@ -21,6 +21,8 @@ import { isJumping, jumpPhase, lerpPhase, newJump } from '../sim/jump';
 import { approach, clamp, wrapAngle, yawOf } from '../sim/math';
 import type { SimEvent } from '../sim/types';
 import { World } from '../sim/world';
+import type { Film } from '../film/film';
+import { FilmWorld } from '../film/filmWorld';
 import { NetWorld } from './netWorld';
 import { predictStep, type Body, type LocalInput } from './predict';
 import { FLAG, type NetCommand, type Snapshot } from './protocol';
@@ -30,7 +32,10 @@ const HISTORY = 90;
 const SEND_EVERY = 3;
 const KEEPALIVE = 30;
 
-/** Partita online vista da questo telefono: disegna ciò che dice il server e anticipa solo il proprio movimento. */
+/**
+ * Partita online vista da questo telefono: disegna ciò che dice il server e anticipa solo il proprio movimento.
+ * Con `reel` mostra invece il film di una partita finita, da un certo istante, come a chi è arrivato tardi.
+ */
 export class OnlineMatch {
   readonly cfg: Config = cloneConfig();
   private readonly view: NetWorld;
@@ -105,8 +110,9 @@ export class OnlineMatch {
     private readonly sfx: Sfx,
     private readonly hud: Hud,
     private readonly send: (c: NetCommand) => void,
+    reel: { film: Film; from: number } | null = null,
   ) {
-    this.view = new NetWorld(this.cfg, count);
+    this.view = reel ? new FilmWorld(this.cfg, reel.film, reel.from) : new NetWorld(this.cfg, count);
     this.hints = new DirectionHints(hud.hints);
     this.flock = new FlockArrow(hud.flock, hud.players, hud.buttons);
     this.world = new World(this.cfg);
@@ -115,19 +121,40 @@ export class OnlineMatch {
     this.voices = bleatVoices(count, voices);
     damage.forEach((hits, prop) => this.world.setHits(prop, hits));
     renderer.resetMatch(count, this.world);
-    renderer.weatherSeed = voices;
+    renderer.weatherSeed = reel?.film.weather ?? voices;
     renderer.sheep.showAgents = false;
     renderer.sheep.self = sheepId;
     renderer.rig.pitch = this.cfg.camera.pitch;
     this.spectator = new Spectator(this.cfg, renderer.rig);
     this.finale = new Finale(this.cfg, this.world, renderer, sfx);
     clearMessages(hud);
-    if (sheepId === null) this.toast(tr("Match in progress: you're in the next one", 'Partita in corso: giochi la prossima'), 4);
+    if (sheepId === null && !reel) this.toast(tr("Match in progress: you're in the next one", 'Partita in corso: giochi la prossima'), 4);
   }
 
   /** Guida davvero una pecora viva. */
   get playing(): boolean {
     return this.sheepId !== null && this.view.ready && this.view.sheep[this.sheepId].alive;
+  }
+
+  /** Istante di gioco mostrato. */
+  get time(): number {
+    return this.view.time;
+  }
+
+  /**
+   * Comincia a mostrare il film dalla pecora `id`. Andando avanti e indietro si parte da com'era la vista in `before`:
+   * se chi guarda l'ha spostata, resta dov'è.
+   */
+  open(id: number, distance: number, before: OnlineMatch | null): void {
+    this.spectator.begin(null);
+    if (before) this.spectator.resume(before.spectator);
+    else this.spectator.frame(distance);
+    this.spectator.cut(id, this.view.sheep[id]);
+  }
+
+  /** Da adesso la vista va dietro alla pecora `id`. */
+  follow(id: number): void {
+    this.spectator.follow = id;
   }
 
   get watchingFreely(): boolean {
@@ -266,7 +293,7 @@ export class OnlineMatch {
     // Stesse condizioni di Simulation.updateAgent.
     stepDance(this.dancer, edges.dance, carrying || this.caught || aiming || edges.jump || mv.run || this.input.grazeToggle || isJumping(this.me, this.cfg), this.cfg, 1 / 30);
     if (this.caught) {
-      this.follow();
+      this.catchUp();
       this.tick++;
       return;
     }
@@ -285,7 +312,7 @@ export class OnlineMatch {
   }
 
   /** Presa da un altro: la previsione resta agganciata a dove la mette il server. */
-  private follow(): void {
+  private catchUp(): void {
     const s = this.view.latest!.sheep[this.sheepId!];
     Object.assign(this.me, { x: s.x, z: s.z, yaw: s.yaw, vx: 0, vz: 0 }, newJump());
     this.prev = { x: s.x, z: s.z, yaw: s.yaw, jump: 0, dance: 0 };
@@ -364,7 +391,8 @@ export class OnlineMatch {
     this.send(cmd);
   }
 
-  frame(dt: number, inputOn: boolean): void {
+  /** `still`: il film è in pausa. `speed`: quanto va in fretta. */
+  frame(dt: number, inputOn: boolean, still = false, speed = 1): void {
     this.wall += dt;
     if (this.finale.active) {
       this.input.held = false;
@@ -384,7 +412,7 @@ export class OnlineMatch {
       this.renderer.renderFree(this.view, 1, dt, this.wall, -20, 14, 26, -20, 0, 0, 30);
       return;
     }
-    this.view.update(dt);
+    this.view.update(still ? 0 : dt * speed);
     const look = this.input.consumeLook();
     const sens = this.cfg.camera.lookSensitivity * (this.input.aiming && !this.spectator.active ? 0.55 : 1);
     if (inputOn && !this.spectator.active) {
@@ -405,7 +433,7 @@ export class OnlineMatch {
       const was = this.shown ?? mine;
       if (caught !== this.caught) {
         this.caught = caught;
-        if (!caught) this.follow();
+        if (!caught) this.catchUp();
         // Il passaggio tra previsione e server si riassorbe piano.
         const to = caught ? mine : this.me;
         this.offX = was.x - to.x;
@@ -467,17 +495,17 @@ export class OnlineMatch {
       const on = inputOn ? 1 : 0;
       this.spectator.tick(dt, this.view.sheep, inputOn ? this.input.getMove() : { x: 0, y: 0, run: false },
         { dx: look.dx * sens * on, dy: look.dy * sens * on, zoom: look.zoom * on });
-      this.renderer.renderWatch(this.view, 1, dt, this.wall, this.spectator);
+      this.renderer.renderWatch(this.view, 1, dt, this.wall, this.spectator, still);
       this.sfx.setListener(this.spectator.x, this.spectator.z, this.renderer.rig.yaw);
     }
     const eye = alive ? mine : this.spectator;
-    this.hints.tick(dt, eye.x, eye.z, this.renderer.rig.yaw);
+    this.hints.tick(still ? 0 : dt, eye.x, eye.z, this.renderer.rig.yaw);
     this.renderer.sheep.shots = this.hints.shots();
     this.flock.tick(dt, this.view.sheep, alive ? mine : null, this.renderer.camera);
     this.sfx.tick(this.wall);
     this.sfx.dances(this.view.sheep);
-    playShears(this.sfx, this.renderer, this.view.sheep, this.view.time);
-    this.sfx.steps(this.renderer.sheep.footfalls, dt);
+    if (!still) playShears(this.sfx, this.renderer, this.view.sheep, this.view.time);
+    this.sfx.steps(this.renderer.sheep.footfalls, still ? 0 : dt);
 
     const tell = alive ? this.suspicion.tick(dt, this.view.time, mine, this.view.sheep, this.aimT > 0 || showdown) : null;
     if (alive) this.review?.tick(dt, this.view.time, tell, this.view.sheep);

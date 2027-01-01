@@ -5,6 +5,7 @@ import {
   FLAG, NET, RANK, RANK_KEY_RE, botSeats, canStart, cleanName, encodeSnapshot, personalize, uniqueName,
   type EndAgent, type ErrorCode, type NetCommand, type RoomPhase, type RoomPlayer, type ServerMessage,
 } from '../src/net/protocol';
+import { FilmRecorder, type Film } from '../src/film/film';
 import { MatchRecorder, type MatchStats } from '../src/sim/matchStats';
 import { clamp, wrapAngle } from '../src/sim/math';
 import { OnlineMode } from '../src/sim/modes/online';
@@ -170,6 +171,9 @@ export class Room {
   private acc = 0;
   private sim: Simulation | null = null;
   private recorder: MatchRecorder | null = null;
+  private filming: FilmRecorder | null = null;
+  /** L'ultima partita finita, da rivedere. Resta in memoria: si conserva solo se qualcuno lo chiede. */
+  film: Film | null = null;
   private entrants: Entrant[] = [];
   private voices = 0;
 
@@ -573,6 +577,7 @@ export class Room {
     this.sim = sim;
     const deal = dealProfiles(seed, cfg);
     this.recorder = new MatchRecorder(sim, (id) => deal[mode.botIds.indexOf(id) % deal.length] ?? null);
+    this.filming = new FilmRecorder(sim);
     this.voices = this.deps.random32();
     for (const p of this.players) {
       p.sheep = null;
@@ -678,6 +683,7 @@ export class Room {
       for (const b of this.bots) if (sim.sheep[b.sheep!].alive) cmds.push(b.brain.think(sim.botView(b.sheep!), sim.dt));
       const events = sim.step(cmds);
       this.recorder!.tick(events);
+      this.filming!.tick(events);
       for (const p of this.players) if (p.sheep !== null && sim.sheep[p.sheep].jumpT === 0) p.jumpUntil = -1;
       for (const p of this.players) if (p.sheep !== null && sim.sheep[p.sheep].shearing >= 0) p.shearUntil = -1;
       if (events.length && !this.rush) {
@@ -743,8 +749,13 @@ export class Room {
       };
       return { row, owner: player };
     });
+    this.film = this.filming!.finish({
+      source: 'online', voices: this.voices, weather: this.voices,
+      agents: rows.map(({ row: { you: _, ...a } }) => a),
+    });
+    this.filming = null;
     for (const p of this.online()) {
-      this.send(p, { t: 'end', reason: r.reason, draw: r.draw, agents: rows.map((x) => ({ ...x.row, you: x.owner === p })), rushed: this.rush });
+      this.send(p, { t: 'end', reason: r.reason, draw: r.draw, agents: rows.map((x) => ({ ...x.row, you: x.owner === p })), rushed: this.rush, film: this.film !== null });
     }
     // Le statistiche riguardano tutti: partono solo se ogni persona della partita ha detto sì. Le classifiche hanno la loro scelta.
     const agreed = this.entrants.every(({ player }) => 'bot' in player || player.stats);

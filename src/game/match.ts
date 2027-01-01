@@ -16,6 +16,7 @@ import { clamp, yawOf } from '../sim/math';
 import { ClassicMode } from '../sim/modes/classic';
 import { Rng, deriveSeed } from '../sim/rng';
 import { Simulation } from '../sim/simulation';
+import { FilmRecorder, type Film } from '../film/film';
 import { TapePlayer, TapeRecorder, tidy, type Tape } from '../sim/tape';
 import type { Command, Deadline, MatchResult, PanicKind, SimEvent } from '../sim/types';
 import { BOT_NAMES } from './botNames';
@@ -43,6 +44,8 @@ export interface MatchSummary {
   difficulty: Difficulty;
   /** Per rivedere la partita da capo. */
   tape: Tape;
+  /** Da condividere con un link; null se è durata troppo. */
+  film: Film | null;
 }
 
 /** Millisecondi per fotogramma dedicati a finire la partita di nascosto: intanto non si disegna nulla. */
@@ -87,6 +90,7 @@ export class Match {
   /** Il belato di ogni pecora, fisso per la partita. */
   private readonly voices: number[];
   private readonly taping: TapeRecorder;
+  private readonly filming: FilmRecorder;
   private readonly replayed: TapePlayer | null;
   /** Quanto si va in fretta rivedendo una partita. */
   speed = 1;
@@ -124,6 +128,7 @@ export class Match {
     this.recorder = new MatchRecorder(this.sim, (id) => profiles.get(id) ?? null);
     this.replayed = tape && new TapePlayer(tape);
     this.taping = new TapeRecorder(this.sim, { version, seed, botSeed, difficulty });
+    this.filming = new FilmRecorder(this.sim);
     this.finale = new Finale(this.cfg, this.sim.world, renderer, sfx);
     this.review = new Review(this.sim.playerId);
     this.suspicion = new Suspicion(this.cfg, this.sim.world);
@@ -362,6 +367,7 @@ export class Match {
     const events = this.sim.step(cmds);
     this.recorder.tick(events);
     this.taping.tick();
+    this.filming.tick(events);
     this.judge(events);
     return events;
   }
@@ -546,7 +552,7 @@ export class Match {
       review: this.review.finish({
         won: playerWon, names: new Map(this.agentRows().map((r) => [r.id, r.name])), clue: p.alive ? topClue(this.bots, p.id) : this.clue,
       }),
-      seed: this.seed, difficulty: this.difficulty, tape: this.taping.tape,
+      seed: this.seed, difficulty: this.difficulty, tape: this.taping.tape, film: this.film(result),
     };
     this.input.aimToggle = false;
     this.input.held = false;
@@ -561,6 +567,16 @@ export class Match {
     }
     const best = summary.standings.find((s) => s.winner);
     if (!this.finale.begin(best ? { id: result.winnerId!, name: best.name, you: best.you } : null, end)) setTimeout(end, 1200);
+  }
+
+  /** Niente nomi: chi apre il link legge «Giocatore», e i bot hanno il nome nella sua lingua. */
+  private film(result: MatchResult): Film | null {
+    return this.filming.finish({
+      source: 'solo', voices: deriveSeed(this.seed, 500), weather: deriveSeed(this.seed, 501),
+      agents: this.agentRows().map(({ id, name, color, me, out, loot }) => ({
+        sheep: id, name: '', ...(!me && { bot: BOT_NAMES.indexOf(name) }), color, left: false, alive: !out, winner: id === result.winnerId, loot,
+      })),
+    });
   }
 
   forcePanic(kind: PanicKind, faint = false): void {

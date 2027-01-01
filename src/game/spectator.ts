@@ -24,6 +24,8 @@ export class Spectator {
   private spin = true;
   /** Quanto oltre il recinto può ancora stare (m). */
   private outside = 0;
+  /** In un film: la pecora da seguire invece del gregge, finché non si tocca il joystick. */
+  follow: number | null = null;
   private where: (() => { x: number; z: number }) | null = null;
 
   constructor(private readonly cfg: Config, private readonly rig: CameraRig) {
@@ -49,6 +51,22 @@ export class Spectator {
     this.hold = body ? this.cfg.spectator.bodyTime : 0;
     this.distance = body ? this.rig.distance : this.far;
     if (!body) this.rig.pitch = this.cfg.spectator.pitch;
+  }
+
+  /** Continua da dove guardava un altro, senza stacchi. */
+  resume(o: Spectator): void {
+    Object.assign(this, { x: o.x, z: o.z, distance: o.distance, active: o.active, far: o.far, auto: o.auto, spin: o.spin });
+  }
+
+  /** Comincia a guardare da vicino la pecora `id`, che sta in `at`. Se la vista l'ha già spostata qualcuno, resta dov'è. */
+  cut(id: number, at: { x: number; z: number }): void {
+    this.follow = id;
+    if (this.auto) Object.assign(this, { x: at.x, z: at.z });
+  }
+
+  /** Quanto stare vicino (m). */
+  frame(distance: number): void {
+    this.far = this.distance = distance;
   }
 
   tick(
@@ -89,6 +107,10 @@ export class Spectator {
       const fz = Math.cos(rig.yaw);
       this.x += (-fz * move.x + fx * move.y) * v;
       this.z += (fx * move.x + fz * move.y) * v;
+    } else if (this.auto && this.follow !== null) {
+      const s = sheep[this.follow];
+      this.x = lerp(this.x, s.x, k);
+      this.z = lerp(this.z, s.z, k);
     } else if (this.auto) {
       let cx = 0;
       let cz = 0;

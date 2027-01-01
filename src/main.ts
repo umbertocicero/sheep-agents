@@ -13,6 +13,8 @@ import { ActionMenu } from './input/actionMenu';
 import { UPRIGHT, watchDevice } from './input/device';
 import { Input, type ButtonAction } from './input/input';
 import { forgiveTaps } from './input/tap';
+import { ShareButton, uploadFilm } from './film/share';
+import { Theater } from './film/theater';
 import { OnlineUi } from './net/onlineUi';
 import { RankScreen } from './net/rankings';
 import { Telemetry, consent, randomId } from './net/telemetry';
@@ -81,7 +83,7 @@ new ActionMenu(hud.buttons, hud.more, (el) => input.press(el.dataset.a as Button
 input.onAction = () => sfx.unlock();
 
 let match: Match | null = null;
-let state: 'menu' | 'tutorial' | 'playing' | 'paused' | 'end' | 'online' = 'menu';
+let state: 'menu' | 'tutorial' | 'playing' | 'paused' | 'end' | 'online' | 'film' = 'menu';
 let showAgents = false;
 let showFps = false;
 
@@ -129,11 +131,12 @@ function goMenu(): void {
   state = 'menu';
   match?.stop();
   match = null;
+  theater.stop();
   input.enabled = false;
   input.reset();
   input.releasePointerLock();
   sfx.stopAmbient();
-  for (const id of ['hud', 'tutorial', 'pausemenu', 'end', 'settings', 'credits', 'multi', 'lobby', 'results', 'ranks', 'online-menu', 'link-lost']) show(id, false);
+  for (const id of ['hud', 'tutorial', 'pausemenu', 'end', 'settings', 'credits', 'multi', 'lobby', 'results', 'ranks', 'online-menu', 'link-lost', 'film-intro', 'film-end']) show(id, false);
   show('menu', true);
   openDebug(false);
   scene.reset();
@@ -148,10 +151,37 @@ if (freshness.version) $('version').textContent = `${tr('version', 'versione')} 
 const ranks = new RankScreen(show, () => sfx.ui());
 $('open-ranks').addEventListener('click', () => void ranks.open());
 
+const theater = new Theater({
+  renderer, input, sfx, hud, show,
+  enter: () => {
+    match?.stop();
+    match = null;
+    state = 'film';
+    openDebug(false);
+    show('replay-speed', false);
+    show('spec-end', true);
+  },
+  menu: () => {
+    clearFilmLink();
+    goMenu();
+  },
+  play: () => {
+    clearFilmLink();
+    goMenu();
+    playSolo();
+  },
+  showFps: () => showFps,
+});
+/** Ricaricando la pagina non deve ricomparire la partita già vista. */
+function clearFilmLink(): void {
+  if (new URLSearchParams(location.search).has('v')) history.replaceState(null, '', location.pathname);
+}
+
 const online = new OnlineUi({
   renderer, input, sfx, hud, show, ranks,
   joined: () => telemetry.moved(null),
   enter: () => {
+    theater.stop();
     state = 'online';
     match = null;
     openDebug(false);
@@ -159,6 +189,8 @@ const online = new OnlineUi({
   },
   showFps: () => showFps,
   exit: goMenu,
+  watch: (film, getId, back) => theater.watch(film, getId, back),
+  watching: () => theater.active || !$('film-end').classList.contains('hidden'),
 });
 
 function playSolo(): void {
@@ -241,6 +273,7 @@ function endTutorial(exit: boolean): void {
 }
 
 // ------------------------------------------------------------ partita
+const shareSolo = new ShareButton($<HTMLButtonElement>('end-share'));
 /** L'ultima partita giocata o aperta, da rivedere. */
 let tape: Tape | null = null;
 
@@ -272,6 +305,7 @@ function startMatch(watch: Tape | null = null): void {
 
 function pause(): void {
   if (state === 'online') online.openMenu();
+  if (state === 'film') theater.togglePause();
   if (state !== 'playing' || !match) return;
   state = 'paused';
   match.paused = true;
@@ -282,6 +316,7 @@ function pause(): void {
 }
 
 function resume(): void {
+  if (state === 'film') theater.resume();
   if (state !== 'paused' || !match) return;
   state = 'playing';
   match.paused = false;
@@ -300,6 +335,7 @@ $('resume').addEventListener('click', resume);
 $('spec-end').addEventListener('click', () => {
   sfx.ui();
   if (state === 'online') online.skip();
+  else if (state === 'film') theater.skip();
   else match?.stopWatching();
 });
 window.addEventListener('keydown', (e) => {
@@ -307,11 +343,13 @@ window.addEventListener('keydown', (e) => {
   if (e.code !== 'Enter' || e.repeat) return;
   if (state === 'playing' && match?.watchingFreely) match.stopWatching();
   if (state === 'online' && online.watchingFreely) online.skip();
+  if (state === 'film') theater.skip();
 });
-$('quit').addEventListener('click', goMenu);
+$('quit').addEventListener('click', () => (state === 'film' ? theater.leave() : goMenu()));
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     if (state === 'playing') pause();
+    if (state === 'film') theater.pause();
     // Su iPhone una scheda in secondo piano può chiudersi senza avvisare.
     if (match && !match.finished) tellMatch();
     sfx.suspend();
@@ -338,6 +376,8 @@ function showEnd(s: MatchSummary): void {
   title.className = s.playerWon ? 'win' : s.draw ? '' : 'lose';
   title.textContent = s.playerWon ? tr('You won!', 'Hai vinto!') : s.draw ? tr('Draw', 'Pareggio') : tr('Defeat', 'Sconfitta');
   tape = s.tape;
+  const { film } = s;
+  shareSolo.offer(film && (() => uploadFilm(film)));
   paintStandings($('end-agents'), s.standings);
   paintReview($<HTMLDetailsElement>('end-review'), s.review);
   show('end', true);
@@ -398,6 +438,7 @@ function toggleDebug(): void {
 /** Con `?debug` il pannello parte chiuso e resta a portata di dito il pulsante che lo apre: sul telefono coprirebbe il menu. */
 function openDebug(open: boolean): void {
   show('debug', open);
+  $<HTMLButtonElement>('save-tape').disabled = !tape;
   show('dbg-open', debugLink && !open && state !== 'online');
 }
 input.onDebug = toggleDebug;
@@ -448,6 +489,7 @@ for (const el of Array.from(document.querySelectorAll<HTMLElement>('#dbg-open, #
 }
 openDebug(false);
 online.openFromLink();
+theater.openFromLink();
 
 // ------------------------------------------------------------ loop
 // Anche quando le barre di Safari compaiono o spariscono.
@@ -491,6 +533,7 @@ function loop(t: number): void {
   const wall = t / 1000;
   if (state === 'tutorial') tutorial.update(dt);
   if (state === 'online' && online.active) online.frame(dt);
+  else if (state === 'film' && theater.active) theater.frame(dt);
   else if (match && (state === 'playing' || state === 'paused' || state === 'end')) match.frame(dt);
   else if (prepared && (!UPRIGHT.matches || drawn < WARM_UP)) {
     scene.frame(dt, wall);

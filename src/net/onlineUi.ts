@@ -4,6 +4,8 @@ import { BOT_NAMES } from '../game/botNames';
 import { paintReview, revealOnOpen } from '../game/reviewView';
 import { tr } from '../i18n';
 import type { Input } from '../input/input';
+import type { Film } from '../film/film';
+import { ShareButton, keepRoomFilm, loadFilm } from '../film/share';
 import type { GameRenderer } from '../render/renderer';
 import { RoomClient, createRoom, findPublic, roomsAvailable } from './client';
 import { Countdown } from './countdown';
@@ -28,6 +30,10 @@ export interface OnlineDeps {
   showFps(): boolean;
   /** Torna al menu principale. */
   exit(): void;
+  /** Rivede una partita della stanza, e alla fine torna qui. */
+  watch(film: Film, getId: () => Promise<string>, back: () => void): void;
+  /** Si sta rivedendo una partita. */
+  watching(): boolean;
 }
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -71,6 +77,7 @@ export class OnlineUi {
   private qrFor = '';
   /** Partita finita: prima dei risultati c'è il finale. */
   private ending = false;
+  private readonly shareFilm = new ShareButton($<HTMLButtonElement>('results-share'));
   private shareTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(private readonly d: OnlineDeps) {
@@ -113,6 +120,7 @@ export class OnlineUi {
       d.show('results', false);
       this.paintRoom();
     });
+    this.click('results-watch', () => void this.watchFilm());
     this.click('online-resume', () => this.closeMenu());
     this.click('online-leave', () => this.leave());
   }
@@ -273,7 +281,7 @@ export class OnlineUi {
         if (this.match) this.match.agents = new Map(m.agents.map((a) => [a.sheep, PLAYER_COLORS[a.color % PLAYER_COLORS.length]]));
         break;
       case 'end':
-        this.ended(nameBots(m.agents), !!m.rushed);
+        this.ended(nameBots(m.agents), !!m.rushed, !!m.film);
         if (this.room?.open) {
           // La stanza pubblica finisce qui: i risultati restano anche se il collegamento cade.
           this.client?.leave();
@@ -317,6 +325,11 @@ export class OnlineUi {
     if (r.phase !== 'playing' && this.match && !this.ending) this.stopMatch();
     if (r.phase === 'countdown') {
       this.stopMatch();
+      // Chi sta rivedendo la partita di prima non deve perdersi quella nuova.
+      if (this.d.watching()) {
+        this.d.exit();
+        this.d.show('menu', false);
+      }
       this.d.show('results', false);
       this.d.ranks.close();
       this.countdown.show(r.countdown, this.isHost);
@@ -373,7 +386,7 @@ export class OnlineUi {
     const r = this.room;
     if (!r) return;
     const resultsOpen = !$('results').classList.contains('hidden');
-    this.d.show('lobby', !this.match && !resultsOpen);
+    this.d.show('lobby', !this.match && !resultsOpen && !this.d.watching());
     $('lobby').querySelector('.card')!.classList.toggle('open', r.open);
     this.d.show('lobby-open', r.open);
     if (this.qrFor !== r.code) {
@@ -460,6 +473,29 @@ export class OnlineUi {
     }
   }
 
+  /** La stanza conserva la partita solo se qualcuno la chiede. */
+  private readonly filmId = (): Promise<string> => keepRoomFilm(this.room?.code ?? '');
+
+  private async watchFilm(): Promise<void> {
+    const button = $<HTMLButtonElement>('results-watch');
+    if (button.disabled) return;
+    button.disabled = true;
+    button.textContent = tr('One moment…', 'Un attimo…');
+    const film = await this.filmId().then(loadFilm).catch(() => null);
+    button.disabled = false;
+    // Nel frattempo può essere cominciata un'altra partita, o si è usciti.
+    const here = !$('results').classList.contains('hidden');
+    button.textContent = film ? tr('Watch it again', 'Rivedi la partita') : tr('Try again', 'Riprova');
+    if (!film || !here) return;
+    this.d.watch(film, this.filmId, () => {
+      this.d.exit();
+      if (!this.room) return;
+      this.d.show('menu', false);
+      this.d.show('results', true);
+      this.paintRoom();
+    });
+  }
+
   private leave(): void {
     this.client?.leave();
     this.client = null;
@@ -534,7 +570,10 @@ export class OnlineUi {
     this.d.show('buttons', true);
   }
 
-  private ended(agents: EndAgent[], rushed: boolean): void {
+  private ended(agents: EndAgent[], rushed: boolean, film: boolean): void {
+    this.shareFilm.offer(film ? this.filmId : null);
+    this.d.show('results-watch', film);
+    $('results-watch').textContent = tr('Watch it again', 'Rivedi la partita');
     const me = agents.find((a) => a.you);
     const winner = agents.find((a) => a.winner);
     const title = $('results-title');

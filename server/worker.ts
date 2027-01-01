@@ -1,6 +1,8 @@
 import { CODE_ALPHABET, CODE_LENGTH, CODE_RE, NET, RANK_KEY_RE, type ErrorCode } from '../src/net/protocol';
 import type { MatchStats } from '../src/sim/matchStats';
 import { versionIn } from '../src/game/version';
+import { MAX_PACKED, packFilm, unpackFilm, type Film } from '../src/film/film';
+import { FILM_CODE_LENGTH, FILM_RE, FilmStore } from './films';
 import { Guard, LIMITS, guardKey, sameSite, type GuardLog } from './guard';
 import { Matchmaker, type OpenRoom } from './matchmaker';
 import { RankStore, type RankResult } from './ranks';
@@ -70,6 +72,28 @@ async function statsApi(req: Request, url: URL, env: Env, what: string | undefin
   return stats(env).fetch(`https://stats/${what}`, { method: 'POST', body });
 }
 
+/** Un altro oggetto della stessa classe delle statistiche, con il suo database: l'account ha un numero massimo di classi, e sono finite. */
+const films = (env: Env): Stub => env.STATS.get(env.STATS.idFromName('films'));
+
+/** Film condivisi: si legge con il codice, si manda da soli dal gioco. Quelli online li conserva la stanza. */
+async function filmsApi(req: Request, url: URL, env: Env, id: string | undefined): Promise<Response> {
+  if (id) {
+    const code = id.toUpperCase();
+    if (!FILM_RE.test(code)) return json({ error: 'missing' }, 404);
+    return films(env).fetch(`https://films/film/${code}`);
+  }
+  if (req.method !== 'POST') return json({ error: 'method' }, 405);
+  const origin = req.headers.get('origin');
+  if (!sameSite(origin, url.host) && !sameSite(origin, PAGES_HOST)) return json({ error: 'origin' }, 403);
+  if (!(await ask(req, env, 'film'))) return json({ error: 'slow' }, 429);
+  if (Number(req.headers.get('content-length') ?? Infinity) > MAX_PACKED) return json({ error: 'size' }, 413);
+  const reply = await films(env).fetch('https://films/film/solo', { method: 'POST', body: await req.arrayBuffer() });
+  // La copia su GitHub Pages sta su un altro indirizzo e deve poter leggere il codice.
+  const out = new Response(reply.body, reply);
+  out.headers.set('access-control-allow-origin', origin!);
+  return out;
+}
+
 /** Classifiche: si leggono, o se ne esce. I risultati li mandano solo le stanze. */
 async function ranksApi(req: Request, env: Env, what: string | undefined): Promise<Response> {
   if (req.method !== 'POST' || (what !== undefined && what !== 'leave')) return json({ error: 'not-found' }, 404);
@@ -81,9 +105,9 @@ async function ranksApi(req: Request, env: Env, what: string | undefined): Promi
 
 const random32 = (): number => crypto.getRandomValues(new Uint32Array(1))[0];
 
-function newCode(): string {
+function newCode(length: number = CODE_LENGTH): string {
   let s = '';
-  for (let i = 0; i < CODE_LENGTH; i++) s += CODE_ALPHABET[random32() % CODE_ALPHABET.length];
+  for (let i = 0; i < length; i++) s += CODE_ALPHABET[random32() % CODE_ALPHABET.length];
   return s;
 }
 
@@ -104,7 +128,7 @@ async function newRoom(env: Env, open = false): Promise<string | null> {
 const matches = (env: Env): Stub => env.GUARDS.get(env.GUARDS.idFromName('partite pubbliche'));
 
 /** Chiede ai conti di chi si collega se può. Se non rispondono si gioca lo stesso. */
-async function ask(req: Request, env: Env, what: 'create' | 'join' | 'found' | 'find'): Promise<boolean> {
+async function ask(req: Request, env: Env, what: 'create' | 'join' | 'found' | 'film' | 'find'): Promise<boolean> {
   try {
     const id = env.GUARDS.idFromName(guardKey(req.headers.get('cf-connecting-ip')));
     return (await env.GUARDS.get(id).fetch(`https://guard/${what}`)).ok;
@@ -131,9 +155,14 @@ export default {
       const code = (parts[1] ?? '').toUpperCase();
       return Response.redirect(`${url.origin}/${CODE_RE.test(code) ? `?r=${code}` : ''}`, 302);
     }
+    if (parts[0] === 'v') {
+      const code = (parts[1] ?? '').toUpperCase();
+      return Response.redirect(`${url.origin}/${FILM_RE.test(code) ? `?v=${code}` : ''}`, 302);
+    }
     if (parts[0] !== 'api') return env.ASSETS.fetch(req);
     if (parts[1] === 'health') return json({ ok: true, rooms: true });
     if (parts[1] === 'stats') return statsApi(req, url, env, parts[2]);
+    if (parts[1] === 'films') return filmsApi(req, url, env, parts[2]);
     if (parts[1] === 'public') {
       if (req.method !== 'POST') return json({ error: 'method' }, 405);
       if (!sameSite(req.headers.get('origin'), url.host)) return json({ error: 'origin' }, 403);
@@ -152,12 +181,16 @@ export default {
     }
     const code = parts[2].toUpperCase();
     if (!CODE_RE.test(code)) return json({ error: 'missing' }, 404);
-    if (parts[3] !== 'ws' || req.headers.get('upgrade')?.toLowerCase() !== 'websocket') return json({ error: 'not-found' }, 404);
+    const film = parts[3] === 'film' && req.method === 'POST';
+    const socket = parts[3] === 'ws' && req.headers.get('upgrade')?.toLowerCase() === 'websocket';
+    if (!film && !socket) return json({ error: 'not-found' }, 404);
     // Solo dal proprio sito.
     if (!sameSite(req.headers.get('origin'), url.host)) return json({ error: 'origin' }, 403);
-    if (!(await ask(req, env, 'join'))) return refuseSocket('slow');
-    const r = await env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(req);
-    if (r.status === 404) return refuseSocket('missing');
+    // Anche chi chiede il film prova un codice: conta come un ingresso.
+    if (!(await ask(req, env, 'join'))) return film ? json({ error: 'slow' }, 429) : refuseSocket('slow');
+    const room = env.ROOMS.get(env.ROOMS.idFromName(code));
+    const r = await (film ? room.fetch('https://room/film', { method: 'POST' }) : room.fetch(req));
+    if (r.status === 404) return film ? r : refuseSocket('missing');
     ctx.waitUntil(ask(req, env, 'found'));
     return r;
   },
@@ -191,6 +224,7 @@ export class RoomObject {
       ended: (s, ranks) => {
         if (ranks.length) this.tell('ranked', JSON.stringify(ranks));
         if (s) void this.tellMatch(s);
+        void this.holdFilm();
       },
     }, Date.now(), saved, open);
   }
@@ -251,6 +285,7 @@ export class RoomObject {
       return json({ ok: true });
     }
 
+    if (url.hostname === 'room' && url.pathname === '/film') return this.keepFilm();
     if (!this.room) return json({ error: 'missing' }, 404);
     const pair = new WebSocketPair();
     const ws = pair[1];
@@ -286,6 +321,56 @@ export class RoomObject {
     ws.addEventListener('error', gone);
     this.schedule();
     return reply;
+  }
+
+  /**
+   * A partita pubblica finita escono tutti, e dopo pochi secondi Cloudflare svuota la memoria: il film resta nella stanza,
+   * per chi guarda ancora i risultati, finché la stanza non viene cancellata.
+   */
+  private async holdFilm(): Promise<void> {
+    if (!this.room?.open || !this.room.film) return;
+    try {
+      const packed = await packFilm(this.room.film);
+      if (packed) await this.state.storage.put('film', packed);
+    } catch (e) {
+      console.error('film', e);
+    }
+  }
+
+  /** Codice dell'ultimo film conservato: chi lo chiede dopo riceve lo stesso. `null`: nella memoria non c'è più, è quello messo da parte. */
+  private kept: { film: object | null; id: Promise<string | null> } | null = null;
+
+  /** Conserva l'ultima partita della stanza, perché qualcuno vuole rivederla o condividerla. */
+  private async keepFilm(): Promise<Response> {
+    const film = this.room?.film ?? null;
+    if (this.kept?.film !== film) {
+      const held = film ? null : await this.state.storage.get<Uint8Array>('film');
+      if (!film && !held) return json({ error: 'missing' }, 404);
+      // Mentre si leggeva può averlo chiesto un altro.
+      if (this.kept?.film !== film) this.kept = { film, id: this.store(film, held ?? null) };
+    }
+    const id = await this.kept!.id;
+    if (id) return json({ id });
+    this.kept = null;
+    return json({ error: 'busy' }, 503);
+  }
+
+  private async store(film: Film | null, held: Uint8Array | null): Promise<string | null> {
+    try {
+      const known = this.room?.open ? await this.state.storage.get<string>('filmId') : undefined;
+      if (known) return known;
+      const packed = held ?? (film && await packFilm(film));
+      if (!packed) return null;
+      const r = await films(this.env).fetch('https://films/film/room', { method: 'POST', body: packed as Uint8Array<ArrayBuffer> });
+      if (!r.ok) return null;
+      const { id } = (await r.json()) as { id: string };
+      // Una stanza pubblica gioca una partita sola: anche a memoria svuotata il codice resta lo stesso.
+      if (this.room?.open) await this.state.storage.put('filmId', id);
+      return id;
+    } catch (e) {
+      console.error('film', e);
+      return null;
+    }
   }
 
   /** Ciclo veloce in partita, lento in lobby, spento a stanza vuota. */
@@ -357,8 +442,9 @@ export class GuardObject {
   }
 
   private answer(what: string): Response {
+    const now = Date.now();
     if (what === '/found') this.guard.found();
-    else if (!this.guard[what === '/create' ? 'create' : what === '/find' ? 'find' : 'join'](Date.now())) return json({ error: 'slow' }, 429);
+    else if (!this.guard[what === '/create' ? 'create' : what === '/find' ? 'find' : what === '/film' ? 'film' : 'join'](now)) return json({ error: 'slow' }, 429);
     return json({ ok: true });
   }
 }
@@ -391,19 +477,41 @@ class PublicMatches {
   }
 }
 
-/** Statistiche di tutto il gioco: un solo oggetto, raggiungibile solo da questo server. */
+/** Archivi del gioco, raggiungibili solo da questo server: un oggetto per le statistiche e uno, `films`, per i film condivisi. */
 export class StatsObject {
-  private readonly store: StatsStore;
-  private readonly ranks: RankStore;
+  private stats: StatsStore | null = null;
+  private ranked: RankStore | null = null;
+  private films: FilmStore | null = null;
 
-  constructor(state: State) {
-    this.store = new StatsStore(state.storage.sql);
-    this.ranks = new RankStore(state.storage.sql, Date.now());
+  constructor(private readonly state: State) {}
+
+  private get store(): StatsStore {
+    return (this.stats ??= new StatsStore(this.state.storage.sql));
+  }
+
+  private get ranks(): RankStore {
+    return (this.ranked ??= new RankStore(this.state.storage.sql, Date.now()));
+  }
+
+  private async film(req: Request, what: string, now: number): Promise<Response> {
+    const store = (this.films ??= new FilmStore(this.state.storage.sql));
+    if (req.method === 'POST') {
+      const packed = new Uint8Array(await req.arrayBuffer());
+      if (packed.length > MAX_PACKED) return json({ error: 'size' }, 413);
+      // Quelli della stanza li ha scritti questo server; gli altri arrivano da fuori e vanno riletti per intero.
+      if (what === 'solo' && (await unpackFilm(packed))?.source !== 'solo') return json({ error: 'bad' }, 400);
+      const id = newCode(FILM_CODE_LENGTH);
+      return store.put(id, packed, now) ? json({ id }) : json({ error: 'busy' }, 503);
+    }
+    const data = store.get(what, now);
+    if (!data) return json({ error: 'missing' }, 404);
+    return new Response(data as Uint8Array<ArrayBuffer>, { headers: { 'content-type': 'application/octet-stream', 'cache-control': 'public, max-age=86400' } });
   }
 
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
     const now = Date.now();
+    if (url.pathname.startsWith('/film/')) return this.film(req, url.pathname.slice('/film/'.length), now);
     if (url.pathname === '/panel') return json({ ...this.store.panel(Number(url.searchParams.get('since')), now), ranked: this.ranks.players() });
     if (url.pathname === '/now') return json(this.store.live(now));
     let m: unknown;
