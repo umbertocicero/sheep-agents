@@ -99,4 +99,4 @@ it('chi spara sempre da lontanissimo viene trovato quasi sempre', () => {
     if (p.alive) survived++;
   }
   expect(survived).toBeLessThanOrEqual(3);
-}, 60000);
+});
