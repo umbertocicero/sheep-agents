@@ -173,7 +173,11 @@ try {
   await wait(anna, 'menu');
   await wait(bruno, 'results');
   check((await text(bruno, 'results-title')) === 'Hai vinto!', 'chi resta da solo vince');
+  check(await visible(bruno, 'results-review'), 'chi ha giocato trova azioni migliori ed errori');
+  await bruno.page.click('#results-review summary');
+  await bruno.page.screenshot({ path: `${out}/4-riepilogo.png` });
   await wait(carla, 'results');
+  check(!(await visible(carla, 'results-review')), 'chi ha solo guardato no');
   await carla.page.screenshot({ path: `${out}/4-risultati.png` });
   check((await carla.page.locator('#results-agents li').count()) === 2, 'risultati con le sole 2 persone, niente bot');
   check((await text(carla, 'results-agents')).includes('left'), 'chi ha abbandonato risulta uscito');
