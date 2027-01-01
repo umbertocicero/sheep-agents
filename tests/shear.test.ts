@@ -238,8 +238,8 @@ describe('tosatura e bot', () => {
     f.at(f.bot, 0, 0);
     f.at(f.wool, 1.4, 0);
     const brain = brainFor(f, 'investigator');
-    (brain as unknown as { suspicionOf: () => number }).suspicionOf = () => 40;
-    (brain as unknown as { cooldownUntil: number }).cooldownUntil = 0;
+    brain.mind.suspicionOf = () => 40;
+    brain.mind.cooldownUntil = 0;
     for (let i = 0; i < 30 * 40 && f.wool.shear < SHORN; i++) f.step({}, brain.think(f.sim.botView(f.bot.id), f.sim.dt));
     expect(f.wool.shear).toBeGreaterThanOrEqual(SHORN);
   });
