@@ -104,7 +104,9 @@ try {
   await anna.page.screenshot({ path: `${out}/2-stanza.png` });
 
   // Un intruso: Anna lo tocca due volte e non rientra più.
-  const intruder = await phone('Intruso', `${base}/r/${code}`);
+  // Con tre pagine che dipingono lo sfondo del menu, su GitHub, «Si parte» arrivava dopo i 5 s concessi.
+  await Promise.all([blind(anna), blind(bruno)]);
+  const intruder = await phone('Intruso', `${base}/r/${code}`, 'it-IT', { blindfold: true });
   await intruder.page.fill('#mp-name', 'Intruso');
   await intruder.page.click('#mp-enter');
   await lobbyHas(anna, 'Intruso');
@@ -122,7 +124,7 @@ try {
   await intruder.ctx.close();
 
   await anna.page.click('#lobby-start');
-  await bruno.page.waitForFunction(() => document.getElementById('lobby-status').innerText.includes('Si parte'), null, { timeout: 5000, polling: POLL });
+  await bruno.page.waitForFunction(() => document.getElementById('lobby-status').innerText.includes('Si parte'), null, { timeout: 30000, polling: POLL });
   await Promise.all([wait(anna, 'countdown'), wait(bruno, 'countdown')]);
   check(/^[1-5]$/.test(await text(bruno, 'countdown-number')), 'conto alla rovescia grande visibile a tutti');
   check((await visible(anna, 'countdown-cancel')) && !(await visible(bruno, 'countdown-cancel')), 'solo l’host può annullare la partenza');
@@ -143,11 +145,14 @@ try {
   await anna.page.keyboard.press('KeyB');
   check(await anna.page.waitForFunction(() => document.querySelector('#tell.on')?.textContent === 'Stai ballando', null, { timeout: 10000, polling: POLL })
     .then(() => true, () => false), 'chi balla legge che si sta tradendo');
+  // Un'immagine della partita: solo Anna, e solo per il tempo di dipingerla.
+  await anna.page.evaluate(() => { window.blind = false; });
+  await anna.page.waitForTimeout(3000);
   await anna.page.screenshot({ path: `${out}/3-partita.png` });
 
   // Carla arriva tardi, con il telefono in tedesco: per lei il gioco è in inglese.
   // Da qui contano i collegamenti, non le immagini: nessuno dei tre dipinge più la scena.
-  await Promise.all([blind(anna), blind(bruno)]);
+  await blind(anna);
   const carla = await phone('Carla', `${base}/r/${code}`, 'de-DE', { blindfold: true });
   await wait(carla, 'mp-enter');
   check((await text(carla, 'mp-enter')) === 'Join the room' && (await text(bruno, 'b-jump')).includes('SALTA'), 'ognuno vede il gioco nella sua lingua');
