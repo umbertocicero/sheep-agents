@@ -40,7 +40,9 @@ const lived = (s: MatchStats, a: AgentStats): number => a.diedAt ?? s.duration;
 export interface Overview {
   matches: number;
   people: number;
+  /** Mediana e media delle partite finite (s). */
   duration: number | null;
+  average: number | null;
   abandoned: Share;
   wins: Share;
   /** Pecore vere colpite in una partita finita: da tutti, e dai soli bot. */
@@ -57,6 +59,7 @@ export function overview(list: readonly MatchStats[]): Overview {
     matches: list.length,
     people: people.length,
     duration: median(done.map((s) => s.duration)),
+    average: mean(done.map((s) => s.duration)),
     abandoned: share(list, abandoned),
     wins: share(people.filter(({ s, a }) => decided(s, a)), ({ a }) => a.won),
     innocent: mean(done.map((s) => hit(s, () => true))),
@@ -102,17 +105,80 @@ export function moves(list: readonly MatchStats[]): Move[] {
   }));
 }
 
-/** Quante partite arrivano a vedere ogni cosa che può succedere. */
-export function happenings(list: readonly MatchStats[]): { name: string; seen: Share }[] {
+/** Per ogni cosa che può succedere: in quante partite capita e, se si conta, quante volte a partita. */
+export function happenings(list: readonly MatchStats[]): { name: string; seen: Share; each: number | null }[] {
+  const row = (name: string, test: (s: MatchStats) => boolean, times?: (s: MatchStats) => number) =>
+    ({ name, seen: share(list, test), each: times ? mean(list.map(times)) : null });
+  const panic = (name: string, kind: keyof MatchStats['panics']) => row(name, (s) => s.panics[kind] > 0, (s) => s.panics[kind]);
   return [
-    { name: 'Almeno uno sparo', seen: share(list, (s) => s.firstShotAt !== null) },
-    { name: 'Almeno un agente eliminato', seen: share(list, (s) => s.firstKillAt !== null) },
-    { name: 'Oggetti colpiti', seen: share(list, (s) => s.propHits > 0) },
-    { name: 'Cane abbattuto', seen: share(list, (s) => s.dogDownAt !== null) },
-    { name: 'Fulmini a tempo scaduto', seen: share(list, (s) => s.stormAt !== null && !s.volcano) },
-    { name: 'Vulcano a tempo scaduto', seen: share(list, (s) => s.stormAt !== null && s.volcano) },
-    { name: 'Finale tra soli agenti', seen: share(list, (s) => s.finalAt !== null) },
+    row('Almeno uno sparo', (s) => s.firstShotAt !== null, (s) => s.agents.reduce((n, a) => n + a.shots, 0)),
+    panic('Abbaio del cane', 'bark'),
+    panic('Tuono', 'thunder'),
+    panic('Gregge spaventato da uno sparo', 'shot'),
+    panic('Gregge spaventato da un fulmine', 'bolt'),
+    panic('Gregge spaventato da un masso', 'rock'),
+    row('Almeno un agente eliminato', (s) => s.firstKillAt !== null, (s) => s.agents.filter((a) => a.diedAt !== null).length),
+    row('Oggetti colpiti', (s) => s.propHits > 0, (s) => s.propHits),
+    row('Cane abbattuto', (s) => s.dogDownAt !== null),
+    row('Fulmini a tempo scaduto', (s) => s.stormAt !== null && !s.volcano),
+    row('Vulcano a tempo scaduto', (s) => s.stormAt !== null && s.volcano),
+    row('Finale tra soli agenti', (s) => s.finalAt !== null),
   ];
+}
+
+const LEVEL_ORDER = ['easy', 'medium', 'hard'] as const;
+
+/** Vittorie di chi gioca e durate, un livello dei bot alla volta. Le partite online senza bot non ne hanno. */
+export function levels(list: readonly MatchStats[]): { level: string | null; matches: number; wins: Share; mean: number | null; median: number | null }[] {
+  return [...LEVEL_ORDER, null].flatMap((level) => {
+    const rows = list.filter((s) => s.difficulty === level);
+    if (!rows.length) return [];
+    const done = rows.filter(finished).map((s) => s.duration);
+    return [{ level, matches: rows.length, wins: overview(rows).wins, mean: mean(done), median: median(done) }];
+  });
+}
+
+export interface Death {
+  x: number;
+  z: number;
+  at: number;
+  /** `other`: fulmini, massi, lupi senza un colpevole. */
+  by: 'human' | 'bot' | 'other';
+}
+
+/** Dove e quando vengono eliminate le persone. */
+export function deaths(list: readonly MatchStats[]): Death[] {
+  return list.flatMap((s) => humans(s).flatMap((a) => (a.diedAt === null || !a.died ? [] : [{
+    x: a.died.x, z: a.died.z, at: a.diedAt, by: a.killedBy === null ? 'other' as const : (s.agents[a.killedBy]?.kind ?? 'other'),
+  }])));
+}
+
+/** Casi per fascia di `size` secondi; l'ultima raccoglie il resto. */
+export function bins(values: readonly number[], size: number, count: number): number[] {
+  const out: number[] = Array.from({ length: count }, () => 0);
+  for (const v of values) out[Math.min(count - 1, Math.floor(v / size))]++;
+  return out;
+}
+
+/** Quante eliminazioni in ogni riquadro del pascolo (`cols` per `rows`, riga per riga dall'alto). */
+export function grid(spots: readonly { x: number; z: number }[], halfW: number, halfD: number, cols: number, rows: number): number[] {
+  const out: number[] = Array.from({ length: cols * rows }, () => 0);
+  const at = (v: number, half: number, n: number): number => Math.max(0, Math.min(n - 1, Math.floor(((v + half) / (2 * half)) * n)));
+  for (const { x, z } of spots) out[at(z, halfD, rows) * cols + at(x, halfW, cols)]++;
+  return out;
+}
+
+/** Segni di noia: le pause senza spari né spaventi, e chi chiude il gioco a metà. */
+export function boredom(list: readonly MatchStats[]) {
+  const quits = list.filter((s) => s.outcome === 'quit');
+  const alive = quits.filter(abandoned);
+  return {
+    quiet: median(list.flatMap((s) => (s.quiet === undefined ? [] : [s.quiet]))),
+    firstShot: median(list.flatMap((s) => (s.firstShotAt === null ? [] : [s.firstShotAt]))),
+    /** Quando se ne vanno, da vivi e dopo essere stati eliminati. */
+    alive: alive.map((s) => s.duration),
+    dead: quits.filter((s) => !abandoned(s)).map((s) => s.duration),
+  };
 }
 
 export interface BotRow {

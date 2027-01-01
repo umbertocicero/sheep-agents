@@ -41,6 +41,12 @@ describe('statistiche di partita', () => {
     expect(stats.seed).toBe(4242);
   });
 
+  it('misurano la pausa più lunga senza spari né spaventi', () => {
+    const { stats } = play(3);
+    expect(stats.quiet).toBeGreaterThan(0);
+    expect(stats.quiet).toBeLessThanOrEqual(stats.duration);
+  });
+
   it('sono identiche rigiocando lo stesso seed', () => {
     expect(play(4242).stats).toEqual(stats);
   });

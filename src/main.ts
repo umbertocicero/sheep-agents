@@ -16,7 +16,7 @@ import { Input, type ButtonAction } from './input/input';
 import { forgiveTaps } from './input/tap';
 import { OnlineUi } from './net/onlineUi';
 import { RankScreen } from './net/rankings';
-import { Telemetry, randomId } from './net/telemetry';
+import { Telemetry, consent, randomId } from './net/telemetry';
 import { GameRenderer } from './render/renderer';
 import { randomSeed } from './sim/rng';
 import { PANIC_KINDS, type PanicKind } from './sim/types';
@@ -108,6 +108,16 @@ for (const b of Array.from(document.querySelectorAll<HTMLElement>('#difficulty b
 
 const telemetry = new Telemetry();
 let matchId = '';
+/** La domanda sta nel menu finché non si risponde; poi la scelta si cambia dalle impostazioni. */
+show('consent', consent() === null);
+for (const [id, yes] of [['consent-yes', true], ['consent-no', false]] as const) {
+  $(id).addEventListener('click', () => {
+    sfx.unlock();
+    sfx.ui();
+    telemetry.choose(yes);
+    show('consent', false);
+  });
+}
 /** Racconta la partita in corso; se poi continua, il racconto successivo sostituisce questo. */
 function tellMatch(): void {
   // Una partita rivista è già stata contata, e la prova pratica non è una partita.
@@ -174,6 +184,7 @@ $('open-settings').addEventListener('click', () => {
   ($('set-vol') as HTMLInputElement).value = String(settings.vol);
   ($('set-music') as HTMLInputElement).value = String(settings.music);
   ($('set-low') as HTMLInputElement).checked = settings.light;
+  ($('set-stats') as HTMLInputElement).checked = consent() === true;
   sliders.forEach(fillSlider);
   show('settings', true);
 });
@@ -194,6 +205,12 @@ $('close-settings').addEventListener('click', () => {
   const light = ($('set-low') as HTMLInputElement).checked;
   if (light !== settings.light) renderer.setLowQuality(light);
   settings.light = light;
+  const stats = ($('set-stats') as HTMLInputElement).checked;
+  // Chi non ha ancora risposto e lascia la casella vuota non ha detto di no.
+  if (stats || consent() !== null) {
+    telemetry.choose(stats);
+    show('consent', false);
+  }
   renderer.rig.distance = settings.dist;
   input.sensitivity = settings.sens;
   sfx.setVolume(settings.vol);

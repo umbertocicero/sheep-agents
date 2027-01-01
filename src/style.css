@@ -2945,6 +2945,12 @@ input[type='range']::-moz-range-thumb {
   }
 }
 
+/* La domanda sulle statistiche: a destra, sopra il gregge, senza coprire i pulsanti. Sì e no pesano uguale. */
+#consent { position: absolute; right: calc(12px + var(--sr)); bottom: calc(12px + var(--sb)); width: min(290px, 36vw); display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 12px; border-radius: 16px; background: var(--glass); color: #fff; font-size: 13px; line-height: 1.35; }
+#consent p { margin: 0; grid-column: 1 / -1; }
+#consent button { white-space: nowrap; font: inherit; font-weight: 700; padding: 8px 6px; min-height: 40px; border: 0; border-radius: 999px; background: #fffdf8; color: var(--ink); cursor: pointer; }
+.pc #consent { bottom: calc(64px + var(--sb)); }
+
 /* ---------------- classifiche dei giocatori online */
 body:has(#ranks:not(.hidden)) #results {
   visibility: hidden;
