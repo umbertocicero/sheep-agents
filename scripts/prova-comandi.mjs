@@ -71,7 +71,7 @@ async function open({ width, height, bar = 0, side = 0 }, scale = 1) {
     /** Aspetta che i pulsanti siano questi: su un processore lento si aggiornano tardi. `loose`: PRENDI e TOSA non contano, una pecora può passare di lì. */
     shows: async (pads, loose = false) => {
       let now = '';
-      for (const end = Date.now() + 15000; Date.now() < end; await page.waitForTimeout(100)) {
+      for (const end = Date.now() + 60000; Date.now() < end; await page.waitForTimeout(100)) {
         now = await t.pads();
         if (loose) now = now.replace(/grab |shear ?/g, '').trim();
         if (now === pads) return true;
@@ -79,19 +79,22 @@ async function open({ width, height, bar = 0, side = 0 }, scale = 1) {
       console.log(`    si vedono invece: ${now}`);
       return false;
     },
-    until: (f, arg) => page.waitForFunction(f, arg, { timeout: 15000 }).then(() => true, () => false),
+    until: (f, arg) => page.waitForFunction(f, arg, { timeout: 60000 }).then(() => true, () => false),
     me: () => page.evaluate(() => { const { match: m, renderer } = window.__game; const p = m.sim.player; return { x: p.x, z: p.z, v: Math.hypot(p.vx, p.vz), yaw: renderer.rig.yaw, shots: p.agent.shotsFired, carrying: p.carrying }; }),
     shot: async (n) => {
       await page.evaluate(() => { window.__hold = true; });
       await oneAtATime(async () => {
         await page.evaluate(() => new Promise((done) => {
           window.__draw = true;
-          let k = 4;
-          const next = () => (k-- ? requestAnimationFrame(next) : done());
+          // Un fotogramma basta, e poi non si disegna più: su GitHub ognuno costa anche 7 secondi.
+          let k = 1;
+          const next = () => {
+            if (k--) requestAnimationFrame(next);
+            else { window.__draw = false; done(); }
+          };
           next();
         }));
         await page.screenshot({ path: `prova/comandi-${n}.png` });
-        await page.evaluate(() => { window.__draw = false; });
       });
       await page.evaluate(() => { window.__hold = false; });
     },
