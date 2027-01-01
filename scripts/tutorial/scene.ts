@@ -1,5 +1,6 @@
 /** Mette in posa le pecore del gioco per le figure del tutorial. Si usa con `node scripts/tutorial/crea.mjs`. */
 import * as THREE from 'three';
+import page from '../../index.html?raw';
 import { cloneConfig } from '../../src/config';
 import { GameRenderer } from '../../src/render/renderer';
 import type { SheepView, SimView } from '../../src/render/sheepRenderer';
@@ -23,6 +24,8 @@ const ORANGE = '#f08a2c';
 const RED = '#e0452b';
 /** Giallo del marchio auricolare, come i pulsanti. */
 const TAG = '#ffc72e';
+/** L'icona di SPARA. */
+const FIRE = /id="b-fire".*? d="([^"]+)"/.exec(page)![1];
 
 type Pose = Partial<SheepView> & { x: number; z: number; spy?: boolean; reveal?: boolean };
 type Ctx = CanvasRenderingContext2D;
@@ -261,6 +264,10 @@ const SCENES: Record<string, () => HTMLCanvasElement | Promise<HTMLCanvasElement
     // Metà sinistra dello schermo: è lì che nasce la levetta.
     half(c, 0);
     const [x, y] = [320, 280];
+    // L'anello della corsa, tratteggiato come in partita: di là si corre.
+    c.setLineDash([34, 30]);
+    ink(c, '#fff', 10, () => c.arc(x, y, 225, 0, 7));
+    c.setLineDash([]);
     ink(c, 'rgba(255,246,228,.7)', 8, () => c.arc(x, y, 150, 0, 7), true);
     for (let i = 0; i < 4; i++) {
       const a = (i * Math.PI) / 2;
@@ -325,14 +332,12 @@ const SCENES: Record<string, () => HTMLCanvasElement | Promise<HTMLCanvasElement
     // Il pulsante si trascina per mirare; lasciandolo parte il colpo.
     const [x, y] = [1010, 300];
     ink(c, RED, 10, () => c.arc(x, y, 92, 0, 7), true);
-    ink(c, '#fff', 9, () => {
-      c.arc(x, y, 38, 0, 7);
-      for (let i = 0; i < 4; i++) {
-        const a = (i * Math.PI) / 2;
-        c.moveTo(x + Math.cos(a) * 24, y + Math.sin(a) * 24);
-        c.lineTo(x + Math.cos(a) * 58, y + Math.sin(a) * 58);
-      }
-    });
+    c.save();
+    c.translate(x - 57, y - 69);
+    c.scale(4.8, 4.8);
+    c.fillStyle = '#fff';
+    c.fill(new Path2D(FIRE));
+    c.restore();
     arrow(c, x - 105, y, Math.PI, 72, TAG, 20);
     arrow(c, x, y - 105, -Math.PI / 2, 72, TAG, 20);
     hoof(c, x + 14, y + 30, 1110, 820);
