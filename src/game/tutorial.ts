@@ -14,13 +14,13 @@ import { tr } from '../i18n';
 import { device } from '../input/device';
 
 /** Una figura, un'idea, poche parole. `keys` sono i pulsanti di gioco da mostrare accanto, `pc` ciò che cambia con tastiera e mouse. */
-interface Slide { img: string; text: string; keys?: string[]; pc?: { img?: string; text: string } }
+interface Slide { img: string; text: string; keys?: string[]; pc?: { img?: string; text: string; keys?: string[] } }
 const SLIDES: Slide[] = [
   { img: spie, text: tr("You're a spy among sheep!", 'Sei una spia tra le pecore!') },
-  { img: cammina, text: tr('Drag on the left: walk', 'Trascina a sinistra: cammini'), pc: { img: camminaPc, text: tr('WASD keys: walk', 'Tasti WASD: cammini') } },
+  { img: cammina, text: tr('Drag: walk. Further: run!', 'Trascina: cammini. Di più: corri!'), pc: { img: camminaPc, text: tr('WASD keys: walk', 'Tasti WASD: cammini') } },
   { img: mira, text: tr('Drag on the right: aim', 'Trascina a destra: miri'), pc: { img: miraPc, text: tr('Move the mouse: aim', 'Muovi il mouse: miri') } },
-  { img: spara, text: tr('Drag, aim, let go!', 'Trascina, mira e lascia!'), keys: ['fire'], pc: { img: sparaPc, text: tr('Aim and click!', 'Mira e clicca!') } },
-  { img: bruca, text: tr('Act natural', 'Fai finta di niente'), keys: ['graze', 'bleat'] },
+  { img: spara, text: tr('Drag, aim, let go!', 'Trascina, mira e lascia!'), keys: ['aim', 'fire'], pc: { img: sparaPc, text: tr('Aim and click!', 'Mira e clicca!'), keys: ['fire'] } },
+  { img: bruca, text: tr('Act natural', 'Fai finta di niente'), keys: ['graze', 'more', 'bleat'], pc: { text: tr('Act natural', 'Fai finta di niente'), keys: ['graze', 'bleat'] } },
   { img: tr(panicoEn, panico), text: tr('They run? You run too!', 'Scappano? Scappa anche tu!'), keys: ['run'] },
   { img: vinci, text: tr('Last spy alive wins!', "Vince l'ultima spia viva!") },
   { img: bersaglio, text: tr('Shoot spies, not sheep!', 'Colpisci le spie, non le pecore!') },
@@ -141,11 +141,13 @@ export class Tutorial {
       img.alt = '';
       img.draggable = false;
       const caption = document.createElement('figcaption');
-      for (const key of s.keys ?? []) {
+      for (const key of pc?.keys ?? s.keys ?? []) {
         // Copia il pulsante vero: se cambia nel gioco, cambia anche qui.
         const chip = document.createElement('span');
         chip.className = `tut-key ${key}`;
         chip.append(...Array.from($(`b-${key}`).childNodes, (n) => n.cloneNode(true)));
+        // Con la pistola fuori il pulsante vero dice RIPONI.
+        if (key === 'aim') chip.querySelector('span')!.textContent = tr('AIM', 'MIRA');
         caption.append(chip);
       }
       const text = document.createElement('b');

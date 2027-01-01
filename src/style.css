@@ -873,11 +873,13 @@ body:not(.pc) #tell {
   pointer-events: none;
 }
 
-.act .dots {
+.act .dots,
+.tut-key .dots {
   stroke-width: 4.5;
 }
 
-.act .slash {
+.act .slash,
+.tut-key .slash {
   display: none;
 }
 
