@@ -22,7 +22,7 @@ export interface Environment {
   readonly breakables: Breakables;
   readonly flyers: Flyers;
   /** Tronchi appena fuori dal recinto. */
-  readonly outerTrees: readonly { x: number; z: number }[];
+  readonly outerTrees: readonly { x: number; z: number; r: number }[];
   /** `camera` nulla: nessuna propria pecora da tenere in vista. */
   /** `sips`: dove le pecore stanno bevendo. */
   update(t: number, camera: THREE.Vector3 | null, x: number, z: number, sips?: readonly Sip[]): void;
@@ -138,9 +138,9 @@ export function buildEnvironment(world: World, meadow = paintMeadow(world)): Env
   /** Chiome della cornice: si muovono al vento, quelle lontane no. */
   const crowns: THREE.BufferGeometry[] = [];
   const Q = rand(606);
-  const outerTrees: { x: number; z: number }[] = [];
+  const outerTrees: { x: number; z: number; r: number }[] = [];
   const addTree = (x: number, z: number, kind: 'pine' | 'round', s: number, near: boolean) => {
-    outerTrees.push({ x, z });
+    outerTrees.push({ x, z, r: 0.45 * s });
     const { trunk, crown } = treeGeometries({ x, z, r: 0.45 * s, kind, scale: s }, R, near ? 1 : 0);
     (near ? crowns : statics).push(...crown);
     // I tronchi vicini non fermano la telecamera: si aprono per lasciar vedere la propria pecora.
