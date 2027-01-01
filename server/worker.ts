@@ -1,6 +1,7 @@
-import { CODE_ALPHABET, CODE_LENGTH, CODE_RE, NET } from '../src/net/protocol';
+import { CODE_ALPHABET, CODE_LENGTH, CODE_RE, NET, RANK_KEY_RE } from '../src/net/protocol';
 import type { MatchStats } from '../src/sim/matchStats';
 import { versionIn } from '../src/game/version';
+import { RankStore, type RankResult } from './ranks';
 import { Room, type Conn, type SavedRoom } from './room';
 import { LIVE, StatsStore, allowed, type LivePlace, type Sql } from './stats';
 
@@ -51,6 +52,11 @@ async function statsApi(req: Request, url: URL, env: Env, what: string | undefin
     const days = Math.min(365, Math.max(1, Number(url.searchParams.get('days')) || 7));
     return stats(env).fetch(`https://stats/panel?since=${Date.now() - days * DAY}`);
   }
+  if (what === 'hide') {
+    if (req.method !== 'POST') return json({ error: 'method' }, 405);
+    if (!(await allowed(req.headers.get('authorization'), env.PANEL_KEY))) return json({ error: 'key' }, 401);
+    return stats(env).fetch('https://stats/hide', { method: 'POST', body: (await req.text()).slice(0, 200) });
+  }
   if ((what !== 'live' && what !== 'match') || req.method !== 'POST') return json({ error: 'not-found' }, 404);
   const origin = req.headers.get('origin');
   const host = origin && URL.canParse(origin) ? new URL(origin).host : '';
@@ -59,6 +65,15 @@ async function statsApi(req: Request, url: URL, env: Env, what: string | undefin
   const body = await req.text();
   if (body.length > MAX_STATS) return json({ error: 'size' }, 413);
   return stats(env).fetch(`https://stats/${what}`, { method: 'POST', body });
+}
+
+/** Classifiche: si leggono, o se ne esce. I risultati li mandano solo le stanze. */
+async function ranksApi(req: Request, env: Env, what: string | undefined): Promise<Response> {
+  if (req.method !== 'POST' || (what !== undefined && what !== 'leave')) return json({ error: 'not-found' }, 404);
+  const body = await req.text();
+  const key = RANK_KEY_RE.test(body) ? body : null;
+  if (what === 'leave' && !key) return json({ error: 'bad' }, 400);
+  return stats(env).fetch(`https://stats/${what ? 'rank-leave' : 'ranks'}`, { method: 'POST', body: JSON.stringify({ key }) });
 }
 
 const random32 = (): number => crypto.getRandomValues(new Uint32Array(1))[0];
@@ -80,6 +95,7 @@ export default {
     if (parts[0] !== 'api') return env.ASSETS.fetch(req);
     if (parts[1] === 'health') return json({ ok: true, rooms: true });
     if (parts[1] === 'stats') return statsApi(req, url, env, parts[2]);
+    if (parts[1] === 'ranks') return ranksApi(req, env, parts[2]);
     if (parts[1] !== 'rooms') return json({ error: 'not-found' }, 404);
 
     if (parts.length === 2) {
@@ -123,7 +139,10 @@ export class RoomObject {
       random32,
       token: () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join(''),
       changed: () => this.persist(),
-      ended: (s) => void this.tellMatch(s),
+      ended: (s, ranks) => {
+        if (ranks.length) this.tell('ranked', JSON.stringify(ranks));
+        void this.tellMatch(s);
+      },
     }, Date.now(), saved);
   }
 
@@ -235,15 +254,17 @@ export class RoomObject {
 /** Statistiche di tutto il gioco: un solo oggetto, raggiungibile solo da questo server. */
 export class StatsObject {
   private readonly store: StatsStore;
+  private readonly ranks: RankStore;
 
   constructor(state: State) {
     this.store = new StatsStore(state.storage.sql);
+    this.ranks = new RankStore(state.storage.sql, Date.now());
   }
 
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
     const now = Date.now();
-    if (url.pathname === '/panel') return json(this.store.panel(Number(url.searchParams.get('since')), now));
+    if (url.pathname === '/panel') return json({ ...this.store.panel(Number(url.searchParams.get('since')), now), ranked: this.ranks.players() });
     if (url.pathname === '/now') return json(this.store.live(now));
     let m: unknown;
     try {
@@ -256,6 +277,20 @@ export class StatsObject {
         return this.store.ping(m, now) ? json({ ok: true }) : json({ error: 'bad' }, 400);
       case '/match':
         return this.store.solo(m, now) ? json({ ok: true }) : json({ error: 'bad' }, 400);
+      case '/ranks':
+        return json(await this.ranks.read((m as { key: string | null }).key, now));
+      case '/rank-leave':
+        await this.ranks.leave((m as { key: string }).key, now);
+        return json({ ok: true });
+      case '/ranked':
+        await this.ranks.add(m as RankResult[], now);
+        return json({ ok: true });
+      case '/hide': {
+        const h = m as { n?: unknown; hidden?: unknown } | null;
+        if (!Number.isSafeInteger(h?.n) || typeof h?.hidden !== 'boolean') return json({ error: 'bad' }, 400);
+        this.ranks.hide(h.n as number, h.hidden);
+        return json({ ok: true });
+      }
       case '/room': {
         const r = m as { id: string; place: LivePlace; people: number };
         this.store.seen(`r-${r.id}`, r.place, r.people, now);
