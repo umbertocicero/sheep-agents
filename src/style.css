@@ -2051,10 +2051,6 @@ input[type='text']::placeholder {
   }
 }
 
-.label {
-  font-weight: 700;
-}
-
 .seg {
   display: flex;
   flex: 1;
