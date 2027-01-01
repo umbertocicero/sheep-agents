@@ -26,7 +26,7 @@ const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=sw
 async function tryLock(name, setup) {
   const page = await browser.newPage({ viewport: { width: 1000, height: 560 }, deviceScaleFactor: 0.5 });
   page.on('pageerror', (e) => check(false, `${name}: ${e.message}`));
-  await page.addInitScript(() => localStorage.setItem('sheep-agents-settings-v1', JSON.stringify({ tutorialSeen: true, light: true, seed: '42', difficulty: 'easy' })));
+  await page.addInitScript(() => localStorage.setItem('sheep-agents-settings-v1', JSON.stringify({ practiced: true, light: true, seed: '42', difficulty: 'easy' })));
   // Il gioco gira per intero ma la scena 3D non viene dipinta: senza scheda video farebbe pochi disegni al secondo,
   // e tra l'uno e l'altro il mirino passerebbe da pronto a nascosto senza che la prova lo veda.
   await page.addInitScript(() => {

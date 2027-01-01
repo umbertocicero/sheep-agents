@@ -21,7 +21,7 @@ async function open({ width, height, bar = 0, side = 0 }, scale = 1) {
   const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, deviceScaleFactor: scale, locale: 'it-IT' });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => check(false, e.message));
-  await page.addInitScript(() => localStorage.setItem('sheep-agents-settings-v1', JSON.stringify({ tutorialSeen: true, lessonSeen: true, light: true, seed: '42', difficulty: 'easy' })));
+  await page.addInitScript(() => localStorage.setItem('sheep-agents-settings-v1', JSON.stringify({ practiced: true, light: true, seed: '42', difficulty: 'easy' })));
   // Solo qui il gioco mostra la partita in corso, per controllare che cosa è successo davvero.
   await page.route(/\/src\/main\.ts/, async (route) => {
     const r = await route.fetch();
@@ -41,6 +41,8 @@ async function open({ width, height, bar = 0, side = 0 }, scale = 1) {
     gl.render = (...a) => window.__draw && draw(...a);
     // Né spaventi a caso: il gregge in fuga porterebbe via la pecora da prendere.
     match.sim.scheduledEvents = false;
+    // Da ferma la propria pecora ogni tanto si volta a guardare altrove, a caso: PRENDI e TOSA sparirebbero sotto il dito.
+    match.head.random = () => 0.5;
     // Mentre aspetta il suo turno per l'immagine la partita sta ferma: la lana ricrescerebbe, e l'immagine sarebbe di un altro momento.
     const step = match.sim.step.bind(match.sim);
     match.sim.step = (c) => (window.__hold ? [] : step(c));

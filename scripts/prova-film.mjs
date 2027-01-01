@@ -25,7 +25,7 @@ const phone = async (height) => {
   page.setDefaultTimeout(60000);
   page.on('pageerror', (e) => check(false, e.message));
   await page.addInitScript(() => {
-    localStorage.setItem('sheep-agents-settings-v1', JSON.stringify({ tutorialSeen: true, light: true }));
+    localStorage.setItem('sheep-agents-settings-v1', JSON.stringify({ practiced: true, light: true }));
     localStorage.setItem('sheep-agents-name', 'Anna');
     window.shared = [];
     navigator.share = async (d) => { window.shared.push(d.url); };

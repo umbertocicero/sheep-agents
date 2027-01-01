@@ -13,7 +13,7 @@ const check = (ok, what) => {
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const page = await browser.newPage({ viewport: { width: 844, height: 390 }, locale: 'it-IT' });
 page.on('pageerror', (e) => check(false, e.message));
-await page.addInitScript(() => localStorage.setItem('sheep-agents-settings-v1', JSON.stringify({ tutorialSeen: true, light: true, seed: '42', difficulty: 'hard' })));
+await page.addInitScript(() => localStorage.setItem('sheep-agents-settings-v1', JSON.stringify({ practiced: true, light: true, seed: '42', difficulty: 'hard' })));
 
 // La scena 3D non viene dipinta: senza scheda video ruberebbe il tempo al calcolo del resto della partita, che è ciò che si misura.
 await page.addInitScript(() => {

@@ -8,6 +8,8 @@
     "no-var": "error",
     "prefer-const": "error",
     "import/no-cycle": "off",
+    // Non vede `this[nome]()`, come in lesson.ts; i membri privati inutili li trova già il controllo dei tipi.
+    "no-unused-private-class-members": "off",
     // Copiare prima di scorrere è voluto: l'elenco cambia durante il giro.
     "unicorn/no-useless-spread": "off",
     "unicorn/no-new-array": "off",
