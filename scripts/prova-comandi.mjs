@@ -16,6 +16,10 @@ const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=sw
 let busy = Promise.resolve();
 const oneAtATime = (job) => (busy = busy.then(job));
 
+/** Anche gli avvii: finché la partita non comincia il gioco disegna, e cinque caricamenti insieme su GitHub superavano i 30 s. */
+let starting = Promise.resolve();
+const startAlone = (job) => (starting = starting.then(job));
+
 /** `bar`: spazio preso dall'indicatore Home, `side`: isola e bordi arrotondati. */
 async function open({ width, height, bar = 0, side = 0 }, scale = 1) {
   const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, deviceScaleFactor: scale, locale: 'it-IT' });
@@ -27,26 +31,28 @@ async function open({ width, height, bar = 0, side = 0 }, scale = 1) {
     const r = await route.fetch();
     await route.fulfill({ response: r, body: `${await r.text()}\n;window.__game = { get match() { return match; }, input, renderer };` });
   });
-  await page.goto(base);
-  await page.locator('#boot.done').waitFor({ state: 'attached' });
-  await page.addStyleTag({ content: `:root { --sb: ${bar}px !important; --sl: ${side}px !important; --sr: ${side}px !important; }` });
-  await page.evaluate(() => {
-    document.getElementById('play').click();
-    // I bot stanno a guardare: qui si provano i comandi, non la partita.
-    const { match, renderer } = window.__game;
-    // Senza scheda video disegnare è lentissimo: si disegna solo per le immagini.
-    const gl = renderer.renderer;
-    const draw = gl.render.bind(gl);
-    window.__draw = false;
-    gl.render = (...a) => window.__draw && draw(...a);
-    // Né spaventi a caso: il gregge in fuga porterebbe via la pecora da prendere.
-    match.sim.scheduledEvents = false;
-    // Da ferma la propria pecora ogni tanto si volta a guardare altrove, a caso: PRENDI e TOSA sparirebbero sotto il dito.
-    match.head.random = () => 0.5;
-    // Mentre aspetta il suo turno per l'immagine la partita sta ferma: la lana ricrescerebbe, e l'immagine sarebbe di un altro momento.
-    const step = match.sim.step.bind(match.sim);
-    match.sim.step = (c) => (window.__hold ? [] : step(c));
-    for (const b of match.bots) b.think = () => ({ id: b.id, moveX: 0, moveZ: 0, run: false, graze: true, bleat: false, jump: false, dance: false, grab: false, shear: false, struggle: false, aim: false, fire: false, lookYaw: 0, lookPitch: 0, aimYaw: 0, aimSlope: 0, aimFrom: null });
+  await startAlone(async () => {
+    await page.goto(base);
+    await page.locator('#boot.done').waitFor({ state: 'attached' });
+    await page.addStyleTag({ content: `:root { --sb: ${bar}px !important; --sl: ${side}px !important; --sr: ${side}px !important; }` });
+    await page.evaluate(() => {
+      document.getElementById('play').click();
+      // I bot stanno a guardare: qui si provano i comandi, non la partita.
+      const { match, renderer } = window.__game;
+      // Senza scheda video disegnare è lentissimo: si disegna solo per le immagini.
+      const gl = renderer.renderer;
+      const draw = gl.render.bind(gl);
+      window.__draw = false;
+      gl.render = (...a) => window.__draw && draw(...a);
+      // Né spaventi a caso: il gregge in fuga porterebbe via la pecora da prendere.
+      match.sim.scheduledEvents = false;
+      // Da ferma la propria pecora ogni tanto si volta a guardare altrove, a caso: PRENDI e TOSA sparirebbero sotto il dito.
+      match.head.random = () => 0.5;
+      // Mentre aspetta il suo turno per l'immagine la partita sta ferma: la lana ricrescerebbe, e l'immagine sarebbe di un altro momento.
+      const step = match.sim.step.bind(match.sim);
+      match.sim.step = (c) => (window.__hold ? [] : step(c));
+      for (const b of match.bots) b.think = () => ({ id: b.id, moveX: 0, moveZ: 0, run: false, graze: true, bleat: false, jump: false, dance: false, grab: false, shear: false, struggle: false, aim: false, fire: false, lookYaw: 0, lookPitch: 0, aimYaw: 0, aimSlope: 0, aimFrom: null });
+    });
   });
   await page.waitForTimeout(600);
   const cdp = await ctx.newCDPSession(page);
