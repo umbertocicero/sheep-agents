@@ -109,7 +109,7 @@ Prima di un commit: `npm test && npm run build`.
 
 ## Pubblicazione
 
-- Ogni push su `main` pubblica su GitHub Pages (solo giocatore singolo). Lavora su un ramo e apri una PR.
+- Ogni push su `main` pubblica su GitHub Pages (solo giocatore singolo) e su Cloudflare (da soli e online). Lavora su un ramo e apri una PR.
 - Il multigiocatore richiede Cloudflare: AVVIO.md, §6.
 
 ## Fuori ambito per ora
