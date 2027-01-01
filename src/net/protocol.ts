@@ -125,6 +125,8 @@ export type ClientMessage =
   | { t: 'fill'; on: boolean }
   /** Solo l'host, quando non gioca più nessuna persona: finire in fretta la partita dei bot. */
   | { t: 'skip' }
+  /** Solo l'host: toglie dalla stanza una persona che non sta giocando. Non può rientrare. */
+  | { t: 'kick'; id: number }
   | { t: 'leave' }
   | { t: 'ping' }
   /** È entrato nelle classifiche, o ne è uscito, mentre era nella stanza. */
@@ -182,7 +184,7 @@ export interface EndAgent {
   bot?: number;
 }
 
-export type ErrorCode = 'full' | 'missing' | 'replaced' | 'name' | 'bad' | 'slow' | 'over';
+export type ErrorCode = 'full' | 'missing' | 'replaced' | 'name' | 'bad' | 'slow' | 'over' | 'rude' | 'kicked';
 
 export type ServerMessage =
   | { t: 'joined'; token: string }

@@ -11,9 +11,10 @@ import { RoomClient, createRoom, findPublic, roomsAvailable } from './client';
 import { Countdown } from './countdown';
 import { OnlineMatch } from './onlineMatch';
 import { PLAYER_COLORS, PlayerStrip, sheepHead } from './playerHeads';
-import { CODE_RE, NET, botSeats, canStart, cleanName, type EndAgent, type ErrorCode, type RoomInfo, type ServerMessage } from './protocol';
+import { CODE_RE, NET, botSeats, canStart, cleanName, type EndAgent, type ErrorCode, type RoomInfo, type RoomPlayer, type ServerMessage } from './protocol';
 import { drawQr } from './qr';
 import { joinRanks, rankKey, type RankScreen } from './rankings';
+import { rudeName } from './rudeNames';
 import { paintStandings } from './standings';
 
 export interface OnlineDeps {
@@ -46,6 +47,8 @@ const ERRORS: Record<ErrorCode, string> = {
   name: tr('Enter your name to join.', 'Scrivi il tuo nome per entrare.'),
   slow: tr('Too many attempts. Wait a few minutes and try again.', 'Troppi tentativi. Aspetta qualche minuto e riprova.'),
   over: tr('This public match is over. Look for another one.', 'Questa partita pubblica è finita. Cercane un’altra.'),
+  rude: tr('Everyone can read this name: pick one without swear words.', 'Questo nome lo leggono anche gli altri: scegline uno senza parolacce.'),
+  kicked: tr('The host removed you from this room.', 'L’host ti ha tolto da questa stanza.'),
   bad: tr('Connection refused.', 'Collegamento rifiutato.'),
 };
 
@@ -78,6 +81,9 @@ export class OnlineUi {
   /** Partita finita: prima dei risultati c'è il finale. */
   private ending = false;
   private readonly shareFilm = new ShareButton($<HTMLButtonElement>('results-share'));
+  /** Chi l'host sta per togliere, in attesa di un secondo tocco, e da quando (ms). */
+  private removing: { id: number; at: number } | null = null;
+  private removeTimer: ReturnType<typeof setTimeout> | undefined;
   private shareTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(private readonly d: OnlineDeps) {
@@ -168,12 +174,13 @@ export class OnlineUi {
     $('mp-name').removeAttribute('aria-invalid');
   }
 
-  /** Il nome scritto, oppure null dopo averlo chiesto: senza nome non si entra. */
-  private name(): string | null {
+  /** Il nome scritto, oppure null dopo averlo chiesto: senza nome non si entra, e tra sconosciuti niente parolacce. */
+  private name(open = false): string | null {
     const input = $<HTMLInputElement>('mp-name');
     const n = cleanName(input.value);
-    if (!n) {
-      this.error(ERRORS.name);
+    const shown = open || $<HTMLInputElement>('mp-rank').checked || !!rankKey();
+    if (!n || (shown && rudeName(n))) {
+      this.error(n ? ERRORS.rude : ERRORS.name);
       input.setAttribute('aria-invalid', 'true');
       input.focus();
       return null;
@@ -201,7 +208,7 @@ export class OnlineUi {
 
   /** Una partita con chi c'è: non serve un codice. */
   private async search(tries = 3): Promise<void> {
-    if (this.busy || !this.name()) return;
+    if (this.busy || !this.name(true)) return;
     this.busy = true;
     this.error('');
     const button = $<HTMLButtonElement>('mp-public');
@@ -399,13 +406,14 @@ export class OnlineUi {
       const li = document.createElement('li');
       const name = document.createElement('span');
       name.textContent = p.name;
-      li.append(sheepHead(p.color), name);
-      const notes = [p.host ? 'host' : '', p.id === r.you ? tr('you', 'tu') : '', p.online ? '' : tr('offline', 'scollegato')].filter(Boolean);
+      const notes = this.removing?.id === p.id ? [tr('remove?', 'togliere?')] : [p.host ? 'host' : '', p.id === r.you ? tr('you', 'tu') : '', p.online ? '' : tr('offline', 'scollegato')].filter(Boolean);
       if (notes.length) {
         const small = document.createElement('small');
         small.textContent = notes.join(', ');
         name.append(small);
       }
+      if (this.isHost && !r.open && p.id !== r.you) li.append(this.removeButton(p, name));
+      else li.append(sheepHead(p.color), name);
       li.classList.toggle('off', !p.online);
       li.classList.toggle('me', p.id === r.you);
       return li;
@@ -453,6 +461,38 @@ export class OnlineUi {
     again.textContent = r.open ? tr('Another match', 'Un’altra partita') : tr('Play again', 'Rigioca');
     $('results-room').textContent = r.open ? 'Menu' : tr('Back to the room', 'Torna alla stanza');
     this.d.show('results-again', this.isHost || r.open);
+  }
+
+  /** Chi è host tocca una persona per toglierla, e di nuovo per confermare: chi è tolto non può rientrare. */
+  private removeButton(p: RoomPlayer, name: HTMLElement): HTMLButtonElement {
+    const b = document.createElement('button');
+    b.className = 'remove';
+    b.dataset.id = String(p.id);
+    const sure = this.removing?.id === p.id;
+    b.classList.toggle('sure', sure);
+    b.setAttribute('aria-label', sure ? tr(`Confirm: remove ${p.name}`, `Conferma: togli ${p.name}`) : tr(`Remove ${p.name} from the room`, `Togli ${p.name} dalla stanza`));
+    b.append(sheepHead(p.color), name);
+    b.addEventListener('click', () => {
+      this.d.sfx.unlock();
+      this.d.sfx.ui();
+      const now = performance.now();
+      if (this.removing?.id !== p.id) this.askRemove({ id: p.id, at: now });
+      // Un doppio tocco per sbaglio non basta.
+      else if (now - this.removing.at > 400) {
+        this.client?.send({ t: 'kick', id: p.id });
+        this.askRemove(null);
+      }
+    });
+    return b;
+  }
+
+  private askRemove(who: { id: number; at: number } | null): void {
+    clearTimeout(this.removeTimer);
+    this.removing = who;
+    if (who) this.removeTimer = setTimeout(() => this.askRemove(null), 4000);
+    this.paintRoom();
+    // Ridisegnando l'elenco chi usa la tastiera perderebbe il posto.
+    if (who) $('lobby-players').querySelector<HTMLElement>(`[data-id="${who.id}"]`)?.focus({ preventScroll: true });
   }
 
   private async share(): Promise<void> {
