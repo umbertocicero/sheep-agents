@@ -1,6 +1,7 @@
-import { CODE_ALPHABET, CODE_LENGTH, CODE_RE, NET } from '../src/net/protocol';
+import { CODE_ALPHABET, CODE_LENGTH, CODE_RE, NET, type ErrorCode } from '../src/net/protocol';
 import type { MatchStats } from '../src/sim/matchStats';
 import { versionIn } from '../src/game/version';
+import { Guard, guardKey, sameSite } from './guard';
 import { Room, type Conn, type SavedRoom } from './room';
 import { LIVE, StatsStore, allowed, type LivePlace, type Sql } from './stats';
 
@@ -15,6 +16,7 @@ interface Objects {
 interface Env {
   ROOMS: Objects;
   STATS: Objects;
+  GUARDS: Objects;
   /** Chiave del pannello di controllo: un segreto di Cloudflare. Senza, il pannello resta chiuso. */
   PANEL_KEY?: string;
   ASSETS: { fetch(req: Request): Promise<Response> };
@@ -69,8 +71,28 @@ function newCode(): string {
   return s;
 }
 
+/** Chiede ai conti di chi si collega se può. Se non rispondono si gioca lo stesso. */
+async function ask(req: Request, env: Env, what: 'create' | 'join' | 'found'): Promise<boolean> {
+  try {
+    const id = env.GUARDS.idFromName(guardKey(req.headers.get('cf-connecting-ip')));
+    return (await env.GUARDS.get(id).fetch(`https://guard/${what}`)).ok;
+  } catch (e) {
+    console.error('limiti', e);
+    return true;
+  }
+}
+
+/** Il browser non dice al gioco perché un collegamento non si apre: lo si apre e si spiega lì. */
+function refuseSocket(code: ErrorCode): Response {
+  const pair = new WebSocketPair();
+  pair[1].accept();
+  pair[1].send(JSON.stringify({ t: 'error', code }));
+  pair[1].close(4004, code);
+  return new Response(null, { status: 101, webSocket: pair[0] } as ResponseInit);
+}
+
 export default {
-  async fetch(req: Request, env: Env): Promise<Response> {
+  async fetch(req: Request, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }): Promise<Response> {
     const url = new URL(req.url);
     const parts = url.pathname.split('/').filter(Boolean);
     if (parts[0] === 'r') {
@@ -84,6 +106,8 @@ export default {
 
     if (parts.length === 2) {
       if (req.method !== 'POST') return json({ error: 'method' }, 405);
+      if (!sameSite(req.headers.get('origin'), url.host)) return json({ error: 'origin' }, 403);
+      if (!(await ask(req, env, 'create'))) return json({ error: 'slow' }, 429);
       for (let i = 0; i < 5; i++) {
         const code = newCode();
         const r = await env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(`https://room/create/${code}`);
@@ -95,9 +119,12 @@ export default {
     if (!CODE_RE.test(code)) return json({ error: 'missing' }, 404);
     if (parts[3] !== 'ws' || req.headers.get('upgrade')?.toLowerCase() !== 'websocket') return json({ error: 'not-found' }, 404);
     // Solo dal proprio sito.
-    const origin = req.headers.get('origin');
-    if (origin && new URL(origin).host !== url.host) return json({ error: 'origin' }, 403);
-    return env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(req);
+    if (!sameSite(req.headers.get('origin'), url.host)) return json({ error: 'origin' }, 403);
+    if (!(await ask(req, env, 'join'))) return refuseSocket('slow');
+    const r = await env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(req);
+    if (r.status === 404) return refuseSocket('missing');
+    ctx.waitUntil(ask(req, env, 'found'));
+    return r;
   },
 };
 
@@ -168,15 +195,11 @@ export class RoomObject {
       return json({ ok: true });
     }
 
+    if (!this.room) return json({ error: 'missing' }, 404);
     const pair = new WebSocketPair();
     const ws = pair[1];
     ws.accept();
     const reply = new Response(null, { status: 101, webSocket: pair[0] } as ResponseInit);
-    if (!this.room) {
-      ws.send(JSON.stringify({ t: 'error', code: 'missing' }));
-      ws.close(4004, 'missing');
-      return reply;
-    }
     const conn: Conn = {
       send: (d) => ws.send(d),
       close: (c, r) => {
@@ -185,6 +208,8 @@ export class RoomObject {
         } catch {
           /* già chiuso */
         }
+        // Un telefono sparito può non confermare mai la chiusura, e la stanza resterebbe aperta per sempre.
+        gone();
       },
     };
     this.sockets.add(conn);
@@ -193,6 +218,7 @@ export class RoomObject {
       this.room?.detach(conn, Date.now());
       this.schedule();
     };
+    this.room.attach(conn, Date.now());
     ws.addEventListener('message', (e) => {
       this.room?.receive(conn, e.data, Date.now());
       this.schedule();
@@ -229,6 +255,18 @@ export class RoomObject {
     this.room = null;
     this.schedule();
     await this.state.storage.deleteAll();
+  }
+}
+
+/** I tentativi di un indirizzo di rete, solo in memoria: quando smette di provare si dimentica tutto. */
+export class GuardObject {
+  private readonly guard = new Guard();
+
+  async fetch(req: Request): Promise<Response> {
+    const what = new URL(req.url).pathname;
+    if (what === '/found') this.guard.found();
+    else if (!(what === '/create' ? this.guard.create(Date.now()) : this.guard.join(Date.now()))) return json({ error: 'slow' }, 429);
+    return json({ ok: true });
   }
 }
 

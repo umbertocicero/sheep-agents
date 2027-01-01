@@ -1,0 +1,221 @@
+# Architettura
+
+Come sono collegati simulazione, grafica e rete, e come funziona il gioco online. Per i tipi e i campi precisi: [API.md](./API.md). Per le scelte di ogni singolo file: [CLAUDE.md](../CLAUDE.md).
+
+- [L'idea in breve](#lidea-in-breve)
+- [Le parti e chi dipende da chi](#le-parti-e-chi-dipende-da-chi)
+- [Una partita da soli](#una-partita-da-soli)
+- [Una partita online](#una-partita-online)
+- [Il protocollo online](#il-protocollo-online)
+- [Server e pubblicazione](#server-e-pubblicazione)
+
+## L'idea in breve
+
+1. **Una sola simulazione.** Le regole stanno in `src/sim/`, a passo fisso di 30 tick al secondo. Da soli gira sul telefono, online sul server: è lo stesso codice.
+2. **Entrano comandi, escono eventi.** Persone e bot mandano gli stessi [`Command`](./API.md#command). La simulazione aggiorna il suo stato e restituisce i [`SimEvent`](./API.md#simevent) di quel tick (uno sparo, un belato, un'eliminazione).
+3. **La grafica guarda e basta.** Il renderer disegna una [`SimView`](./API.md#simview) e non sa se dietro c'è la simulazione o la rete.
+4. **Stesso seed e stessi comandi, stessa partita.** Da qui vengono i replay, le partite simulate e i test.
+
+## Le parti e chi dipende da chi
+
+Una freccia significa «usa».
+
+```mermaid
+flowchart TD
+  subgraph client["Nel browser"]
+    input["src/input<br/>dita, tastiera, mouse"]
+    game["src/game<br/>Match: partita da soli, HUD"]
+    net["src/net<br/>OnlineMatch, NetWorld, RoomClient"]
+    render["src/render<br/>Three.js"]
+    audio["src/audio<br/>Web Audio"]
+  end
+  subgraph shared["Senza schermo: browser, server e test"]
+    sim["src/sim<br/>regole, gregge, modalità"]
+    bots["src/bots<br/>decisioni dei bot"]
+    protocol["src/net/protocol.ts<br/>messaggi e istantanee"]
+  end
+  subgraph cloud["Sul server"]
+    worker["server/worker.ts<br/>Cloudflare"]
+    room["server/room.ts<br/>Room: logica della stanza"]
+  end
+  lab["src/lab<br/>partite simulate"]
+
+  game --> input & render & audio & sim & bots
+  net --> input & render & audio & sim & protocol
+  render --> sim
+  bots --> sim
+  protocol --> sim
+  worker --> room
+  room --> sim & bots & protocol
+  lab --> sim & bots & room
+```
+
+`src/sim/` non importa Three.js né il DOM: per questo può girare sul server e nei test. Il diagramma mostra i legami principali; tutte le parti leggono inoltre i parametri in `src/config.ts`.
+
+## Una partita da soli
+
+`Match` (`src/game/match.ts`) tiene insieme tutto. Lo schermo disegna al suo ritmo, la simulazione avanza sempre a 1/30 di secondo: a ogni fotogramma si eseguono zero, uno o più tick, e la grafica interpola tra gli ultimi due.
+
+```mermaid
+flowchart LR
+  input["Input"] -->|"Command di chi gioca"| step
+  view["botView(id)<br/>solo ciò che vede e sente"] --> think["bot.think()"]
+  think -->|"Command dei bot"| step
+  step["Simulation.step()<br/>un tick"] --> state["stato del pascolo"]
+  step --> events["SimEvent[]"]
+  state --> view
+  state -->|"SimView + alpha"| render["GameRenderer"]
+  events --> fx["suoni, effetti, messaggi"]
+  step --> mode["GameMode.evaluate()"]
+  mode -->|"MatchResult"| finish["finale e risultati"]
+```
+
+Dentro un tick `Simulation.step(commands)` fa, in ordine:
+
+1. avanza il tempo e decide se arriva uno spavento casuale;
+2. muove ogni pecora viva: quelle vere con il loro comportamento, gli agenti con il loro comando;
+3. aggiorna tosature e lupi, poi risolve urti e ostacoli, infine il cane;
+4. ricorda le posizioni per compensare la latenza (solo online);
+5. chiede alla modalità se la partita è finita.
+
+## Una partita online
+
+Il **server è l'autorità**: fa girare la simulazione e i bot. Il telefono manda comandi, mostra ciò che riceve e anticipa soltanto il movimento della propria pecora.
+
+```mermaid
+flowchart TB
+  subgraph phone["Telefono"]
+    input["Input"] --> om["OnlineMatch"]
+    om --> predict["predictStep()<br/>la propria pecora, subito"]
+    nw["NetWorld<br/>interpola le istantanee"] -->|"SimView"| render["GameRenderer"]
+    predict --> render
+  end
+  subgraph server["Server"]
+    room["Room"] -->|"Command"| sim["Simulation<br/>30 tick/s"]
+    sim --> snap["encodeSnapshot()<br/>15 al secondo"]
+    sim --> ev["SimEvent"]
+  end
+  om -->|"cmd (JSON)"| room
+  snap -->|"istantanea (binaria)"| nw
+  ev -->|"ev (JSON)"| om
+  nw -.->|"corregge"| predict
+```
+
+Quattro tecniche nascondono il ritardo della rete:
+
+| Tecnica | Dove | Come |
+|---|---|---|
+| **Interpolazione** | `src/net/netWorld.ts` | Le altre pecore si vedono con un ritardo da 0,1 a 0,3 s, che segue l'irregolarità della rete. |
+| **Previsione** | `src/net/predict.ts` | La propria pecora si muove subito, con le stesse regole di `Simulation`. |
+| **Correzione** | `snapshot()` in `src/net/onlineMatch.ts` | `ack` dice a quale tick locale corrisponde l'istantanea. Il telefono confronta la posizione di allora e assorbe piano la differenza. |
+| **Compensazione** | `rewind` in `src/sim/simulation.ts` | Un colpo si giudica sulle posizioni che chi spara vedeva, fino a 0,4 s prima. |
+
+Gli eventi portano l'istante in cui sono avvenuti, e il telefono li mostra quando le istantanee arrivano a quel punto: così suono e immagine restano insieme.
+
+### Che cosa il client non sa
+
+Tutto il gioco sta nel non sapere chi è un agente. Prima della fine il server non manda mai ruoli, seed o l'abbinamento tra un nome e una pecora, neppure dove una persona potrebbe leggerli solo con gli strumenti del browser. Le eccezioni sono volute:
+
+- `out` e `loot`, nell'elenco dei giocatori, dicono chi è stato eliminato e da chi, non quale pecora fosse;
+- `agents` arriva soltanto a chi è già stato eliminato;
+- un agente si mostra da sé quando estrae la pistola (`revealed`), resta senza lana (`unmasked`) o muore (`deadAgent`).
+
+`deadline`, cioè fulmini o vulcano, viaggia solo a tempo scaduto. Un test in `tests/room.test.ts` controlla che i messaggi non tradiscano nulla.
+
+## Il protocollo online
+
+Messaggi, limiti e formato binario sono definiti in `src/net/protocol.ts`. L'elenco completo dei campi è in [API.md](./API.md#protocollo-della-stanza).
+
+### Entrare in una stanza
+
+1. `POST /api/rooms` crea la stanza e risponde `{ "code": "ABCDE" }`. Il codice ha 5 caratteri, senza quelli che si confondono (I, L, O, 0, 1).
+2. Il telefono apre un WebSocket su `/api/rooms/ABCDE/ws`.
+3. Il primo messaggio deve essere `hello`. La risposta `joined` contiene un `token` segreto: ripresentandolo dopo una caduta si riprende lo stesso posto e la stessa pecora.
+
+```mermaid
+sequenceDiagram
+  participant A as Anna (host)
+  participant S as Stanza
+  participant B as Bruno
+  A->>S: hello {name}
+  S-->>A: joined {token}, room
+  B->>S: hello {name}
+  S-->>B: joined {token}, room
+  S-->>A: room (c'è anche Bruno)
+  A->>S: start
+  S-->>A: room {phase: countdown}, ogni secondo
+  S-->>B: room {phase: countdown}, ogni secondo
+  Note over S: nasce la simulazione
+  S-->>A: room {phase: playing}, match {sheep: 12}
+  S-->>B: room {phase: playing}, match {sheep: 31}
+  loop durante la partita
+    A->>S: cmd (quando cambia qualcosa)
+    S-->>A: istantanea binaria, 15 al secondo
+    S-->>A: ev {time, e}
+  end
+  Note over S: Bruno viene eliminato
+  S-->>B: agents (gli agenti rimasti)
+  S-->>A: end {reason, draw, agents}
+  S-->>B: end {reason, draw, agents}
+  S-->>A: room {phase: lobby}
+  S-->>B: room {phase: lobby}
+```
+
+### Le fasi di una stanza
+
+```mermaid
+stateDiagram-v2
+  [*] --> lobby
+  lobby --> countdown: start, dall'host
+  countdown --> lobby: cancel, o non si è più abbastanza
+  countdown --> playing: dopo 5 secondi
+  playing --> lobby: resta al massimo un agente
+```
+
+Si parte con almeno 2 agenti e almeno una persona collegata. Gli agenti sono le persone; se l'host accende «Riempi con bot» (`fill`) i posti liberi, fino a 8, vanno ai bot per quella partita.
+
+### Cadute e ritorni
+
+Il telefono manda `ping` ogni 2 secondi e riapre il collegamento se non riceve risposta. Il server conta da quando un telefono tace:
+
+| Silenzio | Che cosa succede |
+|---|---|
+| 3 s, in partita | il nome lampeggia nell'elenco e la pecora si muove da sola come una vera |
+| 30 s, in partita | si esce dalla partita e la pecora torna una pecora vera |
+| 2 minuti in tutto, sommando ogni assenza di una partita | come sopra: andare e venire apposta sarebbe un travestimento perfetto |
+| 45 s, fuori partita | si risulta scollegati |
+| 2 minuti scollegato, per l'host | il ruolo passa a un'altra persona |
+| 5 minuti scollegato | si perde il posto nella stanza |
+| 30 minuti senza attività, tutta la stanza | la stanza si può cancellare |
+
+### Difese del server
+
+- Ogni collegamento ha una scorta di 90 messaggi, che si ricarica di 45 al secondo: dopo un vuoto di rete gli arretrati valgono tutti. A scorta finita i messaggi si ignorano; oltre 150 in eccesso il collegamento si chiude, e ricollegandosi la scorta non riparte da capo.
+- Messaggi oltre 512 caratteri o non validi: ignorati, e ciascuno costa come 10.
+- Chi si collega senza mandare `hello` viene chiuso dopo 10 secondi, e al massimo 16 alla volta possono farsi attendere.
+- Ogni numero di un comando viene controllato e limitato. `start`, `cancel`, `fill` e `skip` valgono solo dall'host.
+- Velocità, pause tra i colpi e distanze le decide la simulazione. `server/aim.ts` controlla da dove e verso dove parte un colpo: non da oltre un ostacolo, né alle spalle guardando avanti. Un colpo onesto resta identico.
+- I nomi vengono ripuliti, i doppioni prendono un numero («Anna 2») e a partita in corso non cambiano. I colori li assegna il server.
+- Il WebSocket si apre, e una stanza si crea, solo dalle pagine dello stesso sito.
+- `server/guard.ts` limita ogni indirizzo di rete: 30 codici sbagliati e 20 stanze create ogni 10 minuti, 240 ingressi al minuto. I conti stanno solo in memoria: nessun IP viene conservato.
+
+## Server e pubblicazione
+
+`server/worker.ts` è un involucro sottile attorno a Cloudflare; la logica sta in `server/room.ts`, che non conosce Cloudflare e si prova con telefoni finti.
+
+```mermaid
+flowchart LR
+  browser["Browser"] -->|"pagine"| assets["File statici (dist)"]
+  browser -->|"/api/rooms e WebSocket"| worker["Worker"]
+  browser -->|"/api/stats"| worker
+  worker --> guard["GuardObject<br/>uno per indirizzo di rete"]
+  worker --> r1["RoomObject ABCDE"]
+  worker --> r2["RoomObject FGHJK"]
+  worker --> stats["StatsObject<br/>statistiche di tutto il gioco"]
+  r1 -->|"partite finite e presenze"| stats
+  r2 --> stats
+```
+
+Una stanza è un Durable Object. Tra una partita e l'altra conserva solo il minimo (`SavedRoom`: codice, host, giocatori), quindi se il server si riavvia durante una partita la stanza resta, ma quella partita si perde.
+
+Su GitHub Pages c'è solo il sito statico: `/api/health` non risponde e il gioco propone soltanto la partita da soli. Come si pubblica: [AVVIO.md](../AVVIO.md).

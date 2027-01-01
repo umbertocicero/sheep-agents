@@ -7,7 +7,7 @@ import { Tutorial } from './game/tutorial';
 import { Match, type MatchSummary } from './game/match';
 import { MenuScene } from './game/menuScene';
 import { paintStandings } from './net/standings';
-import { CUE_LABEL } from './game/coach';
+import { paintReview, revealOnOpen } from './game/reviewView';
 import { tr } from './i18n';
 import { UPRIGHT, watchDevice } from './input/device';
 import { Input, type ButtonAction } from './input/input';
@@ -319,34 +319,11 @@ function showEnd(s: MatchSummary): void {
   title.textContent = s.playerWon ? tr('You won!', 'Hai vinto!') : s.draw ? tr('Draw', 'Pareggio') : tr('Defeat', 'Sconfitta');
   tape = s.tape;
   paintStandings($('end-agents'), s.standings);
-  const items: string[] = [];
-  if (s.died && s.opinion.topCue) {
-    items.push(`<li><b>${tr('Main clue for the bots:', 'Indizio principale per i bot:')} ${CUE_LABEL[s.opinion.topCue]}</b></li>`);
-  } else if (s.opinion.topCue && s.opinion.max > 20) {
-    items.push(`<li><b>${tr('The bots kept an eye on you mostly because', "I bot ti tenevano d'occhio soprattutto perché")} ${CUE_LABEL[s.opinion.topCue]}</b></li>`);
-  }
-  if (s.opinion.watchers > 0) {
-    const n = s.opinion.watchers;
-    items.push(`<li>${tr(
-      `${n} ${n === 1 ? 'bot' : 'bots'} suspected you ${s.died ? 'when you fell' : 'at the end'}`,
-      `${n} bot ${n === 1 ? 'sospettava' : 'sospettavano'} di te ${s.died ? 'quando sei caduto' : 'a fine partita'}`,
-    )}</li>`);
-  }
-  for (const m of s.mistakes.slice(0, 12)) items.push(`<li>${m}</li>`);
-  if (s.mistakes.length > 12) items.push(`<li>${tr(`…and ${s.mistakes.length - 12} more`, `…e altri ${s.mistakes.length - 12}`)}</li>`);
-  if (items.length === 0) items.push('<li class="good">' + tr('Perfect disguise: no obvious mistakes!', 'Mimetizzazione perfetta: nessun errore evidente!') + '</li>');
-  $('end-mistakes').innerHTML = items.join('');
-  $<HTMLDetailsElement>('end-why').open = false;
+  paintReview($<HTMLDetailsElement>('end-review'), s.review);
   show('end', true);
   $('end').querySelector('.scroll')!.scrollTop = 0;
 }
-// Aperto, il dettaglio va portato in vista: su un telefono sta sotto il bordo. Si sposta solo l'elenco: `scrollIntoView` muoverebbe anche la pagina.
-$('end-why').addEventListener('toggle', (e) => {
-  const box = e.currentTarget as HTMLDetailsElement;
-  if (!box.open) return;
-  const list = box.closest('.scroll')!;
-  list.scrollTo({ top: list.scrollTop + box.getBoundingClientRect().top - list.getBoundingClientRect().top, behavior: 'smooth' });
-});
+revealOnOpen($<HTMLDetailsElement>('end-review'));
 $('again').addEventListener('click', () => {
   sfx.ui();
   startMatch();
