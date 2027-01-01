@@ -34,19 +34,25 @@ async function tryLock(name, setup) {
   });
   if (setup) await page.addInitScript(setup);
   const sight = (cls) => page.waitForFunction((c) => document.getElementById('crosshair').classList.contains(c), cls, { timeout: 10000 }).then(() => true, () => false);
-  // Dopo un clic la pistola torna nascosta solo se il colpo è partito.
-  const shoots = async () => (await sight('ready')) && (await sight('idle'));
+  // Dopo un clic la pistola torna nascosta solo se il colpo è partito. Che sia stata pronta lo annota la pagina:
+  // su un processore lento può esserlo già stata, e di nuovo nascosta, prima che il clic ritorni qui.
+  const shoots = async () => (await page.waitForFunction(() => window.wasReady, null, { timeout: 10000 }).then(() => true, () => false)) && (await sight('idle'));
   const start = async () => {
     await page.goto(base);
     await page.click('#play');
     await sight('idle');
     await page.waitForTimeout(800);
+    await page.evaluate(() => {
+      const sight = document.getElementById('crosshair');
+      new MutationObserver(() => { window.wasReady ||= sight.classList.contains('ready'); }).observe(sight, { attributes: true, attributeFilter: ['class'] });
+    });
     await page.mouse.move(500, 250);
   };
   const step = async (what, act) => {
     let ok = false;
     // Chi spara a vuoto si fa scoprire: se i bot lo eliminano si riprova in una partita nuova.
     for (let i = 0; i < 4 && !ok; i++) {
+      await page.evaluate(() => { window.wasReady = false; });
       ok = await act();
       if (ok || !(await page.locator('#spectator').isVisible())) break;
       await start();
