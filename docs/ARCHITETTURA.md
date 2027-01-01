@@ -202,10 +202,10 @@ Il telefono manda `ping` ogni 2 secondi e riapre il collegamento se non riceve r
 flowchart LR
   browser["Browser"] -->|"pagine"| assets["File statici (dist)"]
   browser -->|"/api/rooms e WebSocket"| worker["Worker"]
-  browser -->|"/api/stats"| worker
+  browser -->|"/api/stats, /api/ranks"| worker
   worker --> r1["RoomObject ABCDE"]
   worker --> r2["RoomObject FGHJK"]
-  worker --> stats["StatsObject<br/>statistiche di tutto il gioco"]
+  worker --> stats["StatsObject<br/>statistiche e classifiche di tutto il gioco"]
   r1 -->|"partite finite e presenze"| stats
   r2 --> stats
 ```

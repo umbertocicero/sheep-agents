@@ -2808,6 +2808,11 @@ body:has(#ranks:not(.hidden)) #results {
   height: 20px;
 }
 
+/* Sulla riga scura il contorno della coppa sparirebbe. */
+#ranks-list .me .cup g {
+  stroke: var(--wool);
+}
+
 #ranks-list .shades-won {
   height: 15px;
 }
