@@ -134,7 +134,33 @@ async function fromRoom() {
   await page.context().close();
 }
 
+/** In una partita pubblica alla fine escono tutti e Cloudflare svuota la memoria della stanza: il film deve restare lo stesso. */
+async function fromPublic() {
+  const { code } = await (await fetch(`${base}/api/public`, { method: 'POST', headers: { origin: base } })).json();
+  const ws = new WebSocket(`${base.replace('http', 'ws')}/api/rooms/${code}/ws`, { headers: { origin: base } });
+  await new Promise((ok, no) => {
+    const late = setTimeout(() => no(new Error('pubblica: la partita non parte')), 60000);
+    ws.onerror = () => no(new Error('pubblica: collegamento rifiutato'));
+    ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', name: 'Anna', stats: false }));
+    ws.onmessage = (e) => {
+      if (typeof e.data !== 'string' || JSON.parse(e.data).t !== 'match') return;
+      clearTimeout(late);
+      ok();
+    };
+  });
+  ws.send(JSON.stringify({ t: 'leave' }));
+  ws.close();
+  // La partita finisce da sola in fretta; poi più di 10 secondi di silenzio, quanto basta a svuotare la memoria.
+  await new Promise((r) => setTimeout(r, 25000));
+  const keep = async () => (await fetch(`${base}/api/rooms/${code}/film`, { method: 'POST', headers: { origin: base } })).json();
+  const first = await keep();
+  check(!!first.id && (await fetch(`${base}/api/films/${first.id}`)).ok, 'pubblica: a stanza vuota il film c’è ancora');
+  check((await keep()).id === first.id, 'pubblica: chi lo chiede dopo riceve lo stesso');
+}
+
+const unseen = fromPublic().catch((e) => check(false, e.message));
 // In fila: senza scheda video due partite in 3D insieme si rallentano a vicenda.
 for (const part of [() => fromLink(390), () => fromLink(280), gone, fromRoom]) await part().catch((e) => check(false, e.message));
+await unseen;
 await browser.close();
 process.exit(failed ? 1 : 0);

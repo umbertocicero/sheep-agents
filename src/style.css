@@ -1388,7 +1388,8 @@ button.primary::before,
   gap: 10px;
 }
 
-.modes small {
+.modes small,
+#mp-public small {
   display: block;
   margin-top: 2px;
   font: 600 13px / 1.2 'Figtree', system-ui, sans-serif;
@@ -1449,8 +1450,47 @@ input[type='text']::placeholder {
 
 .join {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 8px;
+}
+
+#mp-public {
+  text-align: left;
+}
+
+#mp-public.searching {
+  opacity: 0.6;
+}
+
+/* Con le barre di Safari la finestra non ci sta tutta: «Indietro» sale accanto al titolo. */
+@media (max-height: 320px) {
+  #multi .card {
+    position: relative;
+  }
+
+  #close-multi {
+    position: absolute;
+    top: 4px;
+    right: 16px;
+    width: auto;
+    min-height: 30px;
+    padding-block: 2px;
+  }
+
+  /* Il dito ha più spazio di quello che si vede. */
+  #close-multi::after {
+    content: '';
+    position: absolute;
+    inset: -4px -16px 0;
+  }
+}
+
+.or {
+  margin: 2px 0 -4px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #6b6473;
+  text-align: left;
 }
 
 #mp-code {
@@ -1479,6 +1519,26 @@ input[type='text']::placeholder {
   grid-template-columns: auto minmax(0, 1fr);
   gap: 16px;
   padding: 12px;
+}
+
+/* Partita pubblica: nessuno da invitare. */
+.card.lobby.open {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 560px;
+}
+
+.card.lobby.open #lobby-qr,
+.card.lobby.open .invite {
+  display: none;
+}
+
+.card.lobby.open #lobby-players {
+  flex-basis: auto;
+}
+
+#lobby-open {
+  margin: 0;
+  text-align: left;
 }
 
 /* Il QR occupa tutta l'altezza: con le barre di Safari restano circa 280 px. */

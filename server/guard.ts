@@ -9,6 +9,8 @@ export const LIMITS = {
   create: { max: 20, every: 600_000 },
   /** Partite da soli mandate per condividerle. */
   film: { max: 20, every: 600_000 },
+  /** Ricerche di una partita pubblica: una a partita, ma da una scuola possono arrivarne molte insieme. */
+  find: { max: 60, every: 600_000 },
 } as const;
 type Kind = keyof typeof LIMITS;
 /** Gli istanti (ms) di ciò che conta ancora. */
@@ -19,7 +21,7 @@ export class Guard {
   private readonly log: GuardLog;
 
   constructor(saved?: GuardLog) {
-    this.log = { miss: [], join: [], create: [], film: [], ...saved };
+    this.log = { miss: [], join: [], create: [], film: [], find: [], ...saved };
   }
 
   save(): GuardLog {
@@ -50,6 +52,12 @@ export class Guard {
   private count(kind: Kind, now: number): boolean {
     if (!this.room(kind, now)) return false;
     this.log[kind].push(now);
+    return true;
+  }
+
+  find(now: number): boolean {
+    if (!this.room('find', now)) return false;
+    this.log.find.push(now);
     return true;
   }
 

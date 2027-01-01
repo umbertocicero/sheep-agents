@@ -1,9 +1,10 @@
 import { CODE_ALPHABET, CODE_LENGTH, CODE_RE, NET, RANK_KEY_RE, type ErrorCode } from '../src/net/protocol';
 import type { MatchStats } from '../src/sim/matchStats';
 import { versionIn } from '../src/game/version';
-import { MAX_PACKED, packFilm, unpackFilm } from '../src/film/film';
+import { MAX_PACKED, packFilm, unpackFilm, type Film } from '../src/film/film';
 import { FILM_CODE_LENGTH, FILM_RE, FilmStore } from './films';
 import { Guard, LIMITS, guardKey, sameSite, type GuardLog } from './guard';
+import { Matchmaker, type OpenRoom } from './matchmaker';
 import { RankStore, type RankResult } from './ranks';
 import { Room, type Conn, type SavedRoom } from './room';
 import { LIVE, StatsStore, allowed, type LivePlace, type Sql } from './stats';
@@ -110,8 +111,24 @@ function newCode(length: number = CODE_LENGTH): string {
   return s;
 }
 
+/** Crea una stanza con un codice nuovo; null se non ci riesce. */
+async function newRoom(env: Env, open = false): Promise<string | null> {
+  for (let i = 0; i < 5; i++) {
+    const code = newCode();
+    const r = await env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(`https://room/create/${code}${open ? '?open' : ''}`);
+    if (r.ok) return code;
+  }
+  return null;
+}
+
+/**
+ * Chi tiene l'elenco delle stanze pubbliche: uno solo, o due sconosciuti non si troverebbero. È un GuardObject con un
+ * nome che nessun indirizzo può avere: una classe in più conterebbe in ogni anteprima, e Cloudflare ne concede 100 in tutto.
+ */
+const matches = (env: Env): Stub => env.GUARDS.get(env.GUARDS.idFromName('partite pubbliche'));
+
 /** Chiede ai conti di chi si collega se può. Se non rispondono si gioca lo stesso. */
-async function ask(req: Request, env: Env, what: 'create' | 'join' | 'found' | 'film'): Promise<boolean> {
+async function ask(req: Request, env: Env, what: 'create' | 'join' | 'found' | 'film' | 'find'): Promise<boolean> {
   try {
     const id = env.GUARDS.idFromName(guardKey(req.headers.get('cf-connecting-ip')));
     return (await env.GUARDS.get(id).fetch(`https://guard/${what}`)).ok;
@@ -146,6 +163,12 @@ export default {
     if (parts[1] === 'health') return json({ ok: true, rooms: true });
     if (parts[1] === 'stats') return statsApi(req, url, env, parts[2]);
     if (parts[1] === 'films') return filmsApi(req, url, env, parts[2]);
+    if (parts[1] === 'public') {
+      if (req.method !== 'POST') return json({ error: 'method' }, 405);
+      if (!sameSite(req.headers.get('origin'), url.host)) return json({ error: 'origin' }, 403);
+      if (!(await ask(req, env, 'find'))) return json({ error: 'slow' }, 429);
+      return matches(env).fetch('https://matches/find');
+    }
     if (parts[1] === 'ranks') return ranksApi(req, env, parts[2]);
     if (parts[1] !== 'rooms') return json({ error: 'not-found' }, 404);
 
@@ -153,12 +176,8 @@ export default {
       if (req.method !== 'POST') return json({ error: 'method' }, 405);
       if (!sameSite(req.headers.get('origin'), url.host)) return json({ error: 'origin' }, 403);
       if (!(await ask(req, env, 'create'))) return json({ error: 'slow' }, 429);
-      for (let i = 0; i < 5; i++) {
-        const code = newCode();
-        const r = await env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(`https://room/create/${code}`);
-        if (r.ok) return json({ code });
-      }
-      return json({ error: 'busy' }, 503);
+      const code = await newRoom(env);
+      return code ? json({ code }) : json({ error: 'busy' }, 503);
     }
     const code = parts[2].toUpperCase();
     if (!CODE_RE.test(code)) return json({ error: 'missing' }, 404);
@@ -186,6 +205,9 @@ export class RoomObject {
   /** Ultima presenza comunicata alle statistiche, e quando (ms). */
   private told = '';
   private toldAt = 0;
+  /** Lo stesso per la ricerca delle partite pubbliche. */
+  private offered = '';
+  private offeredAt = 0;
 
   constructor(private readonly state: State, private readonly env: Env) {
     void state.blockConcurrencyWhile(async () => {
@@ -194,7 +216,7 @@ export class RoomObject {
     });
   }
 
-  private make(code: string, saved?: SavedRoom): Room {
+  private make(code: string, saved?: SavedRoom, open = false): Room {
     return new Room(code, {
       random32,
       token: () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join(''),
@@ -202,8 +224,9 @@ export class RoomObject {
       ended: (s, ranks) => {
         if (ranks.length) this.tell('ranked', JSON.stringify(ranks));
         if (s) void this.tellMatch(s);
+        void this.holdFilm();
       },
-    }, Date.now(), saved);
+    }, Date.now(), saved, open);
   }
 
   /** Quante persone ci sono: quando cambia, e ogni tanto per dire che ci sono ancora. */
@@ -216,6 +239,21 @@ export class RoomObject {
     this.told = msg;
     this.toldAt = now;
     this.tell('room', msg);
+  }
+
+  /** Una stanza pubblica che aspetta si fa trovare. Lo ripete: chi tiene l'elenco lo perde dopo 10 secondi di silenzio. */
+  private offer(): void {
+    const room = this.room;
+    if (!room?.open) return;
+    const now = Date.now();
+    const w = room.waitingFor;
+    // Il primo sta ancora entrando: dire «vuota» la toglierebbe dall'elenco, e chi cerca adesso finirebbe altrove.
+    if (!w && !this.offered) return;
+    const msg = JSON.stringify({ code: room.code, ...(w ?? { people: 0, free: 0, until: 0 }) } satisfies OpenRoom);
+    if (msg === this.offered && (!w || now - this.offeredAt < 4000)) return;
+    this.offered = msg;
+    this.offeredAt = now;
+    matches(this.env).fetch('https://matches/tell', { method: 'POST', body: msg }).catch((e) => console.error('partite pubbliche', e));
   }
 
   private async tellMatch(s: MatchStats): Promise<void> {
@@ -241,7 +279,7 @@ export class RoomObject {
     const url = new URL(req.url);
     if (url.hostname === 'room' && url.pathname.startsWith('/create/')) {
       if (this.room) return json({ error: 'exists' }, 409);
-      this.room = this.make(url.pathname.slice('/create/'.length));
+      this.room = this.make(url.pathname.slice('/create/'.length), undefined, url.searchParams.has('open'));
       await this.state.storage.put('room', this.room.save());
       await this.state.storage.setAlarm(Date.now() + NET.roomIdle * 1000);
       return json({ ok: true });
@@ -285,33 +323,60 @@ export class RoomObject {
     return reply;
   }
 
-  /** Codice dell'ultimo film conservato: chi lo chiede dopo riceve lo stesso. */
-  private kept: { film: object; id: Promise<string | null> } | null = null;
+  /**
+   * A partita pubblica finita escono tutti, e dopo pochi secondi Cloudflare svuota la memoria: il film resta nella stanza,
+   * per chi guarda ancora i risultati, finché la stanza non viene cancellata.
+   */
+  private async holdFilm(): Promise<void> {
+    if (!this.room?.open || !this.room.film) return;
+    try {
+      const packed = await packFilm(this.room.film);
+      if (packed) await this.state.storage.put('film', packed);
+    } catch (e) {
+      console.error('film', e);
+    }
+  }
+
+  /** Codice dell'ultimo film conservato: chi lo chiede dopo riceve lo stesso. `null`: nella memoria non c'è più, è quello messo da parte. */
+  private kept: { film: object | null; id: Promise<string | null> } | null = null;
 
   /** Conserva l'ultima partita della stanza, perché qualcuno vuole rivederla o condividerla. */
   private async keepFilm(): Promise<Response> {
-    const film = this.room?.film;
-    if (!film) return json({ error: 'missing' }, 404);
+    const film = this.room?.film ?? null;
     if (this.kept?.film !== film) {
-      const id = packFilm(film).then(async (packed) => {
-        if (!packed) return null;
-        const r = await films(this.env).fetch('https://films/film/room', { method: 'POST', body: packed as Uint8Array<ArrayBuffer> });
-        return r.ok ? ((await r.json()) as { id: string }).id : null;
-      }).catch((e) => {
-        console.error('film', e);
-        return null;
-      });
-      this.kept = { film, id };
+      const held = film ? null : await this.state.storage.get<Uint8Array>('film');
+      if (!film && !held) return json({ error: 'missing' }, 404);
+      // Mentre si leggeva può averlo chiesto un altro.
+      if (this.kept?.film !== film) this.kept = { film, id: this.store(film, held ?? null) };
     }
-    const id = await this.kept.id;
+    const id = await this.kept!.id;
     if (id) return json({ id });
     this.kept = null;
     return json({ error: 'busy' }, 503);
   }
 
+  private async store(film: Film | null, held: Uint8Array | null): Promise<string | null> {
+    try {
+      const known = this.room?.open ? await this.state.storage.get<string>('filmId') : undefined;
+      if (known) return known;
+      const packed = held ?? (film && await packFilm(film));
+      if (!packed) return null;
+      const r = await films(this.env).fetch('https://films/film/room', { method: 'POST', body: packed as Uint8Array<ArrayBuffer> });
+      if (!r.ok) return null;
+      const { id } = (await r.json()) as { id: string };
+      // Una stanza pubblica gioca una partita sola: anche a memoria svuotata il codice resta lo stesso.
+      if (this.room?.open) await this.state.storage.put('filmId', id);
+      return id;
+    } catch (e) {
+      console.error('film', e);
+      return null;
+    }
+  }
+
   /** Ciclo veloce in partita, lento in lobby, spento a stanza vuota. */
   private schedule(): void {
     this.tellPeople();
+    this.offer();
     const room = this.room;
     const want = !room ? 0 : room.busy ? 33 : this.sockets.size > 0 ? 1000 : 0;
     if (want === this.period) return;
@@ -344,7 +409,11 @@ export class GuardObject {
   /** C'è già un controllo in programma per cancellare tutto. */
   private waking = false;
 
-  constructor(private readonly state: State) {
+  /** Serve a uno solo di questi oggetti (vedi `matches`). */
+  private readonly matches: PublicMatches;
+
+  constructor(private readonly state: State, env: Env) {
+    this.matches = new PublicMatches(env);
     void state.blockConcurrencyWhile(async () => {
       const saved = await state.storage.get<GuardLog>('log');
       this.guard = new Guard(saved);
@@ -353,7 +422,9 @@ export class GuardObject {
   }
 
   async fetch(req: Request): Promise<Response> {
-    const res = this.answer(new URL(req.url).pathname);
+    const { hostname, pathname } = new URL(req.url);
+    if (hostname === 'matches') return this.matches.fetch(req);
+    const res = this.answer(pathname);
     if (!res.ok) return res;
     await this.state.storage.put('log', this.guard.save());
     if (!this.waking) {
@@ -373,8 +444,36 @@ export class GuardObject {
   private answer(what: string): Response {
     const now = Date.now();
     if (what === '/found') this.guard.found();
-    else if (!(what === '/create' ? this.guard.create(now) : what === '/film' ? this.guard.film(now) : this.guard.join(now))) return json({ error: 'slow' }, 429);
+    else if (!this.guard[what === '/create' ? 'create' : what === '/find' ? 'find' : what === '/film' ? 'film' : 'join'](now)) return json({ error: 'slow' }, 429);
     return json({ ok: true });
+  }
+}
+
+/** L'elenco delle stanze pubbliche, e chi ne apre una quando serve. */
+class PublicMatches {
+  private readonly list = new Matchmaker();
+  /** Una ricerca alla volta: due persone insieme non devono creare due stanze. */
+  private queue: Promise<unknown> = Promise.resolve();
+
+  constructor(private readonly env: Env) {}
+
+  private async find(): Promise<Response> {
+    const found = this.list.find(Date.now());
+    if (found) return json({ code: found });
+    const code = await newRoom(this.env, true);
+    if (!code) return json({ error: 'busy' }, 503);
+    this.list.opened(code, Date.now());
+    return json({ code });
+  }
+
+  async fetch(req: Request): Promise<Response> {
+    if (new URL(req.url).pathname === '/tell') {
+      this.list.tell((await req.json()) as OpenRoom);
+      return json({ ok: true });
+    }
+    const r = this.queue.then(() => this.find());
+    this.queue = r.catch(() => undefined);
+    return r;
   }
 }
 

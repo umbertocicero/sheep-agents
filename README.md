@@ -96,7 +96,9 @@ Chi viene eliminato può continuare a guardare la partita con una telecamera lib
 </tr>
 </table>
 
-Si entra con un QR, un link o un codice di 5 caratteri. All'inizio gli agenti sono solo le persone collegate. Chi ha creato la stanza può accendere **«Riempi con bot»**: i posti liberi, fino a 8 agenti in tutto, vanno a bot di livello Normale, e si può partire anche da soli. Ogni giocatore ha il suo colore, e l'elenco mostra chi ha eliminato chi e sbarra chi viene eliminato. Da soli contro i bot l'elenco è lo stesso.
+Con **«Partita pubblica»** si gioca con chi è collegato in quel momento, senza codici: la partita parte da sola dopo 25 secondi e i posti liberi vanno ai bot.
+
+Tra amici si entra con un QR, un link o un codice di 5 caratteri. All'inizio gli agenti sono solo le persone collegate. Chi ha creato la stanza può accendere **«Riempi con bot»**: i posti liberi, fino a 8 agenti in tutto, vanno a bot di livello Normale, e si può partire anche da soli. Ogni giocatore ha il suo colore, e l'elenco mostra chi ha eliminato chi e sbarra chi viene eliminato. Da soli contro i bot l'elenco è lo stesso.
 
 ---
 
@@ -169,7 +171,7 @@ src/
 │  ├─ world.ts          ← pascolo, recinto, ostacoli
 │  ├─ modes/            ← interfaccia GameMode + modalità "Ultimo agente"
 │  └─ types.ts, rng.ts, math.ts
-├─ bots/botBrain.ts     ← percezione, sospetto, errori umani, decisione di sparo
+├─ bots/botBrain.ts     ← ordine delle decisioni; ogni parte in un file: vista, indizi, fuga, inseguimento, sparo, prese, tosatura
 ├─ bots/sheepIdentityMemory.ts ← ricordo dei sospettati persi di vista
 ├─ game/                ← partita (loop, eventi, HUD), azioni migliori ed errori
 ├─ render/              ← Three.js: ambiente, pecore istanziate, effetti, telecamera

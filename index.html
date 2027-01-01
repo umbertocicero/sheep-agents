@@ -97,7 +97,7 @@
         <p class="sub">Spies in sheep's clothing</p>
         <div class="modes">
           <button class="primary" id="play">Single player<small>You against the bots</small></button>
-          <button class="primary alt" id="open-multi">Multiplayer<small>With friends, via QR or link</small></button>
+          <button class="primary alt" id="open-multi">Multiplayer<small>With friends or whoever is online</small></button>
         </div>
         <div class="bots">
           <span class="label">Bots</span>
@@ -127,8 +127,10 @@
           <label class="name">Your name <input type="text" id="mp-name" maxlength="16" placeholder="What's your name?" required autocomplete="off" autocapitalize="words" enterkeyhint="done" /></label>
           <label class="check" id="mp-rank-row"><input type="checkbox" id="mp-rank" /><span>Show me in the rankings<small>Anyone can see your name and results</small></span></label>
           <div id="mp-choose">
-            <button class="primary" id="mp-create">Create a room</button>
+            <button class="primary" id="mp-public">Public match<small>With whoever is online, starts by itself</small></button>
+            <p class="or">With friends</p>
             <div class="join">
+              <button id="mp-create">Create a room</button>
               <input type="text" id="mp-code" maxlength="5" placeholder="Code" aria-label="Room code" autocomplete="off" autocapitalize="characters" spellcheck="false" />
               <button id="mp-join">Join</button>
             </div>
@@ -144,6 +146,7 @@
       <div class="card lobby">
         <canvas id="lobby-qr" role="img" aria-label="QR code to join the room"></canvas>
         <div class="people">
+          <h2 id="lobby-open" class="hidden">Public match</h2>
           <div class="invite">
             <span>Scan the QR or use the code<b id="lobby-code"></b></span>
             <button id="lobby-share">Send the link</button>
