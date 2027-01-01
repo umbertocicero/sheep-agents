@@ -85,6 +85,7 @@
 
     <div id="menu" class="screen">
       <div class="corner">
+        <button class="icon-btn" id="open-ranks" aria-label="Rankings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v6a5 5 0 0 1-10 0zM7 6H3.500c0 3.500 1.300 5 4 5.500M17 6h3.500c0 3.500-1.300 5-4 5.500M12 15v4M8 20h8"/></svg></button>
         <button class="icon-btn" id="open-tutorial" aria-label="Tutorial"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9a4 4 0 1 1 5.700 3.600c-1.100.5-1.700 1.200-1.700 2.400M12 19.200v.1"/></svg></button>
         <button class="icon-btn" id="open-settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h7M17 7h3M4 17h3M13 17h7"/><circle cx="14" cy="7" r="2.800"/><circle cx="10" cy="17" r="2.800"/></svg></button>
         <button class="icon-btn fs-btn hidden"></button>
@@ -117,6 +118,7 @@
         </div>
         <div id="multi-form">
           <label class="name">Your name <input type="text" id="mp-name" maxlength="16" placeholder="What's your name?" required autocomplete="off" autocapitalize="words" enterkeyhint="done" /></label>
+          <label class="check" id="mp-rank-row"><input type="checkbox" id="mp-rank" /><span>Show me in the rankings<small>Anyone can see your name and results</small></span></label>
           <div id="mp-choose">
             <button class="primary" id="mp-create">Create a room</button>
             <div class="join">
@@ -162,7 +164,10 @@
     <div id="results" class="screen hidden">
       <div class="card end-card">
         <div class="scroll">
-          <h2 id="results-title"></h2>
+          <div class="title-row">
+            <h2 id="results-title"></h2>
+            <button id="results-ranks">Rankings</button>
+          </div>
           <ul id="results-agents" class="standings"></ul>
           <details id="results-review" class="review-box">
             <summary>Best moves and mistakes</summary>
@@ -199,6 +204,31 @@
           <button id="film-again">Watch it again</button>
           <button id="film-share">Share</button>
           <button class="primary" id="film-play">Play too</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="ranks" class="screen hidden">
+      <div class="card end-card">
+        <div class="ranks-head">
+          <h2>Rankings</h2>
+          <div class="seg" id="ranks-period">
+            <button data-v="week">This week</button>
+            <button data-v="always">All time</button>
+          </div>
+          <div class="seg" id="ranks-measure">
+            <button data-v="wins">Wins</button>
+            <button data-v="kills">Eliminations</button>
+            <button data-v="rate">Win rate</button>
+          </div>
+        </div>
+        <div class="scroll">
+          <ol id="ranks-list"></ol>
+          <p id="ranks-note" role="status"></p>
+        </div>
+        <div class="actions">
+          <button id="ranks-close">Back</button>
+          <button id="ranks-join"></button>
         </div>
       </div>
     </div>
@@ -245,6 +275,7 @@
           <li><b>Fonts</b>: Bagel Fat One by JAMO TYPEFACE and Figtree by Erik Kennedy — SIL Open Font License 1.1.</li>
           <li><b>Statistics</b>: to improve the game we count matches and how they went, with no names, cookies or personal data.</li>
           <li><b>Shared matches</b>: whoever has the link can watch them, with the names used in the room. They are deleted after 90 days without views.</li>
+          <li><b>Rankings</b>: only if you choose to join, your name and online results are public. Leaving the rankings deletes them.</li>
           <li>No other third-party assets.</li>
         </ul>
         <button class="primary" id="close-credits">Close</button>

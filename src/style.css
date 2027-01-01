@@ -2774,3 +2774,156 @@ input[type='range']::-moz-range-thumb {
     margin: -6px 0;
   }
 }
+
+/* ---------------- classifiche dei giocatori online */
+body:has(#ranks:not(.hidden)) #results {
+  visibility: hidden;
+}
+
+.title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.title-row button {
+  flex: none;
+}
+
+#mp-rank-row small {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  opacity: 0.75;
+}
+
+#ranks .card {
+  max-width: 720px;
+}
+
+/* Titolo e scelte su una riga: con le barre di Safari lo spazio serve all'elenco. */
+.ranks-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 14px 20px 8px;
+}
+
+#ranks .seg {
+  background: var(--paper);
+}
+
+#ranks .seg button {
+  min-height: 36px;
+  padding: 0 11px;
+  background: none;
+  border-radius: 999px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+#ranks .seg button.sel {
+  background: var(--ink);
+  color: #fff;
+}
+
+#ranks .scroll {
+  flex: 1 1 auto;
+  gap: 8px;
+  padding: 4px 20px 10px;
+}
+
+#ranks .actions {
+  padding: 6px 20px 14px;
+}
+
+#ranks-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#ranks-list li {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 76px 52px 62px 46px;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 2px 14px 2px 6px;
+  border-radius: 999px;
+  background: var(--paper);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+#ranks-list li.first {
+  background: var(--tag);
+}
+
+#ranks-list li.me {
+  position: sticky;
+  top: 0;
+  bottom: 6px;
+  z-index: 1;
+  background: var(--ink);
+  color: #fff;
+}
+
+#ranks-list .place {
+  font: 400 19px / 1 var(--display);
+  text-align: center;
+}
+
+#ranks-list .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 800;
+}
+
+#ranks-list .played {
+  font-size: 13px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+#ranks-list span:has(> svg) {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+#ranks-list .rate {
+  text-align: right;
+}
+
+#ranks-list .on {
+  font-size: 18px;
+  font-weight: 800;
+}
+
+#ranks-list .cup {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+/* Sulla riga scura il contorno della coppa sparirebbe. */
+#ranks-list .me .cup g {
+  stroke: var(--wool);
+}
+
+#ranks-list .shades-won {
+  height: 15px;
+}
+
+#ranks-note {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}

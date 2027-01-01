@@ -1,4 +1,5 @@
 import './panel.css';
+import type { RankedPlayer } from '../../server/ranks';
 import type { LiveNow, PanelData, StoredMatch } from '../../server/stats';
 import { parseMatchStats } from '../sim/matchStats';
 import { bars, card, columns, el, empty, table } from './charts';
@@ -57,6 +58,24 @@ function tile(value: string, name: string): HTMLElement {
   const t = el('div', 'card tile');
   t.append(el('b', '', value), el('span', '', name));
   return t;
+}
+
+/** I nomi in classifica li scrive chi gioca e li vedono tutti: da qui si possono nascondere. */
+function rankedCard(list: readonly RankedPlayer[]): HTMLElement {
+  const c = card('Nomi in classifica', 'Chi ha scelto di comparire, dal più recente. Un nome nascosto non lo vede più nessuno, neanche se gioca ancora.', true);
+  const box = table(['Nome', 'Partite', 'Vittorie', 'Agenti presi', ''], list.map((p) => [p.name, String(p.played), String(p.wins), String(p.kills), '']));
+  Array.from(box.querySelectorAll('tbody tr')).forEach((row, i) => {
+    const p = list[i];
+    const b = el('button', '', p.hidden ? 'Mostra' : 'Nascondi');
+    b.type = 'button';
+    b.addEventListener('click', () => {
+      b.disabled = true;
+      ask('hide', { n: p.n, hidden: !p.hidden }).then(load, failed);
+    });
+    row.lastElementChild!.append(b);
+  });
+  c.append(box);
+  return c;
 }
 
 function paint(): void {
@@ -146,6 +165,8 @@ function paint(): void {
     out.push(c);
   }
 
+  if (!simulated && data?.ranked?.length) out.push(rankedCard(data.ranked));
+
   const last = card('Ultime partite', 'Il seed si può scrivere nelle impostazioni del gioco per ritrovare lo stesso gregge.', true);
   last.append(table([simulated ? 'N.' : 'Quando', 'Tipo', 'Bot', 'Esito', 'Durata', 'Giocatori', 'Pecore vere', 'Seed', 'Versione'], stored.slice(0, 25).map(({ at, stats: s }, i) => [
     simulated ? String(i + 1) : new Date(at).toLocaleString('it', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }),
@@ -160,8 +181,8 @@ function paint(): void {
 
 class Refused extends Error {}
 
-async function ask<T>(path: string): Promise<T> {
-  const r = await fetch(`/api/stats/${path}`, { headers: { authorization: `Bearer ${key}` }, cache: 'no-store' });
+async function ask<T>(path: string, body?: object): Promise<T> {
+  const r = await fetch(`/api/stats/${path}`, { ...(body && { method: 'POST', body: JSON.stringify(body) }), headers: { authorization: `Bearer ${key}` }, cache: 'no-store' });
   if (r.status === 401) throw new Refused('Chiave sbagliata.');
   if (r.status === 503) throw new Refused('Il pannello è spento: su questo sito manca la chiave.');
   if (!r.ok) throw new Error(`Il server ha risposto ${r.status}.`);

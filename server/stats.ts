@@ -1,3 +1,4 @@
+import type { RankedPlayer } from './ranks';
 import { parseMatchStats, type MatchStats } from '../src/sim/matchStats';
 
 /** Il database di un Durable Object, o uno finto nei test. */
@@ -44,6 +45,8 @@ export interface PanelData {
   matches: StoredMatch[];
   /** Ce ne sono altre, più vecchie, nello stesso periodo. */
   more: boolean;
+  /** Chi è nelle classifiche: lo aggiunge il server. */
+  ranked?: RankedPlayer[];
 }
 
 const ID_RE = /^[\w-]{5,40}$/;

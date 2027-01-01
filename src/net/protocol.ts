@@ -28,6 +28,40 @@ export const NET = {
   maxRewind: 0.4,
 } as const;
 
+/** Classifiche dei giocatori online. */
+export const RANK = {
+  /** Righe mostrate. */
+  top: 50,
+  /** La percentuale di vittorie conta da tante partite in su: una sola vinta sarebbe il 100%. */
+  minPlayed: 5,
+  /** Persone che servono perché una partita conti: contro i soli bot ognuno vincerebbe quanto vuole. */
+  minPeople: 2,
+} as const;
+
+/** Segreto del telefono di chi partecipa alle classifiche. Gli altri giocatori non lo ricevono mai. */
+export const RANK_KEY_RE = /^[0-9a-f]{24}$/;
+
+/** Niente punti: solo vittorie, agenti eliminati e percentuale di vittorie. */
+export type RankMeasure = 'wins' | 'kills' | 'rate';
+
+export interface RankRow {
+  /** A parità di tutto il posto è lo stesso. */
+  place: number;
+  name: string;
+  played: number;
+  wins: number;
+  kills: number;
+  you: boolean;
+}
+
+export interface RankBoard {
+  top: RankRow[];
+  /** La riga di chi guarda, anche se è più in basso. */
+  me: RankRow | null;
+}
+
+export type Rankings = Record<'week' | 'always', Record<RankMeasure, RankBoard>>;
+
 /** Nome da mostrare, oppure '' se non c'è niente di leggibile: senza nome non si entra. */
 export function cleanName(raw: unknown): string {
   const s = typeof raw === 'string' ? raw : '';
@@ -81,7 +115,8 @@ export interface NetCommand {
 }
 
 export type ClientMessage =
-  | { t: 'hello'; name: string; token?: string }
+  /** `rank`: solo chi ha scelto di comparire nelle classifiche. */
+  | { t: 'hello'; name: string; token?: string; rank?: string }
   | { t: 'start' }
   | { t: 'cancel' }
   /** Solo l'host, prima di partire: i posti liberi vanno ai bot? */
@@ -90,6 +125,8 @@ export type ClientMessage =
   | { t: 'skip' }
   | { t: 'leave' }
   | { t: 'ping' }
+  /** È entrato nelle classifiche, o ne è uscito, mentre era nella stanza. */
+  | { t: 'rank'; rank: string | null }
   | NetCommand;
 
 export type RoomPhase = 'lobby' | 'countdown' | 'playing';

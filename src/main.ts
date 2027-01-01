@@ -15,6 +15,7 @@ import { forgiveTaps } from './input/tap';
 import { ShareButton, uploadFilm } from './film/share';
 import { Theater } from './film/theater';
 import { OnlineUi } from './net/onlineUi';
+import { RankScreen } from './net/rankings';
 import { Telemetry, randomId } from './net/telemetry';
 import { GameRenderer } from './render/renderer';
 import { randomSeed } from './sim/rng';
@@ -126,7 +127,7 @@ function goMenu(): void {
   input.reset();
   input.releasePointerLock();
   sfx.stopAmbient();
-  for (const id of ['hud', 'tutorial', 'pausemenu', 'end', 'settings', 'credits', 'multi', 'lobby', 'results', 'online-menu', 'link-lost', 'film-intro', 'film-end']) show(id, false);
+  for (const id of ['hud', 'tutorial', 'pausemenu', 'end', 'settings', 'credits', 'multi', 'lobby', 'results', 'ranks', 'online-menu', 'link-lost', 'film-intro', 'film-end']) show(id, false);
   show('menu', true);
   openDebug(false);
   scene.reset();
@@ -135,8 +136,11 @@ function goMenu(): void {
 
 /** Solo il menu, senza finestre aperte: si può ricaricare senza interrompere nessuno. */
 const freshness = new Freshness(() => state === 'menu' && !$('menu').classList.contains('hidden')
-  && ['multi', 'settings', 'credits', 'fs-help'].every((id) => $(id).classList.contains('hidden')));
+  && ['multi', 'ranks', 'settings', 'credits', 'fs-help'].every((id) => $(id).classList.contains('hidden')));
 if (freshness.version) $('version').textContent = `${tr('version', 'versione')} ${freshness.version.slice(0, 5)}`;
+
+const ranks = new RankScreen(show, () => sfx.ui());
+$('open-ranks').addEventListener('click', () => void ranks.open());
 
 const theater = new Theater({
   renderer, input, sfx, hud, show,
@@ -165,7 +169,7 @@ function clearFilmLink(): void {
 }
 
 const online = new OnlineUi({
-  renderer, input, sfx, hud, show,
+  renderer, input, sfx, hud, show, ranks,
   joined: () => telemetry.moved(null),
   enter: () => {
     theater.stop();
