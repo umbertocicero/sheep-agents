@@ -51,7 +51,7 @@ const SHADES = `
 </g>`;
 
 /** Gli occhiali presi a un agente eliminato, del suo colore. */
-function shades(color: number): SVGSVGElement {
+export function shades(color: number): SVGSVGElement {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', '0 0 44 24');
   svg.setAttribute('class', 'shades-won');
