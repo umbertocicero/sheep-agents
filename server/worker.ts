@@ -201,7 +201,7 @@ export class RoomObject {
       changed: () => this.persist(),
       ended: (s, ranks) => {
         if (ranks.length) this.tell('ranked', JSON.stringify(ranks));
-        void this.tellMatch(s);
+        if (s) void this.tellMatch(s);
       },
     }, Date.now(), saved);
   }

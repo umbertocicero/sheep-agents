@@ -39,6 +39,8 @@ export interface MatchStats {
   volcano: boolean;
   /** Colpi finiti su un oggetto. */
   propHits: number;
+  /** La pausa più lunga senza spari né spaventi (s): quanto ci si può annoiare. Manca nelle partite di prima. */
+  quiet?: number;
   agents: AgentStats[];
 }
 
@@ -121,6 +123,8 @@ export class MatchRecorder {
   private boltKills = 0;
   private volcano = false;
   private propHits = 0;
+  private quiet = 0;
+  private noiseAt = 0;
   private readonly runFrom: number;
 
   /** `profileOf`: il carattere di un bot, dato il numero della sua pecora. */
@@ -164,6 +168,7 @@ export class MatchRecorder {
     switch (e.type) {
       case 'panic':
         this.panics[e.kind]++;
+        this.noise(time);
         break;
       case 'draw': {
         const a = this.acting(e.id);
@@ -191,6 +196,7 @@ export class MatchRecorder {
         break;
       }
       case 'shot': {
+        this.noise(time);
         this.firstShotAt ??= time;
         const r = this.byId.get(e.id);
         if (r) r.stats.firstShotAt ??= time;
@@ -224,6 +230,11 @@ export class MatchRecorder {
     }
   }
 
+  private noise(time: number): void {
+    this.quiet = Math.max(this.quiet, time - this.noiseAt);
+    this.noiseAt = time;
+  }
+
   /** Senza risultato la partita è stata interrotta. */
   finish(meta: StatsMeta): MatchStats {
     const { sim } = this;
@@ -235,6 +246,7 @@ export class MatchRecorder {
       firstShotAt: at(this.firstShotAt), firstKillAt: at(this.firstKillAt), dogDownAt: at(this.dogDownAt),
       stormAt: at(this.stormAt), finalAt: at(this.finalAt),
       panics: { ...this.panics }, boltKills: this.boltKills, volcano: this.volcano, propHits: this.propHits,
+      quiet: round(Math.max(this.quiet, sim.time - this.noiseAt)),
       agents: this.rows.map(({ sheep, agent, stats }) => ({
         ...stats, won: sim.result?.winnerId === sheep.id, left: stats.left || !sheep.agent, diedAt: at(stats.diedAt), firstShotAt: at(stats.firstShotAt),
         kills: agent.kills, innocent: agent.innocentHits, fed: agent.fed, shots: agent.shotsFired,
@@ -302,6 +314,7 @@ export function parseMatchStats(raw: unknown): MatchStats | null {
       stormAt: maybe(raw.stormAt, time), finalAt: maybe(raw.finalAt, time),
       panics: { bark: int(panics.bark), thunder: int(panics.thunder), shot: int(panics.shot), bolt: int(panics.bolt), rock: int(panics.rock) },
       boltKills: int(raw.boltKills), volcano: raw.volcano === true, propHits: int(raw.propHits),
+      ...(raw.quiet !== undefined && { quiet: time(raw.quiet) }),
       agents: agents.map((a: unknown) => {
         if (!isRaw(a)) throw new Bad();
         return {

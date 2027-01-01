@@ -2,6 +2,7 @@ import * as Math from '../sim/exactMath';
 import type { BotProfile, Config } from '../config';
 import type { Vec2 } from '../sim/math';
 import type { Rng } from '../sim/rng';
+import type { Trace } from './sheepIdentityMemory';
 
 /** Cosa fa un bot quando sente uno sparo altrui. */
 export type ShotChoice = 'blend' | 'investigate' | 'chase';
@@ -31,6 +32,8 @@ export interface ShotPlan {
   choice: 'investigate' | 'chase' | 'stalk' | 'cover' | 'reposition';
   /** Chi sta tenendo d'occhio (`stalk`, `cover` e `reposition`). */
   target?: number;
+  /** Il sospettato che cerca, se l'ha perso di vista: va dove dovrebbe essere. */
+  lost?: Trace;
   /** `cover`: la pecora accanto a cui si mette. */
   beside?: number;
   /** `stalk`: quanto si allontana al massimo dal gregge (m). */

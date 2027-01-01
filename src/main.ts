@@ -9,6 +9,7 @@ import { MenuScene } from './game/menuScene';
 import { paintStandings } from './net/standings';
 import { paintReview, revealOnOpen } from './game/reviewView';
 import { tr } from './i18n';
+import { ActionMenu } from './input/actionMenu';
 import { UPRIGHT, watchDevice } from './input/device';
 import { Input, type ButtonAction } from './input/input';
 import { forgiveTaps } from './input/tap';
@@ -16,7 +17,7 @@ import { ShareButton, uploadFilm } from './film/share';
 import { Theater } from './film/theater';
 import { OnlineUi } from './net/onlineUi';
 import { RankScreen } from './net/rankings';
-import { Telemetry, randomId } from './net/telemetry';
+import { Telemetry, consent, randomId } from './net/telemetry';
 import { GameRenderer } from './render/renderer';
 import { randomSeed } from './sim/rng';
 import { PANIC_KINDS, type PanicKind } from './sim/types';
@@ -69,7 +70,7 @@ renderer.rig.distance = settings.dist;
 
 const hud: Hud = {
   timer: $('timer'), players: $('players'), toast: $('toast'), tell: $('tell'),
-  crosshair: $('crosshair'), hints: $('hints'), flock: $('flock'), fire: $('b-fire'), aim: $('b-aim'), run: $('b-run'), graze: $('b-graze'), jump: $('b-jump'), dance: $('b-dance'), bleat: $('b-bleat'), grab: $('b-grab'), shear: $('b-shear'), struggle: $('struggle'), buttons: $('buttons'), spectator: $('spectator'), fps: $('fps'),
+  crosshair: $('crosshair'), hints: $('hints'), flock: $('flock'), fire: $('b-fire'), aim: $('b-aim'), run: $('b-run'), graze: $('b-graze'), jump: $('b-jump'), dance: $('b-dance'), bleat: $('b-bleat'), grab: $('b-grab'), shear: $('b-shear'), more: $('b-more'), free: $('b-free'), struggle: $('struggle'), buttons: $('buttons'), spectator: $('spectator'), fps: $('fps'),
 };
 renderer.sight = hud.crosshair;
 renderer.window = $('eruption');
@@ -77,10 +78,8 @@ watchDevice((pc) => {
   document.body.classList.toggle('pc', pc);
   renderer.rig.overShoulder = pc;
 });
-for (const el of Array.from(document.querySelectorAll<HTMLElement>('#buttons .act'))) {
-  if (el === hud.fire) input.bindFire(el);
-  else input.bindButton(el, el.dataset.a as ButtonAction);
-}
+for (const el of Array.from(document.querySelectorAll<HTMLElement>('#buttons [data-a]'))) input.bindButton(el, el.dataset.a as ButtonAction);
+new ActionMenu(hud.buttons, hud.more, (el) => input.press(el.dataset.a as ButtonAction), () => input.enabled);
 input.onAction = () => sfx.unlock();
 
 let match: Match | null = null;
@@ -109,6 +108,16 @@ for (const b of Array.from(document.querySelectorAll<HTMLElement>('#difficulty b
 
 const telemetry = new Telemetry();
 let matchId = '';
+/** La domanda sta nel menu finché non si risponde; poi la scelta si cambia dalle impostazioni. */
+show('consent', consent() === null);
+for (const [id, yes] of [['consent-yes', true], ['consent-no', false]] as const) {
+  $(id).addEventListener('click', () => {
+    sfx.unlock();
+    sfx.ui();
+    telemetry.choose(yes);
+    show('consent', false);
+  });
+}
 /** Racconta la partita in corso; se poi continua, il racconto successivo sostituisce questo. */
 function tellMatch(): void {
   // Una partita rivista è già stata contata.
@@ -202,6 +211,7 @@ $('open-settings').addEventListener('click', () => {
   ($('set-vol') as HTMLInputElement).value = String(settings.vol);
   ($('set-music') as HTMLInputElement).value = String(settings.music);
   ($('set-low') as HTMLInputElement).checked = settings.light;
+  ($('set-stats') as HTMLInputElement).checked = consent() === true;
   sliders.forEach(fillSlider);
   show('settings', true);
 });
@@ -222,6 +232,12 @@ $('close-settings').addEventListener('click', () => {
   const light = ($('set-low') as HTMLInputElement).checked;
   if (light !== settings.light) renderer.setLowQuality(light);
   settings.light = light;
+  const stats = ($('set-stats') as HTMLInputElement).checked;
+  // Chi non ha ancora risposto e lascia la casella vuota non ha detto di no.
+  if (stats || consent() !== null) {
+    telemetry.choose(stats);
+    show('consent', false);
+  }
   renderer.rig.distance = settings.dist;
   input.sensitivity = settings.sens;
   sfx.setVolume(settings.vol);

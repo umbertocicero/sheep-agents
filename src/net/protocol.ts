@@ -115,8 +115,8 @@ export interface NetCommand {
 }
 
 export type ClientMessage =
-  /** `rank`: solo chi ha scelto di comparire nelle classifiche. */
-  | { t: 'hello'; name: string; token?: string; rank?: string }
+  /** `stats`: acconsente alle statistiche anonime. `rank`: solo chi ha scelto di comparire nelle classifiche. */
+  | { t: 'hello'; name: string; token?: string; stats?: boolean; rank?: string }
   | { t: 'start' }
   | { t: 'cancel' }
   /** Solo l'host, prima di partire: i posti liberi vanno ai bot? */
