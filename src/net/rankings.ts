@@ -58,6 +58,28 @@ function paintRow(r: RankRow, m: RankMeasure): HTMLLIElement {
   return li;
 }
 
+/** Che cosa fare per esserci, un passo per riquadro. Il primo dice anche che il nome diventa pubblico. */
+function paintSteps(inside: boolean): HTMLLIElement[] {
+  const steps = [
+    inside ? [tr("You're in", 'Partecipi'), tr('Everyone can see your name and results', 'Tutti vedono nome e risultati')]
+      : [tr('Join', 'Partecipa'), tr('Everyone will see your name and results', 'Tutti vedranno nome e risultati')],
+    [tr('Play online', 'Gioca online'), tr(`At least ${RANK.minPeople} people, bots don't count`, `Almeno in ${RANK.minPeople} persone, i bot non contano`)],
+    [tr('Climb the rankings', 'Sali in classifica'), tr('With wins and eliminations', 'Con vittorie ed eliminazioni')],
+  ];
+  return steps.map(([title, text], i) => {
+    const li = document.createElement('li');
+    const done = inside && i === 0;
+    li.classList.toggle('done', done);
+    li.classList.toggle('now', i === (inside ? 1 : 0));
+    const b = document.createElement('b');
+    b.textContent = title;
+    const small = document.createElement('small');
+    small.textContent = text;
+    li.append(part('step', done ? '✓' : String(i + 1)), b, small);
+    return li;
+  });
+}
+
 /** Classifiche dei giocatori online, su più partite: la fine di ogni partita sta in `standings.ts`. */
 export class RankScreen {
   private period: keyof Rankings = 'week';
@@ -68,10 +90,12 @@ export class RankScreen {
   private sure = false;
   /** Chi è in una stanza lo dice al server: vale dalla partita in corso. */
   onChange: (key: string | null) => void = () => undefined;
+  /** Dal menu si può andare subito a giocare; dai risultati si è già in una stanza. */
+  private fromMenu = false;
   /** Vale solo l'ultima richiesta. */
   private turn = 0;
 
-  constructor(private readonly show: (id: string, on: boolean) => void, private readonly click: () => void) {
+  constructor(private readonly show: (id: string, on: boolean) => void, private readonly click: () => void, private readonly play: () => void) {
     this.choices('ranks-period', (v) => (this.period = v as keyof Rankings));
     this.choices('ranks-measure', (v) => (this.measure = v as RankMeasure));
     $('ranks-close').addEventListener('click', () => {
@@ -80,7 +104,18 @@ export class RankScreen {
     });
     $('ranks-join').addEventListener('click', () => {
       click();
-      void this.join();
+      if (rankKey()) {
+        this.close();
+        this.play();
+        return;
+      }
+      joinRanks();
+      this.onChange(rankKey());
+      this.paint();
+    });
+    $('ranks-leave').addEventListener('click', () => {
+      click();
+      void this.leave();
     });
   }
 
@@ -96,8 +131,9 @@ export class RankScreen {
     }
   }
 
-  async open(): Promise<void> {
+  async open(fromMenu: boolean): Promise<void> {
     this.click();
+    this.fromMenu = fromMenu;
     this.sure = false;
     // Chi ha appena giocato si cerca qui: la percentuale di vittorie vuole più partite.
     this.period = 'week';
@@ -128,14 +164,9 @@ export class RankScreen {
     this.paint();
   }
 
-  private async join(): Promise<void> {
+  private async leave(): Promise<void> {
     const key = rankKey();
-    if (!key) {
-      joinRanks();
-      this.onChange(rankKey());
-      this.paint();
-      return;
-    }
+    if (!key) return;
     if (!this.sure) {
       this.sure = true;
       this.paint();
@@ -167,22 +198,36 @@ export class RankScreen {
     // La propria riga resta sempre in vista (`position: sticky`), anche quando è più in basso delle altre.
     if (board?.me && !board.top.some((r) => r.you)) rows.push(paintRow(board.me, this.measure));
     $('ranks-list').replaceChildren(...rows);
-    $('ranks-note').textContent = this.note(rows.length);
-    const join = $('ranks-join');
     const inside = rankKey() !== null;
-    join.textContent = !inside ? tr('Join the rankings', 'Entra in classifica')
-      : this.sure ? tr('Sure? This deletes your results', 'Sicuro? Cancelli i tuoi risultati') : tr('Leave the rankings', 'Esci dalla classifica');
-    join.classList.toggle('primary', !inside);
-    this.show('ranks-join', !!this.data);
+    const empty = !!board && !rows.length;
+    // Finché non c'è nessuno da nessuna parte non c'è niente da scegliere: solo che cosa fare.
+    const nobody = !!this.data && Object.values(this.data).every((p) => Object.values(p).every((b) => !b.top.length));
+    this.show('ranks-period', !nobody);
+    this.show('ranks-measure', !nobody);
+    const how = empty && this.measure !== 'rate';
+    this.show('ranks-how', how);
+    if (how) $('ranks-how').replaceChildren(...paintSteps(inside));
+    $('ranks-note').textContent = this.note(rows.length, board?.me != null);
+    const join = $('ranks-join');
+    join.textContent = inside ? tr('Play online', 'Gioca online') : tr('Join', 'Partecipa');
+    this.show('ranks-join', !!this.data && (!inside || this.fromMenu));
+    $('ranks-leave').textContent = this.sure ? tr('Sure? This deletes your results', 'Sicuro? Cancelli i tuoi risultati') : tr('Remove my name', 'Togli il mio nome');
+    this.show('ranks-leave', !!this.data && inside);
   }
 
-  private note(rows: number): string {
+  /** Una cosa sola alla volta: ciò che serve sapere adesso. */
+  private note(rows: number, listed: boolean): string {
     if (this.failed) return tr('Rankings are not available right now.', 'Le classifiche ora non sono disponibili.');
     if (!this.data) return tr('Loading…', 'Carico…');
-    const rule = this.measure === 'rate'
-      ? tr(`From ${RANK.minPlayed} online matches up, with at least ${RANK.minPeople} people.`, `Da ${RANK.minPlayed} partite online in su, con almeno ${RANK.minPeople} persone.`)
-      : tr(`Online matches with at least ${RANK.minPeople} people count.`, `Contano le partite online con almeno ${RANK.minPeople} persone.`);
-    const who = rankKey() ? '' : ` ${tr('If you join, everyone can see your name and results.', 'Se entri, tutti vedono il tuo nome e i tuoi risultati.')}`;
-    return `${rows ? '' : `${tr('Nobody here yet: the first place is free!', 'Ancora nessuno: il primo posto è libero!')} `}${rule}${who}`;
+    const open = tr('If you join, everyone will see your name and online results.', 'Se partecipi, tutti vedranno il tuo nome e i tuoi risultati online.');
+    if (this.measure === 'rate' && !listed) {
+      const rule = tr(`You need at least ${RANK.minPlayed} online matches to appear here.`, `Qui si entra dopo almeno ${RANK.minPlayed} partite online.`);
+      return rankKey() ? rule : `${rule} ${open}`;
+    }
+    if (!rows) return tr('Nobody here yet: the first place is free!', 'Ancora nessuno: il primo posto è libero!');
+    if (listed) return '';
+    return rankKey()
+      ? tr(`You're in! You'll show up after your next online match with at least ${RANK.minPeople} people.`, `Partecipi! Comparirai dopo la prossima partita online con almeno ${RANK.minPeople} persone.`)
+      : `${tr("You're not here.", 'Tu non ci sei.')} ${open}`;
   }
 }

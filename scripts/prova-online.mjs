@@ -209,6 +209,7 @@ try {
   await bruno.page.locator('#ranks-list li.me').waitFor();
   check((await bruno.page.locator('#ranks-list li.me').innerText()).includes('<b>Bruno</b> (tu)'), 'chi ha scelto di esserci si trova in classifica');
   await bruno.page.screenshot({ path: `${out}/4b-classifiche.png` });
+  check(!(await visible(bruno, 'ranks-join')), 'dai risultati, chi partecipa non trova un pulsante che non serve');
   await bruno.page.click('#ranks-close');
   await bruno.page.click('#results-room');
   await wait(bruno, 'lobby');

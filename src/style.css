@@ -3348,8 +3348,80 @@ body:has(#ranks:not(.hidden)) #results {
   padding: 4px 20px 10px;
 }
 
+#ranks .scroll:has(> ol:empty) {
+  display: none;
+}
+
 #ranks .actions {
+  display: flex;
   padding: 6px 20px 14px;
+}
+
+/* Largo quanto la scritta e senza foro: disteso su tutta la finestra sembrava un interruttore. */
+#ranks-join {
+  margin-left: auto;
+  padding-inline: 30px;
+  border-radius: 999px;
+}
+
+#ranks-join::before {
+  content: none;
+}
+
+#ranks-leave {
+  background: none;
+  font-size: 14px;
+  text-decoration: underline;
+}
+
+#ranks-how {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 4px 20px 8px;
+  list-style: none;
+}
+
+#ranks-how li {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  align-content: start;
+  align-items: center;
+  gap: 4px 9px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: var(--paper);
+}
+
+#ranks-how .step {
+  display: grid;
+  place-items: center;
+  height: 30px;
+  border-radius: 50%;
+  background: #fff;
+  font: 400 18px / 1 var(--display);
+}
+
+#ranks-how .now .step {
+  background: var(--tag);
+}
+
+#ranks-how .done .step {
+  background: var(--ink);
+  color: #fff;
+}
+
+#ranks-how b {
+  font-size: 16px;
+  line-height: 1.15;
+}
+
+#ranks-how small {
+  grid-column: 1 / -1;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.25;
 }
 
 #ranks-list {
@@ -3436,6 +3508,11 @@ body:has(#ranks:not(.hidden)) #results {
 
 #ranks-note {
   margin: 0;
-  font-size: 14px;
+  padding: 6px 20px 4px;
+  font-size: 15px;
   font-weight: 600;
+}
+
+#ranks-note:empty {
+  display: none;
 }
