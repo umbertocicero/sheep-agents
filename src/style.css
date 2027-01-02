@@ -4,6 +4,19 @@
   font-display: swap;
 }
 
+/* A colori: orlo, ombra e lana stanno nel carattere, `color` non lo cambia. Si rifà con scripts/font/crea.py. */
+@font-face {
+  font-family: 'Sheep Agents Wool';
+  src: url('./assets/font/sheep-agents-wool.woff2') format('woff2');
+  font-display: swap;
+}
+
+/* Lana verde del «VIA!»: 1 è l'ombra, 2 la lana. */
+@font-palette-values --go {
+  font-family: 'Sheep Agents Wool';
+  override-colors: 1 #5cb02a, 2 #a4ec62;
+}
+
 @font-face {
   font-family: 'Figtree';
   src: url('./assets/font/figtree.woff2') format('woff2');
@@ -29,6 +42,8 @@
   --red: #e0452b;
   --green: #4d8a2b;
   --display: 'Bagel Fat One', ui-rounded, 'SF Pro Rounded', system-ui, sans-serif;
+  /* Lana, solo per scritte grandi: sotto i 40px l'orlo si assottiglia e si legge male. */
+  --woolly: 'Sheep Agents Wool', var(--display);
   --sl: env(safe-area-inset-left, 0px);
   --sr: env(safe-area-inset-right, 0px);
   --st: env(safe-area-inset-top, 0px);
@@ -1622,7 +1637,8 @@ body:has(#credits:not(.hidden)) #settings {
 
 h1 {
   margin: 0;
-  font: 400 58px / 0.95 var(--display);
+  font: 400 58px / 0.95 var(--woolly);
+  text-transform: uppercase;
   white-space: nowrap;
 }
 
@@ -2135,7 +2151,7 @@ input[type='text']::placeholder {
   gap: 2dvh;
   padding: var(--st) var(--sr) var(--sb) var(--sl);
   color: #fff;
-  font-family: var(--display);
+  font-family: var(--woolly);
   transition: background 0.25s;
 }
 
@@ -2154,10 +2170,9 @@ input[type='text']::placeholder {
 }
 
 #countdown-number {
-  font-size: min(66dvh, 50vw);
+  font-size: min(80dvh, 60vw);
   line-height: 1;
-  /* In questo carattere il 4 scende sotto la riga: senza spazio copre i pallini. */
-  margin: -7dvh 0 9dvh;
+  margin: -4dvh 0 -6dvh;
 }
 
 #countdown-number b {
@@ -2214,11 +2229,9 @@ input[type='text']::placeholder {
   font-size: min(45dvh, 28vw);
 }
 
-/* Sopra la partita serve un contorno. */
 #countdown.go b {
   color: #8ee04a;
-  -webkit-text-stroke: 0.08em var(--ink);
-  paint-order: stroke fill;
+  font-palette: --go;
   animation: count-go 0.9s ease-out both;
 }
 
@@ -2845,8 +2858,13 @@ input[type='range']::-moz-range-thumb {
   gap: 28px;
   background: linear-gradient(#4a9bff, #a9d5fb 76%, #a8cf3f 76%, #7fb021);
   color: #fff;
-  font: 400 min(11vw, 64px) / 1 var(--display);
+  font: 400 min(11vw, 64px) / 1 var(--woolly);
   transition: opacity 0.35s;
+}
+
+#boot > b {
+  font-weight: 400;
+  text-transform: uppercase;
 }
 
 #boot.done {
@@ -2968,8 +2986,7 @@ input[type='range']::-moz-range-thumb {
 
 .rot-in p {
   margin: 0;
-  font: 400 min(10vw, 64px) / 1.05 var(--display);
-  text-shadow: 0 2px 14px rgba(16, 62, 130, 0.45);
+  font: 400 min(10vw, 64px) / 1.05 var(--woolly);
 }
 
 .rot-turn {
