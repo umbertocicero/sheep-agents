@@ -117,7 +117,7 @@ export class OnlineUi {
       else this.client?.send({ t: 'start' });
     });
     d.ranks.onChange = (rank) => this.client?.send({ t: 'rank', rank });
-    this.click('results-ranks', () => void d.ranks.open());
+    this.click('results-ranks', () => void d.ranks.open(false));
     revealOnOpen($<HTMLDetailsElement>('results-review'));
     this.click('results-room', () => {
       if (this.room?.open) {

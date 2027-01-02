@@ -153,8 +153,8 @@ const freshness = new Freshness(() => state === 'menu' && !$('menu').classList.c
   && ['multi', 'ranks', 'settings', 'credits', 'fs-help'].every((id) => $(id).classList.contains('hidden')));
 if (freshness.version) $('version').textContent = `${tr('version', 'versione')} ${freshness.version.slice(0, 5)}`;
 
-const ranks = new RankScreen(show, () => sfx.ui());
-$('open-ranks').addEventListener('click', () => void ranks.open());
+const ranks = new RankScreen(show, () => sfx.ui(), () => $('open-multi').click());
+$('open-ranks').addEventListener('click', () => void ranks.open(true));
 
 const theater = new Theater({
   renderer, input, sfx, hud, show,
