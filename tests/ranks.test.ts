@@ -88,6 +88,14 @@ describe('classifiche dei giocatori', () => {
     expect(s.players()).toEqual([]);
   });
 
+  it('chi è uscito non lascia niente dopo due giorni, nemmeno con chiavi inventate', async () => {
+    const db = new DatabaseSync(':memory:');
+    const s = store(db);
+    for (let i = 10; i < 30; i++) await s.leave(key(i), NOW);
+    await s.leave(ANNA, NOW + 3 * DAY);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM ranked').all()).toEqual([{ n: 1 }]);
+  });
+
   it('dal pannello un nome si nasconde e si rimette, anche se intanto gioca', async () => {
     const s = store();
     await s.add([result(ANNA, 'Brutta parola', true)], NOW);
@@ -109,7 +117,7 @@ describe('classifiche dei giocatori', () => {
 });
 
 /** Gioca una partita in cui il secondo esce subito, e dice che cosa va in classifica. */
-function play(keys: (string | undefined)[], opts: { fill?: boolean; later?: string } = {}): { ranks: RankResult[]; sent: string } {
+function play(keys: (string | undefined)[], opts: { fill?: boolean; later?: string | null } = {}): { ranks: RankResult[]; sent: string } {
   let seed = 5;
   let now = 1_000_000;
   let ranks: RankResult[] | null = null;
@@ -123,7 +131,7 @@ function play(keys: (string | undefined)[], opts: { fill?: boolean; later?: stri
   if (opts.fill) room.receive(conns[0], '{"t":"fill","on":true}', now);
   room.receive(conns[0], '{"t":"start"}', now);
   for (let i = 0; i < 180; i++) room.update((now += 34));
-  if (opts.later) room.receive(conns[0], JSON.stringify({ t: 'rank', rank: opts.later }), now);
+  if (opts.later !== undefined) room.receive(conns[0], JSON.stringify({ t: 'rank', rank: opts.later }), now);
   for (const c of opts.fill ? conns : conns.slice(1)) room.receive(c, '{"t":"leave"}', now);
   for (let i = 0; i < 2000 && !ranks; i++) room.update((now += 34));
   return { ranks: ranks!, sent: sent.join() };
@@ -140,8 +148,9 @@ describe('risultati di una stanza per le classifiche', () => {
     expect(play([ANNA, BRUNO]).ranks).toEqual([result(ANNA, 'P0', true), result(BRUNO, 'P1')]);
   });
 
-  it('si può entrare in classifica anche dalla stanza', () => {
-    expect(play([undefined, undefined], { later: ANNA }).ranks).toEqual([result(ANNA, 'P0', true)]);
+  it('a partita cominciata non si sceglie più: entrare vincendo o uscire perdendo gonfierebbe la percentuale', () => {
+    expect(play([undefined, undefined], { later: ANNA }).ranks).toEqual([]);
+    expect(play([ANNA, undefined], { later: null }).ranks).toEqual([result(ANNA, 'P0', true)]);
   });
 
   it('chiavi false e due schede dello stesso telefono non contano', () => {

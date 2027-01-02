@@ -49,6 +49,7 @@ const ERRORS: Record<ErrorCode, string> = {
   over: tr('This public match is over. Look for another one.', 'Questa partita pubblica è finita. Cercane un’altra.'),
   rude: tr('Everyone can read this name: pick one without swear words.', 'Questo nome lo leggono anche gli altri: scegline uno senza parolacce.'),
   kicked: tr('The host removed you from this room.', 'L’host ti ha tolto da questa stanza.'),
+  idle: tr('The room closed because nobody was playing. Open it again to come back.', 'La stanza si è chiusa perché nessuno stava giocando. Riaprila per tornare.'),
   bad: tr('Connection refused.', 'Collegamento rifiutato.'),
 };
 

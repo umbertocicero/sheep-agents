@@ -151,11 +151,36 @@ describe('raffiche di messaggi', () => {
     const mute = Array.from({ length: 40 }, () => new Client());
     for (const c of mute) bed.room.attach(c, bed.now);
     expect(mute.filter((c) => c.closed === null).length).toBeLessThanOrEqual(16);
+    // Chi si presenta davvero entra lo stesso.
+    expect(bed.join('Carla').closed).toBeNull();
     bed.run(11);
     expect(mute.every((c) => c.closed !== null)).toBe(true);
     bed.tell(mute[0], { t: 'hello', name: 'Tardi' });
-    expect(anna.room.players.length).toBe(1);
-    expect(bed.join('Bruno').room.players.length).toBe(2);
+    expect(anna.room.players.length).toBe(2);
+    expect(bed.join('Bruno').room.players.length).toBe(3);
+  });
+});
+
+describe('pagina dimenticata aperta', () => {
+  it('dopo mezz\'ora senza fare niente ci si scollega, e si può tornare', () => {
+    const bed = new Bed();
+    const anna = bed.join('Anna');
+    const token = anna.last('joined')!.token;
+    const wait = (s: number): void => {
+      for (let i = 0; i < s; i++) {
+        bed.now += 1000;
+        bed.tell(anna, { t: 'ping' });
+        bed.room.update(bed.now);
+      }
+    };
+    wait(NET.lobbyIdle - 60);
+    bed.tell(anna, { t: 'fill', on: true });
+    wait(NET.lobbyIdle - 60);
+    expect(anna.closed).toBeNull();
+    wait(120);
+    expect(anna.last('error')?.code).toBe('idle');
+    expect(bed.room.people).toBe(0);
+    expect(bed.join('Anna', token).room.players).toHaveLength(1);
   });
 });
 

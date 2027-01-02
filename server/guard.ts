@@ -11,6 +11,10 @@ export const LIMITS = {
   film: { max: 20, every: 600_000 },
   /** Ricerche di una partita pubblica: una a partita, ma da una scuola possono arrivarne molte insieme. */
   find: { max: 60, every: 600_000 },
+  /** Classifiche aperte, e uscite: ogni uscita lascia una riga in archivio. */
+  ranks: { max: 60, every: 600_000 },
+  /** Partite da soli raccontate alle statistiche. */
+  match: { max: 60, every: 600_000 },
 } as const;
 type Kind = keyof typeof LIMITS;
 /** Gli istanti (ms) di ciò che conta ancora. */
@@ -21,7 +25,7 @@ export class Guard {
   private readonly log: GuardLog;
 
   constructor(saved?: GuardLog) {
-    this.log = { miss: [], join: [], create: [], film: [], find: [], ...saved };
+    this.log = { miss: [], join: [], create: [], film: [], find: [], ranks: [], match: [], ...saved };
   }
 
   save(): GuardLog {
@@ -56,9 +60,15 @@ export class Guard {
   }
 
   find(now: number): boolean {
-    if (!this.room('find', now)) return false;
-    this.log.find.push(now);
-    return true;
+    return this.count('find', now);
+  }
+
+  ranks(now: number): boolean {
+    return this.count('ranks', now);
+  }
+
+  match(now: number): boolean {
+    return this.count('match', now);
   }
 
   /** Ogni ingresso conta subito come codice sbagliato, così mille tentativi insieme non passano; `found` lo toglie. */

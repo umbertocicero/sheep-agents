@@ -195,6 +195,7 @@ Il telefono manda `ping` ogni 2 secondi e riapre il collegamento se non riceve r
 | 45 s, fuori partita | si risulta scollegati |
 | 2 minuti scollegato, per l'host | il ruolo passa a un'altra persona |
 | 5 minuti scollegato | si perde il posto nella stanza |
+| 30 minuti in attesa senza che nessuno entri, tocchi o giochi | si chiudono i collegamenti, ma si può rientrare |
 | 30 minuti senza attività, tutta la stanza | la stanza si può cancellare |
 
 ### Difese del server
@@ -208,7 +209,7 @@ Il telefono manda `ping` ogni 2 secondi e riapre il collegamento se non riceve r
 - Nelle partite pubbliche e nelle classifiche i nomi volgari non passano (`src/net/rudeNames.ts`): il gioco chiede un altro nome, il server rifiuta (`rude`) e la classifica non li mostra. Nelle stanze con il codice ognuno si chiama come vuole.
 - L'host può togliere una persona che non sta giocando (`kick`). Non rientra con il suo token, che si conserva, né da capo dalla stessa rete, che resta solo in memoria finché nella stanza c'è qualcuno. Se sulla stessa rete c'è un altro della stanza, la rete resta aperta: nella stessa casa si terrebbero fuori gli amici.
 - Il WebSocket si apre, e una stanza si crea, solo dalle pagine dello stesso sito.
-- `server/guard.ts` limita ogni indirizzo di rete: 30 codici sbagliati e 20 stanze create ogni 10 minuti, 60 ricerche di partite pubbliche ogni 10 minuti, 240 ingressi al minuto. Si conservano solo gli istanti dei tentativi, e per poco: nessun IP.
+- `server/guard.ts` limita ogni indirizzo di rete: 30 codici sbagliati e 20 stanze create ogni 10 minuti, 60 ricerche di partite pubbliche, 60 aperture delle classifiche, 60 partite da soli raccontate e 20 condivise ogni 10 minuti, 240 ingressi al minuto. Si conservano solo gli istanti dei tentativi, e per poco: nessun IP.
 
 ## Server e pubblicazione
 
@@ -231,6 +232,6 @@ flowchart LR
 
 Una stanza è un Durable Object. Tra una partita e l'altra conserva solo il minimo (`SavedRoom`: codice, host, giocatori), quindi se il server si riavvia durante una partita la stanza resta, ma quella partita si perde.
 
-I film condivisi (`src/film/film.ts`, `server/films.ts`) stanno tutti in un Durable Object a parte, della classe `StatsObject` ma con il nome `films`: le classi disponibili nell'account sono finite. Un film contiene ciò che si è visto, 10 fotogrammi al secondo più gli eventi, non i comandi: così un link si apre anche con una versione nuova del gioco. Una partita di 4 minuti pesa circa 150 KB. In una stanza pubblica alla fine escono tutti e la memoria si svuota: lì il film resta nella stanza finché non viene cancellata.
+I film condivisi (`src/film/film.ts`, `server/films.ts`) stanno tutti in un Durable Object a parte, della classe `StatsObject` ma con il nome `films`: le classi disponibili nell'account sono finite. Un film contiene ciò che si è visto, 10 fotogrammi al secondo più gli eventi, non i comandi: così un link si apre anche con una versione nuova del gioco. Una partita di 4 minuti pesa circa 150 KB. In una stanza pubblica alla fine escono tutti e la memoria si svuota: lì il film resta nella stanza finché non viene cancellata. I film da soli arrivano da fuori e chiunque può inventarne: hanno uno spazio loro (`SOLO_SPACE`), così non cacciano quelli delle stanze, e a spazio finito si rifiutano invece di cacciare quelli guardati negli ultimi 7 giorni.
 
 Su GitHub Pages c'è solo il sito statico: `/api/health` non risponde e il gioco propone soltanto la partita da soli. Come si pubblica: [AVVIO.md](../AVVIO.md).
