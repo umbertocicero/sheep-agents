@@ -8,8 +8,9 @@ import { feltMat } from './sheepGeometry';
 import type { SimView } from './sheepRenderer';
 import { bentShadow } from './sunShadow';
 import { hillHeight } from './terrain';
-import { wolfGeometry, wolfRig, type Rig } from './wolfGeometry';
-import { pace, poseWolf, SIZE, STANDING, type Stance } from './wolfPose';
+import { pace, poseGait, STANDING, type Stance } from './gaitPose';
+import type { Rig } from './pelt';
+import { WOLF, wolfGeometry, wolfRig } from './wolfGeometry';
 
 /** Quanti lupi girano attorno al recinto. */
 const PACK = 5;
@@ -111,7 +112,7 @@ export function hauled(t: number): number {
 /**
  * I lupi fuori dal recinto. Solo grafica: girano là attorno, accorrono dove qualcuno ha una pecora in braccio
  * (cosa che vedono tutti) e portano via chi atterra di là. La sorte della pecora la decide la simulazione.
- * Forma in `wolfGeometry.ts`, andatura in `wolfPose.ts`.
+ * Forma in `wolfGeometry.ts`, andatura in `gaitPose.ts`.
  */
 export class Wolves {
   readonly group = new THREE.Group();
@@ -299,7 +300,7 @@ export class Wolves {
         else if (bait && close.includes(w)) this.lurk(w, bait, close, dt);
         else this.prowl(w, i, sim, dt);
         w.up = Math.min(1, w.up + dt * 2.5);
-        w.phase += pace(w.speed, w.spin) * dt;
+        w.phase += pace(w.speed, w.spin, WOLF.size) * dt;
       });
     }
     this.pack.forEach((w, i) => this.draw(w, i, camera, still));
@@ -523,7 +524,7 @@ export class Wolves {
 
   private draw(w: Wolf, i: number, camera: THREE.Camera | undefined, still: boolean): void {
     const { rig, mesh, shadow, patch } = this.bodies[i];
-    const size = SIZE * LOOKS[i][1];
+    const size = WOLF.size * LOOKS[i][1];
     const y = this.ground(w.x, w.z);
     this.sphere.center.set(w.x, y + 0.8, w.z);
     mesh.visible = patch.visible = !camera || this.frustum.intersectsSphere(this.sphere);
@@ -537,7 +538,7 @@ export class Wolves {
     rig.root.position.set(w.x, y - (1 - smoothstep(w.up, 0, 1)) * 1.7, w.z);
     rig.root.rotation.set(0, w.yaw, 0);
     rig.root.scale.setScalar(size);
-    poseWolf(rig, {
+    poseGait(rig, WOLF, {
       // A partita ferma le zampe stanno giù: resta solo il respiro.
       speed: still ? 0 : w.speed, spin: still ? 0 : w.spin, phase: w.phase, clock: this.clock + i * 7.3,
       slope: this.ground(w.x + fx, w.z + fz) - this.ground(w.x - fx, w.z - fz),

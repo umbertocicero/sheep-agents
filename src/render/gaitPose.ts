@@ -1,14 +1,11 @@
 import * as THREE from 'three';
 import { clamp, lerp } from '../sim/math';
-import { pivot, type BoneName, type Rig } from './wolfGeometry';
+import { pivot, type BoneName, type Build, type Rig } from './pelt';
 
 /**
- * Come si muove un lupo: andatura, zampe e portamento. Le zampe si piegano da sole per arrivare dove devono appoggiare,
+ * Come si muovono lupi e cane: andatura, zampe e portamento. Le zampe si piegano da sole per arrivare dove devono appoggiare,
  * e finché sono a terra restano ferme sul prato: il passo è lungo quanto la strada che fa il corpo.
  */
-
-/** Più grosso di una pecora: da lontano si deve riconoscere subito. */
-export const SIZE = 1.3;
 
 const { smoothstep } = THREE.MathUtils;
 
@@ -39,11 +36,11 @@ export interface Motion {
   slope: number;
 }
 
-/** Strada di un passo completo (m). */
-export const stride = (speed: number): number => 0.72 + 0.35 * Math.min(8, Math.abs(speed));
+/** Strada di un passo completo (m): chi è più grosso lo fa più lungo. */
+const stride = (speed: number, size: number): number => (0.554 + 0.27 * Math.min(8, Math.abs(speed))) * size;
 /** Passi completi al secondo. Girando sul posto fa passetti. */
-export const pace = (speed: number, spin: number): number =>
-  (Math.abs(speed) + Math.min(0.5, Math.abs(spin) * 0.3) * (1 - smoothstep(Math.abs(speed), 0.2, 0.8))) / stride(speed) * (speed < 0 ? -1 : 1);
+export const pace = (speed: number, spin: number, size: number): number =>
+  (Math.abs(speed) + Math.min(0.5, Math.abs(spin) * 0.3) * (1 - smoothstep(Math.abs(speed), 0.2, 0.8))) / stride(speed, size) * (speed < 0 ? -1 : 1);
 
 const trotting = (v: number): number => smoothstep(v, 1.8, 2.5);
 const galloping = (v: number): number => smoothstep(v, 4.2, 5.2);
@@ -64,17 +61,21 @@ const dist = (a: P2, b: P2): number => Math.hypot(b.y - a.y, b.z - a.z);
 /** Gira `p` attorno all'origine: positivo è muso in giù. */
 const turn = (p: P2, a: number): P2 => ({ y: p.y * Math.cos(a) - p.z * Math.sin(a), z: p.y * Math.sin(a) + p.z * Math.cos(a) });
 const add = (a: P2, b: P2): P2 => ({ y: a.y + b.y, z: a.z + b.z });
-const from = (a: BoneName, b: BoneName): P2 => {
-  const [p, q] = [pivot(a), pivot(b)];
-  return { y: q.y - p.y, z: q.z - p.z };
-};
 const O: P2 = { y: 0, z: 0 };
 
-const REST = {
-  fore: { top: from('chest', 'armL'), a: from('armL', 'foreL'), b: from('foreL', 'pawL'), ankle: pivot('pawL') },
-  hind: { top: from('pelvis', 'thighL'), a: from('thighL', 'shankL'), b: from('shankL', 'hockL'), c: from('hockL', 'toesL'), ankle: pivot('toesL') },
-  pelvis: pivot('pelvis'), spine: from('pelvis', 'spine'), chest: from('spine', 'chest'),
-};
+/** Le misure dell'animale a riposo. */
+function measure({ pivots }: Build) {
+  const from = (a: BoneName, b: BoneName): P2 => {
+    const [p, q] = [pivot(pivots, a), pivot(pivots, b)];
+    return { y: q.y - p.y, z: q.z - p.z };
+  };
+  return {
+    fore: { top: from('chest', 'armL'), a: from('armL', 'foreL'), b: from('foreL', 'pawL'), ankle: pivot(pivots, 'pawL') },
+    hind: { top: from('pelvis', 'thighL'), a: from('thighL', 'shankL'), b: from('shankL', 'hockL'), c: from('hockL', 'toesL'), ankle: pivot(pivots, 'toesL') },
+    pelvis: pivot(pivots, 'pelvis'), spine: from('pelvis', 'spine'), chest: from('spine', 'chest'), shoulder: pivot(pivots, 'armL').x,
+  };
+}
+const measured = new WeakMap<Build, ReturnType<typeof measure>>();
 
 /** Piega due ossa da `hip` fino a `foot`. `bend`: 1 se il ginocchio va indietro, -1 se va avanti. */
 function reach(hip: P2, foot: P2, a: P2, b: P2, bend: 1 | -1): { upper: number; lower: number } {
@@ -98,14 +99,17 @@ function step(u: number, duty: number, reachLen: number, high: number): { z: num
 
 const TAU = Math.PI * 2;
 
-/** Mette lo scheletro in posa. La posizione e il verso del lupo li dà chi chiama, muovendo l'osso `root`. */
-export function poseWolf(rig: Rig, m: Motion, s: Stance): void {
+/** Mette lo scheletro in posa. La posizione e il verso dell'animale li dà chi chiama, muovendo l'osso `root`. */
+export function poseGait(rig: Rig, build: Build, m: Motion, s: Stance): void {
+  const REST = measured.get(build) ?? measure(build);
+  measured.set(build, REST);
   const v = Math.abs(m.speed);
+  const gait = v * build.pace;
   const going = smoothstep(v + Math.abs(m.spin) * 0.12, 0.03, 0.3);
-  const [trot, gallop] = [trotting(v), galloping(v)];
+  const [trot, gallop] = [trotting(gait), galloping(gait)];
   const cycle = m.phase * TAU;
-  const duty = grounded(v);
-  const reachLen = (v > 0.05 ? stride(v) * duty : 0.1) / SIZE * going * Math.min(1, 0.25 + v * 2.2);
+  const duty = grounded(gait);
+  const reachLen = (v > 0.05 ? stride(v, build.size) * duty : 0.1) / build.size * going * Math.min(1, 0.25 + v * 2.2);
   const breath = Math.sin(m.clock * 2.1) * (1 - going);
 
   // ---------------- tronco
@@ -165,7 +169,7 @@ export function poseWolf(rig: Rig, m: Motion, s: Stance): void {
     const { upper, lower } = reach(shoulder, wrist, r.a, r.b, 1);
     const arm = rig[`arm${side}`];
     const local = turn({ y: slide.y, z: slide.z }, -front);
-    arm.position.set(pivot(`arm${side}`).x, r.top.y + local.y, r.top.z + local.z);
+    arm.position.set(side === 'L' ? REST.shoulder : -REST.shoulder, r.top.y + local.y, r.top.z + local.z);
     arm.rotation.x = upper - front;
     rig[`fore${side}`].rotation.x = lower - upper;
     rig[`paw${side}`].rotation.x = curl - Math.atan(m.slope) - lower;

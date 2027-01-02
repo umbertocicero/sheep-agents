@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ball, loft } from './geometry';
+import { blob, boneRig, field, hide, limb, rigid, surface, tuft, two, type BoneName, type Build, type Flesh, type Paint, type Pivots, type Skin, type V3 } from './pelt';
 import { blotch } from './soft';
 
 /**
@@ -8,82 +9,33 @@ import { blotch } from './soft';
  * appoggiati l'uno sull'altro: con quelli la criniera sembrava uno zaino. Guarda verso +Z, a terra è y = 0.
  */
 
-/** Ossa: il padre e il perno, nella posa di riposo. Nessuna è ruotata, quindi un angolo vale per tutto il mondo. */
-const SKELETON = {
-  root: [null, 0, 0, 0],
-  pelvis: ['root', 0, 0.78, -0.36],
-  spine: ['pelvis', 0, 0.79, -0.12],
-  chest: ['spine', 0, 0.79, 0.12],
-  neck: ['chest', 0, 0.82, 0.34],
-  head: ['neck', 0, 1.06, 0.58],
-  jaw: ['head', 0, 1.0, 0.72],
-  earL: ['head', 0.1, 1.21, 0.6],
-  earR: ['head', -0.1, 1.21, 0.6],
-  tail1: ['pelvis', 0, 0.83, -0.53],
-  tail2: ['tail1', 0, 0.69, -0.69],
-  tail3: ['tail2', 0, 0.5, -0.79],
-  armL: ['chest', 0.11, 0.7, 0.32], foreL: ['armL', 0.12, 0.5, 0.16], pawL: ['foreL', 0.115, 0.17, 0.24],
-  armR: ['chest', -0.11, 0.7, 0.32], foreR: ['armR', -0.12, 0.5, 0.16], pawR: ['foreR', -0.115, 0.17, 0.24],
-  thighL: ['pelvis', 0.1, 0.73, -0.4], shankL: ['thighL', 0.125, 0.48, -0.27], hockL: ['shankL', 0.115, 0.27, -0.52], toesL: ['hockL', 0.115, 0.07, -0.47],
-  thighR: ['pelvis', -0.1, 0.73, -0.4], shankR: ['thighR', -0.125, 0.48, -0.27], hockR: ['shankR', -0.115, 0.27, -0.52], toesR: ['hockR', -0.115, 0.07, -0.47],
-} as const;
-
-export type BoneName = keyof typeof SKELETON;
-export const BONES = Object.keys(SKELETON) as BoneName[];
-export const pivot = (b: BoneName): THREE.Vector3 => new THREE.Vector3(SKELETON[b][1], SKELETON[b][2], SKELETON[b][3]);
-
-export type Rig = Record<BoneName, THREE.Bone>;
-
-export function wolfRig(): { rig: Rig; skeleton: THREE.Skeleton } {
-  const rig = {} as Rig;
-  for (const name of BONES) {
-    const bone = new THREE.Bone();
-    bone.name = name;
-    bone.rotation.order = 'YXZ';
-    const parent = SKELETON[name][0];
-    bone.position.copy(pivot(name));
-    if (parent) {
-      bone.position.sub(pivot(parent));
-      rig[parent].add(bone);
-    }
-    rig[name] = bone;
-  }
-  const inverses = BONES.map((name) => new THREE.Matrix4().makeTranslation(pivot(name).negate()));
-  return { rig, skeleton: new THREE.Skeleton(BONES.map((n) => rig[n]), inverses) };
-}
-
-// ------------------------------------------------------------ forme
-
-/** Un pezzo del corpo: quanto dista un punto dalla sua superficie (m), e quali ossa segue. */
-interface Flesh {
-  bone: BoneName;
-  far(x: number, y: number, z: number): number;
-}
-type V3 = readonly [number, number, number];
-
-const blob = (bone: BoneName, [cx, cy, cz]: V3, [rx, ry, rz]: V3): Flesh => ({
-  bone,
-  far(x, y, z) {
-    const [dx, dy, dz] = [(x - cx) / rx, (y - cy) / ry, (z - cz) / rz];
-    const k = Math.hypot(dx, dy, dz);
-    return k < 1e-4 ? -Math.min(rx, ry, rz) : (k * (k - 1)) / Math.hypot(dx / rx, dy / ry, dz / rz);
-  },
-});
-
-/** Da `a` a `b`, con i due raggi. */
-const limb = (bone: BoneName, a: V3, b: V3, ra: number, rb: number): Flesh => {
-  const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-  const l2 = d[0] ** 2 + d[1] ** 2 + d[2] ** 2;
-  return {
-    bone,
-    far(x, y, z) {
-      const t = Math.min(1, Math.max(0, ((x - a[0]) * d[0] + (y - a[1]) * d[1] + (z - a[2]) * d[2]) / l2));
-      return Math.hypot(x - a[0] - d[0] * t, y - a[1] - d[1] * t, z - a[2] - d[2] * t) - ra - (rb - ra) * t;
-    },
-  };
+/** Perni delle ossa nella posa di riposo. */
+const PIVOTS: Pivots = {
+  root: [0, 0, 0],
+  pelvis: [0, 0.78, -0.36],
+  spine: [0, 0.79, -0.12],
+  chest: [0, 0.79, 0.12],
+  neck: [0, 0.82, 0.34],
+  head: [0, 1.06, 0.58],
+  jaw: [0, 1.0, 0.72],
+  ear: [0.1, 1.21, 0.6],
+  tail1: [0, 0.83, -0.53],
+  tail2: [0, 0.69, -0.69],
+  tail3: [0, 0.5, -0.79],
+  arm: [0.11, 0.7, 0.32],
+  fore: [0.12, 0.5, 0.16],
+  paw: [0.115, 0.17, 0.24],
+  thigh: [0.1, 0.73, -0.4],
+  shank: [0.125, 0.48, -0.27],
+  hock: [0.115, 0.27, -0.52],
+  toes: [0.115, 0.07, -0.47],
 };
 
-const two = (make: (s: 1 | -1, side: 'L' | 'R') => Flesh[]): Flesh[] => [...make(1, 'L'), ...make(-1, 'R')];
+/** Più grosso di una pecora: da lontano si deve riconoscere subito. */
+export const WOLF: Build = { pivots: PIVOTS, size: 1.3, pace: 1 };
+export const wolfRig = (): Skin => boneRig(PIVOTS);
+
+// ------------------------------------------------------------ forme
 
 const BODY: Flesh[] = [
   blob('chest', [0, 0.74, 0.2], [0.17, 0.225, 0.23]),
@@ -123,124 +75,6 @@ const HEAD: Flesh[] = [
 ];
 
 const JAW: Flesh[] = [limb('jaw', [0, 0.998, 0.72], [0, 0.99, 0.95], 0.056, 0.03)];
-
-/** Quanto si fondono l'uno nell'altro i pezzi (m). */
-function field(flesh: Flesh[], soft: number): (x: number, y: number, z: number) => number {
-  return (x, y, z) => {
-    let sum = 0;
-    for (const f of flesh) sum += Math.exp(-f.far(x, y, z) / soft);
-    return -soft * Math.log(sum + 1e-30);
-  };
-}
-
-type Paint = (p: THREE.Vector3, n: THREE.Vector3, out: THREE.Color) => void;
-
-const index4 = new THREE.Vector4();
-const weight4 = new THREE.Vector4();
-/** Le quattro ossa che tirano di più la pelle in un punto. */
-function bind(flesh: Flesh[], x: number, y: number, z: number): void {
-  const pull = new Map<BoneName, number>();
-  for (const f of flesh) pull.set(f.bone, (pull.get(f.bone) ?? 0) + Math.exp(-Math.max(-0.05, f.far(x, y, z)) / 0.022));
-  const top = [...pull].filter((t) => t[1] > 1e-9).sort((a, b) => b[1] - a[1]).slice(0, 4);
-  if (!top.length) top.push([flesh.reduce((a, b) => (b.far(x, y, z) < a.far(x, y, z) ? b : a)).bone, 1]);
-  const sum = top.reduce((n, t) => n + t[1], 0);
-  for (let i = 0; i < 4; i++) {
-    index4.setComponent(i, top[i] ? BONES.indexOf(top[i][0]) : 0);
-    weight4.setComponent(i, top[i] ? (sum > 0 ? top[i][1] / sum : i ? 0 : 1) : 0);
-  }
-}
-
-function pack(pos: number[], normal: number[], color: number[], skin: number[], weight: number[], index: number[]): THREE.BufferGeometry {
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
-  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skin, 4));
-  g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weight, 4));
-  g.setIndex(index);
-  return g;
-}
-
-/** La pelle sopra i pezzi, a maglie larghe `cell` metri: un vertice per ogni cubetto attraversato dalla superficie. */
-function hide(flesh: Flesh[], soft: number, cell: number, lo: V3, hi: V3, paint: Paint): THREE.BufferGeometry {
-  const f = field(flesh, soft);
-  const n = lo.map((l, a) => Math.ceil((hi[a] - l) / cell) + 1);
-  const at = (i: number, j: number, k: number): number => i + n[0] * (j + n[1] * k);
-  const v = new Float32Array(n[0] * n[1] * n[2]);
-  // Prima a blocchi: dove la superficie è lontana basta sapere se si è dentro o fuori, e il gioco parte prima.
-  const B = 4;
-  for (let k = 0; k < n[2]; k += B) for (let j = 0; j < n[1]; j += B) for (let i = 0; i < n[0]; i += B) {
-    const mid = f(lo[0] + (i + 1.5) * cell, lo[1] + (j + 1.5) * cell, lo[2] + (k + 1.5) * cell);
-    const clear = Math.abs(mid) > cell * 4.5;
-    for (let c = k; c < Math.min(n[2], k + B); c++) for (let b = j; b < Math.min(n[1], j + B); b++) for (let a = i; a < Math.min(n[0], i + B); a++) {
-      v[at(a, b, c)] = clear ? mid : f(lo[0] + a * cell, lo[1] + b * cell, lo[2] + c * cell);
-    }
-  }
-  const made = new Int32Array(v.length).fill(-1);
-  const [pos, normal, color, skin, weight, index]: number[][] = [[], [], [], [], [], []];
-  const [p, g, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Color()];
-  const slope = (): void => {
-    const e = 0.004;
-    g.set(f(p.x + e, p.y, p.z) - f(p.x - e, p.y, p.z), f(p.x, p.y + e, p.z) - f(p.x, p.y - e, p.z), f(p.x, p.y, p.z + e) - f(p.x, p.y, p.z - e)).divideScalar(2 * e);
-  };
-  for (let k = 0; k < n[2] - 1; k++) for (let j = 0; j < n[1] - 1; j++) for (let i = 0; i < n[0] - 1; i++) {
-    let [inside, sum] = [0, 0];
-    p.set(0, 0, 0);
-    for (let q = 0; q < 8; q++) {
-      const [a, b, d] = [q & 1, (q >> 1) & 1, q >> 2];
-      const val = v[at(i + a, j + b, k + d)];
-      if (val < 0) inside++;
-      for (const [bit, da, db, dd] of [[a, 1, 0, 0], [b, 0, 1, 0], [d, 0, 0, 1]]) {
-        if (bit) continue;
-        const next = v[at(i + a + da, j + b + db, k + d + dd)];
-        if (val < 0 === next < 0) continue;
-        const t = val / (val - next);
-        p.x += i + a + da * t;
-        p.y += j + b + db * t;
-        p.z += k + d + dd * t;
-        sum++;
-      }
-    }
-    if (inside === 0 || inside === 8) continue;
-    p.multiplyScalar(cell / sum).add(new THREE.Vector3(...lo));
-    for (let s = 0; s < 2; s++) {
-      slope();
-      p.addScaledVector(g, -f(p.x, p.y, p.z) / Math.max(0.2, g.lengthSq()));
-    }
-    slope();
-    g.normalize();
-    made[at(i, j, k)] = pos.length / 3;
-    pos.push(p.x, p.y, p.z);
-    normal.push(g.x, g.y, g.z);
-    paint(p, g, c);
-    color.push(c.r, c.g, c.b);
-    bind(flesh, p.x, p.y, p.z);
-    skin.push(...index4.toArray());
-    weight.push(...weight4.toArray());
-  }
-  // Una faccia per ogni lato della griglia che entra o esce dal corpo.
-  for (let k = 1; k < n[2] - 1; k++) for (let j = 1; j < n[1] - 1; j++) for (let i = 1; i < n[0] - 1; i++) {
-    const here = v[at(i, j, k)] < 0;
-    for (const [da, db, dd, u, w] of [[1, 0, 0, [0, 1, 0], [0, 0, 1]], [0, 1, 0, [0, 0, 1], [1, 0, 0]], [0, 0, 1, [1, 0, 0], [0, 1, 0]]] as const) {
-      if (here === v[at(i + da, j + db, k + dd)] < 0) continue;
-      const corner = (s: number, t: number): number => made[at(i - u[0] * s - w[0] * t, j - u[1] * s - w[1] * t, k - u[2] * s - w[2] * t)];
-      const [a, b, c2, d] = [corner(1, 1), corner(0, 1), corner(0, 0), corner(1, 0)];
-      if (here) index.push(a, b, c2, a, c2, d);
-      else index.push(a, c2, b, a, d, c2);
-    }
-  }
-  return pack(pos, normal, color, skin, weight, index);
-}
-
-/** Lega una forma già colorata a un osso solo. */
-function rigid(g: THREE.BufferGeometry, bone: BoneName): THREE.BufferGeometry {
-  const n = g.getAttribute('position').count;
-  const b = BONES.indexOf(bone);
-  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(Array.from({ length: n * 4 }, (_, i) => (i % 4 ? 0 : b)), 4));
-  g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(Array.from({ length: n * 4 }, (_, i) => (i % 4 ? 0 : 1)), 4));
-  if (!g.index) g.setIndex(Array.from({ length: n }, (_, i) => i));
-  return g;
-}
 
 // ------------------------------------------------------------ pelo
 
@@ -290,58 +124,6 @@ const mask: Paint = (p, n, c) => {
 };
 
 const chin: Paint = (p, n, c) => c.copy(PALE).lerp(BLACK, smoothstep(n.y, 0.1, 0.45) * (p.z > 0.74 ? 0.8 : 0)).lerp(MOUTH, smoothstep(n.y, 0.6, 0.9) * (p.z > 0.74 ? 1 : 0));
-
-/** Un ciuffo di pelo: nasce in `at` e punta verso `to`, lungo `len` e largo `wide`; `flat` è il verso in cui è sottile. */
-function tuft(flesh: Flesh[], paint: Paint, at: V3, to: V3, flat: V3, len: number, wide: number, tip: THREE.Color | null, rings: number): THREE.BufferGeometry {
-  const dir = new THREE.Vector3(...to).normalize();
-  const thin = new THREE.Vector3(...flat);
-  thin.addScaledVector(dir, -thin.dot(dir)).normalize();
-  const side = new THREE.Vector3().crossVectors(dir, thin);
-  const [pos, normal, color, skin, weight, index]: number[][] = [[], [], [], [], [], []];
-  const [p, n, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Color()];
-  const base = new THREE.Color();
-  paint(new THREE.Vector3(...at), thin, base);
-  const SEG = 5;
-  for (let r = 0; r <= rings; r++) {
-    const t = r / rings;
-    // Panciuto vicino alla base, a punta in fondo, e si piega verso il corpo.
-    const w = wide * (r === rings ? 0.02 : (1 - t ** 1.7) ** 0.9);
-    // La punta segue la pelle su cui posa, non quella da cui nasce: abbassando la testa il pelo resta disteso.
-    p.set(...at).addScaledVector(dir, len * t * 0.9).addScaledVector(thin, -wide * 0.3);
-    bind(flesh, p.x, p.y, p.z);
-    const [si, sw] = [index4.toArray(), weight4.toArray()];
-    for (let s = 0; s < SEG; s++) {
-      const a = (s / SEG) * Math.PI * 2;
-      // Alla radice ha la stessa luce della pelle sotto, così nasce dal mantello invece di sembrare una squama.
-      const own = smoothstep(t, 0.15, 0.95) * 0.6;
-      n.copy(side).multiplyScalar(Math.cos(a) * 0.5).addScaledVector(thin, Math.sin(a)).normalize();
-      p.set(...at).addScaledVector(dir, len * (t - 0.2)).addScaledVector(side, Math.cos(a) * w).addScaledVector(thin, Math.sin(a) * w * 0.42 + wide * (0.55 * Math.sin(t * 2.9) - 0.42));
-      pos.push(p.x, p.y, p.z);
-      n.addScaledVector(dir, 0.25).multiplyScalar(own).addScaledVector(thin, 1 - own).normalize();
-      normal.push(n.x, n.y, n.z);
-      c.copy(base).multiplyScalar(0.97 + 0.07 * t);
-      if (tip) c.lerp(tip, smoothstep(t, 0.35, 1) * 0.7);
-      color.push(c.r, c.g, c.b);
-      skin.push(...si);
-      weight.push(...sw);
-      if (r === rings) continue;
-      const [i, j] = [r * SEG + s, r * SEG + ((s + 1) % SEG)];
-      index.push(i, i + SEG, j, j, i + SEG, j + SEG);
-    }
-  }
-  return pack(pos, normal, color, skin, weight, index);
-}
-
-/** Dove la pelle esce dal corpo partendo da `from` in direzione `d`. */
-function surface(f: (x: number, y: number, z: number) => number, from: V3, d: V3): V3 {
-  let t = 0;
-  for (let i = 0; i < 40; i++) {
-    const far = f(from[0] + d[0] * t, from[1] + d[1] * t, from[2] + d[2] * t);
-    if (far > -0.002) break;
-    t += Math.max(0.003, -far * 0.8);
-  }
-  return [from[0] + d[0] * t, from[1] + d[1] * t, from[2] + d[2] * t];
-}
 
 function fur(rings: number): THREE.BufferGeometry[] {
   const out: THREE.BufferGeometry[] = [];
