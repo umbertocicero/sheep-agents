@@ -62,7 +62,7 @@ body {
 }
 
 /* La pagina è scritta in inglese: compare quando è nella lingua giusta (`translatePage`). */
-html:not(.ready) body > * {
+html:not(.ready) body > :not(noscript) {
   visibility: hidden;
 }
 

@@ -26,6 +26,8 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+        env:
+          COPIA: '1' # dice a Google che il sito vero è quello su Cloudflare
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
