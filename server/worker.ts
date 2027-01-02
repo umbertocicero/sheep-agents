@@ -10,14 +10,14 @@ import { Room, type Conn, type SavedRoom } from './room';
 import { LIVE, StatsStore, allowed, type LivePlace, type Sql } from './stats';
 
 // Tipi minimi di Cloudflare Workers: evitano una dipendenza in più.
-interface Stub {
+export interface Stub {
   fetch(req: Request | string, init?: RequestInit): Promise<Response>;
 }
 interface Objects {
   idFromName(name: string): unknown;
   get(id: unknown): Stub;
 }
-interface Env {
+export interface Env {
   ROOMS: Objects;
   STATS: Objects;
   GUARDS: Objects;
@@ -41,6 +41,14 @@ declare const WebSocketPair: new () => { 0: WebSocket; 1: ServerSocket };
 
 const json = (data: unknown, status = 200): Response =>
   new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+
+/**
+ * Manda una notizia a un altro oggetto senza aspettare. La risposta va letta anche se non serve: finché resta in sospeso,
+ * per Cloudflare l'altro oggetto è ancora al lavoro e non va mai a riposo.
+ */
+function notify(to: Stub, url: string, body: string, what: string): void {
+  to.fetch(url, { method: 'POST', body }).then((r) => r.text()).catch((e) => console.error(what, e));
+}
 
 const stats = (env: Env): Stub => env.STATS.get(env.STATS.idFromName('all'));
 
@@ -122,6 +130,7 @@ async function newRoom(env: Env, open = false): Promise<string | null> {
   for (let i = 0; i < 5; i++) {
     const code = newCode();
     const r = await env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(`https://room/create/${code}${open ? '?open' : ''}`);
+    await r.text();
     if (r.ok) return code;
   }
   return null;
@@ -135,6 +144,18 @@ const matches = (env: Env): Stub => env.GUARDS.get(env.GUARDS.idFromName('partit
 
 /** Vale per tutte le richieste servite da questo processo: in emergenza i conti stanno qui. */
 const limiter = new Limiter();
+
+/** Una partita pubblica. Ogni pubblicazione riavvia l'elenco, e chi cerca proprio allora riceve un errore: si chiede una seconda volta. */
+async function findPublic(env: Env): Promise<Response> {
+  for (let i = 0; i < 2; i++) {
+    try {
+      return await matches(env).fetch('https://matches/find');
+    } catch (e) {
+      console.error('partite pubbliche', e);
+    }
+  }
+  return json({ error: 'busy' }, 503);
+}
 
 /** Chiede ai conti di chi si collega se può. */
 function enter(req: Request, env: Env, what: Ask): Promise<Pass> {
@@ -174,7 +195,7 @@ export default {
       if (req.method !== 'POST') return json({ error: 'method' }, 405);
       if (!sameSite(req.headers.get('origin'), url.host)) return json({ error: 'origin' }, 403);
       if (!(await ask(req, env, 'find'))) return json({ error: 'slow' }, 429);
-      return matches(env).fetch('https://matches/find');
+      return findPublic(env);
     }
     if (parts[1] === 'ranks') return ranksApi(req, url, env, parts[2]);
     if (parts[1] !== 'rooms') return json({ error: 'not-found' }, 404);
@@ -216,6 +237,8 @@ export class RoomObject {
   /** Lo stesso per la ricerca delle partite pubbliche. */
   private offered = '';
   private offeredAt = 0;
+  /** Ultimo salvataggio (ms). */
+  private savedAt = 0;
 
   constructor(private readonly state: State, private readonly env: Env) {
     void state.blockConcurrencyWhile(async () => {
@@ -261,7 +284,7 @@ export class RoomObject {
     if (msg === this.offered && (!w || now - this.offeredAt < 4000)) return;
     this.offered = msg;
     this.offeredAt = now;
-    matches(this.env).fetch('https://matches/tell', { method: 'POST', body: msg }).catch((e) => console.error('partite pubbliche', e));
+    notify(matches(this.env), 'https://matches/tell', msg, 'partite pubbliche');
   }
 
   private async tellMatch(s: MatchStats): Promise<void> {
@@ -276,11 +299,21 @@ export class RoomObject {
 
   /** Se le statistiche non rispondono la stanza va avanti. */
   private tell(what: string, body: string): void {
-    stats(this.env).fetch(`https://stats/${what}`, { method: 'POST', body }).catch((e) => console.error('statistiche', e));
+    notify(stats(this.env), `https://stats/${what}`, body, 'statistiche');
   }
 
   private persist(): void {
-    if (this.room) void this.state.storage.put('room', this.room.save());
+    if (!this.room) return;
+    this.savedAt = Date.now();
+    void this.state.storage.put('room', this.room.save());
+  }
+
+  /**
+   * Ogni tanto salva che la stanza è ancora in uso. In una partita lunga non cambia nient'altro: dopo un riavvio
+   * l'allarme, se suona prima che qualcuno si ricolleghi, la crederebbe abbandonata e la cancellerebbe.
+   */
+  private stillUsed(): void {
+    if (this.sockets.size && Date.now() - this.savedAt > NET.roomIdle * 250) this.persist();
   }
 
   async fetch(req: Request): Promise<Response> {
@@ -386,6 +419,7 @@ export class RoomObject {
   private schedule(): void {
     this.tellPeople();
     this.offer();
+    this.stillUsed();
     const room = this.room;
     const want = !room ? 0 : room.busy ? 33 : this.sockets.size > 0 ? 1000 : 0;
     if (want === this.period) return;

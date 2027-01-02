@@ -65,12 +65,14 @@ npm run lint && npm test && npm run build
 - I test stanno in `tests/` e usano Vitest. Una regola nuova o un difetto corretto portano con sé un test.
 - I test della simulazione usano un seed fisso e, quando serve, `scheduledEvents: false` per togliere gli spaventi casuali.
 - Le stanze si provano senza rete, con telefoni finti: vedi `tests/room.test.ts`.
+- Ciò che dipende da Cloudflare (riavvii, memoria svuotata, allarmi, richieste simultanee, guasti di un oggetto) si prova in `tests/cloudflare/`, dentro il suo motore e con `wrangler.jsonc`: `npm run test:cloudflare`. `npm run cloudflare`, dopo `npm run build`, guarda le stanze da fuori: accende `wrangler dev`, lo uccide a metà partita e lo riaccende. Con l'indirizzo di un'anteprima fa la prova su Cloudflare, mai sul gioco vero.
 
 Le prove nel browser si lanciano con `npm run prove -- <nome>` dopo `npm run build`: accende da sé il server delle stanze. Senza nome le esegue tutte. Su GitHub girano tutte a ogni pull request; da te bastano quelle che riguardano ciò che hai toccato:
 
 | Hai cambiato | Prova |
 |---|---|
 | stanze o rete | `npm run prove -- online rete` |
+| `server/worker.ts`, o ciò che una stanza conserva | `npm run test:cloudflare` e `npm run cloudflare` |
 | server, limiti, archivi | `npm run prove -- carico`: 100 persone insieme, solo in locale e senza Playwright |
 | bot o bilanciamento | `npm run simula -- 100`, prima e dopo |
 | schermate | a mano a 844×390 e 844×280, cioè un iPhone in orizzontale con e senza le barre di Safari |
@@ -89,7 +91,7 @@ Le prove nel browser richiedono Playwright: `npm i --no-save playwright && npx p
 3. Titolo in una frase che dice cosa cambia per chi gioca o per chi sviluppa, per esempio «Lancio più lungo, e oltre il recinto da 12 metri».
 4. Compila il modello. Se cambia qualcosa a schermo, aggiungi un'immagine.
 5. Aggiorna i documenti se cambiano comandi, protocollo o regole.
-6. Il controllo `verifica` è obbligatorio: lint, tipi, test con copertura, build, pacchetto Cloudflare e prove nel browser. La copertura per cartella è nel riepilogo dell'esecuzione, le immagini delle prove tra i suoi file. Se una soglia di copertura scende (`vite.config.ts`), manca un test.
+6. Il controllo `verifica` è obbligatorio: lint, tipi, test con copertura, build, pacchetto Cloudflare, prove sui Durable Object e nel browser. La copertura per cartella è nel riepilogo dell'esecuzione, le immagini delle prove tra i suoi file. Se una soglia di copertura scende (`vite.config.ts`), manca un test.
 
 Le pull request si uniscono con *squash*. **Ogni unione a `main` pubblica subito il gioco**, quindi `main` deve sempre funzionare.
 

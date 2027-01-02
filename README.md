@@ -202,7 +202,7 @@ tests/                  ← Vitest: regole, calca al fienile, stanze e rete
 | Carattere di riserva (`src/assets/font/figtree.woff2`) | [Figtree](https://github.com/erikdkennedy/figtree) di Erik Kennedy | SIL OFL 1.1 |
 | [Three.js](https://github.com/mrdoob/three.js) | dipendenza runtime | MIT |
 | [Jolt Physics](https://github.com/jrouwe/JoltPhysics.js) | dipendenza runtime (rottami) | MIT |
-| Vite, TypeScript, Vitest | solo sviluppo | MIT / Apache-2.0 |
+| Vite, TypeScript, Vitest, `@cloudflare/vitest-plugin` | solo sviluppo | MIT / Apache-2.0 |
 
 Nessun altro asset di terze parti. Nomi, grafica e interfaccia sono originali.
 

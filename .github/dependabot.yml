@@ -11,7 +11,7 @@ updates:
       three:
         patterns: [three, '@types/three']
       vitest:
-        patterns: [vitest, '@vitest/*']
+        patterns: [vitest, '@vitest/*', '@cloudflare/vitest-plugin']
       # Strumenti che non finiscono nel gioco: una PR sola, tranne le versioni principali.
       strumenti:
         patterns: [vite, typescript, oxlint]

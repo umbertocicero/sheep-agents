@@ -1,0 +1,58 @@
+name: Anteprima su Cloudflare
+
+# Le stanze provate sui Durable Object veri, nell'anteprima che Cloudflare pubblica per ogni ramo: dati separati dal gioco.
+# Solo se cambia il server, e con pochissime richieste: l'account è gratuito e i suoi limiti valgono anche per chi gioca.
+# Non è obbligatorio per unire: se Cloudflare è fermo o le anteprime sono finite, `verifica` ha già provato lo stesso codice in locale.
+on:
+  pull_request:
+    paths: ['server/**', 'src/net/protocol.ts', 'wrangler.jsonc', 'scripts/cloudflare.mjs', '.github/workflows/anteprima.yml']
+  workflow_dispatch:
+    inputs:
+      indirizzo:
+        description: Indirizzo di un'anteprima
+        required: true
+
+permissions:
+  contents: read
+  checks: read
+
+concurrency:
+  group: anteprima-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  durevoli:
+    name: Durable Object veri
+    # Dai fork Cloudflare non pubblica anteprime.
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RAMO: ${{ github.head_ref }}
+      COMMIT: ${{ github.event.pull_request.head.sha }}
+      INDIRIZZO: ${{ inputs.indirizzo }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Aspetta l'anteprima di questo commit
+        id: attesa
+        run: |
+          if [ -n "$INDIRIZZO" ]; then echo "url=$INDIRIZZO" >> "$GITHUB_OUTPUT"; exit 0; fi
+          for _ in $(seq 60); do
+            esito=$(gh api "repos/$GITHUB_REPOSITORY/commits/$COMMIT/check-runs?per_page=100" --jq '[.check_runs[] | select(.app.slug == "cloudflare-workers-and-pages")][0].conclusion // ""')
+            [ -n "$esito" ] && break
+            sleep 10
+          done
+          if [ "$esito" != success ]; then
+            echo "::warning::Nessuna anteprima per questo commit (${esito:-nessuna risposta}): la prova su Cloudflare non è stata fatta."
+            exit 0
+          fi
+          nome=$(echo "$RAMO" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9]\+/-/g')
+          echo "url=https://$nome-sheep-agents.ucicero.workers.dev" >> "$GITHUB_OUTPUT"
+      - if: steps.attesa.outputs.url
+        env:
+          URL: ${{ steps.attesa.outputs.url }}
+        run: npm run cloudflare -- "$URL"

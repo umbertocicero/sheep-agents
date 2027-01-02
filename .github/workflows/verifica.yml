@@ -100,6 +100,27 @@ jobs:
           path: dist
           retention-days: 1
 
+  cloudflare:
+    name: Durable Object
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist
+      - run: npm ci
+      # Nel motore di Cloudflare: riavvii, pause, allarmi e guasti decisi dalla prova.
+      - run: npm run test:cloudflare
+      # Da fuori, con `wrangler dev` ucciso e riacceso a metà.
+      - run: npm run cloudflare
+
   browser:
     name: Browser (${{ matrix.nome }})
     needs: build
@@ -140,7 +161,7 @@ jobs:
 
   verifica:
     if: always()
-    needs: [codice, test, copertura, build, browser]
+    needs: [codice, test, copertura, build, cloudflare, browser]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
