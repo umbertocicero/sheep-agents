@@ -198,7 +198,8 @@ tests/                  ← Vitest: regole, calca al fienile, stanze e rete
 | Icona (`public/*.png`) | generata con IA (GPT Image tramite ElevenLabs) su descrizione originale | secondo i termini del servizio, non CC0 |
 | Figure del tutorial e sfondo di «Ruota il telefono» (`src/assets/tutorial/`, `scripts/tutorial/originali/`) | generate con IA (GPT Image tramite ElevenLabs) su descrizione originale | secondo i termini del servizio, non CC0 |
 | Comandi e scritte sulle figure del tutorial | disegnati nel codice, `node scripts/tutorial/crea.mjs` | MIT (originali) |
-| Caratteri (`src/assets/font/`) | [Bagel Fat One](https://github.com/JAMO-TYPEFACE/BagelFat) di JAMO TYPEFACE, [Figtree](https://github.com/erikdkennedy/figtree) di Erik Kennedy | SIL OFL 1.1 |
+| Carattere di lana dei titoli, «Sheep Agents Wool» (`src/assets/font/sheep-agents-wool.woff2`) | disegnato nel codice, `python3 scripts/font/crea.py` | MIT (originale) |
+| Altri caratteri (`src/assets/font/`) | [Bagel Fat One](https://github.com/JAMO-TYPEFACE/BagelFat) di JAMO TYPEFACE, [Figtree](https://github.com/erikdkennedy/figtree) di Erik Kennedy | SIL OFL 1.1 |
 | [Three.js](https://github.com/mrdoob/three.js) | dipendenza runtime | MIT |
 | [Jolt Physics](https://github.com/jrouwe/JoltPhysics.js) | dipendenza runtime (rottami) | MIT |
 | Vite, TypeScript, Vitest | solo sviluppo | MIT / Apache-2.0 |

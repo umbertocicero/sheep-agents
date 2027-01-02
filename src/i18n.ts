@@ -144,7 +144,7 @@ export const PAGE_IT: Readonly<Record<string, string>> = {
   'Tutorial pictures': 'Figure del tutorial',
   ': the first two made with AI (GPT Image via ElevenLabs), the others with the game\'s own sheep.': ': le prime due generate con IA (GPT Image tramite ElevenLabs), le altre con le pecore del gioco.',
   'Fonts': 'Caratteri',
-  ': Bagel Fat One by JAMO TYPEFACE and Figtree by Erik Kennedy — SIL Open Font License 1.1.': ': Bagel Fat One di JAMO TYPEFACE e Figtree di Erik Kennedy — SIL Open Font License 1.1.',
+  ': Bagel Fat One by JAMO TYPEFACE and Figtree by Erik Kennedy — SIL Open Font License 1.1. Sheep Agents Wool: original to this project — MIT.': ': Bagel Fat One di JAMO TYPEFACE e Figtree di Erik Kennedy — SIL Open Font License 1.1. Sheep Agents Wool: originale di questo progetto — MIT.',
   'No other third-party assets.': 'Nessun altro asset di terze parti.',
   'Close': 'Chiudi',
   'Full screen': 'Schermo intero',
