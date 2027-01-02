@@ -3,7 +3,7 @@ import type { MatchStats } from '../src/sim/matchStats';
 import { versionIn } from '../src/game/version';
 import { MAX_PACKED, packFilm, unpackFilm, type Film } from '../src/film/film';
 import { FILM_CODE_LENGTH, FILM_RE, FilmStore, SOLO_MAX } from './films';
-import { Guard, LIMITS, guardKey, sameSite, type GuardLog } from './guard';
+import { ASKS, Guard, LIMITS, Limiter, guardKey, sameSite, type Ask, type GuardLog, type Pass } from './guard';
 import { Matchmaker, type OpenRoom } from './matchmaker';
 import { RankStore, type RankResult } from './ranks';
 import { Room, type Conn, type SavedRoom } from './room';
@@ -133,20 +133,17 @@ async function newRoom(env: Env, open = false): Promise<string | null> {
  */
 const matches = (env: Env): Stub => env.GUARDS.get(env.GUARDS.idFromName('partite pubbliche'));
 
-/** Cosa si può chiedere ai conti di un indirizzo. */
-const ASKS = ['create', 'join', 'film', 'find', 'ranks', 'match'] as const;
-type Ask = (typeof ASKS)[number] | 'found';
+/** Vale per tutte le richieste servite da questo processo: in emergenza i conti stanno qui. */
+const limiter = new Limiter();
 
-/** Chiede ai conti di chi si collega se può. Se non rispondono si gioca lo stesso. */
-async function ask(req: Request, env: Env, what: Ask): Promise<boolean> {
-  try {
-    const id = env.GUARDS.idFromName(guardKey(req.headers.get('cf-connecting-ip')));
-    return (await env.GUARDS.get(id).fetch(`https://guard/${what}`)).ok;
-  } catch (e) {
-    console.error('limiti', e);
-    return true;
-  }
+/** Chiede ai conti di chi si collega se può. */
+function enter(req: Request, env: Env, what: Ask): Promise<Pass> {
+  const key = guardKey(req.headers.get('cf-connecting-ip'));
+  const call = async (path: string): Promise<Response> => env.GUARDS.get(env.GUARDS.idFromName(key)).fetch(`https://guard/${path}`);
+  return limiter.ask({ ask: call, found: (ticket) => call(`found?ticket=${ticket}`) }, key, what);
 }
+
+const ask = async (req: Request, env: Env, what: Ask): Promise<boolean> => (await enter(req, env, what)).ok;
 
 /** Il browser non dice al gioco perché un collegamento non si apre: lo si apre e si spiega lì. */
 function refuseSocket(code: ErrorCode): Response {
@@ -197,11 +194,12 @@ export default {
     // Solo dal proprio sito.
     if (!sameSite(req.headers.get('origin'), url.host)) return json({ error: 'origin' }, 403);
     // Anche chi chiede il film prova un codice: conta come un ingresso.
-    if (!(await ask(req, env, 'join'))) return film ? json({ error: 'slow' }, 429) : refuseSocket('slow');
+    const pass = await enter(req, env, 'join');
+    if (!pass.ok) return film ? json({ error: 'slow' }, 429) : refuseSocket('slow');
     const room = env.ROOMS.get(env.ROOMS.idFromName(code));
     const r = await (film ? room.fetch('https://room/film', { method: 'POST' }) : room.fetch(req));
     if (r.status === 404) return film ? r : refuseSocket('missing');
-    ctx.waitUntil(ask(req, env, 'found'));
+    ctx.waitUntil(pass.found().catch((e) => console.error('limiti', e)));
     return r;
   },
 };
@@ -433,9 +431,9 @@ export class GuardObject {
   }
 
   async fetch(req: Request): Promise<Response> {
-    const { hostname, pathname } = new URL(req.url);
-    if (hostname === 'matches') return this.matches.fetch(req);
-    const res = this.answer(pathname);
+    const url = new URL(req.url);
+    if (url.hostname === 'matches') return this.matches.fetch(req);
+    const res = this.answer(url);
     if (!res.ok) return res;
     await this.state.storage.put('log', this.guard.save());
     if (!this.waking) {
@@ -452,10 +450,14 @@ export class GuardObject {
     } else await this.state.storage.setAlarm(Date.now() + LIMITS.miss.every);
   }
 
-  private answer(what: string): Response {
-    if (what === '/found') this.guard.found();
-    else if (!this.guard[ASKS.find((a) => what === `/${a}`) ?? 'join'](Date.now())) return json({ error: 'slow' }, 429);
-    return json({ ok: true });
+  private answer({ pathname, searchParams }: URL): Response {
+    if (pathname === '/found') {
+      this.guard.found(Number(searchParams.get('ticket')));
+      return json({ ok: true });
+    }
+    const done = this.guard[ASKS.find((a) => pathname === `/${a}`) ?? 'join'](Date.now());
+    if (done === false || done === null) return json({ error: 'slow' }, 429);
+    return json({ ok: true, ...(done !== true && { ticket: done }) });
   }
 }
 

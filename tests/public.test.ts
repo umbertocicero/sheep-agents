@@ -77,6 +77,39 @@ describe('stanza pubblica', () => {
     expect(a.room.players.map((p) => p.name)).toEqual(['Anna', 'Bruno']);
   });
 
+  it('chi si sta collegando tiene il suo posto finché può presentarsi, e chi cerca non trova la stanza piena', () => {
+    const bed = new Bed();
+    const list = new Matchmaker();
+    const tell = (): void => list.tell({ code: 'ABCDE', ...bed.room.waitingFor! });
+    for (let i = 0; i < NET.maxPlayers - 1; i++) bed.join(`P${i}`);
+    tell();
+    expect(list.find(bed.now)).toBe('ABCDE');
+    // Apre il collegamento tardi, e si presenta ancora più tardi: oltre gli 8 secondi della promessa.
+    bed.run(5);
+    const slow = new Phone();
+    bed.room.attach(slow, bed.now);
+    tell();
+    bed.run(6);
+    tell();
+    expect(list.find(bed.now)).toBeNull();
+    bed.tell(slow, { t: 'hello', name: 'Lento' });
+    expect(slow.last('error')).toBeUndefined();
+    expect(slow.room.players).toHaveLength(NET.maxPlayers);
+  });
+
+  it('chi apre e non si presenta, o se ne va, libera subito il posto', () => {
+    const bed = new Bed();
+    bed.join('Anna');
+    const [silent, quick] = [new Phone(), new Phone()];
+    for (const p of [silent, quick]) bed.room.attach(p, bed.now);
+    expect(bed.room.waitingFor?.free).toBe(NET.maxPlayers - 3);
+    bed.room.detach(quick, bed.now);
+    expect(bed.room.waitingFor?.free).toBe(NET.maxPlayers - 2);
+    bed.run(10.1);
+    expect(silent.closed).toBe(true);
+    expect(bed.room.waitingFor?.free).toBe(NET.maxPlayers - 1);
+  });
+
   it('piena non aspetta', () => {
     const bed = new Bed();
     for (let i = 0; i < NET.maxPlayers; i++) bed.join(`P${i}`);

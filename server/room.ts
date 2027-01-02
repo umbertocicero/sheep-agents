@@ -242,7 +242,9 @@ export class Room {
   /** Se è pubblica e aspetta altri: quanti sono, quanti posti restano e fino a quando (ms). */
   get waitingFor(): { people: number; free: number; until: number } | null {
     if (!this.open || this.used || this.phase !== 'lobby' || !this.startAt) return null;
-    return { people: this.people, free: NET.maxPlayers - this.players.length, until: this.startAt - NET.countdown * 1000 };
+    // Chi ha aperto il collegamento e non si è ancora presentato occupa già il suo posto, finché ha tempo per farlo.
+    const arriving = this.gates.size - this.byConn.size;
+    return { people: this.people, free: Math.max(0, NET.maxPlayers - this.players.length - arriving), until: this.startAt - NET.countdown * 1000 };
   }
 
   expired(now: number): boolean {

@@ -178,7 +178,7 @@ Si parte con almeno 2 agenti e almeno una persona collegata. Gli agenti sono le 
 
 `POST /api/public` risponde con il codice di una stanza pubblica; da lì il telefono entra come in ogni altra.
 
-- L'elenco è uno solo per tutto il gioco (`server/matchmaker.ts`) e sta in un `GuardObject` riservato, perché Cloudflare limita il numero di classi: sceglie la stanza più piena con un posto, e promette quel posto per 8 secondi a chi sta arrivando. Se non ce n'è nessuna ne crea una. Cerca per una persona alla volta, così due che cercano insieme si trovano.
+- L'elenco è uno solo per tutto il gioco (`server/matchmaker.ts`) e sta in un `GuardObject` riservato, perché Cloudflare limita il numero di classi: sceglie la stanza più piena con un posto, e promette quel posto per 8 secondi a chi sta arrivando. Da quando apre il collegamento il posto lo tiene la stanza, che lo libera appena il collegamento cade o dopo 10 secondi senza presentazione. Se non ce n'è nessuna ne crea una. Cerca per una persona alla volta, così due che cercano insieme si trovano.
 - L'elenco sta solo in memoria: le stanze che aspettano si ripresentano ogni pochi secondi. Quelle con il codice non lo fanno mai.
 - Una stanza pubblica (`open`) non ha host. Parte da sola 25 secondi dopo il primo arrivo (`NET.publicWait`), o appena è piena, con i bot nei posti liberi.
 - Dura una sola partita: da quando comincia non si entra più (`over`), ma chi la gioca può tornare. Dai risultati si cerca un'altra partita, e chi cerca insieme si ritrova.
@@ -210,6 +210,7 @@ Il telefono manda `ping` ogni 2 secondi e riapre il collegamento se non riceve r
 - L'host può togliere una persona che non sta giocando (`kick`). Non rientra con il suo token, che si conserva, né da capo dalla stessa rete, che resta solo in memoria finché nella stanza c'è qualcuno. Se sulla stessa rete c'è un altro della stanza, la rete resta aperta: nella stessa casa si terrebbero fuori gli amici.
 - Il WebSocket si apre, e una stanza si crea, solo dalle pagine dello stesso sito.
 - `server/guard.ts` limita ogni indirizzo di rete: 30 codici sbagliati e 20 stanze create ogni 10 minuti, 60 ricerche di partite pubbliche, 60 aperture delle classifiche, 60 partite da soli raccontate e 20 condivise ogni 10 minuti, 240 ingressi al minuto. Si conservano solo gli istanti dei tentativi, e per poco: nessun IP.
+- Ogni ingresso conta subito come codice sbagliato e riceve uno scontrino; trovata la stanza, si toglie proprio quello. Se i conti non rispondono entro 3 secondi, o rispondono con un errore, decide `Limiter` con conti di emergenza in memoria: entrare e rientrare come sempre, creare stanze, cercare partite e mandare film molto meno (`EMERGENCY`).
 
 ## Server e pubblicazione
 
