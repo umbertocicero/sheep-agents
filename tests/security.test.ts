@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { checkOrigin, checkYaw } from '../server/aim';
-import { Guard, LIMITS, guardKey, sameSite } from '../server/guard';
+import { EMERGENCY, Guard, LIMITS, Limiter, guardKey, sameSite, type Ask, type FarGuard } from '../server/guard';
 import { Room, type Conn } from '../server/room';
 import { FLAG, NET, cleanName, uniqueName, type RoomInfo, type ServerMessage } from '../src/net/protocol';
 import { cloneConfig } from '../src/config';
@@ -237,17 +237,33 @@ describe('nomi', () => {
 describe('limiti per indirizzo', () => {
   it('chi prova codici a caso si ferma presto, anche con tutti i tentativi insieme, e più tardi può riprovare', () => {
     const g = new Guard();
-    expect(Array.from({ length: 200 }, () => g.join(0)).filter(Boolean).length).toBe(LIMITS.miss.max);
-    expect(g.join(LIMITS.miss.every - 1)).toBe(false);
-    expect(g.join(LIMITS.miss.every)).toBe(true);
+    expect(Array.from({ length: 200 }, () => g.join(0)).filter((t) => t !== null).length).toBe(LIMITS.miss.max);
+    expect(g.join(LIMITS.miss.every - 1)).toBeNull();
+    expect(g.join(LIMITS.miss.every)).not.toBeNull();
   });
 
   it('chi entra in stanze vere non si accorge dei limiti', () => {
     const g = new Guard();
     // Otto telefoni sullo stesso Wi-Fi che si ricollegano di continuo per mezz'ora.
     for (let t = 0; t < 1_800_000; t += 500) {
-      expect(g.join(t)).toBe(true);
-      g.found();
+      const ticket = g.join(t);
+      expect(ticket).not.toBeNull();
+      g.found(ticket!);
+    }
+  });
+
+  it('due ingressi insieme che finiscono in ordine inverso: si toglie proprio quello andato bene', () => {
+    for (const gap of [0, 400_000]) {
+      const g = new Guard();
+      const good = g.join(0)!;
+      const bad = g.join(gap)!;
+      expect(bad).not.toBe(good);
+      // Il primo trova la stanza quando il secondo, sbagliato, è già contato.
+      g.found(good);
+      expect(g.save().miss).toEqual([bad]);
+      // Lo stesso scontrino non vale due volte.
+      g.found(good);
+      expect(g.save().miss).toEqual([bad]);
     }
   });
 
@@ -255,7 +271,7 @@ describe('limiti per indirizzo', () => {
     const g = new Guard();
     for (let i = 0; i < LIMITS.miss.max; i++) g.join(i);
     const again = new Guard(JSON.parse(JSON.stringify(g.save())));
-    expect(again.join(20_000)).toBe(false);
+    expect(again.join(20_000)).toBeNull();
     expect(again.empty(20_000)).toBe(false);
     expect(again.empty(LIMITS.miss.every + 1000)).toBe(true);
   });
@@ -283,6 +299,141 @@ describe('limiti per indirizzo', () => {
   it('accetta solo le pagine di questo sito', () => {
     expect(sameSite('https://gioco.dev', 'gioco.dev')).toBe(true);
     for (const o of [null, 'null', 'https://altro.dev', '']) expect(sameSite(o, 'gioco.dev')).toBe(false);
+  });
+});
+
+describe('se i conti dei limiti non rispondono', () => {
+  const reply = (status: number, body: object = {}): Response => new Response(JSON.stringify(body), { status });
+  const broken: FarGuard = { ask: () => Promise.reject(new Error('guasto')), found: () => Promise.reject(new Error('guasto')) };
+  const allowed = async (l: Limiter, far: FarGuard, what: Ask, n: number, key = 'casa'): Promise<number> => {
+    let ok = 0;
+    for (let i = 0; i < n; i++) ok += Number((await l.ask(far, key, what, () => i)).ok);
+    return ok;
+  };
+  const quiet = (): void => void vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  afterEach(() => vi.restoreAllMocks());
+
+  it('ciò che crea o costa ha limiti più stretti, e anche i codici a caso si fermano', async () => {
+    quiet();
+    const l = new Limiter();
+    for (const what of ['create', 'film', 'find', 'ranks', 'match'] as const) {
+      expect(EMERGENCY[what].max).toBeLessThan(LIMITS[what].max);
+      expect(await allowed(l, broken, what, 100)).toBe(EMERGENCY[what].max);
+    }
+    expect(await allowed(l, broken, 'join', 100)).toBe(LIMITS.miss.max);
+    expect(await allowed(l, broken, 'create', 1, 'un altro')).toBe(1);
+  });
+
+  it('chi gioca entra e rientra come sempre', async () => {
+    quiet();
+    const l = new Limiter();
+    for (let i = 0; i < 200; i++) {
+      const pass = await l.ask(broken, 'casa', 'join', () => i * 500);
+      expect(pass.ok).toBe(true);
+      await pass.found();
+    }
+  });
+
+  it('un errore del server conta come nessuna risposta; un rifiuto resta un rifiuto', async () => {
+    quiet();
+    const far = (status: number): FarGuard => ({ ask: async () => reply(status), found: async () => undefined });
+    expect(await allowed(new Limiter(), far(500), 'create', 50)).toBe(EMERGENCY.create.max);
+    expect(await allowed(new Limiter(), far(429), 'create', 50)).toBe(0);
+    expect(await allowed(new Limiter(), far(200), 'create', 50)).toBe(50);
+  });
+
+  it('se la risposta arriva tardi, l’ingresso riuscito si toglie anche dai conti veri', async () => {
+    quiet();
+    const g = new Guard();
+    let answer = (): void => undefined;
+    const far: FarGuard = {
+      ask: () => new Promise((r) => (answer = () => r(reply(200, { ticket: g.join(5) })))),
+      found: async (t) => g.found(t),
+    };
+    const pass = await new Limiter(1).ask(far, 'casa', 'join', () => 5);
+    expect(pass.ok).toBe(true);
+    const done = pass.found();
+    answer();
+    await done;
+    expect(g.save().join).toHaveLength(1);
+    expect(g.save().miss).toEqual([]);
+  });
+});
+
+/** Tutti i modi di mescolare più sequenze senza cambiare l'ordine dentro ciascuna, come messaggi di collegamenti diversi. */
+function* mixes(left: readonly number[]): Generator<number[]> {
+  if (left.every((n) => !n)) yield [];
+  for (let i = 0; i < left.length; i++) {
+    if (left[i]) for (const rest of mixes(left.map((n, j) => (j === i ? n - 1 : n)))) yield [i, ...rest];
+  }
+}
+
+describe('lo stesso posto da due dispositivi insieme', () => {
+  const online = (bed: Bed): number => (bed.room as unknown as { byConn: Map<Conn, unknown> }).byConn.size;
+
+  /**
+   * A perde la rete: il vecchio collegamento ha ancora un comando in viaggio e si chiude quando vuole. Intanto A si
+   * ricollega e B apre lo stesso posto. Vale l'ultimo che si presenta, in qualunque ordine arrivi il resto.
+   */
+  const race = (bed: Bed, other: Client, lost: Client, order: readonly number[]): Client => {
+    const { token } = lost.last('joined')!;
+    const again = new Client();
+    const second = new Client();
+    const seat = lost.room.you;
+    const arrivals: Client[] = [];
+    const steps = (c: Client) => [
+      () => bed.room.attach(c, bed.now),
+      () => { bed.tell(c, { t: 'hello', name: 'Bruno', token }); arrivals.push(c); },
+      () => bed.tell(c, cmd({ x: 1 })),
+    ];
+    const lines = [[() => bed.tell(lost, cmd({ x: -1 })), () => bed.room.detach(lost, bed.now)], steps(again), steps(second)];
+    for (const i of order) {
+      // Abbastanza lenti da non finire la scorta di messaggi, che passa da un collegamento all'altro.
+      bed.now += 50;
+      lines[i].shift()!();
+      // Mai due sessioni per lo stesso posto, nemmeno per un istante.
+      expect(online(bed)).toBeLessThanOrEqual(2);
+    }
+    const [loser, winner] = arrivals;
+    const label = order.join('');
+    expect(other.room.players.map((p) => [p.name, p.online]), label).toEqual([['Anna', true], ['Bruno', true]]);
+    expect([winner.closed, winner.last('error'), winner.room.you], label).toEqual([null, undefined, seat]);
+    expect([loser.closed, loser.last('error')?.code], label).toEqual([4001, 'replaced']);
+    // Chi è stato sostituito non comanda e non riceve più niente, nemmeno quando infine si chiude.
+    const heard = loser.messages.length;
+    bed.tell(loser, { t: 'leave' });
+    bed.room.detach(loser, bed.now);
+    bed.tell(winner, { t: 'ping' });
+    expect(loser.messages.length, label).toBe(heard);
+    expect(winner.last('pong'), label).toBeDefined();
+    expect(online(bed), label).toBe(2);
+    return winner;
+  };
+
+  it('nella stanza resta sempre una sola sessione, in ogni ordine possibile', () => {
+    const orders = [...mixes([2, 3, 3])];
+    expect(orders).toHaveLength(560);
+    for (const order of orders) {
+      const bed = new Bed();
+      const a = bed.join('Anna');
+      race(bed, a, bed.join('Bruno'), order);
+    }
+  });
+
+  it('in partita comanda una sola sessione, sulla stessa pecora', () => {
+    const bed = new Bed();
+    const [a, b] = bed.play('Anna', 'Bruno');
+    const { sheep } = b.last('match')!;
+    const seats = (bed.room as unknown as { players: { conn: Client; sheep: number; cmd: { x: number } | null }[] }).players;
+    // Una partita sola, con una caduta dopo l'altra.
+    let held = b;
+    for (const order of [...mixes([2, 3, 3])].filter((_, i) => i % 7 === 0)) {
+      held = race(bed, a, held, order);
+      expect(seats).toHaveLength(2);
+      expect([seats[1].conn === held, seats[1].sheep, held.last('match')!.sheep]).toEqual([true, sheep, sheep]);
+      // Mai un comando del collegamento perso: o quello di chi è rimasto, o nessuno.
+      expect(seats[1].cmd?.x ?? 1).toBe(1);
+    }
   });
 });
 
