@@ -67,8 +67,6 @@ export class OnlineMatch {
   private shear = false;
   private shearAt = -9;
   private struggle = false;
-  /** Da quando la pecora che porto è in braccio, in secondi di partita. */
-  private heldSince = 0;
   /** In braccio a un altro, in volo o a terra: comanda il server, qui si guarda e basta. */
   private caught = false;
   /** Ultima pecora presa: lanciata, non si spara finché non si rialza. */
@@ -241,7 +239,6 @@ export class OnlineMatch {
     const edges = this.input.consumeEdges();
     const srv = this.view.latest!.sheep;
     const carrying = srv[id].carrying >= 0;
-    if (!carrying || srv[srv[id].carrying].toss < HELD) this.heldSince = this.view.latest!.time;
     if (carrying) this.lastHeld = srv[id].carrying;
     if (edges.struggle) {
       this.struggle = true;
@@ -249,7 +246,7 @@ export class OnlineMatch {
     }
     // Con la pecora in braccio anche SPARA la lancia; in braccio a un altro non si estrae niente.
     // Finché il server non risponde un secondo tocco non conta: gli arriverebbe come LANCIA.
-    if ((edges.grab || (carrying && edges.fire)) && !this.caught && (carrying ? srv[this.lastHeld].toss >= HELD : this.wall - this.grabAt > 0.5)) {
+    if ((edges.grab || (carrying && edges.fire)) && !this.caught && (carrying ? srv[this.lastHeld].toss >= this.cfg.carry.queueFrom : this.wall - this.grabAt > 0.5)) {
       this.grab = true;
       this.grabAt = this.wall;
     }
@@ -345,8 +342,7 @@ export class OnlineMatch {
     const mine = this.view.sheep[this.sheepId!];
     const held = this.view.latest!.sheep[mine.id].carrying;
     if (held >= 0) {
-      const charge = (this.view.latest!.time - this.heldSince) / this.cfg.wolves.holdMin;
-      sheep.target = { ...landingSpot(heldAt(mine, this.cfg), rig.yaw, throwPitch(rig.pitch, this.cfg), this.world, this.cfg), charge };
+      sheep.target = landingSpot(heldAt(mine, this.cfg), rig.yaw, throwPitch(rig.pitch, this.cfg), this.world, this.cfg);
       return 'held';
     }
     if (this.input.aiming || this.aimT > 0 || mine.jump > 0 || this.view.latest!.time < this.grabReadyAt) return null;

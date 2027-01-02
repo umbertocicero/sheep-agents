@@ -110,10 +110,12 @@ async function open({ width, height, bar = 0, side = 0 }, scale = 1) {
     bring: () => page.evaluate(() => {
       const { match: m, renderer } = window.__game;
       const p = m.sim.player;
-      const o = m.sim.sheep.find((s) => s.alive && !s.agent && s.shear < 1 && s.toss === 0);
+      const o = m.sim.sheep.find((s) => s.alive && !s.agent && s.shear < 1 && s.toss === 0 && s !== window.__pinned);
       m.sim.panic = null;
+      // Una sola alla volta: con due, ognuna allontanerebbe l'altra.
+      window.__pinned = o;
       const pin = () => {
-        if (o.toss > 0 || window.__free) return;
+        if (o.toss > 0 || window.__free || window.__pinned !== o) return;
         o.x = o.px = p.x + Math.sin(renderer.rig.yaw) * 1.1;
         o.z = o.pz = p.z + Math.cos(renderer.rig.yaw) * 1.1;
         o.vx = o.vz = 0;
@@ -314,6 +316,35 @@ async function grabAndShear() {
   await t.up(4);
   check(await t.until(() => window.__game.match.sim.player.carrying < 0), 'al rilascio la lancia');
   await t.up(1);
+
+  // Verso il recinto, appena presa: un tocco secco basta, senza aspettare.
+  await t.page.evaluate(() => {
+    const { match: m, renderer } = window.__game;
+    const p = m.sim.player;
+    window.__free = false;
+    Object.assign(p, { x: 0, px: 0, z: m.sim.world.halfD - 6, pz: m.sim.world.halfD - 6, yaw: 0, pyaw: 0 });
+    renderer.rig.yaw = 0;
+  });
+  await t.bring();
+  await t.until(() => window.__game.match.sim.time > window.__game.match.sim.player.agent.grabReadyAt && !document.getElementById('b-grab').classList.contains('away'));
+  await t.tap('grab');
+  await t.until(() => document.getElementById('b-grab').classList.contains('main'));
+  // Chi gioca ci mette un attimo a vedere che PRENDI è diventato LANCIA.
+  await t.wait(0.3);
+  await t.page.evaluate(() => {
+    const { sim } = window.__game.match;
+    const step = sim.step.bind(sim);
+    sim.step = (c) => {
+      if (c.some((k) => k.id === sim.player.id && k.grab)) window.__tapAt ??= sim.time;
+      const e = step(c);
+      if (sim.player.carrying < 0) window.__thrownAt ??= sim.time;
+      return e;
+    };
+  });
+  await t.tap('grab');
+  const thrown = await t.until(() => window.__thrownAt);
+  const late = await t.page.evaluate(() => window.__thrownAt - window.__tapAt);
+  check(thrown && late < 0.15, `vicino al recinto un tocco solo su LANCIA la lancia subito (${late.toFixed(2)} s)`);
   await t.ctx.close();
 }
 

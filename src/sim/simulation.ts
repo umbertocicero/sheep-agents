@@ -35,7 +35,7 @@ export interface AgentState {
   lookPitch: number;
   /** Prima di quest'ora non può prendere un'altra pecora. */
   grabReadyAt: number;
-  /** LANCIA premuto verso i lupi prima del tempo: parte da solo appena si può. */
+  /** LANCIA premuto mentre la sta ancora alzando: parte appena l'ha alzata. */
   throwWaits: boolean;
   /** La pecora appena lanciata, o -1: finché non si rialza chi l'ha lanciata non spara, così ripartono alla pari. */
   thrown: number;
@@ -82,8 +82,7 @@ export interface Sheep extends Jumper, Dancer {
   carrying: number;
   /** Volo in corso: da dove a dove e quanto dura (s). `out`: oltre il recinto. */
   flight: { x: number; z: number; toX: number; toZ: number; time: number; out: boolean } | null;
-  /** Da quanto è in braccio (s), quanto manca a divincolarsi (0..1) e ultimo tocco. */
-  heldFor: number;
+  /** Quanto manca a divincolarsi (0..1) e ultimo tocco. */
   freed: number;
   tapAt: number;
   /** Oltre il recinto: quando i lupi la prendono, e chi ce l'ha buttata. */
@@ -216,7 +215,7 @@ export class Simulation {
         headYaw: 0, headPitch: 0, targetHeadYaw: 0, targetHeadPitch: 0, dvx: 0, dvz: 0,
         accel: this.cfg.flock.accel, alive: true, deathTime: -1, killedBy: -1, scorched: false, grazing: false, bleatUntil: 0,
         ...newJump(), wantsJump: false, jump: 0, pjump: 0, danceT: -1, dance: 0, pdance: 0,
-        toss: 0, ptoss: 0, heldBy: -1, carrying: -1, flight: null, heldFor: 0, freed: 0, tapAt: -1, prey: null, thrownBy: -1,
+        toss: 0, ptoss: 0, heldBy: -1, carrying: -1, flight: null, freed: 0, tapAt: -1, prey: null, thrownBy: -1,
         shear: 0, shearing: -1, shearFrom: 0, shearedBy: -1, alarmed: false, bolt: null, curious: null,
         brain: new CalmBrain(this.rng, this.cfg), dumb: this.rng.chance(this.cfg.panic.dumbFraction),
         panicEv: null, panicFrom: 0, panicNext: null, panicIgnore: false, panicAloneAt: 0, panicNotBefore: 0, panicTail: 0, panicLook: false,
@@ -553,7 +552,6 @@ export class Simulation {
   private wriggle(s: Sheep, tap: boolean, now: number, dt: number): void {
     const c = this.cfg.carry;
     if (s.toss < HELD) return;
-    s.heldFor += dt;
     s.freed = Math.max(0, s.freed - c.escapeDecay * dt);
     if (tap && now - s.tapAt >= c.escapeTapEvery) {
       s.tapAt = now;
@@ -698,19 +696,16 @@ export class Simulation {
     o.dance = 0;
     o.grazing = false;
     o.vx = o.vz = 0;
-    o.heldFor = o.freed = 0;
+    o.freed = 0;
     this.events.push({ type: 'grab', id, by: s.id, x: o.x, z: o.z });
     this.bleat(o, now);
   }
 
-  /** Lancia chi porta in braccio verso il punto guardato; oltre il recinto solo dopo avergli dato il tempo di liberarsi. */
+  /** Lancia chi porta in braccio verso il punto guardato, subito: un tocco deve bastare sempre (richiesta di Umberto). */
   private throwHeld(s: Sheep, now: number): void {
     const a = s.agent!;
     const o = this.sheep[s.carrying];
-    const to = landingSpot(o, a.lookYaw, a.lookPitch, this.world, this.cfg);
-    a.throwWaits = to.out && o.heldFor < this.cfg.wolves.holdMin;
-    if (a.throwWaits) return;
-    this.launch(s, o, to, 'thrown');
+    this.launch(s, o, landingSpot(o, a.lookYaw, a.lookPitch, this.world, this.cfg), 'thrown');
     a.thrown = o.id;
     a.grabReadyAt = now + this.cfg.carry.cooldown;
   }
@@ -904,8 +899,10 @@ export class Simulation {
     a.lookPitch = Number.isFinite(cmd.lookPitch) ? cmd.lookPitch : 0;
 
     if (s.carrying >= 0) {
-      // Mentre la alza un altro tocco non conta: con due tocchi di fila la butterebbe via appena presa.
-      if ((cmd.grab || s.agent!.throwWaits) && this.sheep[s.carrying].toss >= HELD) this.throwHeld(s, now);
+      const { toss } = this.sheep[s.carrying];
+      // Appena presa un altro tocco non conta: con due tocchi di fila su PRENDI la butterebbe via.
+      if (cmd.grab && toss >= this.cfg.carry.queueFrom) a.throwWaits = true;
+      if (a.throwWaits && toss >= HELD) this.throwHeld(s, now);
     } else if (cmd.grab && !cmd.aim) this.grab(s, now);
     // Chi tosa sta fermo: muovendosi, saltando o estraendo la pistola smette.
     if (s.shearing >= 0) {

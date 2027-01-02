@@ -93,7 +93,7 @@ export class Carrying {
     setVelocity(cmd, vx, vz, this.mind.cfg);
     cmd.lookYaw = plan.yaw;
     cmd.lookPitch = 0;
-    const near = held >= this.mind.cfg.wolves.holdMin && gap <= this.mind.cfg.wolves.botReach;
+    const near = held >= this.mind.cfg.wolves.botHoldMin && gap <= this.mind.cfg.wolves.botReach;
     if (!near || !landingSpot(heldAt(self, this.mind.cfg), plan.yaw, 0, this.mind.world, this.mind.cfg).out) return true;
     cmd.grab = true;
     this.throwAt = 0;

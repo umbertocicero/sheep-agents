@@ -279,7 +279,7 @@ export class Match {
     if (!this.playing || this.finished || p.toss > 0) return null;
     if (p.carrying >= 0) {
       const o = this.sim.sheep[p.carrying];
-      sheep.target = { ...landingSpot(o, rig.yaw, throwPitch(rig.pitch, this.cfg), this.sim.world, this.cfg), charge: o.heldFor / this.cfg.wolves.holdMin };
+      sheep.target = landingSpot(o, rig.yaw, throwPitch(rig.pitch, this.cfg), this.sim.world, this.cfg);
       return 'held';
     }
     if (this.input.aiming || p.agent!.aimT > 0 || p.jump > 0 || this.sim.time < p.agent!.grabReadyAt) return null;
@@ -389,7 +389,7 @@ export class Match {
     const p = this.sim.player!;
     const { sheep, rig } = this.renderer;
     sheep.marks = new Map(v.mark === null ? [] : [[v.mark, '#ff3b3b']]);
-    if (v.ring) sheep.target = { ...v.ring, out: false, charge: 1 };
+    if (v.ring) sheep.target = { ...v.ring, out: false };
     const to = v.ring ?? (v.mark === null || p.carrying === v.mark || p.heldBy >= 0 ? null : this.sim.sheep[v.mark]);
     // Girando a destra lo `yaw` cala.
     this.card!.paint(v, to && Math.hypot(to.x - p.x, to.z - p.z) > 1.5 ? wrapAngle(rig.yaw - yawOf(to.x - p.x, to.z - p.z)) : null);

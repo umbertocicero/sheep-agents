@@ -329,16 +329,19 @@ describe('i lupi oltre il recinto', () => {
     }
   });
 
-  it('premuto troppo presto LANCIA aspetta, così chi è preso può divincolarsi, poi parte da solo', () => {
-    const f = edge('wool');
-    f.run(0.6, up);
-    f.step({ ...up, grab: true });
-    f.run(1, up);
-    expect(f.me.carrying).toBe(f.wool.id);
-    f.run(1, up);
-    expect(f.me.carrying).toBe(-1);
-    f.run(4);
-    expect(f.wool.alive).toBe(false);
+  it('un tocco solo basta sempre, anche mentre la sta alzando, e di là parte subito', () => {
+    for (const gap of [2, 9, 16]) {
+      for (const wait of [0.27, 0.3, 0.4, 0.8, 1.5]) {
+        const f = edge('wool', gap);
+        f.run(wait, up);
+        expect(f.me.carrying).toBe(f.wool.id);
+        f.step({ ...up, grab: true });
+        f.run(0.15, up);
+        expect(f.me.carrying, `a ${gap} m, dopo ${wait} s`).toBe(-1);
+        f.run(5);
+        expect(f.wool.alive).toBe(gap > 12);
+      }
+    }
   });
 
   it('chi è in braccio si libera a forza di tocchi, non tenendo premuto', () => {

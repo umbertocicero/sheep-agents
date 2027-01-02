@@ -76,7 +76,7 @@ export interface Landing extends Vec2 {
 
 /**
  * Dove cadrà chi viene lanciato: più si guarda in alto, più lontano. Mai dentro un oggetto. Fuori dal recinto se è
- * abbastanza vicino: allora il lancio parte solo dopo `CONFIG.wolves.holdMin` secondi in braccio.
+ * abbastanza vicino.
  */
 export function landingSpot(from: Vec2, yaw: number, pitch: number, world: World, cfg: Config): Landing {
   const c = cfg.carry;
