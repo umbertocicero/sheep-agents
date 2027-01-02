@@ -3,7 +3,7 @@
 //      npm run prove -- mouse rete               (solo queste)
 //      npm run prove -- "mouse=rifiutato,concesso" (con un argomento per la prova)
 //      npm run prove -- --server http://… tocchi (su un server già acceso)
-// Richiede `playwright`. Una prova nuova è un file `scripts/prova-<nome>.mjs`: qui si trova da sola, in CI va aggiunta all'elenco di `verifica.yml`.
+// Richiede `playwright` (tranne `carico`). Una prova nuova è un file `scripts/prova-<nome>.mjs`: qui si trova da sola, in CI va aggiunta all'elenco di `verifica.yml`.
 import { spawn } from 'node:child_process';
 import { createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { createServer } from 'node:net';
@@ -23,7 +23,9 @@ if (!given && !existsSync('dist/index.html')) {
   process.exit(2);
 }
 
-if (!await import('playwright').then(() => true, () => false)) {
+/** Prove che parlano solo con il server. */
+const NO_BROWSER = new Set(['carico']);
+if (wanted.some((w) => !NO_BROWSER.has(w.split('=')[0])) && !await import('playwright').then(() => true, () => false)) {
   console.error('Manca playwright: `npm i --no-save playwright@1.63.0 && npx playwright install chromium`.');
   process.exit(2);
 }
@@ -55,7 +57,7 @@ async function start(source) {
   logs.push(log);
   const out = createWriteStream(log);
   // Dati in una cartella a parte: due prove insieme non si disturbano.
-  const command = source ? ['vite', '--port', port, '--strictPort'] : ['--yes', 'wrangler@4', 'dev', '--port', port, '--inspector-port', inspector, '--persist-to', `.wrangler/prove-${port}`];
+  const command = source ? ['vite', '--port', port, '--strictPort'] : ['--yes', 'wrangler@4', 'dev', '--port', port, '--inspector-port', inspector, '--persist-to', `.wrangler/prove-${port}`, '--var', 'PANEL_KEY:prova'];
   const server = spawn('npx', command, { detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
   servers.push(server);
   server.stdout.pipe(out);

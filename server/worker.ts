@@ -494,6 +494,8 @@ export class StatsObject {
   private stats: StatsStore | null = null;
   private ranked: RankStore | null = null;
   private films: FilmStore | null = null;
+  /** I film da soli si rileggono uno alla volta: aperti tutti insieme, in un momento di punta riempirebbero i 128 MB dell'oggetto. */
+  private checking: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly state: State) {}
 
@@ -508,17 +510,23 @@ export class StatsObject {
   private async film(req: Request, what: string, now: number): Promise<Response> {
     const store = (this.films ??= new FilmStore(this.state.storage.sql));
     if (req.method === 'POST') {
-      const packed = new Uint8Array(await req.arrayBuffer());
-      const solo = what === 'solo';
-      if (packed.length > (solo ? SOLO_MAX : MAX_PACKED)) return json({ error: 'size' }, 413);
-      // Quelli della stanza li ha scritti questo server; gli altri arrivano da fuori e vanno riletti per intero.
-      if (solo && (await unpackFilm(packed))?.source !== 'solo') return json({ error: 'bad' }, 400);
-      const id = newCode(FILM_CODE_LENGTH);
-      return store.put(id, packed, now, solo) ? json({ id }) : json({ error: 'busy' }, 503);
+      if (what !== 'solo') return this.keep(store, req, false);
+      const r = this.checking.then(() => this.keep(store, req, true));
+      this.checking = r.catch(() => undefined);
+      return r;
     }
     const data = store.get(what, now);
     if (!data) return json({ error: 'missing' }, 404);
     return new Response(data as Uint8Array<ArrayBuffer>, { headers: { 'content-type': 'application/octet-stream', 'cache-control': 'public, max-age=86400' } });
+  }
+
+  private async keep(store: FilmStore, req: Request, solo: boolean): Promise<Response> {
+    const packed = new Uint8Array(await req.arrayBuffer());
+    if (packed.length > (solo ? SOLO_MAX : MAX_PACKED)) return json({ error: 'size' }, 413);
+    // Quelli della stanza li ha scritti questo server; gli altri arrivano da fuori e vanno riletti per intero.
+    if (solo && (await unpackFilm(packed))?.source !== 'solo') return json({ error: 'bad' }, 400);
+    const id = newCode(FILM_CODE_LENGTH);
+    return store.put(id, packed, Date.now(), solo) ? json({ id }) : json({ error: 'busy' }, 503);
   }
 
   async fetch(req: Request): Promise<Response> {
