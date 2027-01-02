@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { cloneConfig, CONFIG } from '../src/config';
-import { wolfRig, type BoneName } from '../src/render/wolfGeometry';
-import { pace, poseWolf, SIZE, STANDING } from '../src/render/wolfPose';
+import { DOG, dogRig } from '../src/render/dogGeometry';
+import { pace, poseGait, STANDING } from '../src/render/gaitPose';
+import type { BoneName } from '../src/render/pelt';
+import { WOLF, wolfRig } from '../src/render/wolfGeometry';
 import { Wolves } from '../src/render/wolves';
 import { ClassicMode } from '../src/sim/modes/classic';
 import { Simulation } from '../src/sim/simulation';
@@ -91,22 +93,26 @@ describe('lupi', () => {
     expect(pack.map((w) => [w.x, w.z, w.yaw])).toEqual(before);
   });
 
-  it.each([[0.6], [1.15], [2.7], [6.2], [-3.6]])('a %s m/s le zampe a terra non scivolano', (speed) => {
-    const { rig } = wolfRig();
+  it.each([
+    [WOLF, 0.6], [WOLF, 1.15], [WOLF, 2.7], [WOLF, 6.2], [WOLF, -3.6],
+    [DOG, 0.6], [DOG, 1.2], [DOG, 3], [DOG, 4.4], [DOG, 5.4],
+  ])('le zampe a terra non scivolano, né ai lupi né al cane (prova %#)', (build, speed) => {
+    const { rig } = build === WOLF ? wolfRig() : dogRig();
+    const SIZE = build.size;
     rig.root.scale.setScalar(SIZE);
     const feet: BoneName[] = ['pawL', 'pawR', 'toesL', 'toesR'];
     const last = new Map<BoneName, THREE.Vector3>();
     let [phase, slid, planted] = [0, 0, 0];
     const dt = 1 / 120;
     for (let i = 0; i < 240; i++) {
-      phase += pace(speed, 0) * dt;
+      phase += pace(speed, 0, SIZE) * dt;
       rig.root.position.z += speed * dt;
-      poseWolf(rig, { speed, spin: 0, phase, clock: i * dt, slope: 0 }, STANDING);
+      poseGait(rig, build, { speed, spin: 0, phase, clock: i * dt, slope: 0 }, STANDING);
       rig.root.updateMatrixWorld(true);
       for (const f of feet) {
         const p = rig[f].getWorldPosition(new THREE.Vector3());
         const was = last.get(f);
-        const rest = f.startsWith('paw') ? 0.17 : 0.07;
+        const rest = build.pivots[f.startsWith('paw') ? 'paw' : 'toes'][1];
         // A terra con tutta la pianta: la caviglia è all'altezza del riposo.
         if (was && p.y < (rest + 0.006) * SIZE && was.y < (rest + 0.006) * SIZE) {
           slid += Math.abs(p.z - was.z);

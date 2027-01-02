@@ -15,6 +15,7 @@ import { buildEnvironment, paintMeadow, type Environment } from './environment';
 import { windForce } from './breeze';
 import { Cinema } from './cinema';
 import { Debris } from './debris';
+import { dogGeometry, dogHide } from './dogGeometry';
 import { DogRenderer } from './dogRenderer';
 import { Fx, type ShardStyle } from './fx';
 import { liveryColor } from './props';
@@ -122,6 +123,14 @@ export class GameRenderer {
     wolfGeometry();
     await breathe();
     wolfGeometry(true);
+    await breathe();
+    dogHide('body');
+    await breathe();
+    dogHide('head');
+    await breathe();
+    dogGeometry();
+    await breathe();
+    dogGeometry(true);
     await breathe();
     return new GameRenderer(canvas, world, cfg, sheepCount, { env, sheep });
   }
@@ -439,7 +448,7 @@ export class GameRenderer {
     this.shadows.light(low);
     detail.uDetail.value = low ? 0 : 1;
     this.haze();
-    this.sheep.light = this.wolves.light = low;
+    this.sheep.light = this.wolves.light = this.dog.light = low;
     this.resize();
   }
 
@@ -454,7 +463,7 @@ export class GameRenderer {
 
   render(sim: SimView, alpha: number, dt: number, playerId: number, aiming: boolean, wallTime: number, still = false): void {
     this.sheep.update(sim, alpha, dt, -1, this.camera, still);
-    this.dog.update(sim.dog, sim.time, alpha, dt, still);
+    this.dog.update(sim.dog, sim.time, alpha, dt, still, this.camera.position);
     const p = this.sheep.position(playerId);
     this.rig.carrying = sim.sheep[playerId].carrying >= 0;
     this.rig.rise = this.sheep.height(playerId);
@@ -468,7 +477,7 @@ export class GameRenderer {
   /** Ridisegna `sim` lasciando la telecamera dov'è. */
   redraw(sim: SimView, dt: number, wallTime: number): void {
     this.sheep.update(sim, 1, dt, -1, this.camera);
-    this.dog.update(sim.dog, sim.time, 1, dt);
+    this.dog.update(sim.dog, sim.time, 1, dt, false, this.camera.position);
     this.draw(sim, dt, wallTime, this.watched.x, this.watched.z);
   }
 
@@ -478,7 +487,7 @@ export class GameRenderer {
   /** Come render, ma guarda un punto qualsiasi del pascolo invece della propria pecora. */
   renderWatch(sim: SimView, alpha: number, dt: number, wallTime: number, at: { x: number; z: number; distance: number }, still = false): void {
     this.sheep.update(sim, alpha, dt, -1, this.camera, still);
-    this.dog.update(sim.dog, sim.time, alpha, dt, still);
+    this.dog.update(sim.dog, sim.time, alpha, dt, still, this.camera.position);
     // Il punto guardato può finire dentro un oggetto: quello non deve accorciare la telecamera.
     const colliders = this.env.cameraColliders.filter((b) => at.x < b.min.x || at.x > b.max.x || at.z < b.min.z || at.z > b.max.z);
     const cut = this.rig.cutting;
@@ -572,7 +581,7 @@ export class GameRenderer {
   /** Rendering con telecamera libera (sfondo del menu), a fuoco a `focus` metri. */
   renderFree(sim: SimView, alpha: number, dt: number, wallTime: number, cx: number, cy: number, cz: number, tx: number, ty: number, tz: number, focus: number): void {
     this.sheep.update(sim, alpha, dt, -1, this.camera);
-    this.dog.update(sim.dog, sim.time, alpha, dt);
+    this.dog.update(sim.dog, sim.time, alpha, dt, false, this.camera.position);
     // Nel menu niente lupi: sono una sorpresa della partita.
     this.wolves.group.visible = false;
     this.camera.position.set(cx, cy, cz);

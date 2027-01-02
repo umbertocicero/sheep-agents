@@ -24,7 +24,7 @@ await page.addInitScript(() => {
 const skip = () => page.evaluate(() => new Promise((done) => {
   const seen = new Set();
   // `show` è solo il nome che rientra da sé sul telefono: mentre si guarda sono già tutti fuori.
-  const look = () => `${document.getElementById('timer').textContent}|${document.getElementById('players').innerHTML.replace(/ ?\bshow\b/g, '').replaceAll(' class=""', '')}`;
+  const look = () => `${document.getElementById('timer').textContent}|${document.getElementById('players').innerHTML.replace(/ ?\bshow\b/g, '').replaceAll('class=" ', 'class="').replaceAll(' class=""', '')}`;
   const start = performance.now();
   document.getElementById('spec-end').click();
   const first = look();
@@ -50,6 +50,11 @@ await page.click('#play');
 const out = async () => page.locator('#spectator').isVisible();
 const giveUp = Date.now() + 240000;
 while (!(await out()) && Date.now() < giveUp) {
+  // Eliminato per ultimo, o vincitore: la partita finisce lì e non c'è niente da guardare. Se ne gioca un'altra.
+  if (await page.locator('#end').isVisible()) {
+    await page.click('#again');
+    continue;
+  }
   await page.mouse.click(420, 180);
   await page.waitForTimeout(300);
 }
