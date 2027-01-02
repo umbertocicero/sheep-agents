@@ -147,6 +147,28 @@ describe('collegamento alla stanza dal telefono', () => {
     expect(count()).toBe(3);
   });
 
+  it('chi rientra con troppi altri dalla stessa rete riprova, chi entra la prima volta no', () => {
+    join();
+    last().close();
+    vi.advanceTimersByTime(300);
+    last().open();
+    last().say({ t: 'error', code: 'slow' });
+    last().close();
+    expect(got).not.toContain('error');
+    vi.advanceTimersByTime(600);
+    expect(count()).toBe(3);
+    join();
+    expect(links).toEqual([true, false, false, true]);
+
+    const first = new RoomClient('FGHJK', 'Bruno', { message: (m) => got.push(m.t), snapshot: () => undefined, link: () => undefined });
+    last().open();
+    last().say({ t: 'error', code: 'slow' });
+    expect(got).toContain('error');
+    vi.advanceTimersByTime(1000);
+    expect(count()).toBe(4);
+    first.leave();
+  });
+
   it('chi esce, o viene rifiutato dal server, non si ricollega', () => {
     join();
     last().say({ t: 'error', code: 'full' });

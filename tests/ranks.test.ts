@@ -114,6 +114,33 @@ describe('classifiche dei giocatori', () => {
     expect((await store(db, NOW + 364 * DAY).read(null, NOW)).always.wins.top).toHaveLength(1);
     expect((await store(db, NOW + 366 * DAY).read(null, NOW)).always.wins.top).toEqual([]);
   });
+
+  it('a ogni partita finita rilegge solo chi ha giocato, e l\'elenco resta quello dell\'archivio', async () => {
+    const db = new DatabaseSync(':memory:');
+    let rows = 0;
+    const s = new RankStore({
+      exec: (q, ...args) => {
+        const list = db.prepare(q).all(...args);
+        if (q.startsWith('SELECT')) rows += list.length;
+        return { toArray: () => list };
+      },
+    }, NOW);
+    await s.add(Array.from({ length: 300 }, (_, i) => result(key(i + 10), `G${i}`, i % 3 === 0, i % 5)), NOW);
+    await s.read(null, NOW);
+    rows = 0;
+    for (let i = 0; i < 20; i++) {
+      // Uno nuovo, uno che c'era già e ogni tanto uno che cambia nome, esce o viene nascosto.
+      await s.add([result(key(1000 + i), `N${i}`, true, 2), result(key(10 + i), i % 7 ? `G${i}` : 'Stronzo', false, 1)], NOW);
+      if (i === 5) await s.leave(key(40), NOW);
+      expect(await s.read(key(10 + i), NOW)).toEqual(await store(db).read(key(10 + i), NOW));
+    }
+    expect(rows).toBeLessThan(200);
+    s.hide(50, true);
+    expect(await s.read(null, NOW)).toEqual(await store(db).read(null, NOW));
+    const monday = NOW + 7 * DAY;
+    await s.add([result(ANNA, 'Anna', true)], monday);
+    expect(await s.read(ANNA, monday)).toEqual(await store(db, monday).read(ANNA, monday));
+  });
 });
 
 /** Gioca una partita in cui il secondo esce subito, e dice che cosa va in classifica. */

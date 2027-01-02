@@ -59,8 +59,13 @@ async function idOf(key: string): Promise<string> {
 
 /** Classifiche dei giocatori online, solo di chi ha scelto di esserci. Non dipende da Cloudflare. */
 export class RankStore {
+  /**
+   * Chi si può mostrare, letto una volta e poi aggiornato a ogni partita: rileggere tutto l'archivio ogni volta che ne
+   * finisce una, con migliaia di giocatori, consumerebbe in poche ore le letture gratuite di Cloudflare, che fermano anche le stanze.
+   */
+  private loaded: { week: number; rows: Record<keyof Rankings, Map<string, Entry>> } | null = null;
   /** Elenchi già ordinati: si rifanno solo quando cambia qualcosa. */
-  private sorted: { week: number; lists: Record<keyof Rankings, Record<RankMeasure, Entry[]>> } | null = null;
+  private sorted: Record<keyof Rankings, Record<RankMeasure, Entry[]>> | null = null;
 
   constructor(private readonly sql: Sql, now: number) {
     sql.exec('CREATE TABLE IF NOT EXISTS ranked (n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, name TEXT NOT NULL, status TEXT NOT NULL, at INTEGER NOT NULL)');
@@ -89,6 +94,18 @@ export class RankStore {
     });
     this.sql.exec('DELETE FROM ranks WHERE week > ? AND week < ?', ALWAYS, week);
     this.sorted = null;
+    if (this.loaded?.week !== week) {
+      this.loaded = null;
+      return;
+    }
+    const { rows } = this.loaded;
+    for (const id of new Set(ids)) {
+      for (const [list, w] of [[rows.week, week], [rows.always, ALWAYS]] as const) {
+        const [e] = this.entries(w, id);
+        if (e) list.set(id, e);
+        else list.delete(id);
+      }
+    }
   }
 
   /** Esce dalle classifiche: nome e risultati si cancellano. */
@@ -97,29 +114,41 @@ export class RankStore {
     this.forgetGone(now);
     this.sql.exec('DELETE FROM ranks WHERE id = ?', id);
     this.sql.exec("INSERT INTO ranked (id, name, status, at) VALUES (?, '', 'gone', ?) ON CONFLICT(id) DO UPDATE SET name = '', status = 'gone', at = excluded.at", id, now);
+    for (const list of Object.values(this.loaded?.rows ?? {})) list.delete(id);
     this.sorted = null;
   }
 
   async read(key: string | null, now: number): Promise<Rankings> {
     const id = key && (await idOf(key));
-    const { lists } = this.lists(weekOf(now));
+    const lists = this.lists(weekOf(now));
     const boards = (l: Record<RankMeasure, Entry[]>): Record<RankMeasure, RankBoard> => ({
       wins: board(l.wins, ORDER.wins, id), kills: board(l.kills, ORDER.kills, id), rate: board(l.rate, ORDER.rate, id),
     });
     return { week: boards(lists.week), always: boards(lists.always) };
   }
 
+  /** Le righe da mostrare di una settimana, o di una persona sola. */
+  private entries(week: number, id?: string): Entry[] {
+    const q = `SELECT r.id, p.name, r.played, r.wins, r.kills FROM ranks r JOIN ranked p ON p.id = r.id WHERE r.week = ? ${id ? 'AND r.id = ? ' : ''}AND p.status = 'ok' ORDER BY p.n`;
+    return this.sql.exec(q, week, ...(id ? [id] : []))
+      .toArray().map((r): Entry => ({ id: String(r.id), name: String(r.name), played: Number(r.played), wins: Number(r.wins), kills: Number(r.kills) }))
+      // Il gioco chiede un altro nome prima di entrare in partita: qui si ferma chi lo aggira.
+      .filter((e) => !rudeName(e.name));
+  }
+
   private lists(week: number): NonNullable<RankStore['sorted']> {
-    if (this.sorted?.week === week) return this.sorted;
-    const of = (w: number): Record<RankMeasure, Entry[]> => {
-      const all = this.sql.exec("SELECT r.id, p.name, r.played, r.wins, r.kills FROM ranks r JOIN ranked p ON p.id = r.id WHERE r.week = ? AND p.status = 'ok' ORDER BY p.n", w)
-        .toArray().map((r): Entry => ({ id: String(r.id), name: String(r.name), played: Number(r.played), wins: Number(r.wins), kills: Number(r.kills) }))
-        // Il gioco chiede un altro nome prima di entrare in partita: qui si ferma chi lo aggira.
-        .filter((e) => !rudeName(e.name));
+    if (this.loaded?.week !== week) {
+      const read = (w: number): Map<string, Entry> => new Map(this.entries(w).map((e) => [e.id, e]));
+      this.loaded = { week, rows: { week: read(week), always: read(ALWAYS) } };
+      this.sorted = null;
+    }
+    const { rows } = this.loaded;
+    const of = (list: Map<string, Entry>): Record<RankMeasure, Entry[]> => {
+      const all = [...list.values()];
       const by = (m: RankMeasure): Entry[] => all.filter(COUNTS[m]).sort(ORDER[m]);
       return { wins: by('wins'), kills: by('kills'), rate: by('rate') };
     };
-    return (this.sorted = { week, lists: { week: of(week), always: of(ALWAYS) } });
+    return (this.sorted ??= { week: of(rows.week), always: of(rows.always) });
   }
 
   // ------------------------------------------------------------ pannello
@@ -134,7 +163,7 @@ export class RankStore {
   /** Toglie o rimette un nome nelle classifiche: sono pubbliche, e il nome lo scrive chi vuole. */
   hide(n: number, hidden: boolean): void {
     this.sql.exec("UPDATE ranked SET status = ? WHERE n = ? AND status <> 'gone'", hidden ? 'hidden' : 'ok', n);
-    this.sorted = null;
+    this.loaded = null;
   }
 }
 

@@ -71,6 +71,7 @@ Le prove nel browser si lanciano con `npm run prove -- <nome>` dopo `npm run bui
 | Hai cambiato | Prova |
 |---|---|
 | stanze o rete | `npm run prove -- online rete` |
+| server, limiti, archivi | `npm run prove -- carico`: 100 persone insieme, solo in locale e senza Playwright |
 | bot o bilanciamento | `npm run simula -- 100`, prima e dopo |
 | schermate | a mano a 844×390 e 844×280, cioè un iPhone in orizzontale con e senza le barre di Safari |
 | mira e mouse | `npm run prove -- mouse` |

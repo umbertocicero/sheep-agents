@@ -59,6 +59,8 @@ async function askCode(url: string): Promise<string> {
 export class RoomClient {
   private ws: WebSocket | null = null;
   private closed = false;
+  /** È già entrato: chi rientra ha un posto che lo aspetta. */
+  private joined = false;
   private retry = 0;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private probeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -91,8 +93,14 @@ export class RoomClient {
       if (m.t === 'joined') {
         writeToken(this.code, m.token);
         this.retry = 0;
+        this.joined = true;
         this.h.link(true);
-      } else if (m.t === 'error') this.stop();
+      } else if (m.t === 'error') {
+        // Se la rete cade a tutta una scuola, i rientri arrivano insieme e per un attimo sembrano codici provati a caso:
+        // il server chiude e si riprova, o si perderebbe la partita.
+        if (m.code === 'slow' && this.joined) return;
+        this.stop();
+      }
       this.h.message(m);
     };
     ws.onclose = () => {
