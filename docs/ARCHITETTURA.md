@@ -209,7 +209,7 @@ Il telefono manda `ping` ogni 2 secondi e riapre il collegamento se non riceve r
 - Nelle partite pubbliche e nelle classifiche i nomi volgari non passano (`src/net/rudeNames.ts`): il gioco chiede un altro nome, il server rifiuta (`rude`) e la classifica non li mostra. Nelle stanze con il codice ognuno si chiama come vuole.
 - L'host può togliere una persona che non sta giocando (`kick`). Non rientra con il suo token, che si conserva, né da capo dalla stessa rete, che resta solo in memoria finché nella stanza c'è qualcuno. Se sulla stessa rete c'è un altro della stanza, la rete resta aperta: nella stessa casa si terrebbero fuori gli amici.
 - Il WebSocket si apre, e una stanza si crea, solo dalle pagine dello stesso sito.
-- `server/guard.ts` limita ogni indirizzo di rete: 30 codici sbagliati e 20 stanze create ogni 10 minuti, 60 ricerche di partite pubbliche, 60 aperture delle classifiche, 60 partite da soli raccontate e 20 condivise ogni 10 minuti, 240 ingressi al minuto. Si conservano solo gli istanti dei tentativi, e per poco: nessun IP.
+- `server/guard.ts` limita ogni indirizzo di rete: 30 codici sbagliati e 20 stanze create ogni 10 minuti, 60 ricerche di partite pubbliche, 60 aperture delle classifiche, 60 partite da soli raccontate e 20 condivise ogni 10 minuti, 240 ingressi al minuto. Un rientro rifiutato per questo si riprova da solo: se la rete cade a molti dietro lo stesso indirizzo, tornano tutti insieme. Si conservano solo gli istanti dei tentativi, e per poco: nessun IP.
 
 ## Server e pubblicazione
 
