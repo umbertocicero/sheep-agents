@@ -281,7 +281,7 @@ export class SheepRenderer {
   /** La stanno tosando alle spalle e non lo sa: sul suo schermo la lana resta al suo posto. */
   unaware = false;
   /** Dove cadrebbe la pecora che porta in braccio. */
-  target: { x: number; z: number; out: boolean; charge: number } | null = null;
+  target: { x: number; z: number; out: boolean } | null = null;
   /** Freccetta sopra la propria pecora, 0..1: solo quando un'altra la copre. */
   private cover = 0;
 
@@ -964,10 +964,10 @@ export class SheepRenderer {
       }
     }
     if (this.target) {
-      const { x, z, out, charge } = this.target;
-      // Rosso: di là ci sono i lupi. Cresce finché il lancio non può partire.
+      const { x, z, out } = this.target;
+      // Rosso: di là ci sono i lupi.
       (this.drop.material as THREE.MeshBasicMaterial).color.set(out ? 0xff3b30 : 0xffc72e);
-      const beat = (1 + 0.08 * Math.sin(now * 7)) * (out ? 0.35 + 0.65 * clamp(charge, 0, 1) : 1);
+      const beat = 1 + 0.08 * Math.sin(now * 7);
       this.put(this.drop, this.mPart.compose(this.v.set(x, 0.055, z), this.q.identity(), this.s.set(beat, 1, beat)));
     }
     for (const m of this.meshes) {

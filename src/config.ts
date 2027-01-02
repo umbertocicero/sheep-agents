@@ -177,6 +177,8 @@ export const CONFIG = {
     facing: 1.3,
     /** Quanto ci mette ad alzarla (s), a che altezza e quanto davanti a sé la tiene (m). */
     liftTime: 0.35,
+    /** LANCIA premuto mentre la alza vale appena l'ha alzata, ma solo da qui in poi (0..1): prima è un doppio tocco su PRENDI. */
+    queueFrom: 0.7,
     height: 1.2,
     ahead: 0.45,
     /** Chi porta una pecora cammina piano (rispetto al passo). */
@@ -246,8 +248,6 @@ export const CONFIG = {
   wolves: {
     /** Quanto si deve essere vicini al recinto per scavalcarlo con un lancio (m). Umberto: «non riesco a lanciarle fuori». */
     reach: 12,
-    /** Prima bisogna averla tenuta tanto così, o chi è preso non può divincolarsi (s). LANCIA premuto prima aspetta. */
-    holdMin: 2,
     /** Quanto oltre il recinto atterra (m): prima degli alberi e delle colline. */
     outMin: 1.8,
     outMax: 4,
@@ -256,6 +256,8 @@ export const CONFIG = {
     /** I bot buttano ai lupi solo chi pesa almeno questa parte della soglia, e ce lo portano se il recinto è vicino (m, s). Lanciano da `botReach`, più vicino di chi gioca. */
     botSuspect: 0.6,
     botReach: 4.5,
+    /** Un bot la tiene almeno tanto così prima di buttarla di là (s). */
+    botHoldMin: 2,
     botWalk: 7,
     /** Quanto più volentieri un bot prende in braccio un sospettato quando il recinto è vicino. */
     botEager: 12,
