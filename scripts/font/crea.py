@@ -363,8 +363,10 @@ def build(st):
     fb.setupGlyf(glyphs)
     glyf = fb.font['glyf']
     fb.setupHorizontalMetrics({n: (metrics[n], getattr(glyf[n], 'xMin', 0)) for n in order})
-    fb.setupHorizontalHeader(ascent=930, descent=-270)
-    fb.setupOS2(version=4, sTypoAscender=930, sTypoDescender=-270, sTypoLineGap=0, usWinAscent=1010, usWinDescent=330, sxHeight=512, sCapHeight=708,
+    # Nei testi la riga è alta un filo meno che con Figtree (1,2), contando il `size-adjust` di style.css: le finestre sono misurate su quella.
+    up, down = (930, 270) if st.edge else (868, 246)
+    fb.setupHorizontalHeader(ascent=up, descent=-down)
+    fb.setupOS2(version=4, sTypoAscender=up, sTypoDescender=-down, sTypoLineGap=0, usWinAscent=1010, usWinDescent=330, sxHeight=512, sCapHeight=708,
                 usWeightClass=st.weight, achVendID='SHEP', fsType=0, fsSelection=0x80 | (0x01 if st.lean else 0x40) | (0x20 if st.weight == 700 else 0))
     full = st.family if st.style == 'Regular' else f'{st.family} {st.style}'
     fb.setupNameTable({
