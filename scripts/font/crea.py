@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Disegna «Sheep Agents Wool», il carattere di lana dei titoli. Originale, licenza MIT.
+"""Disegna «Sheep Agents Wool», il carattere di lana del gioco. Originale, licenza MIT.
 
 Ogni lettera è uno scheletro di tratti (GLYPHS) ingrossato e coperto di batuffoli tutti calcolati qui.
-Il file è un carattere a colori (COLR versione 0, letto anche da Safari): orlo, ombra e lana sono tre
-strati sovrapposti. Chi non legge i colori vede la sagoma piena, nel colore del testo.
+I titoli sono un carattere a colori (COLR versione 0, letto anche da Safari): orlo, ombra e lana sono tre
+strati sovrapposti. Chi non legge i colori vede la sagoma piena, nel colore del testo. I testi piccoli
+hanno un disegno loro, in corsivo e senza orlo, che prende il colore del testo.
 
   pip install fonttools brotli shapely numpy
   python3 scripts/font/crea.py [cartella]     oltre al .woff2 del gioco scrive lì anche il .ttf da installare
@@ -17,23 +18,42 @@ import numpy as np
 from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
 from fontTools.fontBuilder import FontBuilder
 from fontTools.pens.ttGlyphPen import TTGlyphPen
-from shapely.affinity import translate
+from shapely.affinity import affine_transform, translate
 from shapely.geometry import LineString, MultiPolygon, Point, Polygon
 from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 
-NAME = 'Sheep Agents Wool'
 VERSION = '1.000'
 ROOT = Path(__file__).resolve().parents[2]
 
 # Colori del gioco: nero degli occhiali, ombra della lana, lana.
 INK, SHADE, WOOL = '#221d29', '#e3d5c1', '#fffaf0'
-EDGE = 27  # spessore dell'orlo
-GAP = 14  # aria tra un orlo e l'altro
-# Mezzo spessore del tratto, raggio dei batuffoli, distanza tra l'uno e l'altro, spostamento dell'ombra.
-BIG = (82, 54, 84, 19)
-SMALL = (65, 43, 65, 14)
-MARK = (45, 33, 50, 10)
+# Inclinazione del corsivo.
+LEAN = math.tan(math.radians(10))
+
+
+class Style:
+    """Una versione del carattere. Misure: mezzo spessore del tratto, raggio dei batuffoli, distanza
+    tra l'uno e l'altro, spostamento dell'ombra; per maiuscole, minuscole e accenti."""
+
+    def __init__(self, file, family, style, weight, big, small, mark, edge, gap, lean=0.0, space=250, tight=12):
+        self.file, self.family, self.style, self.weight = file, family, style, weight
+        self.big, self.small, self.mark = big, small, mark
+        self.edge = edge  # spessore dell'orlo; 0 = senza strati, prende il colore del testo
+        self.gap = gap  # aria tra una lettera e l'altra
+        self.lean, self.space = lean, space
+        self.tight = tight  # accostamenti più piccoli di così non si scrivono, per non pesare
+
+
+STYLES = [
+    # Titoli: lana con orlo e ombra.
+    Style('sheep-agents-wool', 'Sheep Agents Wool', 'Regular', 400, (82, 54, 84, 19), (65, 43, 65, 14), (45, 33, 50, 10), 27, 14),
+    # Testi: niente orlo, batuffoli grandi per quanto il tratto è sottile, o a 14 px non si vedrebbero.
+    Style('sheep-agents-wool-text', 'Sheep Agents Wool Text', 'Italic', 400, (50, 36, 62, 0), (47, 34, 58, 0), (34, 26, 44, 0), 0, 62, LEAN, 240, 25),
+    Style('sheep-agents-wool-text-bold', 'Sheep Agents Wool Text', 'Bold Italic', 700, (64, 44, 75, 0), (58, 41, 69, 0), (40, 30, 48, 0), 0, 54, LEAN, 230, 25),
+    # Titoli delle finestre e pulsanti principali.
+    Style('sheep-agents-wool-text-black', 'Sheep Agents Wool Text', 'Black Italic', 900, (82, 51, 92, 0), (74, 46, 80, 0), (48, 35, 54, 0), 0, 46, LEAN, 230, 25),
+]
 
 # Scheletri: M e L come in SVG, con y verso l'alto e lo zero sulla riga (al centro del tratto);
 # A cx cy rx ry da a = arco in gradi, antiorario se «a» è maggiore di «da». O = punto.
@@ -150,8 +170,8 @@ PLAIN = str.maketrans('ÀÈÌÒÙàèìòùÁÉÍÓÚÝáéíóúýÂÊÎÔÛâ�
                       'AEIOUaeıouAEIOUYaeıouyAEIOUaeıouANOanoAEIOUYaeıouyAaCcSZsz')
 
 
-def strokes(path):
-    """Da uno scheletro alle linee spezzate e ai punti."""
+def strokes(path, lean):
+    """Da uno scheletro alle linee spezzate e ai punti, inclinati se serve."""
     lines, dots, now = [], [], None
     for op, args in re.findall(r'([MLAO])([^MLAO]*)', path):
         n = [float(v) for v in args.split()]
@@ -172,13 +192,14 @@ def strokes(path):
             else:
                 now = arc
                 lines.append(now)
-    return lines, dots
+    tilt = lambda pts: [(x + y * lean, y) for x, y in pts]
+    return [tilt(l) for l in lines], tilt(dots)
 
 
-def fluff(path, size):
+def fluff(path, size, lean):
     """Ingrossa i tratti e mette i batuffoli lungo tutto il bordo."""
     r, puff, step, _ = size
-    lines, dots = strokes(path)
+    lines, dots = strokes(path, lean)
     base = r - 7
     thick = lambda w: unary_union([LineString(l).buffer(w, quad_segs=24) for l in lines] + [Point(p).buffer(w * 1.08, quad_segs=24) for p in dots])
     body = thick(base)
@@ -209,8 +230,8 @@ def parts(shape):
     return [g for g in (shape.geoms if hasattr(shape, 'geoms') else [shape]) if isinstance(g, Polygon)]
 
 
-def layers(shape, shift):
-    edge = unary_union([Polygon(p.exterior, [h for h in p.interiors if Polygon(h).area > 300]) for p in parts(shape.buffer(EDGE, quad_segs=16))])
+def layers(shape, shift, width):
+    edge = unary_union([Polygon(p.exterior, [h for h in p.interiors if Polygon(h).area > 300]) for p in parts(shape.buffer(width, quad_segs=16))])
     lit = shape.intersection(translate(shape, -shift * 0.55, shift))
     return edge, shape, MultiPolygon([p for p in parts(lit.buffer(-1).buffer(1)) if p.area > 400])
 
@@ -273,17 +294,26 @@ def profiles(edge, lo=-320, hi=1000, row=12):
     return spread(np.array(left), np.min), spread(np.array(right), np.max)
 
 
-def main():
+def upright(shape, lean):
+    """Ingombro della lettera come se fosse dritta: nel corsivo la punta in alto sporge sulla vicina."""
+    return skewed(shape, lean).bounds
+
+
+def skewed(shape, lean):
+    return affine_transform(shape, [1, -lean, 0, 1, 0, 0])
+
+
+def build(st):
     shapes = {}
-    for table, size in ((CAPS, BIG), (LOWS, SMALL)):
+    for table, size in ((CAPS, st.big), (LOWS, st.small)):
         for ch, path in table.items():
-            shapes[ch] = (translate(fluff(path, size), 0, size[0]), size[3])
+            shapes[ch] = (translate(fluff(path, size, st.lean), size[0] * st.lean, size[0]), size[3])
     for mark, letters in ACCENTS.items():
         for ch in letters:
             base, shift = shapes[ch.translate(PLAIN)]
-            x0, y0, x1, y1 = base.bounds
-            top = 0 if mark == 'cedilla' else y1 + EDGE * 0.6 + MARK[0]
-            sign = translate(fluff(MARKS[mark], MARK), (x0 + x1) / 2, top)
+            x0, y0, x1, y1 = upright(base, st.lean)
+            top = 0 if mark == 'cedilla' else y1 + max(st.edge * 0.6, 14) + st.mark[0]
+            sign = translate(fluff(MARKS[mark], st.mark, st.lean), (x0 + x1) / 2 + top * st.lean, top)
             shapes[ch] = (unary_union([base, sign]), shift)
     del shapes['ȷ']
 
@@ -292,18 +322,26 @@ def main():
     empty = TTGlyphPen(None).glyph()
     box = Polygon([(60, 0), (400, 0), (400, 700), (60, 700)], [[(110, 50), (350, 50), (350, 650), (110, 650)]])
     glyphs['.notdef'], metrics['.notdef'] = draw(box), 460
-    glyphs['space'], metrics['space'] = empty, 250
+    glyphs['space'], metrics['space'] = empty, st.space
     cmap[32] = cmap[160] = 'space'
     extra = []
+    spans = [upright(shapes[c][0], st.lean) for c in '0123456789']
+    digit = max(b[2] - b[0] for b in spans)
     for ch in sorted(shapes):
         shape, shift = shapes[ch]
-        shape = translate(shape, EDGE + GAP / 2 - shape.bounds[0], 0)
+        x0, _, x1, _ = upright(shape, st.lean)
+        room = st.edge + st.gap / 2
+        # Nei testi le cifre sono larghe uguali, o il tempo che scorre ballerebbe.
+        wide = digit if not st.edge and ch.isdigit() else x1 - x0
+        shape = translate(shape, room - x0 + (wide - (x1 - x0)) / 2, 0)
         name = f'uni{ord(ch):04X}'
-        edge, shade, lit = layers(shape, shift)
+        edge, shade, lit = layers(shape, shift, st.edge) if st.edge else (shape, shape, None)
         order.append(name)
         cmap[ord(ch)] = name
-        glyphs[name], metrics[name] = draw(shade), round(shape.bounds[2] + EDGE + GAP / 2)
+        glyphs[name], metrics[name] = draw(shade), round(wide + room * 2)
         sides[ch] = (*profiles(edge), metrics[name])
+        if not st.edge:
+            continue
         for tag, layer in (('edge', edge), ('lit', lit)):
             extra.append(f'{name}.{tag}')
             glyphs[extra[-1]], metrics[extra[-1]] = draw(layer), metrics[name]
@@ -315,8 +353,8 @@ def main():
     letters = [c for c in shapes if c.isalpha() or c in '.,’-']
     for a in letters:
         for b in letters:
-            k = min(0, max(-110, round(GAP - float((sides[b][0] + sides[a][2] - sides[a][1]).min()))))
-            if k <= -12:
+            k = min(0, max(-110, round(st.gap - float((sides[b][0] + sides[a][2] - sides[a][1]).min()))))
+            if k <= -st.tight:
                 pairs.append(f'pos uni{ord(a):04X} uni{ord(b):04X} {k};')
 
     fb = FontBuilder(1000, isTTF=True)
@@ -325,18 +363,23 @@ def main():
     fb.setupGlyf(glyphs)
     glyf = fb.font['glyf']
     fb.setupHorizontalMetrics({n: (metrics[n], getattr(glyf[n], 'xMin', 0)) for n in order})
-    fb.setupHorizontalHeader(ascent=930, descent=-270)
-    fb.setupOS2(version=4, sTypoAscender=930, sTypoDescender=-270, sTypoLineGap=0, usWinAscent=1010, usWinDescent=330, sxHeight=512, sCapHeight=708,
-                usWeightClass=400, achVendID='SHEP', fsType=0, fsSelection=0x40 | 0x80)
+    # Nei testi la riga è alta un filo meno che con Figtree (1,2), contando il `size-adjust` di style.css: le finestre sono misurate su quella.
+    up, down = (930, 270) if st.edge else (868, 246)
+    fb.setupHorizontalHeader(ascent=up, descent=-down)
+    fb.setupOS2(version=4, sTypoAscender=up, sTypoDescender=-down, sTypoLineGap=0, usWinAscent=1010, usWinDescent=330, sxHeight=512, sCapHeight=708,
+                usWeightClass=st.weight, achVendID='SHEP', fsType=0, fsSelection=0x80 | (0x01 if st.lean else 0x40) | (0x20 if st.weight == 700 else 0))
+    full = st.family if st.style == 'Regular' else f'{st.family} {st.style}'
     fb.setupNameTable({
-        'copyright': 'Copyright (c) 2026 Umberto Cicero', 'familyName': NAME, 'styleName': 'Regular', 'uniqueFontIdentifier': f'{NAME} {VERSION}',
-        'fullName': NAME, 'version': f'Version {VERSION}', 'psName': NAME.replace(' ', '') + '-Regular',
+        'copyright': 'Copyright (c) 2026 Umberto Cicero', 'familyName': st.family, 'styleName': st.style, 'uniqueFontIdentifier': f'{full} {VERSION}',
+        'fullName': full, 'version': f'Version {VERSION}', 'psName': st.family.replace(' ', '') + '-' + st.style.replace(' ', ''),
         'licenseDescription': 'MIT License', 'licenseInfoURL': 'https://opensource.org/license/mit',
     })
-    fb.setupPost()
+    fb.font['head'].macStyle = (1 if st.weight == 700 else 0) | (2 if st.lean else 0)
+    fb.setupPost(italicAngle=-10 if st.lean else 0)
     rgba = lambda h: tuple(int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)) + (1,)
-    fb.setupCOLR(colors, version=0)
-    fb.setupCPAL([[rgba(INK), rgba(SHADE), rgba(WOOL)]])
+    if st.edge:
+        fb.setupCOLR(colors, version=0)
+        fb.setupCPAL([[rgba(INK), rgba(SHADE), rgba(WOOL)]])
     addOpenTypeFeaturesFromString(fb.font, 'languagesystem DFLT dflt; languagesystem latn dflt; feature kern {\n' + '\n'.join(pairs) + '\n} kern;')
     # Stessa data ogni volta: rifacendolo senza cambiare nulla il file resta identico.
     fb.font['head'].created = fb.font['head'].modified = 3881779200
@@ -344,11 +387,12 @@ def main():
     if len(sys.argv) > 1:
         out = Path(sys.argv[1])
         out.mkdir(parents=True, exist_ok=True)
-        fb.font.save(out / 'SheepAgentsWool.ttf')
+        fb.font.save(out / (fb.font['name'].getDebugName(6) + '.ttf'))
     fb.font.flavor = 'woff2'
-    target = ROOT / 'src/assets/font/sheep-agents-wool.woff2'
+    target = ROOT / f'src/assets/font/{st.file}.woff2'
     fb.font.save(target)
-    print(f'{len(shapes)} caratteri, {len(pairs)} coppie accostate, {target.stat().st_size // 1024} KB')
+    print(f'{full}: {len(shapes)} caratteri, {len(pairs)} coppie accostate, {target.stat().st_size // 1024} KB')
 
 
-main()
+for st in STYLES:
+    build(st)

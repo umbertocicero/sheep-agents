@@ -1,9 +1,3 @@
-@font-face {
-  font-family: 'Bagel Fat One';
-  src: url('./assets/font/bagel-fat-one.woff2') format('woff2');
-  font-display: swap;
-}
-
 /* A colori: orlo, ombra e lana stanno nel carattere, `color` non lo cambia. Si rifà con scripts/font/crea.py. */
 @font-face {
   font-family: 'Sheep Agents Wool';
@@ -17,6 +11,32 @@
   override-colors: 1 #5cb02a, 2 #a4ec62;
 }
 
+/* Lana in corsivo, in tre pesi, nel colore di `color`. I file sono già inclinati: niente `font-style`. */
+@font-face {
+  font-family: 'Sheep Agents Wool Text';
+  size-adjust: 106%;
+  src: url('./assets/font/sheep-agents-wool-text.woff2') format('woff2');
+  font-weight: 300 599;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Sheep Agents Wool Text';
+  size-adjust: 106%;
+  src: url('./assets/font/sheep-agents-wool-text-bold.woff2') format('woff2');
+  font-weight: 600 800;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Sheep Agents Wool Text';
+  size-adjust: 106%;
+  src: url('./assets/font/sheep-agents-wool-text-black.woff2') format('woff2');
+  font-weight: 900;
+  font-display: swap;
+}
+
+/* Solo per i segni che la lana non ha, per esempio nei nomi dei giocatori. */
 @font-face {
   font-family: 'Figtree';
   src: url('./assets/font/figtree.woff2') format('woff2');
@@ -41,16 +61,17 @@
   --orange: #f08a2c;
   --red: #e0452b;
   --green: #4d8a2b;
-  --display: 'Bagel Fat One', ui-rounded, 'SF Pro Rounded', system-ui, sans-serif;
-  /* Lana, solo per scritte grandi: sotto i 40px l'orlo si assottiglia e si legge male. */
-  --woolly: 'Sheep Agents Wool', var(--display);
+  --text: 'Sheep Agents Wool Text', 'Figtree', ui-rounded, 'SF Pro Rounded', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  /* Lana, solo per scritte grandi: sotto i 40px si usa --text. */
+  --woolly: 'Sheep Agents Wool', var(--text);
   --sl: env(safe-area-inset-left, 0px);
   --sr: env(safe-area-inset-right, 0px);
   --st: env(safe-area-inset-top, 0px);
   --sb: env(safe-area-inset-bottom, 0px);
   /* Misura dei comandi sul telefono: 1px su un telefono medio, un po' meno su uno basso, di più su un tablet. */
   --u: clamp(0.92px, min(0.27dvh, 0.15vw), 1.3px);
-  font-family: 'Figtree', ui-rounded, 'SF Pro Rounded', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: var(--text);
+  font-synthesis: none;
 }
 
 * {
@@ -573,7 +594,7 @@ body.pc #struggle {
   left: 0;
   right: 0;
   justify-content: center;
-  font: 400 22px var(--display);
+  font: 900 22px var(--text);
 }
 
 #finale span {
@@ -1644,7 +1665,7 @@ h1 {
 
 h2 {
   margin: 0;
-  font: 400 30px / 1.05 var(--display);
+  font: 900 30px / 1.05 var(--text);
 }
 
 h3 {
@@ -1680,7 +1701,7 @@ button.primary {
   border-radius: 25px 14px 14px 25px;
   background: var(--tag);
   box-shadow: inset 0 -4px 0 var(--tag-deep);
-  font: 400 21px / 1.1 var(--display);
+  font: 900 21px / 1.1 var(--text);
 }
 
 button.primary::before,
@@ -1706,7 +1727,7 @@ button.primary::before,
 #mp-public small {
   display: block;
   margin-top: 2px;
-  font: 600 13px / 1.2 'Figtree', system-ui, sans-serif;
+  font: 600 13px / 1.2 var(--text);
 }
 
 button.primary.alt {
@@ -1895,7 +1916,7 @@ input[type='text']::placeholder {
   background: var(--tag);
   border-radius: 22px 12px 12px 22px;
   box-shadow: inset 0 -4px 0 var(--tag-deep);
-  font: 400 26px / 1.1 var(--display);
+  font: 700 26px / 1.1 var(--text);
   letter-spacing: 3px;
 }
 
@@ -2212,7 +2233,7 @@ input[type='text']::placeholder {
   border-radius: 14px;
   background: var(--wool);
   color: var(--ink);
-  font: 800 16px 'Figtree', system-ui, sans-serif;
+  font: 800 16px var(--text);
 }
 
 /* Al via si gioca già: resta solo la scritta, che non ferma i tocchi. */
@@ -2686,7 +2707,7 @@ input[type='range']::-moz-range-thumb {
 
 .review h3 {
   margin: 0 0 6px;
-  font: 400 18px / 1.1 var(--display);
+  font: 700 18px / 1.1 var(--text);
 }
 
 .review .best h3 {
@@ -2900,7 +2921,7 @@ input[type='range']::-moz-range-thumb {
 
 #boot small {
   max-width: 80vw;
-  font: 500 14px / 1.35 'Figtree', system-ui, sans-serif;
+  font: 500 14px / 1.35 var(--text);
   text-align: center;
 }
 
@@ -3417,7 +3438,7 @@ body:has(#ranks:not(.hidden)) #results {
   height: 30px;
   border-radius: 50%;
   background: #fff;
-  font: 400 18px / 1 var(--display);
+  font: 700 18px / 1 var(--text);
 }
 
 #ranks-how .now .step {
@@ -3476,7 +3497,7 @@ body:has(#ranks:not(.hidden)) #results {
 }
 
 #ranks-list .place {
-  font: 400 19px / 1 var(--display);
+  font: 700 19px / 1 var(--text);
   text-align: center;
 }
 
