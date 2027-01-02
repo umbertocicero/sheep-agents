@@ -27,6 +27,8 @@ export const NET = {
   roomGrace: 300,
   /** Stanza eliminata dopo questo tempo senza attività (s). */
   roomIdle: 1800,
+  /** In una stanza dove nessuno entra, tocca o gioca per questo tempo il collegamento si chiude (s): tenerlo aperto consuma i limiti di tutti. */
+  lobbyIdle: 1800,
   maxRewind: 0.4,
 } as const;
 
@@ -129,7 +131,7 @@ export type ClientMessage =
   | { t: 'kick'; id: number }
   | { t: 'leave' }
   | { t: 'ping' }
-  /** È entrato nelle classifiche, o ne è uscito, mentre era nella stanza. */
+  /** È entrato nelle classifiche, o ne è uscito, mentre era nella stanza. Vale dalla prossima partita. */
   | { t: 'rank'; rank: string | null }
   | NetCommand;
 
@@ -184,7 +186,7 @@ export interface EndAgent {
   bot?: number;
 }
 
-export type ErrorCode = 'full' | 'missing' | 'replaced' | 'name' | 'bad' | 'slow' | 'over' | 'rude' | 'kicked';
+export type ErrorCode = 'full' | 'missing' | 'replaced' | 'name' | 'bad' | 'slow' | 'over' | 'rude' | 'kicked' | 'idle';
 
 export type ServerMessage =
   | { t: 'joined'; token: string }

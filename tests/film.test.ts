@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
-import { describe, expect, it } from 'vitest';
-import { FILM_HOURLY, FILM_KEEP, FILM_RE, FilmStore } from '../server/films';
+import { describe, expect, it, vi } from 'vitest';
+import { FILM_HOURLY, FILM_KEEP, FILM_RE, FilmStore, SOLO_SAFE } from '../server/films';
 import { cloneConfig } from '../src/config';
 import { FilmRecorder, MAX_BYTES, decodeFilm, encodeFilm, frameAt, packFilm, unpackFilm, type Film } from '../src/film/film';
 import { FilmWorld } from '../src/film/filmWorld';
@@ -148,14 +148,13 @@ describe('guardare un film', () => {
 });
 
 describe('archivio dei film', () => {
-  const store = (space?: number): FilmStore => {
-    const db = new DatabaseSync(':memory:');
+  const store = (space?: number, solo?: number, db = new DatabaseSync(':memory:')): FilmStore => {
     return new FilmStore({
       exec: (q, ...args) => {
         const rows = db.prepare(q).all(...args);
         return { toArray: () => rows };
       },
-    }, space);
+    }, space, solo);
   };
   const NOW = 1e12;
   const data = (n: number) => new Uint8Array(100).fill(n);
@@ -185,6 +184,33 @@ describe('archivio dei film', () => {
     s.put('b', data(2), NOW + 1);
     s.put('c', data(3), NOW + 2);
     expect([s.get('a', NOW), s.get('b', NOW), s.get('c', NOW)].map(Boolean)).toEqual([false, true, true]);
+  });
+
+  it('i film mandati da fuori non cacciano quelli delle stanze, né quelli guardati da poco', () => {
+    const s = store(250, 250);
+    s.put('stanza', data(1), NOW);
+    s.put('solo1', data(1), NOW, true);
+    s.put('solo2', data(1), NOW + 1, true);
+    expect(s.put('solo3', data(1), NOW + 2, true)).toBe(false);
+    expect(s.put('solo4', data(1), NOW + SOLO_SAFE, true)).toBe(true);
+    expect(['stanza', 'solo1', 'solo2', 'solo4'].map((id) => !!s.get(id, NOW))).toEqual([true, false, true, true]);
+  });
+
+  it('un archivio nato prima si apre ancora', () => {
+    const db = new DatabaseSync(':memory:');
+    db.prepare('CREATE TABLE films (id TEXT PRIMARY KEY, at INTEGER NOT NULL, seen INTEGER NOT NULL, size INTEGER NOT NULL, data BLOB NOT NULL)').all();
+    db.prepare('INSERT INTO films VALUES (?, ?, ?, ?, ?)').all('vecchio', NOW, NOW, 100, data(7));
+    for (let i = 0; i < 2; i++) expect(store(undefined, undefined, db).get('vecchio', NOW)).toEqual(data(7));
+  });
+
+  it('un film piccolo che si gonfia in memoria si rifiuta senza leggerlo', () => {
+    const bytes = new Uint8Array(5_000_006).fill(0x20);
+    bytes.set([0x46, 1]);
+    new DataView(bytes.buffer).setUint32(2, 5_000_000, true);
+    const parse = vi.spyOn(JSON, 'parse');
+    expect(decodeFilm(bytes)).toBeNull();
+    expect(parse).not.toHaveBeenCalled();
+    parse.mockRestore();
   });
 
   it('ne accetta un numero limitato all\'ora', () => {

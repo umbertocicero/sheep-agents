@@ -2,7 +2,7 @@ import { CODE_ALPHABET, CODE_LENGTH, CODE_RE, NET, RANK_KEY_RE, type ErrorCode }
 import type { MatchStats } from '../src/sim/matchStats';
 import { versionIn } from '../src/game/version';
 import { MAX_PACKED, packFilm, unpackFilm, type Film } from '../src/film/film';
-import { FILM_CODE_LENGTH, FILM_RE, FilmStore } from './films';
+import { FILM_CODE_LENGTH, FILM_RE, FilmStore, SOLO_MAX } from './films';
 import { Guard, LIMITS, guardKey, sameSite, type GuardLog } from './guard';
 import { Matchmaker, type OpenRoom } from './matchmaker';
 import { RankStore, type RankResult } from './ranks';
@@ -67,6 +67,7 @@ async function statsApi(req: Request, url: URL, env: Env, what: string | undefin
   const host = origin && URL.canParse(origin) ? new URL(origin).host : '';
   if (host !== url.host && host !== PAGES_HOST) return json({ error: 'origin' }, 403);
   if (Number(req.headers.get('content-length') ?? Infinity) > MAX_STATS) return json({ error: 'size' }, 413);
+  if (what === 'match' && !(await ask(req, env, 'match'))) return json({ error: 'slow' }, 429);
   const body = await req.text();
   if (body.length > MAX_STATS) return json({ error: 'size' }, 413);
   return stats(env).fetch(`https://stats/${what}`, { method: 'POST', body });
@@ -85,8 +86,8 @@ async function filmsApi(req: Request, url: URL, env: Env, id: string | undefined
   if (req.method !== 'POST') return json({ error: 'method' }, 405);
   const origin = req.headers.get('origin');
   if (!sameSite(origin, url.host) && !sameSite(origin, PAGES_HOST)) return json({ error: 'origin' }, 403);
+  if (Number(req.headers.get('content-length') ?? Infinity) > SOLO_MAX) return json({ error: 'size' }, 413);
   if (!(await ask(req, env, 'film'))) return json({ error: 'slow' }, 429);
-  if (Number(req.headers.get('content-length') ?? Infinity) > MAX_PACKED) return json({ error: 'size' }, 413);
   const reply = await films(env).fetch('https://films/film/solo', { method: 'POST', body: await req.arrayBuffer() });
   // La copia su GitHub Pages sta su un altro indirizzo e deve poter leggere il codice.
   const out = new Response(reply.body, reply);
@@ -95,11 +96,16 @@ async function filmsApi(req: Request, url: URL, env: Env, id: string | undefined
 }
 
 /** Classifiche: si leggono, o se ne esce. I risultati li mandano solo le stanze. */
-async function ranksApi(req: Request, env: Env, what: string | undefined): Promise<Response> {
+async function ranksApi(req: Request, url: URL, env: Env, what: string | undefined): Promise<Response> {
   if (req.method !== 'POST' || (what !== undefined && what !== 'leave')) return json({ error: 'not-found' }, 404);
-  const body = await req.text();
+  if (!sameSite(req.headers.get('origin'), url.host)) return json({ error: 'origin' }, 403);
+  // Nel corpo c'è al massimo la chiave: uno enorme riempirebbe la memoria, uno senza misura non si legge.
+  const size = Number(req.headers.get('content-length') ?? 0);
+  if (size > 100) return json({ error: 'size' }, 413);
+  const body = size ? await req.text() : '';
   const key = RANK_KEY_RE.test(body) ? body : null;
   if (what === 'leave' && !key) return json({ error: 'bad' }, 400);
+  if (!(await ask(req, env, 'ranks'))) return json({ error: 'slow' }, 429);
   return stats(env).fetch(`https://stats/${what ? 'rank-leave' : 'ranks'}`, { method: 'POST', body: JSON.stringify({ key }) });
 }
 
@@ -127,8 +133,12 @@ async function newRoom(env: Env, open = false): Promise<string | null> {
  */
 const matches = (env: Env): Stub => env.GUARDS.get(env.GUARDS.idFromName('partite pubbliche'));
 
+/** Cosa si può chiedere ai conti di un indirizzo. */
+const ASKS = ['create', 'join', 'film', 'find', 'ranks', 'match'] as const;
+type Ask = (typeof ASKS)[number] | 'found';
+
 /** Chiede ai conti di chi si collega se può. Se non rispondono si gioca lo stesso. */
-async function ask(req: Request, env: Env, what: 'create' | 'join' | 'found' | 'film' | 'find'): Promise<boolean> {
+async function ask(req: Request, env: Env, what: Ask): Promise<boolean> {
   try {
     const id = env.GUARDS.idFromName(guardKey(req.headers.get('cf-connecting-ip')));
     return (await env.GUARDS.get(id).fetch(`https://guard/${what}`)).ok;
@@ -169,7 +179,7 @@ export default {
       if (!(await ask(req, env, 'find'))) return json({ error: 'slow' }, 429);
       return matches(env).fetch('https://matches/find');
     }
-    if (parts[1] === 'ranks') return ranksApi(req, env, parts[2]);
+    if (parts[1] === 'ranks') return ranksApi(req, url, env, parts[2]);
     if (parts[1] !== 'rooms') return json({ error: 'not-found' }, 404);
 
     if (parts.length === 2) {
@@ -443,9 +453,8 @@ export class GuardObject {
   }
 
   private answer(what: string): Response {
-    const now = Date.now();
     if (what === '/found') this.guard.found();
-    else if (!this.guard[what === '/create' ? 'create' : what === '/find' ? 'find' : what === '/film' ? 'film' : 'join'](now)) return json({ error: 'slow' }, 429);
+    else if (!this.guard[ASKS.find((a) => what === `/${a}`) ?? 'join'](Date.now())) return json({ error: 'slow' }, 429);
     return json({ ok: true });
   }
 }
@@ -498,11 +507,12 @@ export class StatsObject {
     const store = (this.films ??= new FilmStore(this.state.storage.sql));
     if (req.method === 'POST') {
       const packed = new Uint8Array(await req.arrayBuffer());
-      if (packed.length > MAX_PACKED) return json({ error: 'size' }, 413);
+      const solo = what === 'solo';
+      if (packed.length > (solo ? SOLO_MAX : MAX_PACKED)) return json({ error: 'size' }, 413);
       // Quelli della stanza li ha scritti questo server; gli altri arrivano da fuori e vanno riletti per intero.
-      if (what === 'solo' && (await unpackFilm(packed))?.source !== 'solo') return json({ error: 'bad' }, 400);
+      if (solo && (await unpackFilm(packed))?.source !== 'solo') return json({ error: 'bad' }, 400);
       const id = newCode(FILM_CODE_LENGTH);
-      return store.put(id, packed, now) ? json({ id }) : json({ error: 'busy' }, 503);
+      return store.put(id, packed, now, solo) ? json({ id }) : json({ error: 'busy' }, 503);
     }
     const data = store.get(what, now);
     if (!data) return json({ error: 'missing' }, 404);

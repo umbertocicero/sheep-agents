@@ -93,6 +93,8 @@ interface Player extends Listed {
 interface Entrant {
   player: Player | Bot;
   sheep: number;
+  /** Segreto per le classifiche com'era all'inizio: toglierlo mentre si perde non cancella la sconfitta. Chi esce dalle classifiche lo ferma l'archivio. */
+  rank: string | null;
   /** Punteggio di chi è uscito da vivo: la sua pecora non è più un agente. */
   left: { loot: number[] } | null;
 }
@@ -137,6 +139,7 @@ const DEBT = 150;
 const BAD_COST = 10;
 /** Chi apre un collegamento deve presentarsi entro questo tempo (ms), e pochi alla volta possono farsi attendere. */
 const HELLO_WAIT = 10_000;
+/** Oltre questi lascia il posto chi aspetta da più tempo: il gioco si presenta subito, e riempire i posti non tiene fuori nessuno. */
 const MAX_PENDING = 16;
 /** Persone tolte che la stanza ricorda. */
 const MAX_KICKED = 50;
@@ -177,6 +180,8 @@ export class Room {
   private startAt = 0;
   private lastCountdown = 0;
   private lastActivity: number;
+  /** Ultima volta che qualcuno ha fatto qualcosa, oltre a tenere aperta la pagina (ms). */
+  private usedAt: number;
   private lastStep = 0;
   private acc = 0;
   private sim: Simulation | null = null;
@@ -188,7 +193,7 @@ export class Room {
   private voices = 0;
 
   constructor(readonly code: string, private readonly deps: RoomDeps, now: number, saved?: SavedRoom, open = false) {
-    this.lastActivity = now;
+    this.lastActivity = this.usedAt = now;
     this.open = saved?.open ?? open;
     this.fill = this.open;
     if (saved) {
@@ -261,8 +266,11 @@ export class Room {
   /** Un collegamento appena aperto: ha poco tempo per presentarsi. `from`: la rete da cui arriva. */
   attach(conn: Conn, now: number, from = ''): void {
     if (this.gates.size - this.byConn.size >= MAX_PENDING) {
-      this.drop(conn, 4002, 'troppi collegamenti');
-      return;
+      for (const c of this.gates.keys()) {
+        if (this.byConn.has(c)) continue;
+        this.drop(c, 4002, 'troppi collegamenti');
+        break;
+      }
     }
     this.gates.set(conn, { since: now, left: BURST, at: now, from });
   }
@@ -309,6 +317,7 @@ export class Room {
     }
     p.heardAt = now;
     this.lastActivity = now;
+    if (m.t !== 'ping') this.usedAt = now;
     const isHost = this.isHost(p);
     switch (m.t) {
       case 'cmd':
@@ -395,6 +404,7 @@ export class Room {
       p = this.newPlayer(this.nextId++, this.deps.token(), uniqueName(name, this.players.map((x) => x.name)), now);
       p.waiting = this.phase === 'playing';
       this.players.push(p);
+      this.usedAt = now;
       if (this.hostId < 0) this.hostId = p.id;
     }
     p.stats = m.stats === true;
@@ -574,6 +584,7 @@ export class Room {
         this.quitMatch(p);
       }
     }
+    if (this.phase === 'lobby' && this.byConn.size && (now - this.usedAt) / 1000 > NET.lobbyIdle) this.closeIdle(now);
     if (this.waitForOthers(now)) this.broadcastRoom();
     if (this.phase === 'countdown') {
       const left = Math.ceil((this.startAt - now) / 1000);
@@ -583,6 +594,16 @@ export class Room {
         this.broadcastRoom();
       }
     } else if (this.phase === 'playing') this.advance(now);
+  }
+
+  /** Una pagina dimenticata aperta: si saluta tutti, e il posto resta per chi torna. */
+  private closeIdle(now: number): void {
+    this.usedAt = now;
+    for (const c of [...this.byConn.keys()]) {
+      this.sendTo(c, { t: 'error', code: 'idle' });
+      this.detach(c, now);
+      this.drop(c, 4003, 'idle');
+    }
   }
 
   /** Stanza pubblica: si aspetta un po' che arrivi qualcuno, poi si parte comunque. Vero se c'è qualcosa da dire alla stanza. */
@@ -628,8 +649,8 @@ export class Room {
     this.addBots(mode.botIds, seed);
     this.rush = false;
     this.entrants = [
-      ...humans.map((player, i) => ({ player, sheep: mode.humanIds[i], left: null })),
-      ...this.bots.map((player) => ({ player, sheep: player.sheep!, left: null })),
+      ...humans.map((player, i) => ({ player, sheep: mode.humanIds[i], rank: player.rank, left: null })),
+      ...this.bots.map((player) => ({ player, sheep: player.sheep!, rank: null, left: null })),
     ];
     humans.forEach((p, i) => {
       p.sheep = mode.humanIds[i];
@@ -817,17 +838,18 @@ export class Room {
       p.waiting = false;
     }
     this.phase = 'lobby';
+    this.usedAt = this.lastStep;
     this.broadcastRoom();
     this.deps.changed?.();
   }
 
   /** Risultati per le classifiche. Chi è uscito prima della fine ha giocato e non ha vinto. */
   private ranked(rows: readonly EndAgent[]): RankResult[] {
-    const people = this.entrants.flatMap(({ player }, i) => ('bot' in player ? [] : [{ player, row: rows[i] }]));
+    const people = this.entrants.flatMap(({ player, rank }, i) => ('bot' in player ? [] : [{ name: player.name, rank, row: rows[i] }]));
     if (people.length < RANK.minPeople) return [];
-    const keys = people.map((p) => p.player.rank);
+    const keys = people.map((p) => p.rank);
     // Due schede dello stesso telefono non sono due persone: la partita non conta per lui.
-    return people.flatMap(({ player: { rank, name }, row }) =>
+    return people.flatMap(({ name, rank, row }) =>
       (rank && keys.filter((k) => k === rank).length === 1 ? [{ key: rank, name, won: row.winner, kills: row.loot.length }] : []));
   }
 

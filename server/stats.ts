@@ -9,7 +9,7 @@ export interface Sql {
 export const LIVE = {
   /** Chi tace per questo tempo non c'è più (ms). */
   silent: 150_000,
-  /** Oltre questo numero di righe qualcuno sta barando: si smette di contare. */
+  /** Oltre questo numero di telefoni fuori dalle stanze qualcuno sta barando: si smette di contarli. Le stanze, che racconta il server, contano sempre. */
   max: 2000,
 } as const;
 
@@ -66,8 +66,10 @@ export class StatsStore {
       return;
     }
     this.sql.exec('DELETE FROM live WHERE at < ?', now - LIVE.silent);
-    const [{ n }] = this.sql.exec('SELECT COUNT(*) AS n FROM live WHERE id <> ?', id).toArray();
-    if (Number(n) >= LIVE.max) return;
+    if (id.startsWith('p-')) {
+      const [{ n }] = this.sql.exec("SELECT COUNT(*) AS n FROM live WHERE id <> ? AND id LIKE 'p-%'", id).toArray();
+      if (Number(n) >= LIVE.max) return;
+    }
     this.sql.exec('INSERT INTO live (id, place, people, at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET place = excluded.place, people = excluded.people, at = excluded.at', id, place, people, now);
     const l = this.live(now);
     const total = l.menu + l.solo + l.lobby + l.playing;

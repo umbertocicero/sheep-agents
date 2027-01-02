@@ -273,6 +273,7 @@ Ogni giocatore in `players` (`RoomPlayer`) ha `id`, `name`, `color` (0..7), `onl
 | `name` | Nome vuoto o illeggibile | 4000 |
 | `rude` | Nome volgare in una stanza pubblica | 4000 |
 | `kicked` | L'host ha tolto questa persona dalla stanza | 4000 |
+| `idle` | Nella stanza nessuno faceva niente da mezz'ora (`NET.lobbyIdle`): si può rientrare | 4003 |
 | `full` | Stanza piena | 4000 |
 | `replaced` | Stesso posto aperto altrove | 4001 |
 | `missing` | La stanza non esiste | 4004 |
@@ -328,14 +329,14 @@ Se cambi il formato alza `VERSION`: un client vecchio rifiuta le istantanee che 
 | `POST /api/rooms` | `{ "code": "ABCDE" }`. 403 da un altro sito, 429 per troppe stanze create |
 | `GET /api/rooms/<codice>/ws` | Apre il WebSocket; 403 da un altro sito |
 | `POST /api/rooms/<codice>/film` | Conserva l'ultima partita della stanza e risponde `{ "id": "…" }`; 404 se non ce n'è |
-| `POST /api/films` | Conserva una partita da soli (film compresso, al massimo 3 MB) e risponde `{ "id": "…" }`. 400 se non si legge, 429 se sono troppe |
+| `POST /api/films` | Conserva una partita da soli (film compresso, al massimo 1,5 MB) e risponde `{ "id": "…" }`. 400 se non si legge, 429 se sono troppe, 503 se non c'è posto |
 | `GET /api/films/<id>` | Il film compresso con gzip (formato in `src/film/film.ts`); 404 se non c'è più |
 | `GET /v/<id>` | Il link da condividere: porta a `/?v=<id>` |
 | `GET /r/<codice>` | Porta a `/?r=<codice>`, il link dell'invito |
-| `POST /api/stats/live`, `POST /api/stats/match` | Presenze e partite da soli, in forma anonima e solo con il consenso di chi gioca |
+| `POST /api/stats/live`, `POST /api/stats/match` | Presenze e partite da soli, in forma anonima e solo con il consenso di chi gioca. 429 per troppe partite |
 | `GET /api/stats/panel`, `GET /api/stats/now` | Dati del pannello, con la chiave |
 | `POST /api/stats/hide` | Nasconde o rimette un nome in classifica, con la chiave del pannello: `{ "n": 1, "hidden": true }` |
-| `POST /api/ranks` | Classifiche (`Rankings`). Nel corpo, se c'è, il segreto di chi guarda: serve a trovare la sua riga |
+| `POST /api/ranks` | Classifiche (`Rankings`). Nel corpo, se c'è, il segreto di chi guarda: serve a trovare la sua riga. 403 da un altro sito, 429 per troppe richieste |
 | `POST /api/ranks/leave` | Cancella dalle classifiche chi ha il segreto nel corpo |
 
 ## Room

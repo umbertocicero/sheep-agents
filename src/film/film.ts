@@ -66,6 +66,8 @@ const MAX_EVENTS = 20_000;
 /** Peso massimo di un film compresso e disteso (byte). */
 export const MAX_PACKED = 3_000_000;
 export const MAX_BYTES = 24_000_000;
+/** Peso massimo dell'intestazione: `MAX_EVENTS` eventi interi ci stanno. Oltre, pochi KB compressi diventerebbero centinaia di MB in memoria. */
+const MAX_HEADER = 4_000_000;
 
 const stride = (count: number): number => HEAD + count * PER_SHEEP;
 const DEADLINES: readonly Deadline[] = ['lightning', 'volcano'];
@@ -278,7 +280,7 @@ function parseAgent(raw: unknown, source: FilmInfo['source'], count: number): Fi
 export function decodeFilm(bytes: Uint8Array): Film | null {
   if (bytes.length < 6 || bytes.length > MAX_BYTES || bytes[0] !== MAGIC || bytes[1] !== VERSION) return null;
   const size = new DataView(bytes.buffer, bytes.byteOffset).getUint32(2, true);
-  if (6 + size > bytes.length) return null;
+  if (size > MAX_HEADER || 6 + size > bytes.length) return null;
   let h: Record<string, unknown> | null;
   try {
     h = JSON.parse(new TextDecoder().decode(bytes.subarray(6, 6 + size))) as Record<string, unknown> | null;

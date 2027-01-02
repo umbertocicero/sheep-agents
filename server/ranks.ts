@@ -23,6 +23,8 @@ export interface RankedPlayer {
 const DAY = 86_400_000;
 /** Chi non gioca da così tanto viene dimenticato (ms). */
 const FORGET = 365 * DAY;
+/** Di chi è uscito la chiave serve solo finché può finire una partita già cominciata (ms). */
+const GONE = 2 * DAY;
 /** Riga di `ranks` che conta tutte le partite, non una settimana. */
 const ALWAYS = 0;
 
@@ -65,6 +67,11 @@ export class RankStore {
     sql.exec('CREATE TABLE IF NOT EXISTS ranks (week INTEGER NOT NULL, id TEXT NOT NULL, played INTEGER NOT NULL, wins INTEGER NOT NULL, kills INTEGER NOT NULL, PRIMARY KEY (week, id)) WITHOUT ROWID');
     sql.exec('DELETE FROM ranks WHERE id IN (SELECT id FROM ranked WHERE at < ?)', now - FORGET);
     sql.exec('DELETE FROM ranked WHERE at < ?', now - FORGET);
+    this.forgetGone(now);
+  }
+
+  private forgetGone(now: number): void {
+    this.sql.exec("DELETE FROM ranked WHERE status = 'gone' AND at < ?", now - GONE);
   }
 
   async add(results: readonly RankResult[], now: number): Promise<void> {
@@ -87,8 +94,9 @@ export class RankStore {
   /** Esce dalle classifiche: nome e risultati si cancellano. */
   async leave(key: string, now: number): Promise<void> {
     const id = await idOf(key);
+    this.forgetGone(now);
     this.sql.exec('DELETE FROM ranks WHERE id = ?', id);
-    this.sql.exec("INSERT INTO ranked (id, name, status, at) VALUES (?, '', 'gone', ?) ON CONFLICT(id) DO UPDATE SET name = '', status = 'gone'", id, now);
+    this.sql.exec("INSERT INTO ranked (id, name, status, at) VALUES (?, '', 'gone', ?) ON CONFLICT(id) DO UPDATE SET name = '', status = 'gone', at = excluded.at", id, now);
     this.sorted = null;
   }
 

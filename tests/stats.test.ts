@@ -45,6 +45,13 @@ describe('archivio delle statistiche', () => {
     expect(s.panel(0, NOW + 2000).peaks).toEqual([[Math.floor(NOW / HOUR) * HOUR, 5]]);
   });
 
+  it('telefoni inventati a migliaia non nascondono le stanze', () => {
+    const s = store();
+    for (let i = 0; i <= LIVE.max; i++) s.ping({ id: `finto-${i}`, place: 'menu' }, NOW);
+    s.seen('r-ABCDE', 'playing', 3, NOW);
+    expect(s.live(NOW)).toMatchObject({ menu: LIVE.max, playing: 3, rooms: 1 });
+  });
+
   it('una partita raccontata due volte conta una volta: vale l’ultima', () => {
     const s = store();
     expect(s.solo({ id: 'partita-1', stats: match({ outcome: 'quit' }) }, NOW)).toBe(true);
