@@ -15,7 +15,9 @@ function browserLang(): Lang {
   if (typeof document === 'undefined') return 'en';
   // `?lang=it` o `?lang=en` per provare una lingua senza cambiare quella del telefono.
   const asked = new URLSearchParams(location.search).get('lang');
-  return pickLang([asked ?? '', ...(navigator.languages ?? [navigator.language])]);
+  // La pagina `/it` è già in italiano: resta così con qualsiasi browser.
+  const page = document.documentElement.lang === 'it' ? 'it' : '';
+  return pickLang([asked ?? '', page, ...(navigator.languages ?? [navigator.language])]);
 }
 
 export const LANG: Lang = browserLang();
@@ -27,6 +29,11 @@ export function tr(en: string, it: string): string {
 
 /** Testi scritti in index.html, dove sono in inglese. Un test controlla che non ne manchi nessuno. */
 export const PAGE_IT: Readonly<Record<string, string>> = {
+  'Sheep Agents: free 3D spy game in your browser': 'Sheep Agents: gioco di spie 3D gratis nel browser',
+  'You are a spy disguised as a sheep in a flock of 50. Blend in, find the other agents and strike first. Free, no login, solo or online with 2 to 8 players.': 'Sei una spia travestita da pecora in un gregge di 50. Mimetizzati, trova gli altri agenti e colpisci per primo. Gratis, senza login, da soli o online in 2-8.',
+  "Spies in sheep's clothing. Find the other agents hidden in the flock: free, in your browser.": 'Spie travestite da pecore. Trova gli altri agenti nascosti nel gregge: gratis, nel browser.',
+  'A flock of cartoon sheep, one of them wearing sunglasses': 'Un gregge di pecore da cartone animato, una con gli occhiali da sole',
+  'Sheep Agents is a free 3D spy game that runs in your browser. Turn on JavaScript to play.': 'Sheep Agents è un gioco di spie 3D gratuito che gira nel browser. Attiva JavaScript per giocare.',
   'Pause': 'Pausa',
   'Tap to skip': 'Tocca per saltare',
   'Tap fast to break free!': 'Tocca veloce per liberarti!',

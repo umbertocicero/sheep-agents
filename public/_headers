@@ -1,0 +1,6 @@
+# L'indirizzo da mostrare su Google. Sta qui e non nella pagina: i telefoni e le chat condividono quello scritto
+# nella pagina, e un link a una stanza (?r=) o a un film (?v=) perderebbe il codice. Mai `immutable` qui (CLAUDE.md).
+/
+  Link: <https://sheep-agents.ucicero.workers.dev/>; rel="canonical"
+/it
+  Link: <https://sheep-agents.ucicero.workers.dev/it>; rel="canonical"

@@ -1,5 +1,6 @@
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { asCopy, italianPage } from './src/seo';
 
 /** `start.ts` avvia il gioco dopo aver mostrato la pagina: qui gli si fa scaricare il gioco da subito, o si aspetterebbe due volte. */
 const preloadGame: Plugin = {
@@ -16,10 +17,25 @@ const preloadGame: Plugin = {
   },
 };
 
+/** Aggiunge la pagina italiana, `/it`. Con `COPIA=1` (GitHub Pages) le pagine rimandano Google al sito vero. */
+const searchPages: Plugin = {
+  name: 'search-pages',
+  enforce: 'post',
+  generateBundle(_, bundle) {
+    const page = bundle['index.html'];
+    if (page?.type !== 'asset') return;
+    const html = String(page.source);
+    const copy = process.env.COPIA === '1';
+    page.source = copy ? asCopy(html, '') : html;
+    const italian = italianPage(html);
+    this.emitFile({ type: 'asset', fileName: 'it.html', source: copy ? asCopy(italian, 'it') : italian });
+  },
+};
+
 // base relativa: funziona sia su GitHub Pages (/sheep-agents/) sia in locale.
 export default defineConfig({
   base: './',
-  plugins: [preloadGame],
+  plugins: [preloadGame, searchPages],
   build: {
     target: 'es2020',
     chunkSizeWarningLimit: 1200,

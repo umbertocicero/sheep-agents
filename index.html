@@ -12,12 +12,38 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./favicon.png" type="image/png" sizes="64x64" />
     <link rel="apple-touch-icon" href="./icon-180.png?v=2" />
-    <title>Sheep Agents</title>
-    <!-- Come appare un link mandato in chat. Gli indirizzi devono essere interi. -->
+    <title>Sheep Agents: free 3D spy game in your browser</title>
+    <!-- Per i motori di ricerca. I testi sono tradotti in `PAGE_IT`, e da qui nasce anche la pagina italiana `/it` (`src/seo.ts`). -->
+    <meta name="description" content="You are a spy disguised as a sheep in a flock of 50. Blend in, find the other agents and strike first. Free, no login, solo or online with 2 to 8 players." />
+    <link rel="alternate" hreflang="en" href="https://sheep-agents.ucicero.workers.dev/" />
+    <link rel="alternate" hreflang="it" href="https://sheep-agents.ucicero.workers.dev/it" />
+    <link rel="alternate" hreflang="x-default" href="https://sheep-agents.ucicero.workers.dev/" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": ["VideoGame", "WebApplication"],
+        "name": "Sheep Agents",
+        "url": "https://sheep-agents.ucicero.workers.dev/",
+        "description": "You are a spy disguised as a sheep in a flock of 50. Blend in, find the other agents and strike first. Free, no login, solo or online with 2 to 8 players.",
+        "image": "https://sheep-agents.ucicero.workers.dev/share.jpg",
+        "inLanguage": ["en", "it"],
+        "genre": ["Stealth", "Social deduction"],
+        "playMode": ["SinglePlayer", "MultiPlayer"],
+        "numberOfPlayers": { "@type": "QuantitativeValue", "minValue": 1, "maxValue": 8 },
+        "gamePlatform": "Web browser",
+        "applicationCategory": "GameApplication",
+        "operatingSystem": "Any",
+        "offers": { "@type": "Offer", "price": 0, "priceCurrency": "EUR" }
+      }
+    </script>
+    <!-- Come appare un link mandato in chat. Gli indirizzi devono essere interi. Niente `og:url` né `canonical`: un link a una stanza o a un film perderebbe il codice. -->
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Sheep Agents" />
     <meta property="og:description" content="Spies in sheep's clothing. Find the other agents hidden in the flock: free, in your browser." />
     <meta property="og:image" content="https://sheep-agents.ucicero.workers.dev/share.jpg" />
+    <meta property="og:image:alt" content="A flock of cartoon sheep, one of them wearing sunglasses" />
+    <meta property="og:site_name" content="Sheep Agents" />
+    <meta property="og:locale" content="en_US" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
@@ -38,6 +64,7 @@
     <link rel="stylesheet" href="./src/style.css" />
   </head>
   <body>
+    <noscript><p>Sheep Agents is a free 3D spy game that runs in your browser. Turn on JavaScript to play.</p></noscript>
     <canvas id="c"></canvas>
     <div id="touch"></div>
 
