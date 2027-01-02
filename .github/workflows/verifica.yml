@@ -137,6 +137,8 @@ jobs:
           - { nome: comandi, prove: comandi }
           - { nome: menu e schermate, prove: tocchi scorrimento rotazione }
           - { nome: partite condivise, prove: film }
+          # Senza browser: cento telefoni finti contro il server acceso qui. Mai contro il sito vero.
+          - { nome: carico, prove: carico }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
