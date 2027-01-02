@@ -48,6 +48,8 @@ export default defineConfig({
   },
   test: {
     include: ['tests/**/*.test.ts'],
+    // Quelli girano nel motore di Cloudflare: `npm run test:cloudflare`.
+    exclude: ['tests/cloudflare/**'],
     // Alcuni test simulano partite intere, e misurando la copertura vanno a metà velocità.
     testTimeout: process.argv.includes('--coverage') ? 180000 : 60000,
     // `npm run test:copertura`. Le soglie stanno poco sotto i valori del 1/1/2027: se scendono, mancano dei test.

@@ -59,7 +59,8 @@ Lo stato dei deploy è visibile nella scheda *Actions* del repository.
 
 | File | Quando | Cosa fa |
 |---|---|---|
-| `workflows/verifica.yml` | a ogni pull request | lint, tipi, test con copertura, build, pacchetto Cloudflare, prove nel browser. Senza il suo `verifica` verde non si unisce a `main` |
+| `workflows/verifica.yml` | a ogni pull request | lint, tipi, test con copertura, build, pacchetto Cloudflare, prove sui Durable Object e nel browser. Senza il suo `verifica` verde non si unisce a `main` |
+| `workflows/anteprima.yml` | a ogni pull request che tocca il server | prova le stanze sull'anteprima vera su Cloudflare. Non è obbligatorio |
 | `workflows/rete.yml` | il lunedì notte | 200 partite online simulate con reti cattive e partenze sempre nuove |
 | `dependabot.yml` | il lunedì mattina | apre le pull request per aggiornare Three.js, Jolt, Vite, TypeScript, gli altri strumenti e le azioni di GitHub |
 

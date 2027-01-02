@@ -214,7 +214,7 @@ Il telefono manda `ping` ogni 2 secondi e riapre il collegamento se non riceve r
 
 ## Server e pubblicazione
 
-`server/worker.ts` è un involucro sottile attorno a Cloudflare; la logica sta in `server/room.ts`, che non conosce Cloudflare e si prova con telefoni finti.
+`server/worker.ts` è un involucro sottile attorno a Cloudflare; la logica sta in `server/room.ts`, che non conosce Cloudflare e si prova con telefoni finti. Il comportamento dei Durable Object veri si prova in `tests/cloudflare/`.
 
 ```mermaid
 flowchart LR
@@ -231,7 +231,9 @@ flowchart LR
   r2 --> stats
 ```
 
-Una stanza è un Durable Object. Tra una partita e l'altra conserva solo il minimo (`SavedRoom`: codice, host, giocatori), quindi se il server si riavvia durante una partita la stanza resta, ma quella partita si perde.
+Una stanza è un Durable Object. Tra una partita e l'altra conserva solo il minimo (`SavedRoom`: codice, host, giocatori), quindi se il server si riavvia durante una partita la stanza resta, ma quella partita si perde. Finché qualcuno è collegato salva ogni tanto che è in uso: dopo un riavvio l'allarme che toglie le stanze abbandonate può suonare prima che i telefoni si ricolleghino.
+
+Quando un oggetto manda una notizia a un altro legge sempre la risposta (`notify`), anche se non serve: con una risposta in sospeso l'altro non va mai a riposo, e il tempo in memoria consuma i limiti gratuiti.
 
 I film condivisi (`src/film/film.ts`, `server/films.ts`) stanno tutti in un Durable Object a parte, della classe `StatsObject` ma con il nome `films`: le classi disponibili nell'account sono finite. Un film contiene ciò che si è visto, 10 fotogrammi al secondo più gli eventi, non i comandi: così un link si apre anche con una versione nuova del gioco. Una partita di 4 minuti pesa circa 150 KB. In una stanza pubblica alla fine escono tutti e la memoria si svuota: lì il film resta nella stanza finché non viene cancellata. I film da soli arrivano da fuori e chiunque può inventarne: hanno uno spazio loro (`SOLO_SPACE`), così non cacciano quelli delle stanze, e a spazio finito si rifiutano invece di cacciare quelli guardati negli ultimi 7 giorni.
 
