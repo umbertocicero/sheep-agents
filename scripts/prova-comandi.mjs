@@ -57,13 +57,15 @@ async function open({ width, height, bar = 0, side = 0 }, scale = 1) {
   await page.waitForTimeout(600);
   const cdp = await ctx.newCDPSession(page);
   const fingers = new Map();
-  const send = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([id, [x, y]]) => ({ id, x, y })) });
+  const send = (type, points, timestamp) => cdp.send('Input.dispatchTouchEvent', { type, timestamp, touchPoints: points.map(([id, [x, y]]) => ({ id, x, y })) });
   const t = {
     page, ctx,
     down: async (id, x, y) => { fingers.set(id, [x, y]); await send('touchStart', [...fingers]); },
     move: async (id, x, y) => { fingers.set(id, [x, y]); await send('touchMove', [...fingers]); },
     // Con altre dita ancora giù, Chromium vuole l'elenco di quelle che si staccano.
     up: async (id) => { const p = fingers.get(id); fingers.delete(id); await send('touchEnd', fingers.size ? [[id, p]] : []); },
+    /** Un tocco di 60 ms per il gioco, anche se il processore è occupato e il dito si stacca molto più tardi. */
+    peck: async (x, y) => { const now = Date.now() / 1000; await send('touchStart', [[1, [x, y]]], now); await send('touchEnd', [], now + 0.06); },
     /** Aspetta secondi di gioco: senza scheda video scorrono più piano di quelli veri. */
     wait: (secs) => page.evaluate((n) => new Promise((done) => {
       const { match } = window.__game;
@@ -271,11 +273,10 @@ async function names() {
   await t.up(1);
   await t.page.waitForTimeout(400);
   check(await t.page.evaluate(narrow), 'e camminando i nomi non escono');
-  await t.down(1, 30, 150);
-  await t.page.waitForTimeout(40);
-  await t.up(1);
-  await t.page.waitForTimeout(450);
-  check(await width() > 80, 'un tocco sull’elenco mostra i nomi');
+  // Si comincia a guardare prima del tocco: su un processore lento i nomi potrebbero uscire e rientrare senza farsi vedere.
+  const shown = t.until(() => document.getElementById('players').getBoundingClientRect().width > 80);
+  await t.peck(30, 150);
+  check(await shown, 'un tocco sull’elenco mostra i nomi');
   check(await t.until(narrow), 'e dopo un po’ rientrano');
   await t.ctx.close();
 }
